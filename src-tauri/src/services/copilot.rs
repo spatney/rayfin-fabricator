@@ -847,18 +847,29 @@ fn build_chat_policy(project_id: &str, tools: &[Tool], iq: IqConfig, mcp: mcp::P
 /// The project folders that hold its own skills (`<skill>/SKILL.md`): the
 /// templates' `.agents/skills`, and `.github/skills`.
 const PROJECT_SKILL_DIRS: [&str; 2] = [".agents/skills", ".github/skills"];
+const USER_SKILL_DIRS: [&str; 2] = [".agents/skills", ".copilot/skills"];
 
 /// The skill directories of a Build chat session in `cwd`: Fabricator's set
 /// first, so its guidance comes before a project skill of the same name, with
-/// the supporting items set when they're on, then the project's own that exist.
+/// the supporting items set when they're on, then the project's own and the
+/// user's home-folder skills that exist.
 /// A session that names its skill directories loads only those, so without them
 /// the project's skills (such as the templates' capability router) aren't found.
 fn skill_directories(guidance: Guidance, supporting_items: bool, cwd: &Path) -> Vec<PathBuf> {
+  skill_directories_with_home(guidance, supporting_items, cwd, &crate::services::paths::home_dir())
+}
+
+fn skill_directories_with_home(guidance: Guidance, supporting_items: bool, cwd: &Path, home: &Path) -> Vec<PathBuf> {
   let mut dirs = vec![agent_skills::skills_dir(guidance)];
   if supporting_items {
     dirs.push(agent_skills::supporting_items_dir().join("skills"));
   }
   dirs.extend(PROJECT_SKILL_DIRS.iter().map(|dir| cwd.join(dir)).filter(|dir| dir.is_dir()));
+  for dir in USER_SKILL_DIRS.iter().map(|dir| home.join(dir)).filter(|dir| dir.is_dir()) {
+    if !dirs.contains(&dir) {
+      dirs.push(dir);
+    }
+  }
   dirs
 }
 
@@ -2336,6 +2347,34 @@ pub(crate) mod tests {
     client.force_stop();
   }
 
+  #[test]
+  fn user_skill_folders_follow_project_skills_without_duplicates() {
+    let root = std::env::temp_dir().join(format!("fab-user-skills-{}", uuid::Uuid::new_v4()));
+    let project = root.join("project");
+    let home = root.join("home");
+    let agents = home.join(".agents/skills");
+    let copilot = home.join(".copilot/skills");
+    let project_skills = project.join(".agents/skills");
+    std::fs::create_dir_all(&project_skills).unwrap();
+    std::fs::create_dir_all(agents.parent().unwrap()).unwrap();
+    std::fs::write(&agents, "not a folder").unwrap();
+    let mut expected = vec![agent_skills::skills_dir(Guidance::Local), project_skills];
+    assert_eq!(skill_directories_with_home(Guidance::Local, false, &project, &home), expected);
+
+    std::fs::remove_file(&agents).unwrap();
+    for dir in [&agents, &copilot] {
+      std::fs::create_dir_all(dir.join("example")).unwrap();
+      std::fs::write(dir.join("example/SKILL.md"), "---\nname: example\n---\n").unwrap();
+    }
+    expected.extend([agents.clone(), copilot.clone()]);
+    assert_eq!(skill_directories_with_home(Guidance::Local, false, &project, &home), expected);
+    assert_eq!(
+      skill_directories_with_home(Guidance::Local, false, &home, &home),
+      vec![agent_skills::skills_dir(Guidance::Local), agents, copilot]
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+  }
+
   /// A session that names its skill directories loads only those, so the
   /// project's own skills go after Fabricator's, on resume and create alike.
   #[tokio::test]
@@ -2346,13 +2385,14 @@ pub(crate) mod tests {
       std::fs::write(project.join(skill).join("SKILL.md"), "---\nname: x\n---\n").unwrap();
     }
     let fabricator = agent_skills::skills_dir(Guidance::Local);
+    let home = project.join("home");
     let expected = vec![fabricator.clone(), project.join(".agents/skills"), project.join(".github/skills")];
-    assert_eq!(skill_directories(Guidance::Local, false, &project), expected);
+    assert_eq!(skill_directories_with_home(Guidance::Local, false, &project, &home), expected);
     std::fs::remove_dir_all(project.join(".github")).unwrap();
-    assert_eq!(skill_directories(Guidance::Local, false, &project), expected[..2]);
+    assert_eq!(skill_directories_with_home(Guidance::Local, false, &project, &home), expected[..2]);
     std::fs::remove_dir_all(project.join(".agents")).unwrap();
     std::fs::write(project.join(".agents"), "not a folder").unwrap();
-    assert_eq!(skill_directories(Guidance::Local, false, &project), [fabricator.clone()]);
+    assert_eq!(skill_directories_with_home(Guidance::Local, false, &project, &home), [fabricator.clone()]);
     std::fs::remove_file(project.join(".agents")).unwrap();
     std::fs::create_dir_all(project.join(".agents/skills")).unwrap();
 
@@ -2373,7 +2413,7 @@ pub(crate) mod tests {
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(PathBuf::from)).collect())
         .unwrap_or_default();
-      assert_eq!(dirs, [fabricator.clone(), project.join(".agents/skills")], "{request}");
+      assert_eq!(dirs, skill_directories(Guidance::Local, false, &project), "{request}");
       assert_eq!(request["params"]["instructionDirectories"], json!([agent_skills::instructions_dir(Guidance::Local)]));
       // Fabricator adds no agents of its own.
       assert!(request["params"].get("customAgents").is_none(), "{request}");
@@ -2585,7 +2625,7 @@ pub(crate) mod tests {
       resume[key].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(PathBuf::from)).collect()).unwrap_or_default()
     };
     assert_eq!(dirs("instructionDirectories"), [agent_skills::instructions_dir(Guidance::FabricBacked)], "{resume}");
-    assert_eq!(dirs("skillDirectories"), [agent_skills::skills_dir(Guidance::FabricBacked)], "{resume}");
+    assert_eq!(dirs("skillDirectories"), skill_directories(Guidance::FabricBacked, false, Path::new(".")), "{resume}");
     assert_eq!(manager.engine.lock().await.sessions["project"].guidance, Some(Guidance::FabricBacked));
     client.force_stop();
   }
