@@ -220,19 +220,6 @@ describe('SettingsModal Work IQ experiment', () => {
   })
 })
 
-describe('SettingsModal Pro workspaces experiment', () => {
-  it('is off by default and turns on through its own flag', async () => {
-    installApi()
-    const { onChange } = await renderModal()
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
-    const row = screen.getByText('Publish to Pro workspaces').closest('label')
-    const checkbox = row?.querySelector('input[type="checkbox"]') as HTMLInputElement
-    expect(checkbox.checked).toBe(false)
-    fireEvent.click(checkbox)
-    expect(onChange).toHaveBeenCalledWith({ experiments: { proWorkspaces: true } })
-  })
-})
-
 describe('SettingsModal retired controls', () => {
   it.each([false, true])(
     'does not show retired controls with legacy flags set to %s',
@@ -253,6 +240,7 @@ describe('SettingsModal retired controls', () => {
           appExport: enabled,
           parallelUi: enabled,
           supportingItems: enabled,
+          proWorkspaces: enabled,
           teamWorkspaces: true
         }
       }
@@ -273,17 +261,17 @@ describe('SettingsModal retired controls', () => {
         'Ray',
         'Check for updates',
         'Parallel UI builder',
-        'Supporting items'
+        'Supporting items',
+        'Publish to Pro workspaces'
       ]) {
         expect(screen.queryByText(label)).toBeNull()
       }
       expect(screen.queryByRole('dialog', { name: 'Restart required' })).toBeNull()
       expect(screen.queryByRole('checkbox', { name: /^MCP servers/ })).toBeNull()
-      expect(screen.getAllByRole('checkbox')).toHaveLength(6)
+      expect(screen.getAllByRole('checkbox')).toHaveLength(5)
       expect(screen.getByText('Team workspaces')).toBeTruthy()
       expect(screen.getByText('Migrate Power BI reports')).toBeTruthy()
       expect(screen.getByText('Work IQ')).toBeTruthy()
-      expect(screen.getByText('Publish to Pro workspaces')).toBeTruthy()
       expect(screen.getByText('Make tools with Copilot')).toBeTruthy()
       expect(screen.getByText('Full diagnostics')).toBeTruthy()
     }

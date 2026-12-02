@@ -473,10 +473,7 @@ async fn probe_once(project_dir: Option<&Path>) -> Result<(), ProbeFailure> {
 }
 
 /// List the signed-in user's Fabric workspaces, each annotated with its
-/// capacity SKU and whether that capacity is eligible to host a Rayfin app.
-/// With the Publish to Pro workspaces experiment on, Pro workspaces are marked
-/// too, and eligible when the active project's Rayfin can publish to one
-/// ([`mark_pro_workspaces`], [`pro_readiness`]).
+/// capacity SKU and whether it can host the active project's Rayfin app.
 #[tauri::command]
 pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
@@ -524,14 +521,9 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   match fabric_auth::parse_helper_output::<FabricWorkspacesResult>(&res) {
     Ok(mut parsed) => {
       if parsed.ok {
-        if store::pro_workspaces_enabled() {
-          let pro = pro_readiness(project_dir.as_deref());
-          if let Some(ws) = parsed.workspaces.as_mut() {
-            mark_pro_workspaces(ws, pro.ready);
-          }
-          parsed.pro_workspaces = Some(pro);
-        }
+        let pro = pro_readiness(project_dir.as_deref());
         if let Some(ws) = parsed.workspaces.as_mut() {
+          mark_pro_workspaces(ws, pro.ready);
           // Eligible workspaces first, then alphabetically.
           ws.sort_by(|a, b| {
             if a.eligible != b.eligible {
@@ -547,6 +539,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
             }
           });
         }
+        parsed.pro_workspaces = Some(pro);
       }
       parsed
     }
@@ -563,8 +556,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   }
 }
 
-/// Marks the Pro workspaces for the Publish to Pro workspaces experiment:
-/// shared workspaces with no dedicated capacity. They're eligible when the app's
+/// Marks shared workspaces with no dedicated capacity as Pro. They're eligible when the app's
 /// Rayfin can publish to one (`ready`). My workspace (`Personal`) and Fabric's
 /// admin workspaces stay out, like workspaces on a capacity that can't host an app.
 fn mark_pro_workspaces(workspaces: &mut [FabricWorkspace], ready: bool) {
@@ -675,11 +667,11 @@ pub async fn fabric_capacities() -> FabricCapacitiesResult {
 
 /// Create a new Fabric workspace and assign it to `capacity_id`. The region is
 /// inherited from the capacity. Returns the new workspace id on success. An
-/// empty `capacity_id` creates a Pro workspace, with no capacity, which only
-/// the Publish to Pro workspaces experiment allows.
+/// empty `capacity_id` creates a Pro workspace when the project's Rayfin supports it.
 #[tauri::command]
 pub async fn fabric_create_workspace(name: String, capacity_id: String) -> FabricCreateWorkspaceResult {
-  if capacity_id.trim().is_empty() && !store::pro_workspaces_enabled() {
+  let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
+  if capacity_id.trim().is_empty() && !pro_readiness(project_dir.as_deref()).ready {
     return FabricCreateWorkspaceResult {
       ok: false,
       workspace_id: None,
@@ -687,7 +679,6 @@ pub async fn fabric_create_workspace(name: String, capacity_id: String) -> Fabri
       error: Some(t!("commands.fabric.chooseCapacity")),
     };
   }
-  let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
   let auth_path = match project_auth_module(project_dir.as_deref()).await {
     Ok(p) => p,
     Err(error) => {
@@ -1377,8 +1368,7 @@ mod tests {
     assert_eq!(ids, vec!["2", "3", "1"]);
   }
 
-  /// The Pro workspaces experiment marks shared workspaces with no capacity,
-  /// and nothing else, eligible when the app's Rayfin is new enough.
+  /// Only shared workspaces with no capacity qualify as Pro.
   #[test]
   fn pro_workspaces_are_shared_ones_with_no_capacity() {
     let ws = |id: &str, kind: Option<&str>, capacity_kind: &str, eligible: bool| FabricWorkspace {

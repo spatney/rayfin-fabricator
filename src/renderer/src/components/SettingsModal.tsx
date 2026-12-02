@@ -500,12 +500,6 @@ export default function SettingsModal({
                       onChange={(v) => onChange({ experiments: { workIq: v } })}
                     />
                     <ToggleRow
-                      label={t('experiments.proWorkspaces.title')}
-                      hint={t('experiments.proWorkspaces.desc')}
-                      checked={Boolean(settings.experiments?.proWorkspaces)}
-                      onChange={(v) => onChange({ experiments: { proWorkspaces: v } })}
-                    />
-                    <ToggleRow
                       label={t('experiments.customTools.title')}
                       hint={t('experiments.customTools.desc')}
                       checked={Boolean(settings.experiments?.customTools)}

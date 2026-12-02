@@ -139,6 +139,7 @@
     "proNoteNoCli": "Pro workspaces need Rayfin {{needs}} or later, and this app’s Rayfin packages aren’t installed.",
     "personalNoCapacity": "My workspace needs a Fabric/Premium capacity; it isn’t offered as a Pro workspace",
     "proCapacity": "No capacity (Pro workspace)",
+    "proEmptyHint": "To create a workspace without a dedicated capacity, select {{newWorkspace}}, then {{proCapacity}}.",
     "proUnsupported": "Pro workspaces don’t support what this app uses, so publishing to one will likely fail:",
     "proPostgres": "Pro workspaces need PostgreSQL",
     "proFeature": {
@@ -168,7 +169,7 @@
     "namePlaceholder": "e.g. Production",
     "workspace": "Publish to workspace",
     "newWorkspace": "+ New workspace",
-    "newWorkspaceTitle": "Create a new Fabric workspace on a capacity you have access to",
+    "newWorkspaceTitle": "Create a Fabric workspace",
     "refresh": "Refresh workspaces",
     "newWorkspaceName": "New workspace name",
     "loadingCapacities": "Loading capacities…",

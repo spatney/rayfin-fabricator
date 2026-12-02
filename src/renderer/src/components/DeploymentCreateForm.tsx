@@ -40,10 +40,6 @@ const RECENT_LIMIT = 5
 /** The capacity picked for a new workspace with no capacity: a Pro workspace. */
 const PRO = 'pro'
 
-/**
- * A Pro workspace, which the Publish to Pro workspaces experiment offers: it's
- * eligible when the app's Rayfin can publish to one.
- */
 function isPro(w: FabricWorkspace): boolean {
   return w.capacityKind === 'pro'
 }
@@ -67,8 +63,6 @@ function skuTitle(w: FabricWorkspace): string | undefined {
 
 /**
  * Why a workspace can't host a Rayfin app — shown on greyed-out ineligible rows.
- * With Pro workspaces offered (`pro`), a Pro workspace says which Rayfin it
- * needs, and My workspace why it isn't one of them.
  */
 function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
   const t = translator('publish')
@@ -76,7 +70,7 @@ function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
     return w.sku ? t('create.otherCapacitySku', { sku: w.sku }) : t('create.otherCapacity')
   }
   if (pro && isPro(w)) return t('create.proNeeds', { needs: pro.needs })
-  if (pro && w.type === 'Personal') return t('create.personalNoCapacity')
+  if (w.type === 'Personal') return t('create.personalNoCapacity')
   return t('create.noCapacity')
 }
 
@@ -172,7 +166,7 @@ interface Props {
 
 /**
  * The presentational "pick a workspace and publish" form, in the app bar's
- * publish popover: one consistent picker (eligible F-SKU/P-SKU list, greyed-out
+ * publish popover: one consistent picker (eligible workspaces, greyed-out
  * ineligible rows with reasons, search, optional name, and the no-capacity /
  * error empty states).
  * It owns only its transient input state; the workspace data is supplied (and
@@ -218,9 +212,14 @@ export default function DeploymentCreateForm({
   const [authExpired, setAuthExpired] = useState(false)
   const loginSeqRef = useRef(0)
   const loginBusyRef = useRef(false)
-  /** Pro workspaces, while their experiment is on, and whether this app can publish to one. */
   const pro = wsResult?.ok ? wsResult.proWorkspaces : undefined
   const proReady = Boolean(pro?.ready)
+  const proEmptyHint = proReady
+    ? t('create.proEmptyHint', {
+        newWorkspace: t('create.newWorkspace'),
+        proCapacity: t('create.proCapacity')
+      })
+    : null
   /** What this app uses that Pro workspaces don't support. */
   const proUnsupported = pro?.unsupported ?? []
 
@@ -618,12 +617,14 @@ export default function DeploymentCreateForm({
               <div className="ws-empty">
                 <p className="ws-empty-title">{t('create.noEligible.title')}</p>
                 <p className="ws-empty-sub">
-                  <Trans
-                    t={t}
-                    i18nKey="create.noEligible.body"
-                    count={all.length}
-                    components={{ strong: <strong /> }}
-                  />
+                  {proEmptyHint ?? (
+                    <Trans
+                      t={t}
+                      i18nKey="create.noEligible.body"
+                      count={all.length}
+                      components={{ strong: <strong /> }}
+                    />
+                  )}
                 </p>
                 <div className="ws-empty-actions">
                   <button
@@ -816,7 +817,7 @@ export default function DeploymentCreateForm({
         ) : wsResult?.ok && !authExpired ? (
           <div className="ws-empty">
             <p className="ws-empty-title">{t('create.noWorkspaces.title')}</p>
-            <p className="ws-empty-sub">{t('create.noWorkspaces.body')}</p>
+            <p className="ws-empty-sub">{proEmptyHint ?? t('create.noWorkspaces.body')}</p>
             <div className="ws-empty-actions">
               <button
                 className="btn btn--xs btn--primary"

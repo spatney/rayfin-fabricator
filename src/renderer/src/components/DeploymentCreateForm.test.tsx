@@ -591,7 +591,6 @@ describe('DeploymentCreateForm workspaces Fabric turned apps down in', () => {
 })
 
 describe('DeploymentCreateForm Pro workspaces', () => {
-  /** The workspaces as listed with the Pro workspaces experiment on, for an app on Rayfin `rayfin`. */
   const listed = (rayfin: string, ready: boolean): FabricWorkspacesResult => ({
     ok: true,
     proWorkspaces: { ready, needs: '2.1.0', rayfin },
@@ -668,15 +667,25 @@ describe('DeploymentCreateForm Pro workspaces', () => {
     )
   })
 
-  it('picks no capacity when you have no capacities', async () => {
+  it.each([
+    { title: 'No workspaces found', available: [] },
+    {
+      title: 'No eligible workspaces',
+      available: workspaces.workspaces?.filter((w) => !w.eligible)
+    }
+  ])('offers a Pro workspace without buying capacity: $title', async ({ title, available }) => {
     render(
       <DeploymentCreateForm
-        wsResult={workspaces}
+        wsResult={{ ...workspaces, workspaces: available }}
         loadingWs={false}
         onReload={vi.fn()}
         onSubmit={vi.fn()}
       />
     )
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(
+      screen.getByText(/select \+ New workspace, then No capacity \(Pro workspace\)/)
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '+ New workspace' }))
     expect(((await screen.findByRole('combobox')) as HTMLSelectElement).value).toBe('pro')
     expect(screen.queryByText('No eligible capacities available.')).toBeNull()

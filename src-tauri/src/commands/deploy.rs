@@ -31,7 +31,7 @@ const DEPLOY_CHANNEL: &str = "deploy:run";
 /// The first Rayfin CLI whose `rayfin up` publishes to an app you name (`--item-name`).
 const ITEM_NAME_SINCE: semver::Version = semver::Version::new(1, 36, 0);
 /// The first Rayfin CLI whose `rayfin up` publishes to a Pro workspace, one with
-/// no Fabric or Premium capacity (the Publish to Pro workspaces experiment).
+/// no Fabric or Premium capacity.
 pub(crate) const PRO_WORKSPACE_SINCE: semver::Version = semver::Version::new(2, 1, 0);
 
 static GUID_RE: Lazy<Regex> =

@@ -49,14 +49,14 @@ Fabric sign-in happens when Fabricator needs the project's Rayfin CLI to access 
 
 ## Fabric capacity
 
-To publish a Rayfin app, you need a Fabric workspace on an eligible capacity:
+To publish a Rayfin app, you need one of these Fabric workspaces:
 
-- Fabric capacity, shown as **F-SKU**.
-- Power BI Premium capacity, shown as **P-SKU**.
+- A workspace on a Fabric capacity, shown as **F-SKU**, or a Power BI Premium capacity, shown as **P-SKU**.
+- A shared [Pro workspace](/docs/ship/deploy#pro-workspaces) without a dedicated capacity, for compatible apps on Rayfin 2.1.0 or later.
 
-You don't need one to build an app: your apps run on this computer, and you need a capacity only when you publish.
+You don't need a workspace to build an app: your apps run on this computer while you build them.
 
-Workspaces without an eligible capacity are listed as not eligible. If no eligible workspace is available, Fabricator offers **Start a free trial** and **Buy a capacity** links when you publish.
+The publish picker explains why a workspace is **Not eligible**. If you don't have an eligible workspace, select **+ New workspace** to see which kinds you can create.
 
 ## Network access
 

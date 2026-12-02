@@ -237,8 +237,7 @@ pub struct FabricWorkspacesResult {
   pub needs_login: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
-  /// Set while the Publish to Pro workspaces experiment is on: whether the app
-  /// being published can go to a Pro workspace.
+  /// On a successful listing, whether this app can publish to a Pro workspace.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub pro_workspaces: Option<ProWorkspaces>,
 }
@@ -845,12 +844,6 @@ pub struct ExperimentFlags {
   /// default); each chat still has the plugin off until it's turned on there.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub work_iq: Option<bool>,
-  /// Publish to Pro workspaces: the publish picker offers shared workspaces with
-  /// no Fabric or Premium capacity (Pro workspaces), and + New workspace can
-  /// create one, to apps on Rayfin 2.1.0 or later. My workspace stays out.
-  /// Opt-in (off by default).
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub pro_workspaces: Option<bool>,
   /// Make tools with Copilot: the MCP servers dialog offers to make a tool
   /// from a description, which Copilot writes as an MCP server that runs on
   /// this computer (see `services::tool_maker`), to change one, try it, and

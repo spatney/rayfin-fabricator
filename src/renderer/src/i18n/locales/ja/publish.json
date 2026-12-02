@@ -139,6 +139,7 @@
     "proNoteNoCli": "Pro ワークスペースには Rayfin {{needs}} 以降が必要ですが、このアプリの Rayfin パッケージがインストールされていません。",
     "personalNoCapacity": "マイ ワークスペースには Fabric/Premium 容量が必要です。Pro ワークスペースとしては提供されません",
     "proCapacity": "容量なし (Pro ワークスペース)",
+    "proEmptyHint": "専用容量のないワークスペースを作成するには、[{{newWorkspace}}]、[{{proCapacity}}] の順に選択します。",
     "proUnsupported": "このアプリは Pro ワークスペースでサポートされていない次の機能を使用しているため、Pro ワークスペースへの公開は失敗する可能性があります。",
     "proPostgres": "Pro ワークスペースには PostgreSQL が必要です",
     "proFeature": {
@@ -168,7 +169,7 @@
     "namePlaceholder": "例: 本番",
     "workspace": "公開先のワークスペース",
     "newWorkspace": "+ 新しいワークスペース",
-    "newWorkspaceTitle": "アクセス権のある容量に新しい Fabric ワークスペースを作成します",
+    "newWorkspaceTitle": "Fabric ワークスペースを作成します",
     "refresh": "ワークスペースを最新の情報に更新",
     "newWorkspaceName": "新しいワークスペースの名前",
     "loadingCapacities": "容量を読み込んでいます…",

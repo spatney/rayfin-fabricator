@@ -3,7 +3,7 @@ title: "Build your first app"
 description: "Create a project, describe the app to Copilot, watch it change in the preview on this computer, and publish it to a Fabric workspace when you're ready."
 ---
 
-This quickstart takes you from an empty Fabricator install to a Rayfin app that you can refine in chat. The app runs on this computer while you build it, so you don't need a Fabric workspace to start. When you want other people to use it, you publish it to a Fabric workspace on an eligible capacity.
+This quickstart takes you from an empty Fabricator install to a Rayfin app that you can refine in chat. The app runs on this computer while you build it, so you don't need a Fabric workspace to start. When you want other people to use it, you publish it to an eligible Fabric workspace.
 
 ## Create a project
 
@@ -57,12 +57,12 @@ Add a reporting page that shows requests by status, requests by equipment type, 
 
 ## Publish your app
 
-Your app doesn't need to be published to run, so publishing is up to you. When you want other people to use it, publish it to a Fabric workspace. You need a workspace on a Fabric **F-SKU** or Power BI Premium **P-SKU** capacity.
+When you want other people to use your app, publish it to a workspace on a Fabric **F-SKU** or Power BI Premium **P-SKU** capacity. If your app uses Rayfin 2.1.0 or later, you can also choose a [Pro workspace](/docs/ship/deploy#pro-workspaces) without a dedicated capacity.
 
 1. In the app bar, select **Publish**.
 2. If it asks you to, select **Sign in to Fabric** and finish signing in in your browser.
 3. Optionally, in **Name**, enter a name for this published app, such as `Production`.
-4. Under **Publish to workspace**, select a workspace. Workspaces without an eligible capacity are listed under **Not eligible**. To use a new workspace, select **+ New workspace**, enter its name, pick a capacity, and select **Create workspace**.
+4. Under **Publish to workspace**, select an eligible workspace. To create one, select **+ New workspace**, enter a name, and choose a capacity or **No capacity (Pro workspace)** if offered. Select **Create workspace**.
 5. Select **Publish**.
 
 Fabricator publishes the app with the project's Rayfin CLI, and your app stays in the preview while it publishes. Once it's published, **Local** and **Published** in the preview toolbar switch between your app on this computer and the published app, which has its own data.

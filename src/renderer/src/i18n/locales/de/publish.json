@@ -139,6 +139,7 @@
     "proNoteNoCli": "Pro-Arbeitsbereiche erfordern Rayfin {{needs}} oder höher, und die Rayfin-Pakete dieser App sind nicht installiert.",
     "personalNoCapacity": "„Mein Arbeitsbereich“ benötigt eine Fabric- oder Premium-Kapazität; er wird nicht als Pro-Arbeitsbereich angeboten",
     "proCapacity": "Keine Kapazität (Pro-Arbeitsbereich)",
+    "proEmptyHint": "Um einen Arbeitsbereich ohne dedizierte Kapazität zu erstellen, wähle „{{newWorkspace}}“ und dann „{{proCapacity}}“.",
     "proUnsupported": "Pro-Arbeitsbereiche unterstützen nicht, was diese App verwendet, daher schlägt die Veröffentlichung in einem davon wahrscheinlich fehl:",
     "proPostgres": "Pro-Arbeitsbereiche erfordern PostgreSQL",
     "proFeature": {
@@ -168,7 +169,7 @@
     "namePlaceholder": "z. B. Produktion",
     "workspace": "In Arbeitsbereich veröffentlichen",
     "newWorkspace": "+ Neuer Arbeitsbereich",
-    "newWorkspaceTitle": "Einen neuen Fabric-Arbeitsbereich auf einer Kapazität erstellen, auf die du Zugriff hast",
+    "newWorkspaceTitle": "Einen Fabric-Arbeitsbereich erstellen",
     "refresh": "Arbeitsbereiche aktualisieren",
     "newWorkspaceName": "Name des neuen Arbeitsbereichs",
     "loadingCapacities": "Kapazitäten werden geladen…",

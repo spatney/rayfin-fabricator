@@ -924,9 +924,8 @@ export interface FabricWorkspace {
    * Capacity family inferred from the SKU prefix (F* = fabric, P* = premium).
    * 'unknown' = the workspace is on a dedicated capacity but its SKU isn't
    * visible to the signed-in user (they don't administer that capacity).
-   * 'none' = no dedicated capacity: My workspace, or a Pro workspace while the
-   * Publish to Pro workspaces experiment is off. 'pro' = a Pro workspace (shared,
-   * with no dedicated capacity) while the experiment is on.
+   * Without a dedicated capacity, shared workspaces are 'pro'; personal and
+   * admin workspaces are 'none'.
    */
   capacityKind: 'fabric' | 'premium' | 'other' | 'none' | 'unknown' | 'pro'
   /**
@@ -945,10 +944,7 @@ export interface FabricWorkspacesResult {
   /** True when the failure was a missing/expired Fabric session. */
   needsLogin?: boolean
   error?: string
-  /**
-   * Set while the Publish to Pro workspaces experiment is on: whether the app
-   * being published can go to a Pro workspace.
-   */
+  /** On a successful listing, whether this app can publish to a Pro workspace. */
   proWorkspaces?: ProWorkspaces
 }
 
@@ -2151,12 +2147,6 @@ export interface ExperimentFlags {
    * turned on there.
    */
   workIq?: boolean
-  /**
-   * Publish to Pro workspaces: the publish picker offers shared workspaces with
-   * no Fabric or Premium capacity (Pro workspaces), and + New workspace can
-   * create one, to apps on Rayfin 2.1.0 or later. My workspace stays out.
-   */
-  proWorkspaces?: boolean
   /**
    * Make tools with Copilot: MCP servers offers to make a tool from a
    * description, which Copilot writes as an MCP server that runs on this
@@ -4501,8 +4491,8 @@ export interface RayfinStudioApi {
     listCapacities: () => Promise<FabricCapacitiesResult>
     /**
      * Create + assign a new workspace to `capacityId`; region follows the
-     * capacity. An empty `capacityId` creates a Pro workspace, with no
-     * capacity, which only the Publish to Pro workspaces experiment allows.
+     * capacity. An empty `capacityId` creates a Pro workspace when the
+     * project's Rayfin supports it.
      */
     createWorkspace: (name: string, capacityId: string) => Promise<FabricCreateWorkspaceResult>
     /**
