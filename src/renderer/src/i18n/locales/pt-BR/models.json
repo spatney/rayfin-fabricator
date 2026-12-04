@@ -141,7 +141,12 @@
     "mcpServers": "Servidores MCP",
     "noServers": "Nenhum servidor MCP ainda",
     "noServersHint": "Adicione os servidores MCP que o chat pode usar e escolha com quais os novos chats começam.",
-    "manageServers": "Gerenciar servidores MCP"
+    "manageServers": "Gerenciar servidores MCP",
+    "messages": "Mensagens",
+    "timeLimit": "Limite de tempo",
+    "timeLimitHint": "Por quanto tempo o Copilot pode trabalhar em uma mensagem antes que o Fabricator o interrompa. Vale para todos os chats, a partir da próxima mensagem.",
+    "hours_one": "{{count}} hora",
+    "hours_other": "{{count}} horas"
   },
   "instructions": {
     "title": "Instruções personalizadas",

@@ -64,7 +64,7 @@ In the app bar, select the publish control. Under **Account**, its panel names t
 
 ## Which account your app uses on this computer
 
-Your app runs on this computer while you build, and signs you in by itself. It signs you in as the Azure CLI's account in use or, when the Azure CLI isn't signed in, as the Fabric account in use. Its functions and connectors reach Azure and Fabric data as that account too. When neither is signed in, the app signs you in as a local account, `developer@example.com`, and can't reach that data. To try the app as someone else, use **Preview as** in the preview's toolbar; see [Preview as someone else](/docs/build/preview#preview-as-someone-else). For more, see [Develop on this computer](/docs/build/local-development) and [How Fabricator works](/docs/reference/how-it-works#the-local-backend).
+Your app runs on this computer while you build, and signs you in by itself. It signs you in as the Azure CLI's account in use or, when the Azure CLI isn't signed in, as the Fabric account in use. Its functions and connectors reach Azure and Fabric data as that account too. When neither is signed in, the app signs you in as a local account, `developer@example.com`, and can't reach that data. When the Azure CLI's account in use changes, in **Accounts** or in a terminal, Fabricator starts your running app's backend again within a few seconds, and the app signs in again as the new account. To try the app as someone else, use **Preview as** in the preview's toolbar; see [Preview as someone else](/docs/build/preview#preview-as-someone-else). For more, see [Develop on this computer](/docs/build/local-development) and [How Fabricator works](/docs/reference/how-it-works#the-local-backend).
 
 ## Use more than one Azure CLI account
 

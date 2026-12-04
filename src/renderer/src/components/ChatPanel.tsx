@@ -384,8 +384,13 @@ export default function ChatPanel({
     []
   )
   const onResolveSupporting = useCallback(
-    (msgId: string, requestId: string, approve: boolean, workspace?: SupportingWorkspace) =>
-      void resolveSupportingRef.current(msgId, requestId, approve, workspace),
+    (
+      msgId: string,
+      requestId: string,
+      approve: boolean,
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
+    ) => void resolveSupportingRef.current(msgId, requestId, approve, workspace, allowAll),
     []
   )
   const onViewSupportingModel = useCallback(
@@ -626,6 +631,32 @@ export default function ChatPanel({
     window.api.chat.setPlugin(project.id, plugin, on).then(
       () => onOptionsChanged?.(),
       () => setPlugins(turn(!on))
+    )
+  }
+
+  // Whether this chat changes supporting items without asking, for the rest of
+  // the session. Best effort: until it's known, the chat asks first.
+  const [supportingAllowed, setSupportingAllowed] = useState(false)
+  useEffect(() => {
+    let alive = true
+    setSupportingAllowed(false)
+    void Promise.resolve()
+      .then(() => window.api.chat.supportingAllowed(project.id))
+      .then(
+        (allowed) => {
+          if (alive) setSupportingAllowed(allowed)
+        },
+        () => undefined
+      )
+    return () => {
+      alive = false
+    }
+  }, [project.id])
+  function allowSupporting(allowed: boolean): void {
+    setSupportingAllowed(allowed)
+    window.api.chat.allowSupporting(project.id, allowed).then(
+      (now) => setSupportingAllowed(now),
+      () => setSupportingAllowed(!allowed)
     )
   }
 
@@ -1388,7 +1419,8 @@ export default function ChatPanel({
     msgId: string,
     requestId: string,
     approve: boolean,
-    workspace?: SupportingWorkspace
+    workspace?: SupportingWorkspace,
+    allowAll?: boolean
   ): Promise<void> {
     if (supportingBusyId) return
     setSupportingBusyId(requestId)
@@ -1397,8 +1429,15 @@ export default function ChatPanel({
         prev.map((item) => (item.id === msgId ? { ...item, supportingError: error } : item))
       )
     try {
-      await window.api.chat.resolveSupportingReview(project.id, requestId, approve, workspace)
+      await window.api.chat.resolveSupportingReview(
+        project.id,
+        requestId,
+        approve,
+        workspace,
+        allowAll
+      )
       setError(undefined)
+      if (approve && allowAll) setSupportingAllowed(true)
     } catch (err) {
       setError({ id: requestId, text: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -1481,6 +1520,8 @@ export default function ChatPanel({
   async function newChat(): Promise<void> {
     setConfirmNewChat(false)
     await window.api.chat.reset(project.id)
+    // A new chat asks before changing supporting items again.
+    setSupportingAllowed(false)
     onChange(() => [])
     onClearHistory?.()
   }
@@ -2090,6 +2131,8 @@ export default function ChatPanel({
                 servers={mcpServers}
                 on={plugins}
                 supportingItems={offersSupportingItems(Boolean(project.team))}
+                supportingAllowed={supportingAllowed}
+                onAllowSupporting={allowSupporting}
                 disabled={sending}
                 onToggle={togglePlugin}
                 onManageServers={onManageMcpServers}

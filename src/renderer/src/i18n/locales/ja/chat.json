@@ -258,6 +258,9 @@
     "learn": "プラグインの詳細",
     "changesFabric": "Fabric を変更",
     "asksFirst": "事前に確認します",
+    "allowedSession": "このセッションでは許可済み",
+    "allowAll": "このセッションではすべての変更を許可",
+    "allowAllDesc": "新しいチャットを開始するか Fabricator を閉じるまで、Copilot は確認せずに Fabric で変更します。",
     "supportingItems": "補助アイテム",
     "makeTool": "Copilot でツールを作成…"
   },

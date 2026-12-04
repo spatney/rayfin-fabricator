@@ -450,15 +450,20 @@ export const api: RayfinStudioApi = {
       projectId: string,
       requestId: string,
       approve: boolean,
-      workspace?: SupportingWorkspace
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
     ) =>
       invoke('chat_resolve_supporting_review', {
         projectId,
         requestId,
         approve,
         workspaceId: workspace?.id,
-        workspaceName: workspace?.name
+        workspaceName: workspace?.name,
+        allowAll
       }),
+    supportingAllowed: (projectId: string) => invoke('chat_supporting_allowed', { projectId }),
+    allowSupporting: (projectId: string, allowed: boolean) =>
+      invoke('chat_allow_supporting', { projectId, allowed }),
     exportPlan: (suggestedName: string, content: string) =>
       invoke('chat_export_plan', { suggestedName, content }),
     history: (projectId: string) => invoke('chat_history', { projectId }),

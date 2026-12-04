@@ -143,6 +143,9 @@
     },
     "decline": "Nicht anwenden",
     "declineRefresh": "Jetzt nicht",
+    "allowAll": "Alles in dieser Sitzung erlauben",
+    "allowAllTitle": "Genehmige dies, und lass Copilot unterstützende Elemente in Fabric ohne Nachfrage ändern, bis du einen neuen Chat beginnst oder Fabricator schließt.",
+    "allowedNote": "Ohne Nachfrage genehmigt: Du hast Änderungen an unterstützenden Elementen für diese Sitzung erlaubt.",
     "state": {
       "working": {
         "create": "Wird erstellt…",

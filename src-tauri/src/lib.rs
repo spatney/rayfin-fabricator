@@ -215,6 +215,10 @@ pub fn run() {
       // in its status, so Help can see them (see commands::help::local_journal).
       commands::help::watch_local_backends(app.handle());
 
+      // Start running local backends again when the Azure CLI's account
+      // changes, so the app signs in, and reaches data, as the new account.
+      services::local_backend::watch_azure_account(app.handle());
+
       // Housekeeping nothing needs during startup runs off the main thread, so
       // the window and the first commands aren't kept waiting on the disk:
       //   - materialize Fabricator's product-scoped agent skills/instructions
@@ -518,6 +522,8 @@ pub fn run() {
       commands::chat::chat_resolve_plan,
       commands::chat::chat_resolve_question,
       commands::chat::chat_resolve_supporting_review,
+      commands::chat::chat_supporting_allowed,
+      commands::chat::chat_allow_supporting,
       commands::chat::chat_export_plan,
       commands::chat::chat_pick_paths,
       commands::chat::chat_inspect_paths,

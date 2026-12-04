@@ -1361,6 +1361,8 @@ export interface SupportingReview {
   account?: string
   /** The Azure CLI account that uploads lakehouses' files, when it isn't `account`. */
   uploadsAs?: string
+  /** Fabricator went ahead without asking: you allowed changes for the rest of the session. */
+  allowedInSession?: boolean
   items: SupportingReviewItem[]
   error?: string
 }
@@ -2005,7 +2007,8 @@ export interface AppSettings {
   mcpServers?: McpServer[]
   /**
    * What a new project's chat starts with (Settings → Chat defaults). Each
-   * project's chat keeps its own choice after that.
+   * project's chat keeps its own choice after that. Its time limit applies to
+   * every chat.
    */
   chatDefaults?: ChatDefaults
   /**
@@ -2023,7 +2026,13 @@ export interface AppSettings {
  */
 export const CUSTOM_INSTRUCTIONS_MAX = 8000
 
-/** The model and plugins a new project's chat starts with. */
+/**
+ * How many hours Copilot can work on one chat message unless Chat defaults
+ * says otherwise. Must match `DEFAULT_TURN_HOURS` in Rust.
+ */
+export const DEFAULT_TURN_HOURS = 5
+
+/** The model and plugins a new project's chat starts with, and how long any chat's messages can run. */
 export interface ChatDefaults {
   /** The model's id; absent is Auto. */
   model?: string
@@ -2037,6 +2046,12 @@ export interface ChatDefaults {
    * the MCP servers you still have.
    */
   plugins?: string[]
+  /**
+   * How many hours Copilot can work on one message before Fabricator stops it,
+   * from 1 to 24; absent is {@link DEFAULT_TURN_HOURS}. Unlike the rest, it
+   * applies to every chat, not only new projects'.
+   */
+  turnTimeoutHours?: number
 }
 
 /** Saved state of Your own API keys, by provider id. */
@@ -5028,14 +5043,28 @@ export interface RayfinStudioApi {
     resolveQuestion: (requestId: string, answer: string, wasFreeform: boolean) => Promise<void>
     /**
      * Answer a supporting items review card: approve it, with the workspace
-     * picked on it when it asks for one, or turn it down.
+     * picked on it when it asks for one, or turn it down. Approving with
+     * `allowAll` also lets the chat change supporting items without asking for
+     * the rest of the session.
      */
     resolveSupportingReview: (
       projectId: string,
       requestId: string,
       approve: boolean,
-      workspace?: SupportingWorkspace
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
     ) => Promise<void>
+    /**
+     * Whether a project's chat changes supporting items in Fabric without
+     * asking, for the rest of the session: until a new chat, or Fabricator closes.
+     */
+    supportingAllowed: (projectId: string) => Promise<boolean>
+    /**
+     * Let a project's chat change supporting items in Fabric without asking,
+     * for the rest of the session, or have it ask before each change again.
+     * Resolves to whether it's allowed now.
+     */
+    allowSupporting: (projectId: string, allowed: boolean) => Promise<boolean>
     /** Export a plan to a user-selected Markdown file. Null means the dialog was cancelled. */
     exportPlan: (suggestedName: string, content: string) => Promise<string | null>
     /** Load the persisted conversation history for a project. */

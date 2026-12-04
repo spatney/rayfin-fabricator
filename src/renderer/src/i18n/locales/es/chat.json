@@ -269,6 +269,9 @@
     "learn": "Más información sobre los complementos",
     "changesFabric": "Cambia Fabric",
     "asksFirst": "Te pregunta antes",
+    "allowedSession": "Permitido en esta sesión",
+    "allowAll": "Permitir todos los cambios en esta sesión",
+    "allowAllDesc": "Copilot los cambia en Fabric sin preguntarte, hasta que inicies un chat nuevo o cierres Fabricator.",
     "supportingItems": "Elementos de apoyo",
     "makeTool": "Crear una herramienta con Copilot…"
   },

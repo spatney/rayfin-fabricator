@@ -339,6 +339,7 @@
     "seedReplaceFailedHint": "Close any program that has its files open, then save again.",
     "startingCommand": "Starting {{command}}",
     "restartingForChange": "Restarting the local backend to apply the change.",
+    "azureAccountChanged": "The Azure CLI's account changed. Restarting the local backend, so the app signs in, and reaches data, as the new account.",
     "stopTimedOut": "The local backend didn't stop in time, so Fabricator ended it.",
     "badAddress": "The backend address {{address}} isn't valid: {{error}}",
     "remoteAddress": "The backend address {{address}} isn't on this computer.",

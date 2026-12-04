@@ -891,7 +891,8 @@ pub struct AppSettings {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub mcp_servers: Vec<McpServerEntry>,
   /// What a new project's chat starts with (Settings → Chat defaults). Each
-  /// project's chat keeps its own choice after that.
+  /// project's chat keeps its own choice after that. Its time limit applies to
+  /// every chat.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat_defaults: Option<ChatDefaults>,
   /// The user's own instructions for every app (Settings → Custom
@@ -903,7 +904,8 @@ pub struct AppSettings {
 }
 
 /// The model and plugins a new project's chat starts with, saved as a chat
-/// keeps them (see `commands::chat::chat_defaults`).
+/// keeps them (see `commands::chat::chat_defaults`), and how long a message in
+/// any chat can run.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatDefaults {
@@ -920,6 +922,11 @@ pub struct ChatDefaults {
   /// user added. A new project gets only the ones chat offers it.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub plugins: Vec<String>,
+  /// How many hours Copilot can work on one message before Fabricator stops
+  /// it (see `commands::chat::turn_hours`); none is the default. Unlike the
+  /// rest, it applies to every chat, not only new projects'.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub turn_timeout_hours: Option<u32>,
 }
 
 /// How Fabricator reaches an MCP server: a command it runs on this computer,

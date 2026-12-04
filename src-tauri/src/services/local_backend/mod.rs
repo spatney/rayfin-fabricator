@@ -23,6 +23,7 @@ mod machine;
 pub(crate) mod process;
 pub mod seed;
 mod supervisor;
+mod azure;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +43,7 @@ use tokio::sync::{mpsc, oneshot};
 pub use binary::{doctor_status, Binary, VersionInfo, BIN_ENV, BLOCKED_DOCS_URL};
 #[allow(unused_imports)]
 pub use control::{error, AccessToken, AppCall, AppResponse, CallAs, ControlClient, ControlToken, MAX_ROWS};
+pub use azure::watch as watch_azure_account;
 use logs::{LogFile, LogRing};
 pub use logs::{log_files, LOG_DIR};
 use machine::{CrashPolicy, Machine, Next, Outcome};
@@ -135,6 +137,8 @@ pub(crate) struct Runtime {
   last_used: Mutex<Instant>,
   /// How the last start served the app, which restarts keep.
   serve: Mutex<ServeMode>,
+  /// The project's folder, as the last start or restart had it.
+  dir: Mutex<Option<PathBuf>>,
   /// Serializes start, restart and stop.
   lifecycle: tokio::sync::Mutex<()>,
   sink: SinkCell,
@@ -150,6 +154,7 @@ impl Runtime {
       run: Mutex::new(None),
       last_used: Mutex::new(Instant::now()),
       serve: Mutex::new(ServeMode::default()),
+      dir: Mutex::new(None),
       lifecycle: tokio::sync::Mutex::new(()),
       sink,
     }
@@ -557,9 +562,15 @@ impl LocalBackends {
     let rt = self.runtime(project_id);
     let _lifecycle = rt.lifecycle.lock().await;
     rt.touch();
+    self.restart_locked(&rt, dir, options).await
+  }
+
+  /// [`Self::restart`], with the runtime's lifecycle held.
+  async fn restart_locked(&self, rt: &Arc<Runtime>, dir: PathBuf, options: LocalStartOptions) -> LocalStatus {
     if self.closing() {
       return rt.snapshot();
     }
+    *rt.dir.lock().unwrap() = Some(dir.clone());
     let options = rt.with_sticky(options);
     if let Some(commands) = rt.commands() {
       let (done, finished) = oneshot::channel();
@@ -570,11 +581,12 @@ impl LocalBackends {
         }
       }
     }
-    self.launch(&rt, dir, options).await
+    self.launch(rt, dir, options).await
   }
 
   async fn launch(&self, rt: &Arc<Runtime>, dir: PathBuf, options: LocalStartOptions) -> LocalStatus {
     let options = rt.with_sticky(options);
+    *rt.dir.lock().unwrap() = Some(dir.clone());
     rt.begin(&options, true);
     let binary = match self.binary().await {
       Ok(binary) => binary,
@@ -590,6 +602,39 @@ impl LocalBackends {
     let supervisor = Supervisor { backends: self.clone(), rt: rt.clone(), generation, commands: receiver, dir, options, binary };
     tokio::spawn(supervisor.run());
     rt.snapshot()
+  }
+
+  /// Start every running backend again as it runs, saying `why` in its output:
+  /// something it read as it started has changed. Returns their projects.
+  pub async fn restart_running(&self, why: &str) -> Vec<String> {
+    let mut restarted = Vec::new();
+    for rt in self.all() {
+      let _lifecycle = rt.lifecycle.lock().await;
+      // One stopped meanwhile stays stopped.
+      if !rt.is_live() {
+        continue;
+      }
+      let Some(dir) = rt.dir.lock().unwrap().clone() else { continue };
+      rt.log("fabricator", "info", why, None);
+      self.restart_locked(&rt, dir, rt.sticky_options()).await;
+      restarted.push(rt.id.clone());
+    }
+    restarted
+  }
+
+  /// The project's status once its backend runs: `None` when it stops or
+  /// fails first, or doesn't run within `wait`.
+  pub async fn until_running(&self, project_id: &str, wait: Duration) -> Option<LocalStatus> {
+    let deadline = Instant::now() + wait;
+    loop {
+      let status = self.status(project_id);
+      match status.state {
+        State::Running => return Some(status),
+        State::Stopped | State::Error => return None,
+        _ if Instant::now() >= deadline => return None,
+        _ => tokio::time::sleep(Duration::from_millis(250)).await,
+      }
+    }
   }
 
   /// Keep at most `max_running` backends: stop the least recently used others.

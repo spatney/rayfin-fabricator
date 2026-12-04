@@ -52,9 +52,22 @@ use crate::types::{
 
 /// Up to this many copilot invocations per turn on a transient pre-work failure.
 const MAX_ATTEMPTS: u32 = 3;
-/// 2 hour per-turn timeout. Long agent turns (large refactors, multi-step
-/// deploys) can legitimately run well past an hour.
-const TURN_TIMEOUT_MS: u64 = 2 * 60 * 60_000;
+/// How many hours a turn can run unless Settings → Chat defaults says
+/// otherwise. Long agent turns (large refactors, multi-step deploys) can
+/// legitimately run for hours.
+pub(crate) const DEFAULT_TURN_HOURS: u32 = 5;
+/// The longest time limit Chat defaults takes.
+pub(crate) const MAX_TURN_HOURS: u32 = 24;
+
+/// How many hours a turn can run: Chat defaults' time limit, from 1 to
+/// [`MAX_TURN_HOURS`], else [`DEFAULT_TURN_HOURS`].
+pub(crate) fn turn_hours(settings: &AppSettings) -> u32 {
+  settings
+    .chat_defaults
+    .as_ref()
+    .and_then(|d| d.turn_timeout_hours)
+    .map_or(DEFAULT_TURN_HOURS, |hours| hours.clamp(1, MAX_TURN_HOURS))
+}
 
 /// Notes prepended to each chat message of a personal app, on how its changes
 /// go live, which the session's guidance leaves to the message: whether chat
@@ -1087,6 +1100,8 @@ pub(crate) async fn run_turn(
   // The user's own instructions for every app, beside Fabricator's guidance,
   // with the tool that shows when one shaped the work.
   let settings = store::get_settings();
+  // How long the turn can run (Settings → Chat defaults), read as it starts.
+  let hours = turn_hours(&settings);
   let custom_instructions = settings.custom_instructions.as_deref().and_then(agent_skills::custom_instructions);
   // Supporting items: the tools that create and change the Fabric items the app
   // relies on, with their guidance, while its chat has them on; while they're
@@ -1331,7 +1346,7 @@ pub(crate) async fn run_turn(
     }
 
     // Drain events until the session goes idle / errors, while honouring the stop
-    // button (→ `session.abort()`) and a 2-hour per-turn cap.
+    // button (→ `session.abort()`) and the per-turn time limit.
     let drain = async {
       loop {
         if token.is_cancelled() {
@@ -1396,7 +1411,7 @@ pub(crate) async fn run_turn(
       }
     };
 
-    match tokio::time::timeout(Duration::from_millis(TURN_TIMEOUT_MS), drain).await {
+    match tokio::time::timeout(Duration::from_secs(u64::from(hours) * 3600), drain).await {
       Ok(DrainEnd::Cancelled) => cancelled = true,
       Ok(DrainEnd::Finished) => {}
       Ok(DrainEnd::Closed) => ctx.stream_closed = true,
@@ -1539,7 +1554,7 @@ pub(crate) async fn run_turn(
   // `session.error` already emitted its own Error; cancellation is user-initiated.
   if !ok && !cancelled && ctx.errored.is_none() {
     let detail = if timed_out {
-      t!("commands.chat.timedOut")
+      t!("commands.chat.timedOut", count = hours)
     } else {
       t!("commands.chat.endedUnexpectedly")
     };
@@ -1707,6 +1722,8 @@ pub async fn chat_reset(state: State<'_, AppState>, project_id: String) -> Resul
   state.copilot.forget(&project_id).await;
   history::clear_history(&project_id);
   store::mutate_project(&project_id, |p| p.copilot_session_id = None);
+  // Changes to supporting items it allowed were for that session only.
+  crate::services::supporting_items::tools::set_allowed(&project_id, false);
   Ok(())
 }
 
@@ -1823,7 +1840,9 @@ pub fn chat_resolve_question(
 
 /// Answer a supporting items review card (see `supporting_items::tools`):
 /// approve it, with the workspace picked on it when it asked for one, or turn it
-/// down. The tool waiting on it updates the card from there.
+/// down. Approving with `allow_all` also lets the chat change supporting items
+/// without asking for the rest of the session. The tool waiting on it updates
+/// the card from there.
 #[tauri::command]
 pub fn chat_resolve_supporting_review(
   state: State<'_, AppState>,
@@ -1832,6 +1851,7 @@ pub fn chat_resolve_supporting_review(
   approve: bool,
   workspace_id: Option<String>,
   workspace_name: Option<String>,
+  allow_all: Option<bool>,
 ) -> Result<(), String> {
   let owner = state.plan.review_owner(&request_id).ok_or_else(|| t!("commands.chat.noPendingReview"))?;
   if owner.project_id != project_id {
@@ -1842,11 +1862,28 @@ pub fn chat_resolve_supporting_review(
     .filter(|id| crate::services::supporting_items::is_guid(id))
     .map(|id| (id, workspace_name.unwrap_or_default().trim().to_string()));
   let decision = crate::state::ReviewDecision { approved: approve, workspace };
-  if state.plan.resolve_review(&request_id, decision) {
-    Ok(())
-  } else {
-    Err(t!("commands.chat.noPendingReview"))
+  if !state.plan.resolve_review(&request_id, decision) {
+    return Err(t!("commands.chat.noPendingReview"));
   }
+  if approve && allow_all == Some(true) {
+    crate::services::supporting_items::tools::set_allowed(&project_id, true);
+  }
+  Ok(())
+}
+
+/// Whether the app's chat changes supporting items in Fabric without asking,
+/// for the rest of the session.
+#[tauri::command]
+pub fn chat_supporting_allowed(project_id: String) -> bool {
+  crate::services::supporting_items::tools::allowed(&project_id)
+}
+
+/// Let the app's chat change supporting items in Fabric without asking, for
+/// the rest of the session, or have it ask before each change again.
+#[tauri::command]
+pub fn chat_allow_supporting(project_id: String, allowed: bool) -> bool {
+  crate::services::supporting_items::tools::set_allowed(&project_id, allowed);
+  allowed
 }
 
 #[tauri::command]
@@ -1958,9 +1995,9 @@ pub fn chat_set_plugin(project_id: String, plugin: String, on: bool) -> Result<V
 }
 
 /// Chat defaults as they're saved: the model choice normalized as a project's
-/// chat keeps it, and each plugin Fabricator has, once. An MCP server counts
-/// only while it's added; a plugin whose experiment is off is kept for when
-/// it's on again.
+/// chat keeps it, each plugin Fabricator has, once, and a time limit Chat
+/// defaults offers. An MCP server counts only while it's added; a plugin whose
+/// experiment is off is kept for when it's on again.
 pub(crate) fn chat_defaults(defaults: ChatDefaults, servers: &[McpServerEntry]) -> ChatDefaults {
   let choice = ModelChoice::new(defaults.model, defaults.effort, defaults.auto_tier, defaults.context_tier);
   let mut plugins: Vec<String> = Vec::new();
@@ -1977,6 +2014,7 @@ pub(crate) fn chat_defaults(defaults: ChatDefaults, servers: &[McpServerEntry]) 
     auto_tier: choice.auto_tier,
     context_tier: choice.context_tier,
     plugins,
+    turn_timeout_hours: defaults.turn_timeout_hours.map(|hours| hours.clamp(1, MAX_TURN_HOURS)),
   }
 }
 
@@ -2968,6 +3006,7 @@ mod tests {
         auto_tier: Some("efficiency".into()),
         context_tier: Some("long_context".into()),
         plugins: plugins(&["mcp:chart", "fabric-iq", " fabric-iq ", "work-iq", "mcp:gone", "mcp:", "a-later-plugin"]),
+        turn_timeout_hours: Some(48),
       },
       &[server("chart")],
     );
@@ -2979,6 +3018,7 @@ mod tests {
         auto_tier: None,
         context_tier: Some("long_context".into()),
         plugins: plugins(&["mcp:chart", "fabric-iq", "work-iq"]),
+        turn_timeout_hours: Some(MAX_TURN_HOURS),
       }
     );
     // On Auto, Copilot decides the effort; what Auto optimizes for stays.
@@ -3009,5 +3049,15 @@ mod tests {
     // Without chat defaults, as before: Auto, with every plugin off.
     let (chat, plugins) = new_project_chat(&serde_json::from_value(json!({ "theme": "dark" })).unwrap());
     assert_eq!((chat, plugins), (ModelChoice::default(), Vec::<String>::new()));
+  }
+
+  #[test]
+  fn a_turn_runs_for_chat_defaults_time_limit_else_five_hours() {
+    let hours = |defaults: Value| turn_hours(&serde_json::from_value(json!({ "theme": "dark", "chatDefaults": defaults })).unwrap());
+    assert_eq!(turn_hours(&serde_json::from_value(json!({ "theme": "dark" })).unwrap()), 5);
+    assert_eq!(hours(json!({ "model": "gpt-6-sol" })), 5);
+    assert_eq!(hours(json!({ "turnTimeoutHours": 8 })), 8);
+    // A settings file edited by hand still gets a limit Chat defaults offers.
+    assert_eq!((hours(json!({ "turnTimeoutHours": 0 })), hours(json!({ "turnTimeoutHours": 99 }))), (1, MAX_TURN_HOURS));
   }
 }

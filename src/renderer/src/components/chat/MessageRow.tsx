@@ -161,7 +161,8 @@ export const MessageRow = memo(function MessageRow({
     msgId: string,
     requestId: string,
     approve: boolean,
-    workspace?: SupportingWorkspace
+    workspace?: SupportingWorkspace,
+    allowAll?: boolean
   ) => void
   onViewSupportingModel?: (item: SupportingReviewItem) => void
   onResumePlan: (
@@ -180,8 +181,8 @@ export const MessageRow = memo(function MessageRow({
     [onAnswerPlanQuestion, m.id]
   )
   const resolveSupporting = useCallback(
-    (requestId: string, approve: boolean, workspace?: SupportingWorkspace) =>
-      onResolveSupporting?.(m.id, requestId, approve, workspace),
+    (requestId: string, approve: boolean, workspace?: SupportingWorkspace, allowAll?: boolean) =>
+      onResolveSupporting?.(m.id, requestId, approve, workspace, allowAll),
     [onResolveSupporting, m.id]
   )
   const tryAgain = useCallback(() => onTryAgain(m.id), [onTryAgain, m.id])

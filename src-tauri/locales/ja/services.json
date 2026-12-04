@@ -333,6 +333,7 @@
     "seedReplaceFailedHint": "そのファイルを開いているプログラムをすべて閉じてから、もう一度保存してください。",
     "startingCommand": "{{command}} を開始しています",
     "restartingForChange": "変更を適用するため、ローカル バックエンドを再起動しています。",
+    "azureAccountChanged": "Azure CLI のアカウントが変わりました。アプリが新しいアカウントでサインインしてデータにアクセスできるよう、ローカル バックエンドを再起動しています。",
     "stopTimedOut": "ローカル バックエンドが時間内に停止しなかったため、Fabricator が終了させました。",
     "badAddress": "バックエンドのアドレス {{address}} は無効です: {{error}}",
     "remoteAddress": "バックエンドのアドレス {{address}} はこのコンピューター上にありません。",

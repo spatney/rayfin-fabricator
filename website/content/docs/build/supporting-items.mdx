@@ -123,10 +123,25 @@ Fabric**, **Update in Fabric** or **Load data** to approve, or **Don't apply** t
 it is. When you don't apply, Copilot asks what you'd like to change. While Fabricator works, the
 card shows each step, such as each table as it uploads and loads.
 
-![A Create Sales in Fabric? card in the chat for the monthly revenue dashboard: the workspace Contoso Apps and the account, then the new Sales semantic model from supporting-items/Sales.SemanticModel, with 3 tables, 21 columns, 3 measures and 2 relationships imported from Snowflake, two warnings about key columns that have to be unique and never blank, View model, the note that supporting items aren't part of the Rayfin app, and Create in Fabric and Don't apply.](/screenshots/supporting-review.webp)
+![A Create Sales in Fabric? card in the chat for the monthly revenue dashboard: the workspace Contoso Apps and the account, then the new Sales semantic model from supporting-items/Sales.SemanticModel, with 3 tables, 21 columns, 3 measures and 2 relationships imported from Snowflake, two warnings about key columns that have to be unique and never blank, View model, the note that supporting items aren't part of the Rayfin app, and Create in Fabric, Allow all this session and Don't apply.](/screenshots/supporting-review.webp)
 
 If a change would discard the data a model has already loaded, Fabricator asks you again before it
 applies it.
+
+### Allow every change for the session
+
+When you're making many changes, you can let Fabricator apply them without asking each time:
+
+- On a card, select **Allow all this session**. Fabricator applies that change, and the changes and
+  refreshes that follow, without asking. Their cards still show what changes, with "Approved
+  without asking: you allowed changes to supporting items for this session."
+- Or, in the chat's **Plugins & tools**, with **Supporting items** on, turn on **Allow all changes
+  this session**. **Changes Fabric** then says **Allowed this session** instead of **Asks you
+  first**.
+
+It lasts until you start a new chat or close Fabricator. To be asked before each change again, turn
+off **Allow all changes this session**. A card still asks you to choose a workspace when the app
+has none yet, and Fabricator still asks before it discards the data a model has loaded.
 
 ## Load the model's data
 

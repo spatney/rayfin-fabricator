@@ -118,7 +118,7 @@
     "reconnecting": "Copilot セッションに再接続しています...",
     "continuing": "モデルが完了前に停止しました。続行するよう依頼しています…",
     "retrying": "Copilot で一時的な問題が発生しました。再試行しています ({{attempt}}/{{max}})…",
-    "timedOut": "Copilot は 2 時間後にタイムアウトしました。",
+    "timedOut_other": "Copilot は {{count}} 時間後にタイムアウトしました。時間制限は [設定] → [チャットの既定値] で変更できます。",
     "endedUnexpectedly": "Copilot が予期せず終了しました。",
     "turnFailed": "応答に失敗しました。",
     "cantInterject": "割り込めませんでした: {{error}}",

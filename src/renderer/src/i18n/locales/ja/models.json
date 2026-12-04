@@ -140,7 +140,11 @@
     "mcpServers": "MCP サーバー",
     "noServers": "MCP サーバーはまだありません",
     "noServersHint": "チャットで使用できる MCP サーバーを追加してから、新しいチャットで最初に使うサーバーを選択してください。",
-    "manageServers": "MCP サーバーの管理"
+    "manageServers": "MCP サーバーの管理",
+    "messages": "メッセージ",
+    "timeLimit": "時間制限",
+    "timeLimitHint": "Copilot が 1 つのメッセージに取り組める時間です。これを超えると Fabricator が停止します。すべてのチャットで、次のメッセージから適用されます。",
+    "hours_other": "{{count}} 時間"
   },
   "instructions": {
     "title": "カスタム指示",

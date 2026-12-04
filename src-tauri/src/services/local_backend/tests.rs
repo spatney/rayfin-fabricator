@@ -346,6 +346,46 @@ async fn a_crash_restarts_and_keeps_the_sign_in_and_serve_mode_but_not_one_time_
   assert_eq!(h.backends.status("p").sign_in_as.as_deref(), Some("none"));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn running_backends_start_again_as_they_ran_and_stopped_ones_stay_stopped() {
+  let Some(h) = harness(fast()) else { return };
+  let dir = h.project("notes", "ok");
+  let as_ana = LocalStartOptions { sign_in_as: Some("user:ana@example.com".into()), ..Default::default() };
+  h.backends.start("p", dir.clone(), as_ana).await;
+  h.running("p").await;
+  let other = h.project("other", "ok");
+  h.backends.start("q", other.clone(), LocalStartOptions::default()).await;
+  h.running("q").await;
+  h.backends.stop("q").await;
+
+  assert_eq!(h.backends.restart_running("The Azure CLI's account changed.").await, ["p"]);
+  let status = h.backends.until_running("p", Duration::from_secs(20)).await.expect("it runs again");
+  assert_eq!(starts(&dir), 2);
+  assert!(status.ready.is_some());
+  assert!(args_of(&dir, 2).windows(2).any(|w| w == ["--sign-in-as", "user:ana@example.com"]));
+  assert!(h.lines("p").iter().any(|l| l.line == "The Azure CLI's account changed."));
+  assert_eq!(starts(&other), 1);
+  assert!(h.backends.until_running("q", Duration::from_secs(20)).await.is_none(), "nothing waits on a stopped one");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn once_it_runs_again_only_the_developers_sessions_are_signed_out_and_in_again() {
+  let Some(h) = harness(fast()) else { return };
+  let dir = h.project("notes", "ok");
+  h.backends.start("p", dir.clone(), LocalStartOptions::default()).await;
+  let calls = || std::fs::read_to_string(dir.join("control.log")).unwrap_or_default();
+  let again = super::azure::sign_developer_in_again(&h.backends, "p", Duration::from_secs(20)).await;
+  assert!(again.is_some_and(|status| status.state == State::Running));
+  assert_eq!(calls(), "PUT /identity developer\nPOST /token developer\n");
+
+  // The account changing doesn't sign a test user out.
+  let ana = LocalIdentityRequest { kind: "user".into(), user: Some("ana@example.com".into()), create: Some(true) };
+  h.backends.control("p").unwrap().set_identity(&ana).await.unwrap();
+  let before = calls();
+  assert!(super::azure::sign_developer_in_again(&h.backends, "p", Duration::from_secs(20)).await.is_none());
+  assert_eq!(calls(), before);
+}
+
 #[test]
 fn identities_map_to_sign_in_flags() {
   let user = crate::types::LocalUser { username: "ana@example.com".into(), ..Default::default() };

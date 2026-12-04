@@ -520,7 +520,8 @@ export function SupportingReviewCard({
   busy: boolean
   /** Why the answer didn't go through. */
   error?: string
-  onResolve: (approve: boolean, workspace?: SupportingWorkspace) => void
+  /** Answer the card; `allowAll` also allows the rest of the session's changes. */
+  onResolve: (approve: boolean, workspace?: SupportingWorkspace, allowAll?: boolean) => void
   onViewModel?: (item: SupportingReviewItem) => void
 }): JSX.Element {
   const { t } = useTranslation('supporting')
@@ -615,6 +616,12 @@ export function SupportingReviewCard({
 
       {review.error && <Trouble>{review.error}</Trouble>}
       {error && <Trouble alert>{t('card.resolveFailed', { error })}</Trouble>}
+      {review.allowedInSession && !pending && (
+        <p className="sup-footnote">
+          <Codicon name="unlock" className="sup-footnote-ico" />
+          {t('card.allowedNote')}
+        </p>
+      )}
       {review.state === 'failed' && <p className="sup-hint">{t('card.copilotSees')}</p>}
 
       {pending && (
@@ -634,6 +641,15 @@ export function SupportingReviewCard({
               onClick={() => onResolve(true, picked ?? undefined)}
             >
               {approveLabel(review, tt)}
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={!canApprove}
+              title={needsPick ? t('card.pickFirst') : t('card.allowAllTitle')}
+              onClick={() => onResolve(true, picked ?? undefined, true)}
+            >
+              {t('card.allowAll')}
             </button>
             <button
               type="button"

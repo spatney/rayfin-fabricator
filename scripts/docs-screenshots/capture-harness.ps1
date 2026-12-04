@@ -20,12 +20,13 @@ param(
   [int] $Port = 1437,
   [int] $Width = 1440,
   # Window height; 0 uses each shot's own (setup and help are framed in a shorter window,
-  # settings-experiments and supporting-items in a taller one so all of their content fits).
+  # settings-experiments, chat-defaults and supporting-items in a taller one so all of their
+  # content fits).
   [int] $Height = 0,
   [double] $Scale = 1.5
 )
 $ErrorActionPreference = 'Stop'
-$ShotHeights = @{ 'setup' = 760; 'help' = 680; 'settings-experiments' = 1000; 'supporting-items' = 1000 }
+$ShotHeights = @{ 'setup' = 760; 'help' = 680; 'settings-experiments' = 1000; 'chat-defaults' = 1000; 'supporting-items' = 1000 }
 $Checkout = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Checkout)
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $renderer = Join-Path $Checkout 'src\renderer'

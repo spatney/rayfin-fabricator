@@ -323,6 +323,53 @@ describe('SupportingReviewCard', () => {
     expect(onResolve).toHaveBeenLastCalledWith(true, { id: 'w2', name: 'Sales team' })
   })
 
+  it('allows the rest of the session’s changes, once a workspace is picked, and says when it didn’t ask', async () => {
+    vi.stubGlobal('api', {
+      supportingItems: {
+        workspaces: vi.fn(() =>
+          Promise.resolve({ recent: [{ id: 'w1', name: 'Apps' }], others: [] })
+        )
+      }
+    })
+    const onResolve = vi.fn()
+    render(
+      <SupportingReviewCard
+        review={review({ workspace: undefined, pickWorkspace: true, projectId: 'p1' })}
+        busy={false}
+        onResolve={onResolve}
+      />
+    )
+    const allowAll = screen.getByRole('button', {
+      name: 'Allow all this session'
+    }) as HTMLButtonElement
+    expect(allowAll.disabled).toBe(true)
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Choose a workspace' }), {
+      target: { value: 'w1' }
+    })
+    await waitFor(() => expect(allowAll.disabled).toBe(false))
+    fireEvent.click(allowAll)
+    expect(onResolve).toHaveBeenLastCalledWith(true, { id: 'w1', name: 'Apps' }, true)
+
+    cleanup()
+    render(
+      <SupportingReviewCard
+        review={review({
+          state: 'working',
+          allowedInSession: true,
+          items: [item({ state: 'working' })]
+        })}
+        busy={false}
+        onResolve={onResolve}
+      />
+    )
+    expect(
+      screen.getByText(
+        'Approved without asking: you allowed changes to supporting items for this session.'
+      )
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Allow all this session' })).toBeNull()
+  })
+
   it('says why the workspaces could not be listed, and lists them again on request', async () => {
     const workspaces = vi
       .fn()

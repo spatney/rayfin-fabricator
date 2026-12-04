@@ -339,6 +339,7 @@
     "seedReplaceFailedHint": "Feche os programas que estejam com esses arquivos abertos e salve novamente.",
     "startingCommand": "Iniciando {{command}}",
     "restartingForChange": "Reiniciando o back-end local para aplicar a alteração.",
+    "azureAccountChanged": "A conta da CLI do Azure mudou. Reiniciando o back-end local para que o app entre e acesse os dados com a nova conta.",
     "stopTimedOut": "O back-end local não parou a tempo, então o Fabricator o encerrou.",
     "badAddress": "O endereço do back-end {{address}} não é válido: {{error}}",
     "remoteAddress": "O endereço do back-end {{address}} não está neste computador.",

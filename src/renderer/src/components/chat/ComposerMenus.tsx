@@ -279,6 +279,8 @@ export function PluginsMenu({
   servers,
   on,
   supportingItems = false,
+  supportingAllowed = false,
+  onAllowSupporting,
   disabled = false,
   onToggle,
   onManageServers,
@@ -294,6 +296,10 @@ export function PluginsMenu({
   on: readonly string[]
   /** Offer Supporting items: their experiment is on, and it isn't a team app. */
   supportingItems?: boolean
+  /** Supporting items change Fabric without asking, for the rest of the session. */
+  supportingAllowed?: boolean
+  /** Let supporting items change Fabric without asking for the rest of the session, or ask again. */
+  onAllowSupporting?: (allowed: boolean) => void
   /** While the assistant is working: plugins change between messages. */
   disabled?: boolean
   onToggle: (plugin: ChatPluginId, on: boolean) => void
@@ -319,6 +325,7 @@ export function PluginsMenu({
   useSuppressPreview(open)
 
   const supportingOn = supportingItems && on.includes(SUPPORTING_ITEMS_PLUGIN)
+  const allowedAll = supportingOn && supportingAllowed
   const onNames = [
     ...plugins.filter((p) => on.includes(p.id)).map((p) => p.name),
     ...(supportingOn ? [t('pluginsMenu.supportingItems')] : []),
@@ -479,8 +486,8 @@ export function PluginsMenu({
                   <div className="pl-section" aria-hidden="true">
                     <span className="pl-section-title">{t('pluginsMenu.changesFabric')}</span>
                     <span className="pl-section-note">
-                      <Codicon name="shield" />
-                      {t('pluginsMenu.asksFirst')}
+                      <Codicon name={allowedAll ? 'unlock' : 'shield'} />
+                      {allowedAll ? t('pluginsMenu.allowedSession') : t('pluginsMenu.asksFirst')}
                     </span>
                   </div>
                   <button
@@ -504,6 +511,29 @@ export function PluginsMenu({
                       <span className="switch-knob" />
                     </span>
                   </button>
+                  {supportingOn && onAllowSupporting && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={supportingAllowed}
+                      className="mp-item pl-item"
+                      onClick={() => onAllowSupporting(!supportingAllowed)}
+                    >
+                      <span className="pl-logo pl-logo--tile" aria-hidden="true">
+                        <Codicon name="unlock" />
+                      </span>
+                      <span className="mp-item-text">
+                        <span className="mp-item-label">{t('pluginsMenu.allowAll')}</span>
+                        <span className="mp-item-desc">{t('pluginsMenu.allowAllDesc')}</span>
+                      </span>
+                      <span
+                        className={`switch switch--sm${supportingAllowed ? ' switch--on' : ''}`}
+                        aria-hidden="true"
+                      >
+                        <span className="switch-knob" />
+                      </span>
+                    </button>
+                  )}
                 </>
               )}
 

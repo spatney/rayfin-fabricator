@@ -143,6 +143,9 @@
     },
     "decline": "No aplicar",
     "declineRefresh": "Ahora no",
+    "allowAll": "Permitir todo en esta sesión",
+    "allowAllTitle": "Aprueba esto y deja que Copilot cambie los elementos de apoyo en Fabric sin preguntar hasta que inicies un chat nuevo o cierres Fabricator.",
+    "allowedNote": "Aprobado sin preguntar: permitiste cambios en los elementos de apoyo durante esta sesión.",
     "state": {
       "working": {
         "create": "Creando…",

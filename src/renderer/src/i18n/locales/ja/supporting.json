@@ -138,6 +138,9 @@
     },
     "decline": "適用しない",
     "declineRefresh": "今はしない",
+    "allowAll": "このセッションではすべて許可",
+    "allowAllTitle": "これを承認し、新しいチャットを開始するか Fabricator を閉じるまで、Copilot が確認せずに Fabric の補助アイテムを変更できるようにします。",
+    "allowedNote": "確認せずに承認されました: このセッションでは補助アイテムの変更を許可しています。",
     "state": {
       "working": {
         "create": "作成しています…",

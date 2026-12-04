@@ -224,6 +224,10 @@ pub struct Review {
   /// it isn't the same as `account`.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub uploads_as: Option<String>,
+  /// Fabricator went ahead without asking: the user allowed changes to
+  /// supporting items for the rest of the session.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub allowed_in_session: bool,
   pub items: Vec<ReviewItem>,
   /// What went wrong, when it isn't one item's doing.
   #[serde(skip_serializing_if = "Option::is_none")]

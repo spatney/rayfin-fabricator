@@ -23,15 +23,18 @@ Select **Manage MCP servers** to add, check, change or remove the MCP servers th
 
 ## Chat defaults
 
-**Chat defaults** sets the model and plugins a new project's chat starts with, so you don't choose them again in every new app. Select **Manage chat defaults** to open **Chat defaults**:
+**Chat defaults** sets the model and plugins a new project's chat starts with, so you don't choose them again in every new app, and how long Copilot can work on a message in any chat. Select **Manage chat defaults** to open **Chat defaults**:
 
 - **Model**: **Auto**, which uses Copilot Fusion on accounts that have it, or a model with its effort and context window, chosen as in the chat's model picker. See [Choose a model and reasoning effort](/docs/build/chat#choose-a-model-and-reasoning-effort).
 - **Plugins**: **Fabric IQ**, and **Work IQ** while its experiment is on.
 - **MCP servers**: the MCP servers you added.
+- **Messages**: **Time limit**, how long Copilot can work on one message before Fabricator stops it, from 1 to 24 hours. It's 5 hours unless you choose another.
 
-![Chat defaults: under Model, Claude Opus 5.5 at High; under Plugins, Fabric IQ on and Work IQ off; under MCP servers, Charts on and Microsoft Learn and Issue tracker off, each with its address or command.](/screenshots/chat-defaults.webp)
+![Chat defaults: under Model, Claude Opus 5.5 at High; under Plugins, Fabric IQ on and Work IQ off; under MCP servers, Charts on and Microsoft Learn and Issue tracker off, each with its address or command; under Messages, a Time limit of 5 hours.](/screenshots/chat-defaults.webp)
 
 Fabricator saves each choice as you make it. Projects you create, open, clone or import from then on start with them, and each project's chat keeps its own choice after that: changing your chat defaults doesn't change the projects you already have. A new project gets Work IQ only while its experiment is on. Without chat defaults, a new project's chat starts on **Auto** with every plugin off.
+
+**Time limit** is the exception: every chat uses it, from its next message. When a message runs longer, Fabricator stops it, and you see "Copilot timed out after 5 hours. Change the time limit in Settings → Chat defaults."
 
 ## Custom instructions
 

@@ -69,23 +69,60 @@ describe('AddMenu', () => {
 
 describe('PluginsMenu', () => {
   function renderPlugins(
-    over: { on?: string[]; workIq?: boolean; disabled?: boolean; supportingItems?: boolean } = {}
+    over: {
+      on?: string[]
+      workIq?: boolean
+      disabled?: boolean
+      supportingItems?: boolean
+      supportingAllowed?: boolean
+    } = {}
   ) {
     const onToggle = vi.fn()
     const onLearnMore = vi.fn()
+    const onAllowSupporting = vi.fn()
     render(
       <PluginsMenu
         plugins={offeredPlugins({ workIq: over.workIq })}
         servers={[]}
         on={over.on ?? []}
         supportingItems={over.supportingItems}
+        supportingAllowed={over.supportingAllowed}
+        onAllowSupporting={onAllowSupporting}
         disabled={over.disabled}
         onToggle={onToggle}
         onLearnMore={onLearnMore}
       />
     )
-    return { onToggle, onLearnMore }
+    return { onToggle, onLearnMore, onAllowSupporting }
   }
+
+  it('allows supporting items’ changes for the rest of the session, while they’re on', () => {
+    renderPlugins({ supportingItems: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Allow all changes/ })).toBeNull()
+
+    cleanup()
+    const { onAllowSupporting } = renderPlugins({ supportingItems: true, on: ['supporting-items'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins: Supporting items' }))
+    const allow = screen.getByRole('menuitemcheckbox', { name: /Allow all changes this session/ })
+    expect(allow.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('Asks you first')).toBeTruthy()
+    fireEvent.click(allow)
+    expect(onAllowSupporting).toHaveBeenLastCalledWith(true)
+
+    cleanup()
+    const allowed = renderPlugins({
+      supportingItems: true,
+      on: ['supporting-items'],
+      supportingAllowed: true
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins: Supporting items' }))
+    expect(screen.getByText('Allowed this session')).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: /Allow all changes this session/ })
+    )
+    expect(allowed.onAllowSupporting).toHaveBeenLastCalledWith(false)
+  })
 
   it('offers Supporting items on their own, as changing Fabric with approval, only while offered', () => {
     const { onToggle } = renderPlugins({ supportingItems: true })

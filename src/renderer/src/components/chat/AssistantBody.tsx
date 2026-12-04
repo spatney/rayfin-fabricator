@@ -98,7 +98,8 @@ export function AssistantBody({
   onResolveSupporting?: (
     requestId: string,
     approve: boolean,
-    workspace?: SupportingWorkspace
+    workspace?: SupportingWorkspace,
+    allowAll?: boolean
   ) => void
   onViewSupportingModel?: (item: SupportingReviewItem) => void
   onOpenFile?: (path: string) => void
@@ -150,8 +151,8 @@ export function AssistantBody({
                 review={review}
                 busy={supportingBusyId === review.id || !onResolveSupporting}
                 error={m.supportingError?.id === review.id ? m.supportingError.text : undefined}
-                onResolve={(approve, workspace) =>
-                  onResolveSupporting?.(review.id, approve, workspace)
+                onResolve={(approve, workspace, allowAll) =>
+                  onResolveSupporting?.(review.id, approve, workspace, allowAll)
                 }
                 onViewModel={onViewSupportingModel}
               />

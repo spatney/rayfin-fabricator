@@ -339,6 +339,33 @@ fn remember_declined(project_id: &str, turn_id: &str, shown: Vec<String>) {
   DECLINED.lock().unwrap().insert(project_id.to_string(), (turn_id.to_string(), shown));
 }
 
+/// The apps whose chat changes supporting items in Fabric without asking, for
+/// the rest of the session: the user allowed it on a card, or in the chat's
+/// Plugins & tools. Only until they start a new chat or close Fabricator.
+static ALLOWED: Lazy<Mutex<HashSet<String>>> = Lazy::new(Mutex::default);
+
+/// Whether the app's chat changes supporting items in Fabric without asking.
+pub fn allowed(project_id: &str) -> bool {
+  ALLOWED.lock().unwrap().contains(project_id)
+}
+
+/// Let the app's chat change supporting items in Fabric without asking, for
+/// the rest of the session, or have it ask before each change again.
+pub fn set_allowed(project_id: &str, allowed: bool) {
+  let mut apps = ALLOWED.lock().unwrap();
+  if allowed {
+    apps.insert(project_id.to_string());
+  } else {
+    apps.remove(project_id);
+  }
+}
+
+/// Whether a card goes ahead without asking: the user allowed changes for the
+/// session, and it needn't ask where the items go.
+fn goes_ahead(review: &Review, allowed: bool) -> bool {
+  allowed && !review.pick_workspace
+}
+
 /// A refresh still running in Fabric when its tool stopped waiting for it.
 #[derive(Clone, Debug)]
 struct Running {
@@ -376,8 +403,13 @@ impl Turn<'_> {
   }
 
   /// Show `review` and wait for the user's decision: `None` when the turn ends
-  /// or stops first.
-  async fn decide(&self, review: &Review) -> Option<ReviewDecision> {
+  /// or stops first. While the user allows changes for the session, the card
+  /// says so and goes ahead without asking, unless it needs a workspace picked.
+  async fn decide(&self, review: &mut Review) -> Option<ReviewDecision> {
+    if goes_ahead(review, allowed(&self.route.project_id)) {
+      review.allowed_in_session = true;
+      return Some(ReviewDecision { approved: true, workspace: None });
+    }
     let answer = self.gate.register_pending_review(self.session_id, &review.id);
     self.show(review);
     tokio::select! {
@@ -1258,7 +1290,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
     account,
     uploads_as,
     items: plans.iter().map(|p| p.card.clone()).collect(),
-    error: None,
+    ..Default::default()
   };
   let creates = plans.iter().filter(|p| p.existing.is_none()).count();
   let lakehouses = plans.iter().filter(|p| p.item.is_lakehouse()).count();
@@ -1271,7 +1303,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
       ("lakehouses", lakehouses.to_string()),
     ],
   );
-  let decision = turn.decide(&card).await;
+  let decision = turn.decide(&mut card).await;
   let Some(decision) = decision else {
     card.state = ReviewState::Interrupted;
     turn.show(&card);
@@ -1284,7 +1316,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
     remember_declined(project_id, &turn.route.turn_id, shown);
     return ToolResult::Text(DECLINED_APPLY.into());
   }
-  track(ReviewKind::Apply, "approved", &[]);
+  track(ReviewKind::Apply, if card.allowed_in_session { "allowed" } else { "approved" }, &[]);
   let ws = match workspace.or_else(|| picked(&decision)) {
     Some(ws) => ws,
     None => {
@@ -1700,7 +1732,7 @@ async fn refresh(app: &AppHandle, project_id: &str, session_id: &str, wanted: &s
     ..Default::default()
   };
   track(ReviewKind::Refresh, "shown", &[]);
-  let Some(decision) = turn.decide(&card).await else {
+  let Some(decision) = turn.decide(&mut card).await else {
     card.state = ReviewState::Interrupted;
     turn.show(&card);
     return unanswered(&turn.cancel);
@@ -1712,7 +1744,7 @@ async fn refresh(app: &AppHandle, project_id: &str, session_id: &str, wanted: &s
     remember_declined(project_id, &turn.route.turn_id, shown);
     return ToolResult::Text(DECLINED_REFRESH.into());
   }
-  track(ReviewKind::Refresh, "approved", &[]);
+  track(ReviewKind::Refresh, if card.allowed_in_session { "allowed" } else { "approved" }, &[]);
   card.state = ReviewState::Working;
   card.items[0].state = ItemState::Working;
   card.items[0].started_at = Some(now_ms());
@@ -1917,6 +1949,20 @@ fn finish_refresh(
 mod tests {
   use super::*;
   use crate::services::supporting_items::SEMANTIC_MODEL;
+
+  #[test]
+  fn allowing_the_sessions_changes_still_asks_where_new_items_go() {
+    let card = |pick_workspace: bool| Review { pick_workspace, ..Default::default() };
+    assert!(goes_ahead(&card(false), true));
+    assert!(!goes_ahead(&card(true), true), "only the user can choose the workspace");
+    assert!(!goes_ahead(&card(false), false));
+
+    // Until a new chat: it's for this app only.
+    set_allowed("allowed-app", true);
+    assert!(allowed("allowed-app") && !allowed("another-app"));
+    set_allowed("allowed-app", false);
+    assert!(!allowed("allowed-app"));
+  }
 
   fn folders_of(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()

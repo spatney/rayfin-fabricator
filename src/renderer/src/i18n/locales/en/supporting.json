@@ -143,6 +143,9 @@
     },
     "decline": "Don’t apply",
     "declineRefresh": "Not now",
+    "allowAll": "Allow all this session",
+    "allowAllTitle": "Approve this, and let Copilot change supporting items in Fabric without asking until you start a new chat or close Fabricator.",
+    "allowedNote": "Approved without asking: you allowed changes to supporting items for this session.",
     "state": {
       "working": {
         "create": "Creating…",
