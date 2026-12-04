@@ -428,6 +428,7 @@ pub fn run() {
       commands::projects::projects_thumbnail_save,
       commands::projects::projects_thumbnails,
       commands::projects::projects_rename,
+      commands::projects::projects_relocate,
       commands::projects::projects_set_workspace,
       commands::projects::projects_set_preview_mode,
       commands::projects::projects_remove,

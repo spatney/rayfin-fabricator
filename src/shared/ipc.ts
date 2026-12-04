@@ -4686,6 +4686,12 @@ export interface RayfinStudioApi {
     thumbnails: (ids: string[]) => Promise<Record<string, string>>
     /** Rename a project (updates the display name and rayfin/rayfin.yml `name`). */
     rename: (id: string, name: string) => Promise<ProjectActionResult>
+    /**
+     * Point a recent project at a different folder. The folder must contain
+     * `rayfin/rayfin.yml`, and it must not already be another recent project.
+     * The project's id stays; only the stored path changes. Files are not moved.
+     */
+    relocate: (id: string, path: string) => Promise<ProjectActionResult>
     /** Set (or clear, when empty) the Fabric workspace a project deploys to. */
     setWorkspace: (
       id: string,

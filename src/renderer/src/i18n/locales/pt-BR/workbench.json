@@ -55,6 +55,9 @@
     "imported": "{{name}} importado",
     "renameFailed": "Não foi possível renomear o projeto.",
     "renameFailedRetry": "Não foi possível renomear o projeto. Tente novamente.",
+    "relocateFailed": "Não foi possível atualizar a pasta do projeto.",
+    "relocatePickFailed": "Não foi possível abrir o seletor de pastas.",
+    "relocateListStale": "A pasta foi atualizada, mas a lista de projetos não foi atualizada.",
     "gone": "Esse projeto não está mais no Fabricator."
   },
   "port": {
