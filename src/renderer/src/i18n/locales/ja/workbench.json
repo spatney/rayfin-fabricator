@@ -55,6 +55,9 @@
     "imported": "{{name}} をインポートしました",
     "renameFailed": "プロジェクトの名前を変更できませんでした。",
     "renameFailedRetry": "プロジェクトの名前を変更できませんでした。もう一度お試しください。",
+    "relocateFailed": "プロジェクトのフォルダーを更新できませんでした。",
+    "relocatePickFailed": "フォルダーの選択を開けませんでした。",
+    "relocateListStale": "フォルダーは更新されましたが、プロジェクトの一覧は更新されませんでした。",
     "gone": "そのプロジェクトはもう Fabricator にありません。"
   },
   "port": {

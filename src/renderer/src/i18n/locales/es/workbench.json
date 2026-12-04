@@ -55,6 +55,9 @@
     "imported": "Se importó {{name}}",
     "renameFailed": "No se pudo cambiar el nombre del proyecto.",
     "renameFailedRetry": "No se pudo cambiar el nombre del proyecto. Inténtalo de nuevo.",
+    "relocateFailed": "No se pudo actualizar la carpeta del proyecto.",
+    "relocatePickFailed": "No se pudo abrir el selector de carpetas.",
+    "relocateListStale": "La carpeta se actualizó, pero la lista de proyectos no se actualizó.",
     "gone": "Ese proyecto ya no está en Fabricator."
   },
   "port": {
