@@ -99,6 +99,14 @@
       "withApp": "Hide from your recent list. Files and the Fabric app stay intact.",
       "filesOnly": "Hide from your recent list. Files stay intact."
     },
+    "locate": {
+      "change": "Change folder location",
+      "title": "Locate folder",
+      "desc": "Choose the folder this project is in now. Fabricator updates where it looks, and leaves the files where they are.",
+      "button": "Locate",
+      "locating": "Locating…",
+      "cantUpdate": "Could not update the project folder."
+    },
     "team": {
       "title": "Team app",
       "desc": "This app belongs to the team workspace <strong>{{team}}</strong>. Its owners can remove it for everyone from the workspace's settings.",

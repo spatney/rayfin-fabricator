@@ -27,6 +27,12 @@ interface Props {
   teamWorkspaces?: TeamWorkspace[]
   /** Copy the project into a team workspace; returns an error message, or null when done. */
   onMoveToTeam?: (project: StudioProject, workspaceId: string) => Promise<string | null>
+  /**
+   * Point the project at a folder the user picks. Returns an error message to
+   * keep the dialog open, or null when the folder was saved or the picker was
+   * cancelled. The caller refreshes the project so a found folder drops Missing.
+   */
+  onChangeFolder?: (project: StudioProject) => Promise<string | null>
 }
 
 function messageFor(error: unknown): string {
@@ -63,7 +69,7 @@ function Action({
   )
 }
 
-/** The project's name, then what you can do with it: export it, hide it from recents, or remove it. */
+/** The project's name, then what you can do with it: export it, point it at its folder, hide it from recents, or remove it. */
 export default function ManageProjectModal({
   project,
   onRename,
@@ -72,18 +78,23 @@ export default function ManageProjectModal({
   onExport,
   onClose,
   teamWorkspaces,
-  onMoveToTeam
+  onMoveToTeam,
+  onChangeFolder
 }: Props): JSX.Element {
   const { t } = useTranslation('projects')
+  const { t: tHome } = useTranslation('home')
   useSuppressPreview()
   const titleId = useId()
   const nameId = useId()
   const nameHintId = useId()
   const actionsId = useId()
+  const locationErrorId = useId()
   const dialogRef = useModalFocus<HTMLDivElement>()
   const [name, setName] = useState(project.name)
   const [saving, setSaving] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [locationError, setLocationError] = useState<string | null>(null)
   const moveTargets = (teamWorkspaces ?? []).filter((w) => !w.setup || w.setup.done)
   const [moveTarget, setMoveTarget] = useState(moveTargets[0]?.id ?? '')
   const [moveError, setMoveError] = useState<string | null>(null)
@@ -92,7 +103,9 @@ export default function ManageProjectModal({
     : undefined
   const hasDeploy = Boolean(project.lastDeploy?.url)
   const trimmedName = name.trim()
-  const canSave = Boolean(trimmedName) && trimmedName !== project.name && !saving
+  const busy = saving || locating
+  const canSave = Boolean(trimmedName) && trimmedName !== project.name && !busy
+  const canLocate = Boolean(onChangeFolder) && !project.team
 
   async function moveToTeam(): Promise<void> {
     if (!onMoveToTeam || !moveTarget) return
@@ -118,12 +131,16 @@ export default function ManageProjectModal({
   }, [project.id, project.name])
 
   useEffect(() => {
+    setLocationError(null)
+  }, [project.id, project.path])
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !saving) onClose()
+      if (event.key === 'Escape' && !busy) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, saving])
+  }, [onClose, busy])
 
   async function saveName(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -167,6 +184,22 @@ export default function ManageProjectModal({
     onExport?.(project)
   }
 
+  async function changeFolder(): Promise<void> {
+    if (!onChangeFolder || busy) return
+    setLocating(true)
+    setLocationError(null)
+    try {
+      const nextError = await onChangeFolder(project)
+      if (nextError) setLocationError(nextError)
+    } catch (reason) {
+      setLocationError(
+        reason instanceof Error && reason.message ? reason.message : t('manage.locate.cantUpdate')
+      )
+    } finally {
+      setLocating(false)
+    }
+  }
+
   const recentsHint = project.team
     ? t('manage.recents.team')
     : project.missing
@@ -178,7 +211,7 @@ export default function ManageProjectModal({
   const canExport = Boolean(onExport) && !project.team && !project.missing
 
   return (
-    <div className="modal-backdrop" onClick={saving ? undefined : onClose}>
+    <div className="modal-backdrop" onClick={busy ? undefined : onClose}>
       <div
         className="modal project-manage-modal"
         role="dialog"
@@ -193,7 +226,7 @@ export default function ManageProjectModal({
             type="button"
             className="icon-btn"
             aria-label={t('manage.close')}
-            disabled={saving}
+            disabled={busy}
             onClick={onClose}
           >
             <span className="codicon codicon-close" aria-hidden="true" />
@@ -201,21 +234,50 @@ export default function ManageProjectModal({
         </div>
 
         <div className="modal-body project-manage-body">
-          <div className="project-manage-summary">
-            <span
-              className="home-project-mark project-manage-mark"
-              aria-hidden="true"
-              style={{ '--hue': markHue(project.name) } as CSSProperties}
-            >
-              {initials(project.name)}
-            </span>
-            <span className="project-manage-summary-text">
-              <strong>{project.name}</strong>
-              <span className="project-manage-path" title={project.path}>
-                <span className="codicon codicon-folder" aria-hidden="true" />
-                <span className="project-manage-path-text">{project.path}</span>
+          <div className="project-manage-identity">
+            <div className="project-manage-summary">
+              <span
+                className="home-project-mark project-manage-mark"
+                aria-hidden="true"
+                style={{ '--hue': markHue(project.name) } as CSSProperties}
+              >
+                {initials(project.name)}
               </span>
-            </span>
+              <span className="project-manage-summary-text">
+                <span className="project-manage-title">
+                  <strong>{project.name}</strong>
+                  {project.missing && (
+                    <span className="home-project-status home-project-status--missing">
+                      {tHome('recent.missing')}
+                    </span>
+                  )}
+                </span>
+                <span className="project-manage-path">
+                  <span className="codicon codicon-folder" aria-hidden="true" />
+                  <span className="project-manage-path-text" title={project.path}>
+                    {project.path}
+                  </span>
+                  {canLocate && (
+                    <button
+                      type="button"
+                      className="icon-btn project-manage-locate"
+                      aria-label={t('manage.locate.change')}
+                      title={t('manage.locate.change')}
+                      disabled={busy}
+                      aria-describedby={locationError ? locationErrorId : undefined}
+                      onClick={() => void changeFolder()}
+                    >
+                      <span className="codicon codicon-edit" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              </span>
+            </div>
+            {locationError && (
+              <p className="project-manage-error" id={locationErrorId} role="alert">
+                {locationError}
+              </p>
+            )}
           </div>
 
           <form className="project-manage-name" onSubmit={(event) => void saveName(event)}>
@@ -266,7 +328,7 @@ export default function ManageProjectModal({
                     className="project-manage-input"
                     aria-label={t('manage.move.workspaceLabel')}
                     value={moveTarget}
-                    disabled={saving}
+                    disabled={busy}
                     onChange={(event) => setMoveTarget(event.target.value)}
                   >
                     {moveTargets.map((w) => (
@@ -278,7 +340,7 @@ export default function ManageProjectModal({
                   <button
                     type="button"
                     className="btn"
-                    disabled={saving || !moveTarget}
+                    disabled={busy || !moveTarget}
                     onClick={() => void moveToTeam()}
                   >
                     {saving ? t('manage.move.moving') : t('manage.move.move')}
@@ -300,7 +362,7 @@ export default function ManageProjectModal({
                   <button
                     type="button"
                     className="btn project-manage-next"
-                    disabled={saving}
+                    disabled={busy}
                     onClick={exportProject}
                   >
                     {t('manage.export.button')}
@@ -312,6 +374,28 @@ export default function ManageProjectModal({
               </Action>
             )}
 
+            {canLocate && project.missing && (
+              <Action
+                icon="folder-opened"
+                title={t('manage.locate.title')}
+                control={
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    aria-busy={locating || undefined}
+                    aria-label={locating ? t('manage.locate.locating') : t('manage.locate.title')}
+                    aria-describedby={locationError ? locationErrorId : undefined}
+                    onClick={() => void changeFolder()}
+                  >
+                    {locating ? t('manage.locate.locating') : t('manage.locate.button')}
+                  </button>
+                }
+              >
+                <span className="project-action-desc">{t('manage.locate.desc')}</span>
+              </Action>
+            )}
+
             <Action
               icon="history"
               title={t('manage.recents.title')}
@@ -320,7 +404,7 @@ export default function ManageProjectModal({
                   type="button"
                   className="btn"
                   aria-label={t('manage.recents.remove')}
-                  disabled={saving}
+                  disabled={busy}
                   onClick={removeFromRecents}
                 >
                   {t('actions.remove')}
@@ -354,7 +438,7 @@ export default function ManageProjectModal({
                   <button
                     type="button"
                     className="btn project-manage-danger"
-                    disabled={saving}
+                    disabled={busy}
                     onClick={reviewRemoval}
                   >
                     {t('manage.remove.review')}
@@ -371,7 +455,7 @@ export default function ManageProjectModal({
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn" disabled={saving} onClick={onClose}>
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
             {t('actions.done')}
           </button>
         </div>

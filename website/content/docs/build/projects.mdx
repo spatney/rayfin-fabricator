@@ -114,7 +114,7 @@ Each project shows:
 - **A picture of its app.** Fabricator draws it from the preview once the app's page has loaded, then again when it's more than half an hour old, and after each publish. Until there's one, the project shows its first letters on its own color, the same as in the app bar.
 - **Its folder**, or for a team app, its team workspace.
 - **How its publish stands**, as a small dot and a word: **Published 2 days ago**, **Changes not published** when the folder changed since the last publish, **Publish failed** (point at it to see why), **Publishing…** or **Not published**.
-- **Open now**, **Running locally** or **Missing** beside its name, when the project is open, its app runs on this computer, or its folder is gone.
+- **Open now**, **Running locally** or **Missing** beside its name, when the project is open, its app runs on this computer, or Fabricator can't find its folder.
 - **Its Rayfin version, with Update**, only when an update is out for it, such as `Rayfin 1.35.1 · Update`: Rayfin's latest release that Fabricator runs on this computer. Select **Update** to open the project and have Copilot update its Rayfin packages, as **Update with Copilot** does. Releases newer than Rayfin's latest, such as previews, are offered only in the status bar. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
 - **When you last opened it**, such as "Opened 3 hours ago", on the right.
 
@@ -131,7 +131,7 @@ While a project is open, you can switch to another one from the app bar.
 1. In the app bar, select the arrow beside the project name.
 2. Under **Recent projects**, select the project you want to open.
 
-The menu lists up to six of your most recently opened projects. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**.
+The menu lists up to six of your most recently opened projects. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**. Point it at the folder you moved it to from **Manage**.
 
 To see every project, select the project name itself, or **All projects** in the menu. The project you had open keeps running behind **Your projects**, and the `Back to <project name>` button returns you to it.
 
@@ -148,6 +148,24 @@ Each recent project has a **Manage** button.
 3. Select **Save**.
 
 Renaming updates Fabricator's project list and the `name:` field in `rayfin/rayfin.yml`.
+
+### Point a project at its folder
+
+When you move a project's folder on your computer, **Your projects** marks it **Missing**. The project stays in the recent list, at the old folder.
+
+1. Select **Manage** on the project card.
+2. **Manage project** shows **Missing** beside the project name, the same mark as in **Recent projects**.
+3. Select **Change folder location** beside the folder path, or, when the project is missing, **Locate** next to **Locate folder**.
+4. Pick the folder the project is in now. Windows opens File Explorer; macOS opens the Finder.
+5. Fabricator remembers that folder. **Missing** goes away in **Manage project** and in **Recent projects**.
+
+The files stay where you put them. Fabricator only updates where it looks.
+
+If the folder doesn't contain `rayfin/rayfin.yml`, you see "That folder is not a Rayfin project (no rayfin/rayfin.yml)." and the recent list stays as it is.
+
+If that folder is already another recent project, Fabricator doesn't add a second entry. You see “That folder is already in your recent projects as "Contoso Expenses".”, with that project's name.
+
+You can change the folder of a project that isn't missing the same way, with **Change folder location** beside its path. A team app's folder comes from its workspace, so **Manage project** doesn't offer this.
 
 ### Export a project
 

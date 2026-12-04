@@ -55,6 +55,9 @@
     "imported": "{{name}} importiert",
     "renameFailed": "Das Projekt konnte nicht umbenannt werden.",
     "renameFailedRetry": "Das Projekt konnte nicht umbenannt werden. Bitte versuche es erneut.",
+    "relocateFailed": "Der Projektordner konnte nicht aktualisiert werden.",
+    "relocatePickFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",
+    "relocateListStale": "Der Ordner wurde aktualisiert, aber die Projektliste wurde nicht aktualisiert.",
     "gone": "Dieses Projekt ist nicht mehr in Fabricator."
   },
   "port": {

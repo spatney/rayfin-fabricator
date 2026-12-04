@@ -99,6 +99,14 @@
       "withApp": "Aus deiner Liste der zuletzt verwendeten Projekte ausblenden. Dateien und die Fabric-App bleiben erhalten.",
       "filesOnly": "Aus deiner Liste der zuletzt verwendeten Projekte ausblenden. Dateien bleiben erhalten."
     },
+    "locate": {
+      "change": "Ordnerpfad ändern",
+      "title": "Ordner suchen",
+      "desc": "Wähle den Ordner, in dem dieses Projekt jetzt liegt. Fabricator merkt sich den neuen Ort und lässt die Dateien, wo sie sind.",
+      "button": "Suchen",
+      "locating": "Suche…",
+      "cantUpdate": "Der Projektordner konnte nicht aktualisiert werden."
+    },
     "team": {
       "title": "Team-App",
       "desc": "Diese App gehört zum Team-Arbeitsbereich <strong>{{team}}</strong>. Dessen Besitzer können sie in den Einstellungen des Arbeitsbereichs für alle entfernen.",
