@@ -300,6 +300,15 @@ pub fn run() {
       commands::tool_maker::tool_maker_export,
       commands::tool_maker::tool_maker_pick_import,
       commands::tool_maker::tool_maker_import,
+      // training data (experiment)
+      commands::training::training_summary,
+      commands::training::training_ratings,
+      commands::training::training_rate,
+      commands::training::training_backfill,
+      commands::training::training_backfill_cancel,
+      commands::training::training_export,
+      commands::training::training_delete_all,
+      commands::training::training_open_folder,
       // doctor
       commands::doctor::doctor_check,
       commands::doctor::doctor_install,

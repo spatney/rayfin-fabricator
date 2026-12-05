@@ -851,6 +851,13 @@ pub struct ExperimentFlags {
   /// among the user's MCP servers when it's off.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub custom_tools: Option<bool>,
+  /// Collect training data: each Build chat turn is recorded as it finishes,
+  /// from its Copilot session's events, with the user's rating, so it can be
+  /// exported as a dataset to fine-tune a smaller model (see
+  /// `services::training`). Opt-in (off by default); turning it off stops
+  /// recording and keeps what was recorded until the user deletes it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub training_data: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -3758,6 +3765,10 @@ pub struct ChatMessage {
   /// What Copilot Fusion chose for an assistant turn, shown under it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub fusion: Option<ChatFusion>,
+  /// The id an assistant turn's events streamed under: what Collect training
+  /// data records the turn by, so the turn can still be rated after a restart.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub turn_id: Option<String>,
 }
 
 /// What Copilot Fusion chose for an assistant turn: the tier it ran at, how it
@@ -4700,6 +4711,7 @@ mod tests {
       migration: None,
       prompt: None,
       fusion: None,
+      turn_id: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -4743,6 +4755,7 @@ mod tests {
       migration: None,
       prompt: None,
       fusion: None,
+      turn_id: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -5471,4 +5484,154 @@ impl std::fmt::Display for LocalCommandError {
       None => f.write_str(&self.message),
     }
   }
+}
+
+/* ----------------------------- training data ----------------------------- */
+
+/// What the Collect training data experiment has recorded (Settings → Training
+/// data).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingSummary {
+  /// Turns that can become examples.
+  pub turns: u32,
+  /// Earlier turns kept only as the history later turns saw.
+  pub context_turns: u32,
+  /// Turns by the model that answered, most first. A turn more than one model
+  /// answered (on Auto) counts for each.
+  pub models: Vec<TrainingModelStats>,
+  /// The recordings' size on disk.
+  pub bytes: u64,
+  /// The folder they're kept in.
+  pub folder: String,
+  /// When the last turn was recorded (RFC 3339).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub last_recorded_at: Option<String>,
+}
+
+/// One model's recorded turns.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingModelStats {
+  pub model: String,
+  pub turns: u32,
+  /// Turns that finished, with no error, stop or time-out.
+  pub finished: u32,
+  pub good: u32,
+  pub bad: u32,
+  /// Tokens its turns read and wrote, as their usage reported them.
+  pub tokens: u64,
+  /// It runs on a server the user runs (Ollama, an OpenAI-compatible server).
+  pub local: bool,
+}
+
+/// The model a dataset is for.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrainingStudent {
+  pub id: String,
+  pub name: String,
+}
+
+/// What to put in an exported dataset.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrainingExportOptions {
+  /// The folder the dataset's own folder goes in.
+  pub folder: String,
+  /// The models whose turns become examples.
+  pub teachers: Vec<String>,
+  /// The model being fine-tuned, when one is picked.
+  pub student: Option<TrainingStudent>,
+  /// Only turns rated good; else every finished turn not rated bad.
+  pub only_good: bool,
+  /// Include the teacher's reasoning summaries.
+  pub reasoning: bool,
+  /// Earlier messages from the chat: `none`, `brief` (requests and replies)
+  /// or `full`.
+  pub history: String,
+  /// Mask secrets, email addresses and the home folder.
+  pub mask: bool,
+  pub skip_work_iq: bool,
+  pub skip_images: bool,
+  /// The share of chats held out for evaluation, in percent (at most 50).
+  pub eval_percent: u32,
+  /// The longest example, in estimated tokens; 0 is no limit.
+  pub max_tokens: u64,
+}
+
+impl Default for TrainingExportOptions {
+  fn default() -> Self {
+    TrainingExportOptions {
+      folder: String::new(),
+      teachers: Vec::new(),
+      student: None,
+      only_good: false,
+      reasoning: true,
+      history: "brief".to_string(),
+      mask: true,
+      skip_work_iq: true,
+      skip_images: true,
+      eval_percent: 10,
+      max_tokens: 128_000,
+    }
+  }
+}
+
+/// Turns an export left out for one reason.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingSkip {
+  /// `notTeacher`, `notFinished`, `ratedBad`, `notRatedGood`, `workIq`,
+  /// `images`, `unreadable`, `noTools`, `studentTools`, `empty` or `tooLong`.
+  pub reason: String,
+  pub count: u32,
+}
+
+/// What an export wrote.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingExportResult {
+  /// The dataset's folder.
+  pub folder: String,
+  pub train: u32,
+  pub eval: u32,
+  /// Estimated tokens across the examples.
+  pub tokens: u64,
+  pub skipped: Vec<TrainingSkip>,
+  /// The student's tools were known, so examples calling others were left out.
+  pub student_tools_checked: bool,
+}
+
+/// How exporting a dataset is going.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingExportProgress {
+  /// Recorded turns looked at so far, of `total`.
+  pub done: u32,
+  pub total: u32,
+}
+
+/// How adding earlier chats is going.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingBackfillProgress {
+  /// Saved sessions looked at so far, of `total`.
+  pub scanned: u32,
+  pub total: u32,
+  /// Turns added so far.
+  pub turns: u32,
+}
+
+/// What adding earlier chats did.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingBackfillResult {
+  /// Chats that had turns to add.
+  pub chats: u32,
+  /// Turns added.
+  pub turns: u32,
+  /// Turns that were already recorded.
+  pub known: u32,
+  pub cancelled: bool,
 }

@@ -35,6 +35,7 @@ import supporting from './locales/en/supporting.json'
 import team from './locales/en/team.json'
 import teamMap from './locales/en/teamMap.json'
 import tools from './locales/en/tools.json'
+import training from './locales/en/training.json'
 import workbench from './locales/en/workbench.json'
 
 export const en = {
@@ -71,6 +72,7 @@ export const en = {
   team,
   teamMap,
   tools,
+  training,
   workbench
 }
 

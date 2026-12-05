@@ -89,6 +89,7 @@ import {
 } from './chat/mentions'
 import { createFileResolver } from './chat/paths'
 import { MessageRow } from './chat/MessageRow'
+import { useTrainingRatings } from './chat/trainingRatings'
 import { tryAgainPrompt } from './chat/prompts'
 import { PickTray } from '../pick/PickTray'
 import type { PickedElement, PickTurn } from '../pick/useTouchUp'
@@ -297,6 +298,8 @@ export default function ChatPanel({
     onDraftChangeRef.current?.(value)
   }, [])
   const [sending, setSending] = useState(false)
+  // Collect training data (an experiment): the turns recorded here, and their ratings.
+  const training = useTrainingRatings(project.id, Boolean(experiments?.trainingData), sending)
   /** A message's picks are being composed (guards double sends). */
   const pickBuildRef = useRef(false)
   const [pickSending, setPickSending] = useState(false)
@@ -1842,6 +1845,10 @@ export default function ChatPanel({
             onResumePlan={onResumePlan}
             onExportPlan={onExportPlan}
             onOpenMention={onOpenMention}
+            trainingRating={
+              m.role === 'assistant' && m.turnId ? training.ratings[m.turnId] : undefined
+            }
+            onRate={training.rate}
           />
         )
       }),
@@ -1862,7 +1869,9 @@ export default function ChatPanel({
       onViewSupportingModel,
       onResumePlan,
       onExportPlan,
-      onOpenMention
+      onOpenMention,
+      training.ratings,
+      training.rate
     ]
   )
 

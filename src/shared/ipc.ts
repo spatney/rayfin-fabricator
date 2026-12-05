@@ -2169,6 +2169,13 @@ export interface ExperimentFlags {
    * made stay among your MCP servers when it's off.
    */
   customTools?: boolean
+  /**
+   * Collect training data: each Build chat turn is recorded as it finishes,
+   * with your rating of it, so it can be exported as a dataset that
+   * fine-tunes a smaller model. Recordings stay on this computer until you
+   * export them; turning it off stops recording and keeps what's recorded.
+   */
+  trainingData?: boolean
 }
 
 /**
@@ -2390,6 +2397,129 @@ export interface ToolImportInput {
   name: string
   env?: McpValueInput[]
   readOnly?: boolean
+}
+
+/** How you rated a recorded chat turn as a training example. */
+export type TrainingRating = 'good' | 'bad'
+
+/** What the Collect training data experiment has recorded (Settings → Training data). */
+export interface TrainingSummary {
+  /** Turns that can become examples. */
+  turns: number
+  /** Earlier turns kept only as the history later turns saw. */
+  contextTurns: number
+  /** Turns by the model that answered, most first (a turn on Auto counts for each model). */
+  models: TrainingModelStats[]
+  /** The recordings' size on disk, in bytes. */
+  bytes: number
+  /** The folder they're kept in. */
+  folder: string
+  /** When the last turn was recorded (ISO 8601). */
+  lastRecordedAt?: string
+}
+
+/** One model's recorded turns. */
+export interface TrainingModelStats {
+  model: string
+  turns: number
+  /** Turns that finished, with no error, stop or time-out. */
+  finished: number
+  good: number
+  bad: number
+  /** Tokens its turns read and wrote, as their usage reported them. */
+  tokens: number
+  /** It runs on a server you run (Ollama, an OpenAI-compatible server). */
+  local: boolean
+}
+
+/** The model a dataset is for. */
+export interface TrainingStudent {
+  id: string
+  name: string
+}
+
+/** Earlier messages from the chat in each example: none, the requests and replies, or all of it. */
+export type TrainingHistory = 'none' | 'brief' | 'full'
+
+/** What to put in an exported dataset. */
+export interface TrainingExportOptions {
+  /** The folder the dataset's own folder goes in. */
+  folder: string
+  /** The models whose turns become examples. */
+  teachers: string[]
+  student?: TrainingStudent
+  /** Only turns rated good; else every finished turn not rated bad. */
+  onlyGood: boolean
+  /** Include the teacher's reasoning summaries. */
+  reasoning: boolean
+  history: TrainingHistory
+  /** Mask secrets, email addresses and your home folder. */
+  mask: boolean
+  skipWorkIq: boolean
+  skipImages: boolean
+  /** The share of chats held out for evaluation, in percent (at most 50). */
+  evalPercent: number
+  /** The longest example, in estimated tokens; 0 is no limit. */
+  maxTokens: number
+}
+
+/** Why an export left turns out. */
+export type TrainingSkipReason =
+  | 'notTeacher'
+  | 'notFinished'
+  | 'ratedBad'
+  | 'notRatedGood'
+  | 'workIq'
+  | 'images'
+  | 'unreadable'
+  | 'noTools'
+  | 'studentTools'
+  | 'empty'
+  | 'tooLong'
+
+export interface TrainingSkip {
+  reason: TrainingSkipReason
+  count: number
+}
+
+/** What an export wrote. */
+export interface TrainingExportResult {
+  /** The dataset's folder. */
+  folder: string
+  train: number
+  eval: number
+  /** Estimated tokens across the examples. */
+  tokens: number
+  skipped: TrainingSkip[]
+  /** The student's tools were known, so examples calling others were left out. */
+  studentToolsChecked: boolean
+}
+
+/** How exporting a dataset is going. */
+export interface TrainingExportProgress {
+  /** Recorded turns looked at so far, of `total`. */
+  done: number
+  total: number
+}
+
+/** How adding earlier chats is going. */
+export interface TrainingBackfillProgress {
+  /** Saved sessions looked at so far, of `total`. */
+  scanned: number
+  total: number
+  /** Turns added so far. */
+  turns: number
+}
+
+/** What adding earlier chats did. */
+export interface TrainingBackfillResult {
+  /** Chats that had turns to add. */
+  chats: number
+  /** Turns added. */
+  turns: number
+  /** Turns that were already recorded. */
+  known: number
+  cancelled: boolean
 }
 
 export interface CreateProjectInput {
@@ -3646,6 +3776,12 @@ export interface ChatMessage {
    * Resume.
    */
   prompt?: string
+  /**
+   * The id an assistant turn's events streamed under. Kept with a finished
+   * turn because Collect training data records the turn by it, so the turn can
+   * still be rated after a restart.
+   */
+  turnId?: string
 }
 
 /** An element a message picked in the preview, as its chip shows it. */
@@ -4316,6 +4452,8 @@ export const IpcChannels = {
   deleteProgress: 'delete:progress',
   zipProgress: 'zip:progress',
   exportOpened: 'export:opened',
+  trainingProgress: 'training:progress',
+  trainingExportProgress: 'training:export-progress',
   appsState: 'apps:state',
   appsLog: 'apps:log',
   appsProgress: 'apps:progress',
@@ -5345,6 +5483,28 @@ export interface RayfinStudioApi {
     pickImport: () => Promise<ToolImportPreview | null>
     /** Add a shared tool you reviewed, once it starts. */
     import: (input: ToolImportInput) => Promise<ToolMadeResult>
+  }
+
+  /**
+   * Training data (the Collect training data experiment): Build chat turns
+   * recorded as they finish, to export as a dataset that fine-tunes a smaller
+   * model. Recordings stay on this computer until you export them.
+   */
+  training: {
+    summary: () => Promise<TrainingSummary>
+    /** The project's recorded turns: each turn id with its rating, '' for none. */
+    ratings: (projectId: string) => Promise<Record<string, TrainingRating | ''>>
+    /** Rate a recorded turn, or clear its rating. False when it wasn't recorded. */
+    rate: (projectId: string, turnId: string, rating: TrainingRating | null) => Promise<boolean>
+    /** Add the turns of your projects' earlier chats (progress on `onProgress`). */
+    backfill: () => Promise<TrainingBackfillResult>
+    cancelBackfill: () => Promise<void>
+    onProgress: (cb: (progress: TrainingBackfillProgress) => void) => () => void
+    /** Write a dataset into a new folder in `options.folder`, and reveal it (progress on `onExportProgress`). */
+    export: (options: TrainingExportOptions) => Promise<TrainingExportResult>
+    onExportProgress: (cb: (progress: TrainingExportProgress) => void) => () => void
+    deleteAll: () => Promise<void>
+    openFolder: () => Promise<void>
   }
 
   /**

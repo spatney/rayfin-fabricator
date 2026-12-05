@@ -279,6 +279,10 @@
     "noNetChange": "最終的な変更はありません。後の編集で前の編集が元に戻されました。",
     "followed_other": "指示<list/>に従いました",
     "copyAnswer": "回答をコピー",
+    "rateGood": "良い例",
+    "rateGoodTitle": "良い例: このターンで小さなモデルをトレーニングします",
+    "rateBad": "悪い例",
+    "rateBadTitle": "悪い例: このターンをトレーニング データから除外します",
     "tryAgainTitle": "最後のメッセージをもう一度実行して、やり直します",
     "durationTitle": "所要時間"
   },

@@ -530,5 +530,13 @@
     "notSavedSaid": "Copilot terminó sin crear la herramienta. Dijo: {{said}}",
     "fileChanged": "El archivo cambió después de que lo revisaras. Vuelve a agregar la herramienta compartida para revisarla tal como está ahora.",
     "nothingToUndo": "No hay ningún cambio que deshacer."
+  },
+  "training": {
+    "folderMissing": "Fabricator no encontró {{folder}}. Elige otra carpeta para los datos de entrenamiento.",
+    "writeFailed": "Fabricator no pudo escribir los datos de entrenamiento ({{error}}).",
+    "saveFailed": "Fabricator no pudo guardar los datos de entrenamiento ({{error}}).",
+    "busy": "Fabricator ya está agregando chats anteriores.",
+    "exportBusy": "Fabricator ya está exportando un conjunto de datos.",
+    "openFailed": "Fabricator no pudo abrir la carpeta de los datos de entrenamiento ({{error}})."
   }
 }

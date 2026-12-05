@@ -292,6 +292,10 @@
     "followed_one": "Followed your instruction <list/>",
     "followed_other": "Followed your instructions <list/>",
     "copyAnswer": "Copy answer",
+    "rateGood": "Good example",
+    "rateGoodTitle": "Good example: train smaller models on this turn",
+    "rateBad": "Bad example",
+    "rateBadTitle": "Bad example: leave this turn out of training data",
     "tryAgainTitle": "Run your last message again for a fresh attempt",
     "durationTitle": "How long this took"
   },

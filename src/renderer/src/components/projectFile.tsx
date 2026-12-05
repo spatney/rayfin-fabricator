@@ -37,7 +37,8 @@ export function ProjectFileProgress({
   label,
   name,
   processed,
-  total
+  total,
+  count
 }: {
   /** What's happening, e.g. "Exporting Sales…". */
   label: string
@@ -45,6 +46,8 @@ export function ProjectFileProgress({
   name: string
   processed: number
   total: number
+  /** How far it's got, in words; the files processed by default. */
+  count?: string
 }): JSX.Element {
   const { t } = useTranslation('projects')
   const percent = total ? Math.max(2, (processed / total) * 100) : 2
@@ -64,7 +67,9 @@ export function ProjectFileProgress({
       >
         <span style={{ width: `${percent}%` }} />
       </span>
-      <span className="project-file-count">{t('file.progress', { processed, count: total })}</span>
+      <span className="project-file-count">
+        {count ?? t('file.progress', { processed, count: total })}
+      </span>
     </div>
   )
 }

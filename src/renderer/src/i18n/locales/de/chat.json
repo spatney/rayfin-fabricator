@@ -292,6 +292,10 @@
     "followed_one": "Deine Anweisung <list/> befolgt",
     "followed_other": "Deine Anweisungen <list/> befolgt",
     "copyAnswer": "Antwort kopieren",
+    "rateGood": "Gutes Beispiel",
+    "rateGoodTitle": "Gutes Beispiel: kleinere Modelle mit diesem Durchgang trainieren",
+    "rateBad": "Schlechtes Beispiel",
+    "rateBadTitle": "Schlechtes Beispiel: diesen Durchgang aus den Trainingsdaten weglassen",
     "tryAgainTitle": "Deine letzte Nachricht für einen neuen Versuch erneut ausführen",
     "durationTitle": "Dauer"
   },

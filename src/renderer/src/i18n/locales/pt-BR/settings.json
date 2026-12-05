@@ -28,6 +28,11 @@
       "desc": "O que o Copilot segue em todo aplicativo que você cria, como “Use o tema do sistema por padrão.”",
       "action": "Editar instruções"
     },
+    "trainingData": {
+      "title": "Dados de treinamento",
+      "desc": "Os turnos do chat gravados para ajustar um modelo menor. Adicione chats anteriores, exporte um conjunto de dados ou exclua-os.",
+      "action": "Gerenciar dados de treinamento"
+    },
     "setup": {
       "title": "Configuração inicial",
       "desc": "Verifique as ferramentas de que o Fabricator precisa e instale as que faltam, como a GitHub CLI.",
@@ -94,6 +99,10 @@
     "customTools": {
       "title": "Criar ferramentas com o Copilot",
       "desc": "Em Servidores MCP, descreva uma ferramenta, e o Copilot a escreve como um servidor MCP que é executado neste computador, como uma que cria imagens com sua chave da OpenAI. Você pode testá-la, alterá-la, ler o código dela e compartilhá-la como um arquivo."
+    },
+    "trainingData": {
+      "title": "Coletar dados de treinamento",
+      "desc": "Grave cada turno do chat, com a sua avaliação, para exportar um conjunto de dados que ajusta um modelo menor, como o Gemma 4, com o trabalho de modelos mais capazes. As gravações ficam neste computador até você exportá-las."
     }
   },
   "about": {

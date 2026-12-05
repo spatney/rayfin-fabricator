@@ -103,6 +103,12 @@ pub fn chats_dir() -> PathBuf {
   data_dir().join("chats")
 }
 
+/// Where the Collect training data experiment keeps recorded chat turns (see
+/// `services::training::store`). Created when the first turn is recorded.
+pub fn training_dir() -> PathBuf {
+  data_dir().join("training-data")
+}
+
 /// Directory holding saved Advisor reports (one JSON file per project).
 pub fn advisor_dir() -> PathBuf {
   let d = data_dir().join("advisor");

@@ -72,19 +72,26 @@ pub fn redact_secrets(text: &str) -> String {
 /// `example.*` domains, such as the local backend's `developer@example.com`,
 /// are nobody's and stay as they are.
 pub fn redact(text: &str) -> String {
+  mask_home(&redact_secrets_and_emails(text), &paths::home_dir())
+}
+
+/// [`redact_secrets`] and email addresses, as [`redact`] masks them, leaving
+/// the home folder to the caller (training data writes a neutral one instead).
+pub fn redact_secrets_and_emails(text: &str) -> String {
   let text = redact_secrets(text);
-  let text = EMAIL.replace_all(&text, |c: &regex::Captures| {
-    let domain = c[1].to_ascii_lowercase();
-    let reserved = ["example.com", "example.org", "example.net"]
-      .iter()
-      .any(|d| domain == *d || domain.ends_with(&format!(".{d}")));
-    if reserved {
-      c[0].to_string()
-    } else {
-      format!("***@{}", &c[1])
-    }
-  });
-  mask_home(&text, &paths::home_dir())
+  EMAIL
+    .replace_all(&text, |c: &regex::Captures| {
+      let domain = c[1].to_ascii_lowercase();
+      let reserved = ["example.com", "example.org", "example.net"]
+        .iter()
+        .any(|d| domain == *d || domain.ends_with(&format!(".{d}")));
+      if reserved {
+        c[0].to_string()
+      } else {
+        format!("***@{}", &c[1])
+      }
+    })
+    .into_owned()
 }
 
 /// `text` with the home folder written as `~`, also where it appears with its

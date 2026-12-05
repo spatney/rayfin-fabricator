@@ -53,6 +53,10 @@ To stop using them, delete the text and select **Save**.
 > [!TIP]
 > Custom instructions suit short rules that fit every app. For longer guidance that only some requests need, such as your brand guidelines, add a [custom skill](/docs/build/skills#add-a-custom-skill): Copilot reads a skill when a request calls for it.
 
+## Training data
+
+**Training data** is under **General** while the **Collect training data** experiment is on. Select **Manage training data** to see the chat turns recorded for each model, add your earlier chats, export a dataset to fine-tune a smaller model, or delete the recordings. See [Collect training data](/docs/build/training-data).
+
 ## Theme
 
 **Theme** controls the app's color theme.
@@ -129,7 +133,7 @@ When **Full diagnostics** is on, Fabricator also captures prompts, responses, an
 
 ## Experiments
 
-**Experiments** is collapsed by default. It says "These features are experimental and off by default. They may be unstable, change, or be removed in a future update." It lists **Team workspaces**, **Migrate Power BI reports**, **Work IQ** and **Make tools with Copilot**.
+**Experiments** is collapsed by default. It says "These features are experimental and off by default. They may be unstable, change, or be removed in a future update." It lists **Team workspaces**, **Migrate Power BI reports**, **Work IQ**, **Make tools with Copilot** and **Collect training data**.
 
 ### Team workspaces
 
@@ -158,6 +162,13 @@ When **Full diagnostics** is on, Fabricator also captures prompts, responses, an
 
 > [!WARNING]
 > Making tools with Copilot is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a future update.
+
+### Collect training data
+
+**Collect training data** records each turn of your apps' chats when it finishes, whichever model ran it, so you can export a dataset that fine-tunes a smaller model, such as Gemma 4, on the work of stronger ones. While it's on, a recorded turn shows **Good example** and **Bad example**, and **Training data** appears under **General**. The recordings stay on this computer until you export them. Turning the experiment off stops recording and keeps what's recorded. See [Collect training data](/docs/build/training-data).
+
+> [!WARNING]
+> Collecting training data is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a future update.
 
 
 ## Publish after each chat turn
