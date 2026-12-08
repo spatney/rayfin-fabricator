@@ -3560,6 +3560,17 @@ button.thinking-head:hover {
   color: var(--ok);
 }
 
+/* Good example and Bad example: rating a turn Collect training data recorded. */
+.turn-action.turn-rate {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.turn-action.turn-rate[aria-pressed='true'] {
+  color: var(--accent);
+}
+
 .copy-btn.msg-meta-copy {
   width: 22px;
   height: 22px;

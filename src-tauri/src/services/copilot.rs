@@ -1478,6 +1478,27 @@ impl CopilotManager {
     Err(t!("services.copilot.modelsFailed", error = last_err))
   }
 
+  /// The runtime's built-in tools for `model`, with its model-specific
+  /// overrides, as a session's tool metadata gives them (`name`,
+  /// `description`, `input_schema`): for training data recorded without the
+  /// tools its model was offered.
+  pub async fn builtin_tools(&self, model: &str) -> Result<Vec<Value>, String> {
+    let client = {
+      let mut engine = self.engine.lock().await;
+      self.check_available()?;
+      engine.ensure_client().await?
+    };
+    let request = github_copilot_sdk::rpc::ToolsListRequest { model: Some(model.to_string()), ..Default::default() };
+    let listed = client.rpc().tools().list(request).await.map_err(|e| e.to_string())?;
+    Ok(
+      listed
+        .tools
+        .into_iter()
+        .map(|t| serde_json::json!({ "name": t.name, "description": t.description, "input_schema": t.parameters }))
+        .collect(),
+    )
+  }
+
   /// What Auto can optimize for, for the signed-in account. Copilot only lists
   /// it per session, so this reads it from a short-lived one, then deletes that
   /// session so the probe leaves nothing in Copilot's saved sessions. `None`

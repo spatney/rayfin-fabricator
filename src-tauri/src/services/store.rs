@@ -41,6 +41,7 @@ fn default_flags() -> ExperimentFlags {
     report_migration: Some(false),
     work_iq: Some(false),
     custom_tools: Some(false),
+    training_data: Some(false),
   }
 }
 
@@ -195,7 +196,7 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   if let Some(v) = patch.report_migration { current.report_migration = Some(v); }
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
   if let Some(v) = patch.custom_tools { current.custom_tools = Some(v); }
-
+  if let Some(v) = patch.training_data { current.training_data = Some(v); }
 }
 
 /// Each provider's models and the ones shown in the model pickers.
@@ -244,6 +245,11 @@ pub fn report_migration_enabled() -> bool {
 /// True when the Make tools with Copilot experiment is on.
 pub fn custom_tools_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.custom_tools).unwrap_or(false))
+}
+
+/// True when the Collect training data experiment is on.
+pub fn training_data_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.training_data).unwrap_or(false))
 }
 
 
@@ -538,6 +544,18 @@ mod tests {
     assert_eq!(
       serde_json::to_value(flags.unwrap()).unwrap(),
       serde_json::json!({"reportMigration":true,"workIq":true})
+    );
+  }
+
+  #[test]
+  fn training_data_flag_merges_and_defaults_off() {
+    assert_eq!(default_settings().experiments.unwrap().training_data, Some(false));
+    let mut flags: Option<ExperimentFlags> =
+      Some(serde_json::from_value(serde_json::json!({"customTools":true})).unwrap());
+    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"trainingData":true})).unwrap());
+    assert_eq!(
+      serde_json::to_value(flags.unwrap()).unwrap(),
+      serde_json::json!({"customTools":true,"trainingData":true})
     );
   }
 

@@ -52,6 +52,8 @@ import type {
   TeamResourceRequest,
   TeamSessionStatus,
   ToolStatus,
+  TrainingModelStats,
+  TrainingSummary,
   WorkspaceDataItem,
   WorkspaceModel
 } from '@shared/ipc'
@@ -89,6 +91,7 @@ import MigrationCard from './components/migrate/MigrationCard'
 import AppGalleryView from './components/gallery/AppGalleryView'
 import { SupportingReviewCard } from './components/supporting/SupportingReviewCard'
 import McpServersModal from './components/mcp/McpServersModal'
+import TrainingDataModal from './components/training/TrainingDataModal'
 import Spotlight from './components/spotlight/Spotlight'
 import { workbenchSearch } from './components/spotlight/workbenchSearch'
 import type { DataSource } from './fabricData'
@@ -224,6 +227,34 @@ const sampleModels: CopilotModel[] = [
   keyModel('anthropic', 'Anthropic', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', 'Anthropic'),
   keyModel('openai', 'OpenAI', 'gpt-6-astra', 'GPT-6 Astra', 'OpenAI')
 ]
+
+/** Gemma 4 in Ollama on the sample user's computer, as Ollama names it. */
+const ollamaGemma = keyModel('ollama', 'Ollama', 'gemma4:latest', 'gemma4:latest', 'Google')
+
+/** A model's turns in the sample recordings: how many, finished, rated good and rated bad. */
+const recorded = (
+  model: string,
+  [turns, finished, good, bad]: [number, number, number, number],
+  local = false
+): TrainingModelStats => ({ model, turns, finished, good, bad, tokens: turns * 170_000, local })
+
+/**
+ * What the sample user recorded with Collect training data: Copilot's models teaching, and
+ * Gemma 4 in Ollama, the model they fine-tune.
+ */
+const sampleTraining: TrainingSummary = {
+  turns: 412,
+  contextTurns: 37,
+  models: [
+    recorded('claude-opus-5.5', [236, 221, 58, 7]),
+    recorded('claude-sonnet-5.5', [104, 97, 21, 4]),
+    recorded('gpt-6.1-sol', [45, 41, 9, 2]),
+    recorded(ollamaGemma.id, [27, 19, 3, 6], true)
+  ],
+  bytes: 48_300_000,
+  folder: 'C:\\Users\\avery\\AppData\\Roaming\\Rayfin Fabricator\\training-data',
+  lastRecordedAt: new Date(Date.now() - 20 * 60_000).toISOString()
+}
 
 /** A model an Anthropic key can use, as Accounts lists it. */
 const anthropicModel = (id: string, name: string, recommended: boolean, created: number): ByokModelInfo => ({
@@ -1553,7 +1584,8 @@ function installApi(): void {
     openExternal: ok(undefined),
     // The model pickers' lists: Copilot's models, then the ones on your own API keys.
     chat: {
-      listModels: ok(sampleModels),
+      // The training data shot's student, Gemma 4, runs in Ollama.
+      listModels: ok(SHOT === 'training-data' ? [...sampleModels, ollamaGemma] : sampleModels),
       // Auto's "Optimized for" choices come from Copilot, per account; the sample has none.
       autoTiers: ok(null)
     },
@@ -1711,6 +1743,10 @@ function installApi(): void {
       cancel: ok(undefined),
       onEvent: () => () => {},
       ask: ok({ text: '', actions: [], citations: [], elapsedMs: 0 })
+    },
+    // Collect training data: what the sample user recorded.
+    training: {
+      summary: ok(sampleTraining)
     }
   }
   const fallback = (target: Record<string, unknown>): unknown =>
@@ -3115,6 +3151,13 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       return <SettingsShot />
     case 'settings-experiments':
       return <SettingsShot experiments />
+    case 'training-data':
+      // What the sample user recorded, with Copilot's models picked as teachers.
+      return (
+        <Unfocused>
+          <TrainingDataModal onClose={noop} />
+        </Unfocused>
+      )
     case 'chat-defaults':
       // The sample user's new apps start on Claude Opus 5.5 with Fabric IQ and Charts on.
       return (

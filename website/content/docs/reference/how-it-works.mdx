@@ -153,6 +153,24 @@ While an app's chat has **Supporting items** on, its session gets two of Fabrica
 
 Every Build chat's permission policy turns down shell commands that create, change or delete Fabric or Power BI items directly, such as `az rest`, `curl` or `Invoke-RestMethod` requests that write to their APIs, `azcopy` or `az storage` commands that write files to OneLake, or the Fabric CLI's commands that change things. Requests that only read are allowed.
 
+## Training data
+
+With the **Collect training data** experiment on, Fabricator records each Build chat turn when it finishes, in the background. It reads the turn from the chat's Copilot session: its saved events, from your message to the end of the turn, and the tools the session offers the model, with their JSON Schema. It keeps your messages as the model saw them, the model's replies with their tool calls and reasoning summaries, each tool's result, the context Copilot added, such as a skill's instructions, and the system prompt the turn ran with. It leaves out permission prompts, telemetry, encrypted reasoning and image bytes. The turns are in `training-data/` in the [app data folder](/docs/reference/files#app-data-folder): an index with each turn's models, outcome and rating, each turn's events compressed, and the system prompts and tool lists that many turns share, kept once.
+
+**Add earlier chats** reads the same events from the chats Copilot saved in `.copilot/session-state` in your home folder: the ones that ran in one of your projects' folders, split at your messages that start with Fabricator's note on how the app's changes go live. The sessions Fabricator opens for other work, such as starter suggestions or commit messages, don't carry the note. Saved chats don't keep the tools their model was offered, so an export gives those turns the tools a recorded turn of the same models was offered, or else the Copilot engine's built-in tools for the model, with Fabricator's own.
+
+An export writes one example per line of `train.jsonl` and `eval.jsonl`:
+
+```json title="train.jsonl"
+{"messages": [{"role": "system", "content": "…"}, {"role": "user", "content": "…"}, {"role": "assistant", "content": "", "reasoning_content": "…", "tool_calls": [{"id": "toolu_01…", "type": "function", "function": {"name": "view", "arguments": {"path": "…"}}}]}, {"role": "tool", "tool_call_id": "toolu_01…", "name": "view", "content": "…"}, {"role": "assistant", "content": "…"}], "tools": [{"type": "function", "function": {"name": "view", "description": "…", "parameters": {"type": "object"}}}]}
+```
+
+- The system prompt's `<model_information>` names the student you picked, as the student's own chats name it, or is left out.
+- Context Copilot added comes as a `user` message after the results of the calls that brought it. A tool call's arguments are always an object: a tool that takes free-form text gets `{"input": "…"}`, because chat templates such as Gemma 4's refuse a string.
+- Earlier turns of the chat come first, and their answers carry `"weight": 0`. **Requests and replies** keeps each earlier turn's requests and final reply; **Everything** keeps its calls and results too. The history starts after the chat last compacted its history, with the compaction's summary as a `user` message.
+- An answer with neither text nor a tool call, the prompt that asks a model to go on, a message sent again after it failed, and calls that never got a result are left out. A turn whose chat compacted its history partway through ends where it compacted.
+- All the examples from one chat go to the same file, chosen by a hash of its session.
+
 ## What runs on your computer
 
 Fabricator stores settings, project lists, chat history, Advisor state, logs, and diagnostics exports under the app data folder. Your Rayfin apps live in the workspace folder, which defaults to `RayfinProjects` in your home directory. The logs folder also keeps each project's local backend output, and each app's local data lives in its project's `.rayfin-local/` folder. See [Files and folders](/docs/reference/files).

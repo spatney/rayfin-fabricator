@@ -34,6 +34,12 @@ pub const ZIP_PROGRESS: &str = "zip:progress";
 /// Event name for an exported project the system asked Fabricator to open (matches
 /// `IpcChannels.exportOpened`).
 pub const EXPORT_OPENED: &str = "export:opened";
+/// Event name for adding earlier chats to the training data (matches
+/// `IpcChannels.trainingProgress`).
+pub const TRAINING_PROGRESS: &str = "training:progress";
+/// Event name for exporting a training dataset (matches
+/// `IpcChannels.trainingExportProgress`).
+pub const TRAINING_EXPORT_PROGRESS: &str = "training:export-progress";
 
 /// How long buffered output is held before a batched `proc:log` is emitted. A
 /// couple of frames: long enough to collapse a burst of small reads into one

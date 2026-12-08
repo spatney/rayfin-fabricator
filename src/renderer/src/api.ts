@@ -64,6 +64,10 @@ import {
   type ToolId,
   type ToolImportInput,
   type ToolMakerEvent,
+  type TrainingBackfillProgress,
+  type TrainingExportOptions,
+  type TrainingExportProgress,
+  type TrainingRating,
   type UpdateProgress,
   type ZipProgressEvent
 } from '@shared/ipc'
@@ -588,6 +592,21 @@ export const api: RayfinStudioApi = {
     export: (id: string) => invoke('tool_maker_export', { id }),
     pickImport: () => invoke('tool_maker_pick_import'),
     import: (input: ToolImportInput) => invoke('tool_maker_import', { input })
+  },
+
+  training: {
+    summary: () => invoke('training_summary'),
+    ratings: (projectId: string) => invoke('training_ratings', { projectId }),
+    rate: (projectId: string, turnId: string, rating: TrainingRating | null) =>
+      invoke('training_rate', { projectId, turnId, rating }),
+    backfill: () => invoke('training_backfill'),
+    cancelBackfill: () => invoke('training_backfill_cancel'),
+    onProgress: (cb) => subscribe<TrainingBackfillProgress>(IpcChannels.trainingProgress, cb),
+    export: (options: TrainingExportOptions) => invoke('training_export', { options }),
+    onExportProgress: (cb) =>
+      subscribe<TrainingExportProgress>(IpcChannels.trainingExportProgress, cb),
+    deleteAll: () => invoke('training_delete_all'),
+    openFolder: () => invoke('training_open_folder')
   },
 
   preview: {

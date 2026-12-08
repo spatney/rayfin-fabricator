@@ -530,5 +530,13 @@
     "notSavedSaid": "Copilot finished without making the tool. It said: {{said}}",
     "fileChanged": "The file changed after you reviewed it. Add the shared tool again to review it as it is now.",
     "nothingToUndo": "There's no change to undo."
+  },
+  "training": {
+    "folderMissing": "Fabricator couldn't find {{folder}}. Pick another folder for the training data.",
+    "writeFailed": "Fabricator couldn't write the training data ({{error}}).",
+    "saveFailed": "Fabricator couldn't save the training data ({{error}}).",
+    "busy": "Fabricator is already adding earlier chats.",
+    "exportBusy": "Fabricator is already exporting a dataset.",
+    "openFailed": "Fabricator couldn't open the training data folder ({{error}})."
   }
 }

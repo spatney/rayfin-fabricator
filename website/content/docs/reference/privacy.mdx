@@ -67,6 +67,10 @@ Diagnostics are local files until you choose to share them. **Export diagnostics
 
 By default, chat diagnostics contain metadata only. If you turn on **Full diagnostics**, Fabricator also saves prompts, responses, and tool output locally for each chat turn. Text fields are truncated. Full diagnostics are meant for bug reports where metadata is not enough.
 
+## Training data stays on your device
+
+With the **Collect training data** experiment on, Fabricator records each turn of your apps' chats on this computer: your messages, the system prompt Copilot ran with, the model's replies and reasoning summaries, and what its tools returned, including what Fabric IQ, Work IQ and MCP servers found. **Add earlier chats** reads the chats Copilot saved on this computer. Fabricator never sends the recordings anywhere. An export writes them to a folder you choose, and you decide what to do with it. Masking secrets, email addresses and your home folder is on unless you turn it off, and turns that used Work IQ are left out unless you include them. See [Collect training data](/docs/build/training-data).
+
 ## Chat content goes to GitHub Copilot
 
 When you chat, Fabricator sends your request and relevant project context to GitHub Copilot because Copilot is the agent doing the work. That traffic is governed by GitHub's Copilot terms and policies for your account.

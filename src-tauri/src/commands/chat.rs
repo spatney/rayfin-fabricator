@@ -42,6 +42,7 @@ use crate::services::exec::CancelToken;
 use crate::services::iq::{self, IqConfig};
 use crate::services::mcp::{self, McpServers};
 use crate::services::store;
+use crate::services::training;
 use crate::services::usage;
 use crate::state::{AppState, TurnRoute};
 use crate::types::{
@@ -355,6 +356,10 @@ struct TurnCtx {
   tool_calls: Vec<ToolCallAcc>,
   /// Reconstructed assistant response text (full-diagnostics mode only).
   response: Option<String>,
+  /// The id of the event of the user's message that started the turn (the
+  /// main agent's first `user.message`), so the turn can be found among its
+  /// session's events (Collect training data).
+  first_event_id: Option<String>,
   /// Count of dropped events reported by the subscription (stream lag).
   lagged_events: u64,
   /// True if the event stream closed before a terminal state.
@@ -420,6 +425,7 @@ impl TurnCtx {
       capture_full,
       tool_calls: vec![],
       response: None,
+      first_event_id: None,
       lagged_events: 0,
       stream_closed: false,
       ended_empty: false,
@@ -1388,6 +1394,12 @@ pub(crate) async fn run_turn(
                   emit_plan_todos(&session, &app, &project_id, &turn_id).await;
                   todos_dirty = false;
                 }
+                if ctx.first_event_id.is_none()
+                  && ev.event_type == "user.message"
+                  && ev.agent_id.as_deref().is_none_or(str::is_empty)
+                {
+                  ctx.first_event_id = Some(ev.id.clone());
+                }
                 let mut sink = |e: ChatEvent| emit_chat_event(&app, &project_id, &turn_id, e);
                 if let Flow::Stop = route_event(ev.agent_id.as_deref(), &ev.event_type, &ev.data, &mut sink, &mut ctx) {
                   return DrainEnd::Finished;
@@ -1533,6 +1545,31 @@ pub(crate) async fn run_turn(
     send_error.clone().or_else(|| ctx.errored.clone()),
     &ctx,
   );
+
+  // Collect training data (an experiment): record the turn from its session's
+  // events, in the background, so the chat never waits on it.
+  if store::training_data_enabled() && send_error.is_none() && !ctx.stream_closed {
+    if let Some(first_event_id) = ctx.first_event_id.clone() {
+      let mut plugins = project.plugins.clone();
+      if supporting_items {
+        plugins.push(crate::services::supporting_items::PLUGIN.to_string());
+      }
+      let turn = training::capture::LiveTurn {
+        project_id: project_id.clone(),
+        project_name: project.name.clone(),
+        turn_id: turn_id.clone(),
+        session_id: session.id().as_str().to_string(),
+        first_event_id,
+        outcome: outcome.to_string(),
+        attempts: attempt,
+        mode: mode.clone(),
+        requested_model: project.model.clone(),
+        effort: project.effort.clone(),
+        plugins,
+      };
+      tokio::spawn(training::capture::capture(session.clone(), turn));
+    }
+  }
 
   if let Some(e) = send_error {
     emit_chat_event(&app, &project_id, &turn_id, ChatEvent::Error { text: e.clone() });

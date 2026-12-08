@@ -47,6 +47,7 @@ import SettingsModal from '../components/SettingsModal'
 import McpServersModal from '../components/mcp/McpServersModal'
 import ChatDefaultsModal from '../components/ChatDefaultsModal'
 import CustomInstructionsModal from '../components/CustomInstructionsModal'
+import TrainingDataModal from '../components/training/TrainingDataModal'
 import { applyUiScale, UI_SCALES } from '../theme'
 import ChatPanel, { type UIChatMessage, type OutboundPrompt } from '../components/ChatPanel'
 import { segmentsForStorage, segmentsFromStorage } from '../components/chat/storage'
@@ -201,8 +202,8 @@ function toUi(m: ChatMessage): UIChatMessage {
   }
 }
 
-/** Strip transient fields (turnId, pending) before persisting to disk. A turn
- *  that's still pending at persist time was interrupted (the app closed mid-turn);
+/** Strip transient fields (pending) before persisting to disk. A turn that's
+ *  still pending at persist time was interrupted (the app closed mid-turn);
  *  mark it so the next launch can offer to resume it. An already-interrupted turn
  *  keeps the marker until it's resumed (which removes the message). */
 function toStored(messages: UIChatMessage[]): ChatMessage[] {
@@ -229,7 +230,8 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
       files,
       migration,
       prompt,
-      fusion
+      fusion,
+      turnId
     }) => {
       const cutOff = (role === 'assistant' && pending) || interrupted
       return {
@@ -267,7 +269,9 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         files,
         migration,
         prompt,
-        fusion
+        fusion,
+        // A finished assistant turn keeps its id: Collect training data rates it by it.
+        turnId: role === 'assistant' && !cutOff ? turnId : undefined
       }
     }
   )
@@ -384,6 +388,8 @@ export default function Workbench({
   const [showChatDefaults, setShowChatDefaults] = useState(false)
   /** Custom instructions, opened from Settings or Search. */
   const [showCustomInstructions, setShowCustomInstructions] = useState(false)
+  /** Training data (the Collect training data experiment), opened from Settings. */
+  const [showTrainingData, setShowTrainingData] = useState(false)
   /** The full-screen Help assistant, opened from the status bar or Ctrl/Cmd+J. */
   const [showHelp, setShowHelp] = useState(false)
   /** What Help was opened to ask, such as why a deploy failed. */
@@ -3895,6 +3901,10 @@ export default function Workbench({
             setShowSettings(false)
             setShowCustomInstructions(true)
           }}
+          onManageTrainingData={() => {
+            setShowSettings(false)
+            setShowTrainingData(true)
+          }}
           onReviewSetup={() => {
             setShowSettings(false)
             onReviewSetup()
@@ -3926,6 +3936,8 @@ export default function Workbench({
           onClose={() => setShowCustomInstructions(false)}
         />
       )}
+
+      {showTrainingData && <TrainingDataModal onClose={() => setShowTrainingData(false)} />}
 
       {mcpDialog && (
         <McpServersModal

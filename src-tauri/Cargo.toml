@@ -1,6 +1,6 @@
 [package]
 name = "rayfin-fabricator"
-version = "1.69.0"
+version = "1.70.0"
 description = "Fabricator — a desktop app for building Rayfin apps via chat, wrapping the GitHub Copilot CLI and the Rayfin CLI."
 authors = ["Fabricator"]
 license = "MIT"
@@ -76,6 +76,9 @@ anyhow = "1"
 # Extract user-uploaded custom-skill `.zip` bundles (see commands/custom_skills.rs).
 # `enclosed_name()` is used on entries to guard against zip-slip path traversal.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Gzip for recorded training data (services/training). Already in the tree through
+# `zip`'s deflate support, so no new crates.
+flate2 = "1"
 # Decode an installed app's icon for its window (services/apps). Already in the tree
 # through Tauri's build tooling, so no new crates.
 png = "0.18"

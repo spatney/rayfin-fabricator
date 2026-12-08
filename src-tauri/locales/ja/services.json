@@ -524,5 +524,13 @@
     "notSavedSaid": "Copilot はツールを作成せずに終了しました。Copilot の回答: {{said}}",
     "fileChanged": "確認した後にファイルが変更されました。現在の内容を確認するには、共有されたツールをもう一度追加してください。",
     "nothingToUndo": "元に戻せる変更はありません。"
+  },
+  "training": {
+    "folderMissing": "Fabricator は {{folder}} を見つけられませんでした。トレーニング データ用に別のフォルダーを選んでください。",
+    "writeFailed": "Fabricator はトレーニング データを書き込めませんでした ({{error}})。",
+    "saveFailed": "Fabricator はトレーニング データを保存できませんでした ({{error}})。",
+    "busy": "Fabricator は以前のチャットをすでに追加しています。",
+    "exportBusy": "Fabricator はすでにデータセットをエクスポートしています。",
+    "openFailed": "Fabricator はトレーニング データのフォルダーを開けませんでした ({{error}})。"
   }
 }

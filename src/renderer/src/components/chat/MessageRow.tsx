@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, type JSX } from 'react'
-import type { SupportingReviewItem, SupportingWorkspace } from '@shared/ipc'
+import type { SupportingReviewItem, SupportingWorkspace, TrainingRating } from '@shared/ipc'
 import { useTranslation } from '../../i18n'
 import { SentPicks, pickShotIndexes } from '../../pick/PickTray'
 import { AdvisorFixSummary } from '../advisor/AdvisorFixSummary'
@@ -130,7 +130,9 @@ export const MessageRow = memo(function MessageRow({
   onViewSupportingModel,
   onResumePlan,
   onExportPlan,
-  onOpenMention
+  onOpenMention,
+  trainingRating,
+  onRate
 }: {
   message: UIChatMessage
   projectName: string
@@ -173,6 +175,12 @@ export const MessageRow = memo(function MessageRow({
   ) => void
   onExportPlan: (msgId: string, content: string) => Promise<void> | void
   onOpenMention?: (ref: string) => void
+  /**
+   * (Assistant turns Collect training data recorded) how the turn is rated as
+   * a training example, '' for not yet; absent when it wasn't recorded.
+   */
+  trainingRating?: TrainingRating | ''
+  onRate?: (turnId: string, rating: TrainingRating | null) => void
 }): JSX.Element {
   const { t } = useTranslation('chat')
   const answerQuestion = useCallback(
@@ -186,6 +194,13 @@ export const MessageRow = memo(function MessageRow({
     [onResolveSupporting, m.id]
   )
   const tryAgain = useCallback(() => onTryAgain(m.id), [onTryAgain, m.id])
+  const turnId = m.turnId
+  const rate = useCallback(
+    (rating: TrainingRating | null) => {
+      if (turnId) onRate?.(turnId, rating)
+    },
+    [onRate, turnId]
+  )
   // Questions the feed already docks in place (via a `'question'` segment) are
   // rendered there; anything left over — legacy turns persisted before segment
   // anchoring — still falls back to a block at the end of the turn.
@@ -287,6 +302,8 @@ export const MessageRow = memo(function MessageRow({
             message={m}
             projectPath={projectPath}
             latest={latest}
+            rating={turnId ? trainingRating : undefined}
+            onRate={onRate ? rate : undefined}
             onOpenFile={onOpenMention}
             onTryAgain={canTryAgain ? tryAgain : undefined}
           />

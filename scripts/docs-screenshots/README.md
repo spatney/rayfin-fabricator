@@ -169,8 +169,8 @@ This copies `harness/` into the checkout's `src/renderer`, serves it with Vite o
 1437, captures each `?shot=` with headless Edge in both themes (`&theme=light` for the light
 one), then removes the copied files. Add a shot by adding a case to
 `harness/docs-harness.tsx`. `setup` and `help` are framed in a shorter window (760 and 680
-px high), `settings-experiments`, `chat-defaults` and `supporting-items` in a taller one
-(1000 px) so the whole dialog or view fits;
+px high), `settings-experiments`, `training-data`, `chat-defaults` and `supporting-items` in a
+taller one (1000 px) so the whole dialog or view fits;
 the script picks that height for them unless you pass `-Height`.
 
 ## 4. Optimize and place
@@ -212,6 +212,7 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `advisor-finding` | live | `99,191,857,534` |
 | `settings` | harness | `410,40,620,820` |
 | `settings-experiments` | harness, taller window (picked by the script) | `410,40,620,920` |
+| `training-data` | harness, taller window (picked by the script) | `410,40,620,920` |
 | `supporting-review` | harness | `346,240,748,420` |
 | `supporting-items` | harness | `0,0,1440,935` |
 | `chat-defaults` | harness, taller window (picked by the script) | `410,61,620,878` |
