@@ -422,7 +422,7 @@
     "folderGone": "Essa pasta não existe mais.",
     "notRayfinProject": "Essa pasta não é um projeto Rayfin (não tem rayfin/rayfin.yml).",
     "chooseFolder": "Escolha uma pasta de projeto.",
-    "alreadyRecent": "Essa pasta já está nos seus projetos recentes como \"{{name}}\".",
+    "alreadyRecent": "Essa pasta já está nos seus projetos recentes como “{{name}}”.",
     "teamFolder": "A pasta de um aplicativo de equipe vem do workspace dele.",
     "noLongerRayfinProject": "Essa pasta não é mais um projeto Rayfin (não tem rayfin/rayfin.yml).",
     "cantTrash": "Não foi possível mover a pasta para a lixeira: {{error}}",

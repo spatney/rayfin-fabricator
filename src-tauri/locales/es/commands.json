@@ -422,7 +422,7 @@
     "folderGone": "Esa carpeta ya no existe.",
     "notRayfinProject": "Esa carpeta no es un proyecto de Rayfin (no tiene rayfin/rayfin.yml).",
     "chooseFolder": "Elige una carpeta de proyecto.",
-    "alreadyRecent": "Esa carpeta ya está en tus proyectos recientes como \"{{name}}\".",
+    "alreadyRecent": "Esa carpeta ya está en tus proyectos recientes como “{{name}}”.",
     "teamFolder": "La carpeta de una aplicación de equipo viene de su área de trabajo.",
     "noLongerRayfinProject": "Esa carpeta ya no es un proyecto de Rayfin (no tiene rayfin/rayfin.yml).",
     "cantTrash": "No se pudo mover la carpeta a la papelera: {{error}}",

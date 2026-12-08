@@ -422,7 +422,7 @@
     "folderGone": "Dieser Ordner existiert nicht mehr.",
     "notRayfinProject": "Dieser Ordner ist kein Rayfin-Projekt (keine rayfin/rayfin.yml).",
     "chooseFolder": "Wähle einen Projektordner.",
-    "alreadyRecent": "Dieser Ordner ist bereits in deinen zuletzt verwendeten Projekten als \"{{name}}\".",
+    "alreadyRecent": "Dieser Ordner ist bereits in deinen zuletzt verwendeten Projekten als „{{name}}“.",
     "teamFolder": "Der Ordner einer Team-App kommt aus ihrem Arbeitsbereich.",
     "noLongerRayfinProject": "Dieser Ordner ist kein Rayfin-Projekt mehr (keine rayfin/rayfin.yml).",
     "cantTrash": "Der Ordner konnte nicht in den Papierkorb verschoben werden: {{error}}",

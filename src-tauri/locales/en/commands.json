@@ -422,7 +422,7 @@
     "folderGone": "That folder no longer exists.",
     "notRayfinProject": "That folder is not a Rayfin project (no rayfin/rayfin.yml).",
     "chooseFolder": "Choose a project folder.",
-    "alreadyRecent": "That folder is already in your recent projects as \"{{name}}\".",
+    "alreadyRecent": "That folder is already in your recent projects as “{{name}}”.",
     "teamFolder": "A team app's folder comes from its workspace.",
     "noLongerRayfinProject": "That folder is no longer a Rayfin project (no rayfin/rayfin.yml).",
     "cantTrash": "Couldn't move the folder to trash: {{error}}",

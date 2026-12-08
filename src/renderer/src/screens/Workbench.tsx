@@ -2285,9 +2285,16 @@ export default function Workbench({
       const result = await window.api.projects.relocate(p.id, picked)
       if (!result.ok || !result.project) return result.error ?? t('project.relocateFailed')
       updated = result.project
-      setManagingProject(updated)
     } catch (reason) {
       return errorMessage(reason, t('project.relocateFailed'))
+    }
+    setManagingProject(updated)
+    if (updated.path !== p.path) {
+      // The core stopped what ran in the old folder. Its live preview stops too,
+      // and an open project closes, so it opens again from the new folder.
+      stopDevServer(p.id)
+      terminalStore.forget(p.id)
+      await closeIfOpen(p.id)
     }
     try {
       const next = await window.api.projects.state()

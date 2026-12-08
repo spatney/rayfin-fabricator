@@ -185,8 +185,13 @@ pub async fn projects_rename(id: String, name: String) -> ProjectActionResult {
 
 /// Point a recent project at the folder it lives in now.
 #[tauri::command]
-pub async fn projects_relocate(app: AppHandle, id: String, path: String) -> ProjectActionResult {
-  crate::commands::projects_impl::relocate_project(&app, id, path).await
+pub async fn projects_relocate(
+  app: AppHandle,
+  state: State<'_, AppState>,
+  id: String,
+  path: String,
+) -> Result<ProjectActionResult, String> {
+  Ok(crate::commands::projects_impl::relocate_project(&app, state.inner(), id, path).await)
 }
 
 #[tauri::command]

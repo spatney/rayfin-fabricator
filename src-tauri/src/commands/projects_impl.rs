@@ -884,7 +884,9 @@ fn relocation_path(
 /// Point a recent project at a different folder. The folder must be a Rayfin
 /// project, and it must not already be another recent project. The project's
 /// id, name and chat stay; only the stored path changes. Files are not moved.
-pub async fn relocate_project(app: &AppHandle, id: String, path: String) -> ProjectActionResult {
+/// What Fabricator runs in the old folder stops first, and while the path
+/// changes no turn, publish or export can start.
+pub async fn relocate_project(app: &AppHandle, state: &AppState, id: String, path: String) -> ProjectActionResult {
   let Some(project) = store::find_project(&id) else {
     return err(t!("commands.shared.projectNotFound"));
   };
@@ -899,9 +901,13 @@ pub async fn relocate_project(app: &AppHandle, id: String, path: String) -> Proj
     Err(message) => return err(message),
   };
   if let Some(abs) = next {
+    let _lease = match state.mutations.relocate(&id) {
+      Ok(lease) => lease,
+      Err(error) => return err(error),
+    };
+    release_project(app, state, &id).await;
+    crate::commands::skills::ensure_project_skills(&abs);
     store::mutate_project(&id, |p| p.path = abs);
-    // A backend started in the old folder would keep serving it.
-    crate::services::local_backend::state(app).forget(&id).await;
   }
   let updated = store::find_project(&id).unwrap_or(project);
   ProjectActionResult {
@@ -1335,14 +1341,14 @@ entries:
   fn relocation_refuses_a_folder_another_recent_project_already_uses() {
     let root = Scratch::new();
     let taken = root.path().join("sales");
-    let free = root.path().join("notes");
+    let free = root.path().join("sales-copy");
     rayfin_at(&taken);
     rayfin_at(&free);
     let taken_path = taken.to_string_lossy().to_string();
     let others = vec![("Sales".into(), taken_path.clone())];
 
     let duplicate = relocation_path("/old/lab", false, &others, &format!("{taken_path}/")).unwrap_err();
-    assert_eq!(duplicate, "That folder is already in your recent projects as \"Sales\".");
+    assert_eq!(duplicate, "That folder is already in your recent projects as “Sales”.");
 
     // A sibling whose name only shares a prefix is a different folder.
     let moved = relocation_path("/old/lab", false, &others, &free.to_string_lossy()).unwrap();

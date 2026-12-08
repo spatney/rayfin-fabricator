@@ -444,6 +444,7 @@
     "busyTeam": "O Fabricator está salvando ou publicando este projeto. Aguarde a conclusão e tente novamente.",
     "busySecrets": "O Fabricator está atualizando os segredos deste aplicativo. Aguarde a conclusão e tente novamente.",
     "busyExport": "O Fabricator está exportando este projeto. Aguarde a conclusão e tente novamente.",
+    "busyRelocate": "O Fabricator está alterando a pasta deste projeto. Aguarde a conclusão e tente novamente.",
     "unavailable": "O bloqueio de alterações do projeto não está disponível."
   },
   "quickLook": {
