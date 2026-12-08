@@ -444,6 +444,7 @@
     "busyTeam": "Fabricator speichert oder veröffentlicht gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busySecrets": "Fabricator aktualisiert gerade die Geheimnisse dieser App. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busyExport": "Fabricator exportiert gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
+    "busyRelocate": "Fabricator ändert gerade den Ordner dieses Projekts. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "unavailable": "Die Sperre für Projektänderungen ist nicht verfügbar."
   },
   "quickLook": {

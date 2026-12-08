@@ -2268,6 +2268,45 @@ export default function Workbench({
     }
   }
 
+  /**
+   * Point a recent project at a folder the user picks. Returns an error to show
+   * in Manage project, or null when the folder was saved or the picker was cancelled.
+   */
+  async function changeProjectFolder(p: StudioProject): Promise<string | null> {
+    let picked: string | null
+    try {
+      picked = await window.api.projects.pickFolder()
+    } catch (reason) {
+      return errorMessage(reason, t('project.relocatePickFailed'))
+    }
+    if (!picked) return null
+    let updated: StudioProject
+    try {
+      const result = await window.api.projects.relocate(p.id, picked)
+      if (!result.ok || !result.project) return result.error ?? t('project.relocateFailed')
+      updated = result.project
+    } catch (reason) {
+      return errorMessage(reason, t('project.relocateFailed'))
+    }
+    setManagingProject(updated)
+    if (updated.path !== p.path) {
+      // The core stopped what ran in the old folder. Its live preview stops too,
+      // and an open project closes, so it opens again from the new folder.
+      stopDevServer(p.id)
+      terminalStore.forget(p.id)
+      await closeIfOpen(p.id)
+    }
+    try {
+      const next = await window.api.projects.state()
+      setProjects(next)
+      const listed = next.projects.find((item) => item.id === updated.id)
+      if (listed) setManagingProject(listed)
+    } catch (reason) {
+      toast.error(errorMessage(reason, t('project.relocateListStale')))
+    }
+    return null
+  }
+
   async function renameProject(p: StudioProject, name: string): Promise<string | null> {
     try {
       const result = await window.api.projects.rename(p.id, name)
@@ -3949,6 +3988,7 @@ export default function Workbench({
         <ManageProjectModal
           project={managingProject}
           onRename={renameProject}
+          onChangeFolder={changeProjectFolder}
           onRemoveFromList={(p) => void removeFromList(p)}
           onReviewRemoval={setConfirmDelete}
           onExport={exportProject}

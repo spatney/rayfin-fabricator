@@ -99,6 +99,14 @@
       "withApp": "Oculta o projeto da sua lista de recentes. Os arquivos e o aplicativo do Fabric continuam intactos.",
       "filesOnly": "Oculta o projeto da sua lista de recentes. Os arquivos continuam intactos."
     },
+    "locate": {
+      "change": "Alterar o local da pasta",
+      "title": "Localizar pasta",
+      "desc": "Escolha a pasta em que este projeto está agora. O Fabricator atualiza onde procura e deixa os arquivos onde estão.",
+      "button": "Localizar",
+      "locating": "Localizando…",
+      "cantUpdate": "Não foi possível atualizar a pasta do projeto."
+    },
     "team": {
       "title": "Aplicativo da equipe",
       "desc": "Este aplicativo pertence ao workspace de equipe <strong>{{team}}</strong>. Os proprietários do workspace podem removê-lo para todos nas configurações.",

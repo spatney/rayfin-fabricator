@@ -444,6 +444,7 @@
     "busyTeam": "Fabricator is saving or publishing this project. Wait for it to finish, then try again.",
     "busySecrets": "Fabricator is updating this app's secrets. Wait for it to finish, then try again.",
     "busyExport": "Fabricator is exporting this project. Wait for it to finish, then try again.",
+    "busyRelocate": "Fabricator is changing this project's folder. Wait for it to finish, then try again.",
     "unavailable": "Project mutation ownership is unavailable."
   },
   "quickLook": {

@@ -99,6 +99,14 @@
       "withApp": "Ocúltalo de tu lista de recientes. Los archivos y la aplicación de Fabric quedan intactos.",
       "filesOnly": "Ocúltalo de tu lista de recientes. Los archivos quedan intactos."
     },
+    "locate": {
+      "change": "Cambiar la ubicación de la carpeta",
+      "title": "Buscar carpeta",
+      "desc": "Elige la carpeta en la que está ahora este proyecto. Fabricator actualiza dónde lo busca y deja los archivos donde están.",
+      "button": "Buscar",
+      "locating": "Buscando…",
+      "cantUpdate": "No se pudo actualizar la carpeta del proyecto."
+    },
     "team": {
       "title": "Aplicación de equipo",
       "desc": "Esta aplicación pertenece al área de trabajo de equipo <strong>{{team}}</strong>. Sus propietarios pueden quitarla para todos desde la configuración del área de trabajo.",

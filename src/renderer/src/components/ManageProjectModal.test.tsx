@@ -92,6 +92,7 @@ describe('ManageProjectModal', () => {
     renderModal(props)
 
     expect(screen.getByText(/can’t find this project on this computer/)).toBeTruthy()
+    expect(screen.getByText('Missing').className).toContain('home-project-status--missing')
     expect(screen.getByRole('button', { name: 'Remove from recent projects' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Review options' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
@@ -118,5 +119,105 @@ describe('ManageProjectModal', () => {
     renderModal(props)
 
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+  })
+
+  it('shows Missing beside the name and points the project at a chosen folder', async () => {
+    const props = baseProps()
+    props.project = makeProject('p1', {
+      name: 'lab2-mike2',
+      path: 'C:\\old\\lab2-mike2',
+      missing: true
+    })
+    props.onChangeFolder = vi.fn(() => Promise.resolve(null))
+    const view = render(
+      <OverlayProvider>
+        <ManageProjectModal {...props} />
+      </OverlayProvider>
+    )
+
+    expect(screen.getByText('Missing').className).toContain('home-project-status--missing')
+    expect(screen.getByRole('button', { name: 'Locate folder' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Change folder location' }))
+
+    await waitFor(() => expect(props.onChangeFolder).toHaveBeenCalledWith(props.project))
+    expect(props.onClose).not.toHaveBeenCalled()
+
+    const found = makeProject('p1', {
+      name: 'lab2-mike2',
+      path: 'C:\\Projects\\lab2-mike2',
+      missing: false
+    })
+    view.rerender(
+      <OverlayProvider>
+        <ManageProjectModal {...props} project={found} />
+      </OverlayProvider>
+    )
+    expect(screen.queryByText('Missing')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Locate folder' })).toBeNull()
+    expect(screen.getByText('C:\\Projects\\lab2-mike2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Change folder location' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove from recent projects' })).toBeTruthy()
+  })
+
+  it('shows a folder error and leaves rename and remove available', async () => {
+    const props = baseProps()
+    props.project = makeProject('p1', { name: 'lab2-mike2', missing: true })
+    props.onChangeFolder = vi.fn(() =>
+      Promise.resolve('That folder is not a Rayfin project (no rayfin/rayfin.yml).')
+    )
+    renderModal(props)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Locate folder' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'That folder is not a Rayfin project (no rayfin/rayfin.yml).'
+    )
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(screen.getByText('Missing')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Review options' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from recent projects' }))
+    expect(props.onRemoveFromList).toHaveBeenCalledWith(props.project)
+    expect(props.onReviewRemoval).not.toHaveBeenCalled()
+  })
+
+  it('still renames a missing project', async () => {
+    const props = baseProps()
+    props.project = makeProject('p1', { name: 'lab2-mike2', missing: true })
+    props.onChangeFolder = vi.fn(() => Promise.resolve(null))
+    renderModal(props)
+
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Notes' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(props.onRename).toHaveBeenCalledWith(props.project, 'Notes'))
+    expect(props.onClose).toHaveBeenCalledTimes(1)
+    expect(props.onChangeFolder).not.toHaveBeenCalled()
+  })
+
+  it('offers the folder control for a project that is still on disk, and not for a team app', () => {
+    const props = baseProps()
+    props.onChangeFolder = vi.fn(() => Promise.resolve(null))
+    const view = render(
+      <OverlayProvider>
+        <ManageProjectModal {...props} />
+      </OverlayProvider>
+    )
+    expect(screen.getByRole('button', { name: 'Change folder location' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Locate folder' })).toBeNull()
+    expect(screen.queryByText('Missing')).toBeNull()
+
+    view.rerender(
+      <OverlayProvider>
+        <ManageProjectModal
+          {...props}
+          project={makeProject('p1', {
+            team: { workspaceId: 'w1', folder: 'sales', worktree: 'C:/team/sales' }
+          })}
+        />
+      </OverlayProvider>
+    )
+    expect(screen.queryByRole('button', { name: 'Change folder location' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Locate folder' })).toBeNull()
   })
 })

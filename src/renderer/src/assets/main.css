@@ -8455,6 +8455,13 @@ button.deploy-trouble-ray:focus-visible {
   padding: 18px 20px 4px;
 }
 
+.project-manage-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .project-manage-summary {
   display: flex;
   align-items: center;
@@ -8472,12 +8479,21 @@ button.deploy-trouble-ray:focus-visible {
 .project-manage-summary-text {
   display: flex;
   min-width: 0;
+  flex: 1;
   flex-direction: column;
   gap: 3px;
 }
 
+.project-manage-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
 .project-manage-summary-text strong {
   overflow: hidden;
+  min-width: 0;
   color: var(--text);
   font-size: 15px;
   font-weight: 650;
@@ -8501,9 +8517,28 @@ button.deploy-trouble-ray:focus-visible {
 }
 
 .project-manage-path-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-manage-locate {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.project-manage-locate:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.project-manage-locate:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .project-manage-name {

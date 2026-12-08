@@ -55,6 +55,9 @@
     "imported": "Imported {{name}}",
     "renameFailed": "Could not rename the project.",
     "renameFailedRetry": "Could not rename the project. Please try again.",
+    "relocateFailed": "Could not update the project folder.",
+    "relocatePickFailed": "Could not open the folder picker.",
+    "relocateListStale": "The folder was updated, but the project list didn’t refresh.",
     "gone": "That project isn’t in Fabricator anymore."
   },
   "port": {

@@ -314,6 +314,7 @@ export const api: RayfinStudioApi = {
     saveThumbnail: (id: string, image: string) => invoke('projects_thumbnail_save', { id, image }),
     thumbnails: (ids: string[]) => invoke('projects_thumbnails', { ids }),
     rename: (id: string, name: string) => invoke('projects_rename', { id, name }),
+    relocate: (id: string, path: string) => invoke('projects_relocate', { id, path }),
     setWorkspace: (id: string, workspace?: string, workspaceName?: string) =>
       invoke('projects_set_workspace', { id, workspace, workspaceName }),
     setPreviewMode: (id: string, mode: string) => invoke('projects_set_preview_mode', { id, mode }),
