@@ -3,6 +3,11 @@
 //! organizations, then pushes the project's versions to it. From then on it
 //! gets and pushes the project's changes as that account, whichever account the
 //! CLI has active and however git itself is set up (see [`network_auth`]).
+//!
+//! The account can be on github.com or on a GitHub Enterprise Cloud host
+//! (`<name>.ghe.com`): it's then referred to as `login@host` (see
+//! [`gh::account_ref`]) and the repository is created, pushed to and synced
+//! with on that host.
 
 use std::path::Path;
 
@@ -31,17 +36,18 @@ fn valid_repo_name(name: &str) -> bool {
   REPO_NAME_RE.is_match(name) && name != "." && name != ".." && !name.to_ascii_lowercase().ends_with(".git")
 }
 
-fn check_names(account: &str, owner: &str, name: &str) -> Result<(), String> {
-  if !gh::is_login(account) {
+/// Checks the names and returns the account's login and host.
+fn check_names(account: &str, owner: &str, name: &str) -> Result<(String, String), String> {
+  let Some((login, host)) = gh::split_account(account) else {
     return Err(t!("commands.github.notAccountName", login = account));
-  }
+  };
   if !gh::is_login(owner) {
     return Err(t!("commands.githubRepo.notAccountOrOrg", owner = owner));
   }
   if !valid_repo_name(name) {
     return Err(name_rule());
   }
-  Ok(())
+  Ok((login, host))
 }
 
 /// The API path that creates a repository owned by `owner`, as `account`.
@@ -103,8 +109,13 @@ async fn existing(full_name: &str) -> Result<Existing, GhError> {
   }
 }
 
-fn taken(full_name: &str) -> String {
-  t!("commands.githubRepo.taken", name = full_name)
+/// `owner/name` as it reads on `host`: `github.com/owner/name`, `contoso.ghe.com/owner/name`.
+fn on_host(host: &str, full_name: &str) -> String {
+  format!("{host}/{full_name}")
+}
+
+fn taken(host: &str, full_name: &str) -> String {
+  t!("commands.githubRepo.taken", name = on_host(host, full_name))
 }
 
 /// Whether `owner/name` can take a project's repository, as `account`: a free
@@ -113,15 +124,16 @@ fn taken(full_name: &str) -> String {
 #[tauri::command]
 pub async fn github_check_repo(account: String, owner: String, name: String) -> ProjectNameCheck {
   let (account, owner, name) = (account.trim(), owner.trim(), name.trim());
-  if let Err(message) = check_names(account, owner, name) {
-    return ProjectNameCheck { ok: false, message: Some(message) };
-  }
+  let host = match check_names(account, owner, name) {
+    Ok((_, host)) => host,
+    Err(message) => return ProjectNameCheck { ok: false, message: Some(message) },
+  };
   let full_name = format!("{owner}/{name}");
   match gh::as_account(Some(account.to_string()), existing(&full_name)).await {
-    Ok(Existing::Taken) => ProjectNameCheck { ok: false, message: Some(taken(&full_name)) },
+    Ok(Existing::Taken) => ProjectNameCheck { ok: false, message: Some(taken(&host, &full_name)) },
     Ok(Existing::Empty(_)) => ProjectNameCheck {
       ok: true,
-      message: Some(t!("commands.githubRepo.adoptEmpty", name = full_name)),
+      message: Some(t!("commands.githubRepo.adoptEmpty", name = on_host(&host, &full_name))),
     },
     // A check that couldn't run doesn't stop creating, which then says what's wrong.
     Ok(Existing::Free) | Err(_) => ProjectNameCheck { ok: true, message: None },
@@ -151,9 +163,10 @@ pub async fn github_create_repo(id: String, request: GithubRepoRequest) -> Githu
 
 async fn create_repo(id: &str, request: &GithubRepoRequest) -> GithubRepoResult {
   let (account, owner, name) = (request.account.trim(), request.owner.trim(), request.name.trim());
-  if let Err(message) = check_names(account, owner, name) {
-    return failed(message);
-  }
+  let (login, host) = match check_names(account, owner, name) {
+    Ok(parts) => parts,
+    Err(message) => return failed(message),
+  };
   let Some(project) = store::find_project(id) else {
     return failed(t!("commands.shared.projectNotFound"));
   };
@@ -168,15 +181,16 @@ async fn create_repo(id: &str, request: &GithubRepoRequest) -> GithubRepoResult 
     return failed(message);
   }
   gh::as_account(Some(account.to_string()), async {
-    let repo = match create_or_adopt(account, owner, name, request.private).await {
+    let repo = match create_or_adopt(&login, owner, name, request.private).await {
       Ok(repo) => repo,
       Err(message) => return failed(message),
     };
-    if let Err(message) = push_first(dir, &repo.full_name).await {
+    if let Err(message) = push_first(dir, &host, &repo.full_name).await {
       return failed(t!("commands.githubRepo.pushFailed", name = repo.full_name, message = message));
     }
-    store::mutate_project(id, |p| p.github_account = Some(account.to_string()));
-    let url = if repo.html_url.is_empty() { format!("https://github.com/{}", repo.full_name) } else { repo.html_url };
+    let account = gh::account_ref(&login, &host);
+    store::mutate_project(id, |p| p.github_account = Some(account.clone()));
+    let url = if repo.html_url.is_empty() { format!("https://{host}/{}", repo.full_name) } else { repo.html_url };
     GithubRepoResult { ok: true, error: None, url: Some(url) }
   })
   .await
@@ -218,7 +232,7 @@ async fn create_or_adopt(account: &str, owner: &str, name: &str, private: bool) 
     Err(e) if e.status == Some(422) && e.message.to_ascii_lowercase().contains("already exists") => {
       match existing(&full_name).await {
         Ok(Existing::Empty(info)) => Ok(info),
-        Ok(_) => Err(taken(&full_name)),
+        Ok(_) => Err(taken(&gh::current_host(), &full_name)),
         Err(e) => Err(e.describe(&t!("commands.githubRepo.useExisting"))),
       }
     }
@@ -226,11 +240,11 @@ async fn create_or_adopt(account: &str, owner: &str, name: &str, private: bool) 
   }
 }
 
-/// Point `origin` at the new repository and push the current branch to it,
-/// following it from then on. A failed push leaves no remote behind, so trying
-/// again starts over, with the repository still empty.
-async fn push_first(dir: &Path, full_name: &str) -> Result<(), String> {
-  let url = format!("https://github.com/{full_name}.git");
+/// Point `origin` at the new repository on `host` and push the current branch
+/// to it, following it from then on. A failed push leaves no remote behind, so
+/// trying again starts over, with the repository still empty.
+async fn push_first(dir: &Path, host: &str, full_name: &str) -> Result<(), String> {
+  let url = format!("https://{host}/{full_name}.git");
   let added = git::run(&["remote", "add", "origin", &url], local(dir)).await;
   if !added.ok {
     return Err(reason(&added));
@@ -276,13 +290,14 @@ pub(crate) struct NetAuth {
 }
 
 impl NetAuth {
-  fn with(token: Option<String>) -> Self {
+  fn with(host: &str, token: Option<String>) -> Self {
     let mut env = vec![
-      ("GH_HOST".to_string(), "github.com".to_string()),
+      ("GH_HOST".to_string(), host.to_string()),
       ("GH_PROMPT_DISABLED".to_string(), "1".to_string()),
     ];
     if let Some(token) = token {
-      // The CLI's credential helper prefers it to the active account's sign-in.
+      // The CLI's credential helper prefers it to the active account's sign-in,
+      // on github.com and on `<name>.ghe.com` hosts alike.
       env.push(("GH_TOKEN".to_string(), token));
     }
     NetAuth { args: gh::git_credential_args(), env }
@@ -309,26 +324,33 @@ impl NetAuth {
   }
 }
 
-/// [`NetAuth`] for the account the current task acts as.
+/// [`NetAuth`] for the account the current task acts as, on its host.
 async fn account_auth() -> Result<NetAuth, String> {
-  gh::account_token().await.map(NetAuth::with).map_err(|e| e.describe(&t!("commands.githubRepo.connect")))
+  let host = gh::current_host();
+  gh::account_token()
+    .await
+    .map(|token| NetAuth::with(&host, token))
+    .map_err(|e| e.describe(&t!("commands.githubRepo.connect")))
 }
 
-fn is_github_https(url: &str) -> bool {
-  url.trim().to_ascii_lowercase().starts_with("https://github.com/")
+/// Whether `url` is an HTTPS address on `host` (github.com or a `<name>.ghe.com` host).
+fn is_github_https(url: &str, host: &str) -> bool {
+  url.trim().to_ascii_lowercase().starts_with(&format!("https://{}/", host.to_ascii_lowercase()))
 }
 
 /// How git reaches GitHub for the project in `dir`: as the account Fabricator
 /// created its repository as. `None` for any other project, or when its
-/// `origin` no longer points at github.com over HTTPS; git's own credentials
-/// then apply, as they always have.
+/// `origin` no longer points over HTTPS at that account's host (github.com or
+/// its GitHub Enterprise host); git's own credentials then apply, as they
+/// always have.
 pub(crate) async fn network_auth(dir: &str) -> Option<Result<NetAuth, String>> {
-  let login = store::get_state().projects.into_iter().find(|p| same_path(&p.path, dir))?.github_account?;
+  let account = store::get_state().projects.into_iter().find(|p| same_path(&p.path, dir))?.github_account?;
+  let (_, host) = gh::split_account(&account)?;
   let origin = git::run(&["config", "--get", "remote.origin.url"], local(Path::new(dir))).await;
-  if !is_github_https(&origin.stdout) {
+  if !is_github_https(&origin.stdout, &host) {
     return None;
   }
-  Some(gh::as_account(Some(login), account_auth()).await)
+  Some(gh::as_account(Some(account), account_auth()).await)
 }
 
 #[cfg(test)]
@@ -349,6 +371,10 @@ mod tests {
     assert!(check_names("octo; rm", "contoso", "sales").is_err());
     assert!(check_names("octo", "-contoso", "sales").is_err());
     assert!(check_names("octo_contoso", "contoso", "sales").is_ok());
+    assert_eq!(check_names("octo@Contoso.ghe.com", "contoso", "sales"), Ok(("octo".into(), "contoso.ghe.com".into())));
+    assert!(check_names("octo@evil.example", "contoso", "sales").is_err());
+    assert_eq!(taken("github.com", "contoso/sales"), "github.com/contoso/sales already exists. Choose another name.");
+    assert_eq!(taken("contoso.ghe.com", "contoso/sales"), "contoso.ghe.com/contoso/sales already exists. Choose another name.");
   }
 
   #[test]
@@ -360,12 +386,19 @@ mod tests {
 
   #[test]
   fn only_https_github_remotes_sync_as_the_account() {
-    assert!(is_github_https("https://github.com/contoso/sales.git\n"));
-    assert!(is_github_https("HTTPS://GitHub.com/contoso/sales"));
-    assert!(!is_github_https("git@github.com:contoso/sales.git"));
-    assert!(!is_github_https("https://github.com.evil.invalid/contoso/sales.git"));
-    assert!(!is_github_https("https://dev.azure.com/contoso/_git/sales"));
-    assert!(!is_github_https(""));
+    let gh = |url| is_github_https(url, "github.com");
+    assert!(gh("https://github.com/contoso/sales.git\n"));
+    assert!(gh("HTTPS://GitHub.com/contoso/sales"));
+    assert!(!gh("git@github.com:contoso/sales.git"));
+    assert!(!gh("https://github.com.evil.invalid/contoso/sales.git"));
+    assert!(!gh("https://dev.azure.com/contoso/_git/sales"));
+    assert!(!gh(""));
+    assert!(!gh("https://contoso.ghe.com/contoso/sales.git"), "an enterprise remote isn't a github.com account's");
+    let ghe = |url| is_github_https(url, "contoso.ghe.com");
+    assert!(ghe("https://contoso.ghe.com/contoso/sales.git"));
+    assert!(ghe("HTTPS://Contoso.GHE.com/contoso/sales"));
+    assert!(!ghe("https://github.com/contoso/sales.git"));
+    assert!(!ghe("https://contoso.ghe.com.evil.invalid/contoso/sales.git"));
   }
 
   #[test]
@@ -442,3 +475,4 @@ mod tests {
     assert!(own_history(&fresh).await.unwrap_err().contains("Save a first version"));
   }
 }
+

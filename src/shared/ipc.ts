@@ -180,10 +180,20 @@ export interface GithubStatus {
   user?: string
 }
 
-/** A github.com account the GitHub CLI is signed in to. */
+/** The GitHub host accounts are on unless they say otherwise. */
+export const GITHUB_DEFAULT_HOST = 'github.com'
+
+/** An account the GitHub CLI is signed in to, on github.com or a GitHub Enterprise (`<name>.ghe.com`) host. */
 export interface GithubAccount {
+  /**
+   * How Fabricator refers to it, and what the `account` of other GitHub calls
+   * takes: `login` on github.com, `login@host` on a GitHub Enterprise host.
+   */
+  id: string
   login: string
-  /** The CLI's active account: Clone from GitHub and the terminal use it. */
+  /** `github.com`, or the GitHub Enterprise host (`<name>.ghe.com`) it's signed in to. */
+  host: string
+  /** The CLI's active account on its host: on github.com, Clone from GitHub and the terminal use it. */
   active: boolean
   /** Its stored sign-in still works. */
   signedIn: boolean
@@ -198,7 +208,10 @@ export interface GithubAccountsResult {
 
 /** A GitHub repository to create for a project. */
 export interface GithubRepoRequest {
-  /** The GitHub CLI account that creates it, and that Fabricator then gets and pushes changes as. */
+  /**
+   * The GitHub CLI account that creates it, and that Fabricator then gets and
+   * pushes changes as ({@link GithubAccount.id}: `login@host` for GitHub Enterprise).
+   */
   account: string
   /** Who owns it: the account itself, or one of its organizations. */
   owner: string
@@ -209,7 +222,7 @@ export interface GithubRepoRequest {
 export interface GithubRepoResult {
   ok: boolean
   error?: string
-  /** The repository's page, such as `https://github.com/contoso/sales`. */
+  /** The repository's page, such as `https://github.com/contoso/sales` or `https://contoso.ghe.com/contoso/sales`. */
   url?: string
 }
 
@@ -1923,7 +1936,8 @@ export interface StudioProject {
   team?: TeamBinding
   /**
    * The GitHub CLI account Fabricator created the project's GitHub repository
-   * as. Getting and pushing changes use that account, whichever account the
+   * as ({@link GithubAccount.id}: `login@host` on a GitHub Enterprise host).
+   * Getting and pushing changes use that account, whichever account the
    * GitHub CLI has active.
    */
   githubAccount?: string
@@ -4604,16 +4618,20 @@ export interface RayfinStudioApi {
     status: () => Promise<GithubStatus>
     /** Launch an external terminal running `gh auth login --web` (browser flow). */
     login: () => Promise<ProcResult>
-    /** Every github.com account the GitHub CLI is signed in to, active first. */
+    /**
+     * Every account the GitHub CLI is signed in to, on github.com and on GitHub
+     * Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active one first.
+     */
     accounts: () => Promise<GithubAccountsResult>
     /**
-     * Open a terminal to sign in to another account; poll {@link accounts}. The
-     * CLI's active account stays the same.
+     * Open a terminal to sign in to another account, on github.com or `host` (a
+     * GitHub Enterprise host such as `contoso.ghe.com`); poll {@link accounts}.
+     * The CLI's active account stays the same.
      */
-    addAccount: () => Promise<ProcResult>
-    /** Make `login` the CLI's active account (Clone from GitHub and the terminal use it). */
+    addAccount: (host?: string) => Promise<ProcResult>
+    /** Make an account ({@link GithubAccount.id}) the CLI's active one on its host (Clone from GitHub and the terminal use github.com's). */
     switchAccount: (login: string) => Promise<ProcResult>
-    /** Remove `login`'s sign-in from the GitHub CLI on this computer. */
+    /** Remove an account's ({@link GithubAccount.id}'s) sign-in from the GitHub CLI on this computer. */
     signOutAccount: (login: string) => Promise<ProcResult>
     /** List the signed-in user's repositories. */
     listRepos: () => Promise<GithubReposResult>

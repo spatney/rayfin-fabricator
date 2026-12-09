@@ -1751,7 +1751,12 @@ pub struct GithubStatus {
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubAccount {
+  /// How Fabricator refers to it: `login` on github.com, `login@host` on a
+  /// GitHub Enterprise (`<name>.ghe.com`) host.
+  pub id: String,
   pub login: String,
+  /// `github.com`, or the GitHub Enterprise host it's signed in to.
+  pub host: String,
   /// The CLI's active account: Clone from GitHub and the terminal use it.
   pub active: bool,
   /// Its stored sign-in still works.

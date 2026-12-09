@@ -158,6 +158,14 @@
     "name": "Repositoryname",
     "invalidName": "Verwende im Repositorynamen nur Buchstaben, Ziffern, Bindestriche, Unterstriche und Punkte.",
     "noName": "Gib einen Namen für das Repository ein.",
-    "taken": "Dieser Name ist bereits vergeben."
+    "taken": "Dieser Name ist bereits vergeben.",
+    "useEnterprise": "GitHub Enterprise verwenden"
+  },
+  "githubHost": {
+    "label": "Anmelden bei",
+    "hint": "github.com oder der GitHub Enterprise-Host Ihres Unternehmens, z. B. contoso.ghe.com.",
+    "invalid": "Geben Sie github.com oder einen GitHub Enterprise-Host ein, der auf .ghe.com endet, z. B. contoso.ghe.com.",
+    "signIn": "Anmelden",
+    "cancel": "Abbrechen"
   }
 }

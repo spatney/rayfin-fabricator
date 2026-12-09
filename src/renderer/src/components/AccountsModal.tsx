@@ -28,6 +28,8 @@ import {
 import { openDocs } from '../docsLinks'
 import { Trans, translator, useTranslation } from '../i18n'
 import CopilotHostInput from './CopilotHostInput'
+import GithubHostForm from './github/GithubHostForm'
+import './github/githubRepo.css'
 import { CopilotLogo } from './brand-icons'
 import { Codicon } from './icons'
 import { CopyButton } from './chat/CopyButton'
@@ -113,6 +115,8 @@ export default function AccountsModal({
   const [azureAccounts, setAzureAccounts] = useState<AzureAccountsResult | null>(null)
   const [github, setGithub] = useState<GithubAccountsResult | null>(null)
   const [waitingForGithub, setWaitingForGithub] = useState(false)
+  /** Asking where to sign in to another GitHub account (github.com or a GitHub Enterprise host). */
+  const [choosingGithubHost, setChoosingGithubHost] = useState(false)
   /** The account row asking to confirm its sign-out, e.g. `github:octo`. */
   const [confirming, setConfirming] = useState<string | null>(null)
   /** The service whose Add account form is open, and an organization to fill in. */
@@ -325,13 +329,17 @@ export default function AccountsModal({
       )
       await loadGithub()
     })
-  const githubAdd = (): Promise<boolean> =>
+  const githubAdd = (host?: string): Promise<boolean> =>
     run('github:add', 'github', async () => {
       stopWaiting()
+      setChoosingGithubHost(false)
       const known = new Set(
-        (github?.accounts ?? []).filter((a) => a.signedIn).map((a) => a.login.toLowerCase())
+        (github?.accounts ?? []).filter((a) => a.signedIn).map((a) => a.id.toLowerCase())
       )
-      expectOk(await window.api.github.addAccount(), t('modal.errors.githubSignIn'))
+      expectOk(
+        await window.api.github.addAccount(host === 'github.com' ? undefined : host),
+        t('modal.errors.githubSignIn')
+      )
       if (!mountedRef.current) return
       setWaitingForGithub(true)
       const started = Date.now()
@@ -346,7 +354,7 @@ export default function AccountsModal({
               if (!mountedRef.current) return
               setGithub(next)
               const arrived = next.accounts.some(
-                (a) => a.signedIn && !known.has(a.login.toLowerCase())
+                (a) => a.signedIn && !known.has(a.id.toLowerCase())
               )
               if (arrived || Date.now() - started > GITHUB_WAIT_MS) stopWaiting()
             },
@@ -714,8 +722,9 @@ export default function AccountsModal({
               ) : (
                 github &&
                 !waitingForGithub &&
+                !choosingGithubHost &&
                 (github.accounts.length > 0 ? (
-                  <AddButton disabled={busy} onClick={() => void githubAdd()} />
+                  <AddButton disabled={busy} onClick={() => setChoosingGithubHost(true)} />
                 ) : (
                   <button
                     className="btn btn--sm"
@@ -733,8 +742,9 @@ export default function AccountsModal({
               <ul className="acct-list" aria-label={t('modal.github.list')}>
                 {github.accounts.map((account) => (
                   <AccountRow
-                    key={account.login}
+                    key={account.id}
                     name={account.login}
+                    meta={account.host !== 'github.com' ? account.host : undefined}
                     badge={account.active ? t('modal.github.default') : undefined}
                     badgeTitle={t('modal.github.defaultTitle')}
                     warning={account.signedIn ? undefined : t('modal.github.expired')}
@@ -742,19 +752,40 @@ export default function AccountsModal({
                     canUse={!account.active && account.signedIn}
                     signOutTitle={t('modal.github.signOutTitle')}
                     busy={busy}
-                    using={action === `github:use:${account.login}`}
-                    signingOut={action === `github:out:${account.login}`}
-                    confirming={confirming === `github:${account.login}`}
-                    onUse={() => void githubSwitch(account.login)}
-                    onAskSignOut={() => setConfirming(`github:${account.login}`)}
+                    using={action === `github:use:${account.id}`}
+                    signingOut={action === `github:out:${account.id}`}
+                    confirming={confirming === `github:${account.id}`}
+                    onUse={() => void githubSwitch(account.id)}
+                    onAskSignOut={() => setConfirming(`github:${account.id}`)}
                     onCancelSignOut={() => setConfirming(null)}
-                    onSignOut={() => void githubSignOut(account.login)}
+                    onSignOut={() => void githubSignOut(account.id)}
                   />
                 ))}
               </ul>
             )}
             <Foot>
               {ghMissing && <p className="acct-note">{t('modal.github.missing')}</p>}
+              {github &&
+                !ghMissing &&
+                github.accounts.length === 0 &&
+                !waitingForGithub &&
+                !choosingGithubHost && (
+                  <button
+                    type="button"
+                    className="btn btn--xs btn--link"
+                    disabled={busy}
+                    onClick={() => setChoosingGithubHost(true)}
+                  >
+                    {t('githubRepo.useEnterprise')}
+                  </button>
+                )}
+              {choosingGithubHost && !waitingForGithub && (
+                <GithubHostForm
+                  disabled={busy}
+                  onSubmit={(host) => void githubAdd(host)}
+                  onCancel={() => setChoosingGithubHost(false)}
+                />
+              )}
               {errorLine(errors.github ?? github?.error)}
               {waitingForGithub && (
                 <div className="acct-progress" role="status">

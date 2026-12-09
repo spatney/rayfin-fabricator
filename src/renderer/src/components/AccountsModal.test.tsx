@@ -68,8 +68,14 @@ function installApi() {
       accounts: vi.fn<RayfinStudioApi['github']['accounts']>().mockResolvedValue({
         ghInstalled: true,
         accounts: [
-          { login: 'octo', active: true, signedIn: true },
-          { login: 'octo_contoso', active: false, signedIn: true }
+          { id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true },
+          {
+            id: 'octo_contoso',
+            login: 'octo_contoso',
+            host: 'github.com',
+            active: false,
+            signedIn: true
+          }
         ]
       }),
       addAccount: vi.fn<RayfinStudioApi['github']['addAccount']>().mockResolvedValue(ok),
@@ -415,6 +421,37 @@ describe('AccountsModal', () => {
     fireEvent.click(await enabled(github, 'Sign out of octo'))
     fireEvent.click(within(github).getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(api.github.signOutAccount).toHaveBeenCalledWith('octo'))
+  })
+
+  it('lists GitHub Enterprise accounts with their host, and adds one', async () => {
+    const { api } = installApi()
+    api.github.accounts.mockResolvedValue({
+      ghInstalled: true,
+      accounts: [
+        { id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true },
+        {
+          id: 'octo-c@contoso.ghe.com',
+          login: 'octo-c',
+          host: 'contoso.ghe.com',
+          active: false,
+          signedIn: true
+        }
+      ]
+    })
+    renderModal()
+    const github = card('GitHub')
+    expect(await within(github).findByText('contoso.ghe.com')).toBeTruthy()
+    fireEvent.click(await enabled(github, 'Make default: octo-c'))
+    await waitFor(() =>
+      expect(api.github.switchAccount).toHaveBeenCalledWith('octo-c@contoso.ghe.com')
+    )
+
+    fireEvent.click(await enabled(github, 'Add account'))
+    fireEvent.change(within(github).getByLabelText('Sign in to'), {
+      target: { value: 'contoso.ghe.com' }
+    })
+    fireEvent.click(within(github).getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(api.github.addAccount).toHaveBeenCalledWith('contoso.ghe.com'))
   })
 
   it('offers setup when the GitHub CLI is missing', async () => {

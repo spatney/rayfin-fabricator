@@ -62,6 +62,7 @@ import { ToastProvider } from './toast'
 import { applyTheme } from './theme'
 import { useLocalBackend } from './localBackend'
 import SetupScreen from './screens/SetupScreen'
+import CreateProjectScreen from './components/CreateProjectScreen'
 import { HelpView } from './components/help/HelpView'
 import TeamMapView from './components/team/map/TeamMapView'
 import { sampleMap, sampleResources, sampleRun, sampleWorkspace } from './components/team/map/fixtures'
@@ -108,6 +109,33 @@ import workbenchDark from '../../../website/public/screenshots/workbench.webp'
 import workbenchLight from '../../../website/public/screenshots/workbench.light.webp'
 
 const ok = <T,>(value: T) => (): Promise<T> => Promise.resolve(value)
+
+/** The sample user's GitHub CLI: signed in on github.com and on their company's GitHub
+ *  Enterprise host, contoso.ghe.com, where they can create repositories for two organizations. */
+const ENTERPRISE_ACCOUNT = 'avery-chen@contoso.ghe.com'
+const sampleEnterpriseGithub = {
+  accounts: ok({
+    ghInstalled: true,
+    accounts: [
+      { id: 'averychen', login: 'averychen', host: 'github.com', active: true, signedIn: true },
+      { id: ENTERPRISE_ACCOUNT, login: 'avery-chen', host: 'contoso.ghe.com', active: true, signedIn: true }
+    ]
+  }),
+  owners: (account?: string) =>
+    Promise.resolve({
+      ok: true,
+      owners:
+        account === ENTERPRISE_ACCOUNT
+          ? [
+              { login: 'avery-chen', isOrg: false },
+              { login: 'contoso-apps', isOrg: true, canCreate: true },
+              { login: 'contoso-finance', isOrg: true, canCreate: true }
+            ]
+          : [{ login: 'averychen', isOrg: false }]
+    }),
+  checkRepo: ok({ ok: true }),
+  addAccount: ok({ ok: true, exitCode: null })
+}
 
 /** The sample user's MCP servers: Microsoft Learn (read-only), a chart server, and a tracker that signs in. */
 const sampleMcpServers: McpServer[] = [
@@ -1597,10 +1625,16 @@ function installApi(): void {
       list: ok(sampleMcpServers),
       check: (id: string) => Promise.resolve(sampleMcpChecks[id] ?? { status: 'failed', error: 'Unknown server.' })
     },
-    // Accounts: the sample user's one account in each service.
-    github: {
-      accounts: ok({ ghInstalled: true, accounts: [{ login: 'averychen', active: true, signedIn: true }] })
-    },
+    // Accounts: the sample user's one account in each service. New project's GitHub
+    // repository shots add their account on the company's GitHub Enterprise host.
+    github: SHOT.startsWith('new-project-github')
+      ? sampleEnterpriseGithub
+      : {
+          accounts: ok({
+            ghInstalled: true,
+            accounts: [{ id: 'averychen', login: 'averychen', host: 'github.com', active: true, signedIn: true }]
+          })
+        },
     accounts: {
       fabric: ok({
         accounts: [{ id: 'a1', user: 'avery.chen@contoso.com', tenant: 'contoso.com', active: true, shared: true }],
@@ -1656,6 +1690,9 @@ function installApi(): void {
     projects: {
       // Settings shows where new projects go.
       state: ok({ workspaceRoot: 'C:\\Users\\avery\\RayfinProjects', activeProjectId: null, projects: [] }),
+      // New project: every name is free, and the Rayfin versions it offers.
+      checkName: ok({ ok: true }),
+      rayfinLines: ok(['2', '1']),
       files: {
         read: (_project: string, path: string) =>
           Promise.resolve(
@@ -2908,6 +2945,77 @@ function TouchUpDrawShot(): JSX.Element {
   )
 }
 
+/** Choose `value` in the `<select>` labelled `label` once it offers it, as a person would. */
+function choose(label: string, value: string): Promise<void> {
+  return new Promise((resolve) => {
+    const id = window.setInterval(() => {
+      const select = [...document.querySelectorAll('label')]
+        .find((l) => l.textContent === label)
+        ?.control as HTMLSelectElement | null | undefined
+      if (!select || select.disabled || ![...select.options].some((o) => o.value === value)) return
+      window.clearInterval(id)
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      resolve()
+    }, 100)
+  })
+}
+
+/** Wait for `selector`, then click it. */
+function clickWhen(selector: string): Promise<void> {
+  return new Promise((resolve) => {
+    const id = window.setInterval(() => {
+      const el = document.querySelector<HTMLElement>(selector)
+      if (!el || (el as HTMLButtonElement).disabled) return
+      window.clearInterval(id)
+      el.click()
+      resolve()
+    }, 100)
+  })
+}
+
+/** Type `text` into the input labelled `label`, the way TypeInto does. */
+function typeInto(label: string, text: string): void {
+  const input = [...document.querySelectorAll('label')].find((l) => l.textContent === label)
+    ?.control as HTMLInputElement | null | undefined
+  if (!input) return
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/**
+ * New project with **Create a GitHub repository** selected, made on the sample user's
+ * company GitHub Enterprise host: their contoso.ghe.com account and its contoso-apps
+ * organization. With `adding`, **Add account** is open on that host instead.
+ */
+function NewProjectGithubShot({ adding = false }: { adding?: boolean }): JSX.Element {
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      await clickWhen('.create-github-check input[type="checkbox"]')
+      await choose('GitHub account', ENTERPRISE_ACCOUNT)
+      if (!alive) return
+      await choose('Owner', 'contoso-apps')
+      if (!alive || !adding) return
+      const add = [...document.querySelectorAll<HTMLButtonElement>('.gh-repo-account .link-btn')][0]
+      add?.click()
+      window.setTimeout(() => {
+        typeInto('Sign in to', 'contoso.ghe.com')
+      }, 200)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [adding])
+  return (
+    <CreateProjectScreen
+      onCancel={noop}
+      initialName="Sales Tracker"
+      projectsFolder={String.raw`C:\Users\avery\RayfinProjects`}
+    />
+  )
+}
+
 function Shot({ id }: { id: string | null }): JSX.Element {
   switch (id) {
     case 'touch-up':
@@ -3095,6 +3203,10 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       )
     case 'accounts':
       return <AccountsShot />
+    case 'new-project-github':
+      return <NewProjectGithubShot />
+    case 'new-project-github-add':
+      return <NewProjectGithubShot adding />
     case 'model-providers':
       return <AccountsShot providers />
     case 'add-menu':

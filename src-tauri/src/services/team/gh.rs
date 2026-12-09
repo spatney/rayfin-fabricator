@@ -19,7 +19,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 
 use super::naming;
-use crate::commands::github::gh_options;
+use crate::commands::github::{gh_options, gh_options_for};
 use crate::services::exec::{self, RunResult};
 use crate::types::{TeamDeployRecord, TeamInvitation, TeamMapFile, TeamMapJob, TeamMapRun, TeamOwner, TeamPullRequest, TeamRunStep};
 
@@ -217,7 +217,67 @@ pub fn is_login(value: &str) -> bool {
   LOGIN_RE.is_match(value)
 }
 
-/// Stored tokens by lowercase login, fetched from the CLI on first use.
+/// The GitHub host accounts are on unless they say otherwise.
+pub const DEFAULT_HOST: &str = "github.com";
+
+/// The data-residency suffix of GitHub Enterprise Cloud hosts (`<name>.ghe.com`).
+const GHE_SUFFIX: &str = ".ghe.com";
+
+/// Whether `host` is a GitHub host Fabricator works with: github.com, or a GitHub
+/// Enterprise Cloud with data residency, `<name>.ghe.com`. `host` must already be
+/// lowercase. Other hosts are refused so a token is never sent anywhere else.
+pub fn is_host(host: &str) -> bool {
+  if host == DEFAULT_HOST {
+    return true;
+  }
+  let Some(name) = host.strip_suffix(GHE_SUFFIX) else {
+    return false;
+  };
+  (1..=63).contains(&name.len())
+    && !name.starts_with('-')
+    && !name.ends_with('-')
+    && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// A host as the user typed it (`contoso.ghe.com`, `https://contoso.ghe.com/`),
+/// lowercase, when it's one [`is_host`] takes.
+pub fn normalize_host(input: &str) -> Option<String> {
+  let lower = input.trim().to_ascii_lowercase();
+  let host = lower.strip_prefix("https://").unwrap_or(&lower).trim_end_matches('/');
+  is_host(host).then(|| host.to_string())
+}
+
+/// An account Fabricator refers to: `login` on github.com, `login@host` on a
+/// GitHub Enterprise host. Projects remember it in this form, so references
+/// saved before enterprise hosts were supported still mean github.com.
+pub fn account_ref(login: &str, host: &str) -> String {
+  if host.eq_ignore_ascii_case(DEFAULT_HOST) {
+    login.to_string()
+  } else {
+    format!("{login}@{}", host.to_ascii_lowercase())
+  }
+}
+
+/// The login and host of an account reference (see [`account_ref`]), when both
+/// are valid.
+pub fn split_account(account: &str) -> Option<(String, String)> {
+  let account = account.trim();
+  let (login, host) = match account.split_once('@') {
+    Some((login, host)) => (login, host.to_ascii_lowercase()),
+    None => (account, DEFAULT_HOST.to_string()),
+  };
+  (is_login(login) && is_host(&host)).then(|| (login.to_string(), host))
+}
+
+/// The host the current task's account is on (github.com for the CLI's active account).
+pub fn current_host() -> String {
+  current_account()
+    .and_then(|a| split_account(&a))
+    .map(|(_, host)| host)
+    .unwrap_or_else(|| DEFAULT_HOST.to_string())
+}
+
+/// Stored tokens by lowercase account reference, fetched from the CLI on first use.
 static TOKENS: Lazy<Mutex<HashMap<String, (Instant, String)>>> = Lazy::new(Default::default);
 const TOKEN_TTL: Duration = Duration::from_secs(300);
 
@@ -226,18 +286,19 @@ pub fn forget_tokens() {
   TOKENS.lock().unwrap().clear();
 }
 
-/// The GitHub CLI's stored token for `login`.
-async fn token_for(login: &str) -> Result<String, GhError> {
-  let key = login.to_ascii_lowercase();
+/// The GitHub CLI's stored token for `account` (see [`account_ref`]).
+async fn token_for(account: &str) -> Result<String, GhError> {
+  let key = account.to_ascii_lowercase();
   if let Some((at, token)) = TOKENS.lock().unwrap().get(&key) {
     if at.elapsed() < TOKEN_TTL {
       return Ok(token.clone());
     }
   }
-  if !is_login(login) {
-    return Err(GhError::new(t!("team.gh.notALogin", login = login)));
-  }
-  let res = exec::run("gh", &["auth", "token", "--hostname", "github.com", "--user", login], gh_options(20_000)).await;
+  let Some((login, host)) = split_account(account) else {
+    return Err(GhError::new(t!("team.gh.notALogin", login = account)));
+  };
+  let login = login.as_str();
+  let res = exec::run("gh", &["auth", "token", "--hostname", &host, "--user", login], gh_options_for(&host, 20_000)).await;
   if res.not_found {
     return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
   }
@@ -258,10 +319,12 @@ pub async fn account_token() -> Result<Option<String>, GhError> {
   }
 }
 
-/// One account the GitHub CLI is signed in to on github.com.
+/// One account the GitHub CLI is signed in to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Account {
   pub login: String,
+  /// Where it's signed in: github.com, or a `<name>.ghe.com` enterprise host.
+  pub host: String,
   /// The CLI's active account, which `gh` and git use by default.
   pub active: bool,
   /// Its stored sign-in works.
@@ -270,20 +333,25 @@ pub struct Account {
   pub scopes: Vec<String>,
 }
 
-/// `gh auth status --json hosts`: `None` when the output isn't that JSON.
-fn parse_accounts(stdout: &str) -> Option<Vec<Account>> {
+/// `gh auth status --json hosts`: `None` when the output isn't that JSON. Only
+/// github.com's accounts, or with `enterprise`, also those of every enterprise
+/// host [`is_host`] takes: github.com first, then by host, active first.
+fn parse_accounts(stdout: &str, enterprise: bool) -> Option<Vec<Account>> {
   let value: Value = serde_json::from_str(stdout.trim()).ok()?;
   let hosts = value.get("hosts")?.as_object()?;
-  let Some(list) = hosts.get("github.com").and_then(Value::as_array) else {
-    return Some(Vec::new());
-  };
-  Some(
-    list
-      .iter()
-      .filter_map(|a| {
+  let mut out: Vec<Account> = hosts
+    .iter()
+    .filter_map(|(host, list)| {
+      let host = host.to_ascii_lowercase();
+      let wanted = host == DEFAULT_HOST || (enterprise && is_host(&host));
+      Some((host, list.as_array()?)).filter(|_| wanted)
+    })
+    .flat_map(|(host, list)| {
+      list.iter().filter_map(move |a| {
         let login = str_of(a, "login").filter(|l| is_login(l))?;
         Some(Account {
           login,
+          host: host.clone(),
           active: a.get("active").and_then(Value::as_bool).unwrap_or(false),
           signed_in: str_of(a, "state").as_deref() == Some("success"),
           scopes: str_of(a, "scopes")
@@ -291,19 +359,37 @@ fn parse_accounts(stdout: &str) -> Option<Vec<Account>> {
             .unwrap_or_default(),
         })
       })
-      .collect(),
-  )
+    })
+    .collect();
+  out.sort_by(|a, b| (a.host != DEFAULT_HOST, &a.host, !a.active).cmp(&(b.host != DEFAULT_HOST, &b.host, !b.active)));
+  Some(out)
 }
 
 /// Every account the GitHub CLI is signed in to on github.com, active first.
-/// CLIs too old for `auth status --json` report just the active account.
+/// Team workspaces use these. CLIs too old for `auth status --json` report just
+/// the active account.
 pub async fn accounts() -> Result<Vec<Account>, GhError> {
-  let res = exec::run("gh", &["auth", "status", "--hostname", "github.com", "--json", "hosts"], gh_options(45_000)).await;
+  list_accounts(false).await
+}
+
+/// Every account the GitHub CLI is signed in to on github.com and on GitHub
+/// Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active
+/// account first. A project's own repository can be on any of them.
+pub async fn all_accounts() -> Result<Vec<Account>, GhError> {
+  list_accounts(true).await
+}
+
+async fn list_accounts(enterprise: bool) -> Result<Vec<Account>, GhError> {
+  let args: &[&str] = if enterprise {
+    &["auth", "status", "--json", "hosts"]
+  } else {
+    &["auth", "status", "--hostname", "github.com", "--json", "hosts"]
+  };
+  let res = exec::run("gh", args, gh_options(45_000)).await;
   if res.not_found {
     return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
   }
-  if let Some(mut list) = parse_accounts(&res.stdout) {
-    list.sort_by_key(|a| !a.active);
+  if let Some(list) = parse_accounts(&res.stdout, enterprise) {
     return Ok(list);
   }
   if !res.stderr.contains("unknown flag") {
@@ -313,17 +399,31 @@ pub async fn accounts() -> Result<Vec<Account>, GhError> {
   match viewer().await {
     Ok(me) => {
       let scopes = token_scopes().await.unwrap_or_default();
-      Ok(vec![Account { login: me.login, active: true, signed_in: true, scopes }])
+      Ok(vec![Account { login: me.login, host: DEFAULT_HOST.into(), active: true, signed_in: true, scopes }])
     }
     Err(e) if e.is_auth() => Ok(Vec::new()),
     Err(e) => Err(e),
   }
 }
 
-/// Run `gh` with the sanitized environment, as the current account, and return
-/// its result.
+/// `args` aimed at `host`: every `--hostname github.com` names it instead.
+fn on_host<'a>(args: &[&'a str], host: &'a str) -> Vec<&'a str> {
+  let mut out = args.to_vec();
+  for i in 1..out.len() {
+    if out[i - 1] == "--hostname" && out[i] == DEFAULT_HOST {
+      out[i] = host;
+    }
+  }
+  out
+}
+
+/// Run `gh` with the sanitized environment, as the current account (on its
+/// host), and return its result.
 async fn gh(args: &[&str], timeout_ms: u64) -> RunResult {
-  let mut options = gh_options(timeout_ms);
+  let host = current_host();
+  let args = on_host(args, &host);
+  let args = args.as_slice();
+  let mut options = gh_options_for(&host, timeout_ms);
   let account = current_account();
   if let Some(login) = &account {
     match token_for(login).await {
@@ -1785,12 +1885,61 @@ mod tests {
       {"state":"error","active":false,"host":"github.com","login":"octo_contoso","tokenSource":"keyring","gitProtocol":"https"},
       {"state":"success","active":false,"host":"github.com","login":"bad login; rm"}
     ],"ghe.example.com":[{"state":"success","active":true,"login":"elsewhere"}]}}"#;
-    let accounts = parse_accounts(json).unwrap();
+    let accounts = parse_accounts(json, false).unwrap();
     assert_eq!(accounts.len(), 2, "an unsafe login is dropped, other hosts are ignored");
-    assert_eq!(accounts[0], Account { login: "octo".into(), active: true, signed_in: true, scopes: vec!["gist".into(), "read:org".into(), "repo".into(), "workflow".into()] });
-    assert_eq!(accounts[1], Account { login: "octo_contoso".into(), active: false, signed_in: false, scopes: vec![] });
-    assert_eq!(parse_accounts(r#"{"hosts":{}}"#), Some(vec![]), "not signed in");
-    assert_eq!(parse_accounts("You are not logged into any GitHub hosts."), None);
+    assert_eq!(accounts[0], Account { login: "octo".into(), host: "github.com".into(), active: true, signed_in: true, scopes: vec!["gist".into(), "read:org".into(), "repo".into(), "workflow".into()] });
+    assert_eq!(accounts[1], Account { login: "octo_contoso".into(), host: "github.com".into(), active: false, signed_in: false, scopes: vec![] });
+    assert_eq!(parse_accounts(r#"{"hosts":{}}"#, false), Some(vec![]), "not signed in");
+    assert_eq!(parse_accounts("You are not logged into any GitHub hosts.", false), None);
+  }
+
+  #[test]
+  fn enterprise_accounts_are_listed_after_github_com_and_only_on_ghe_com_hosts() {
+    let json = r#"{"hosts":{
+      "Contoso.ghe.com":[{"state":"success","active":false,"login":"octo_two"},{"state":"success","active":true,"login":"octo-contoso"}],
+      "ghe.example.com":[{"state":"success","active":true,"login":"elsewhere"}],
+      "github.com":[{"state":"success","active":true,"login":"octo"}]
+    }}"#;
+    let accounts = parse_accounts(json, true).unwrap();
+    let listed: Vec<(&str, &str, bool)> = accounts.iter().map(|a| (a.login.as_str(), a.host.as_str(), a.active)).collect();
+    assert_eq!(listed, vec![("octo", "github.com", true), ("octo-contoso", "contoso.ghe.com", true), ("octo_two", "contoso.ghe.com", false)]);
+  }
+
+  #[test]
+  fn hosts_are_github_com_or_ghe_com() {
+    for ok in ["github.com", "contoso.ghe.com", "a.ghe.com", "contoso-eu.ghe.com"] {
+      assert!(is_host(ok), "{ok}");
+    }
+    for bad in ["", "ghe.com", ".ghe.com", "evil.com", "github.com.evil.com", "a.b.ghe.com", "-a.ghe.com", "a-.ghe.com", "contoso.ghe.com.evil", "Contoso.ghe.com", "ghe.example.com"] {
+      assert!(!is_host(bad), "{bad}");
+    }
+    assert_eq!(normalize_host(" https://Contoso.GHE.com/ ").as_deref(), Some("contoso.ghe.com"));
+    assert_eq!(normalize_host("http://contoso.ghe.com"), None);
+    assert_eq!(normalize_host("contoso.ghe.com/path"), None);
+  }
+
+  #[test]
+  fn account_references_carry_enterprise_hosts() {
+    assert_eq!(account_ref("octo", "github.com"), "octo");
+    assert_eq!(account_ref("octo", "Contoso.ghe.com"), "octo@contoso.ghe.com");
+    assert_eq!(split_account("octo"), Some(("octo".into(), "github.com".into())));
+    assert_eq!(split_account(" octo_c@Contoso.ghe.com "), Some(("octo_c".into(), "contoso.ghe.com".into())));
+    for bad in ["", "@contoso.ghe.com", "octo@", "octo@evil.com", "octo; rm@contoso.ghe.com", "octo@contoso.ghe.com@x"] {
+      assert_eq!(split_account(bad), None, "{bad}");
+    }
+  }
+
+  #[test]
+  fn gh_calls_go_to_the_accounts_host() {
+    assert_eq!(on_host(&["api", "--hostname", "github.com", "user"], "contoso.ghe.com"), vec!["api", "--hostname", "contoso.ghe.com", "user"]);
+    assert_eq!(on_host(&["repo", "view", "github.com"], "contoso.ghe.com"), vec!["repo", "view", "github.com"]);
+  }
+
+  #[tokio::test]
+  async fn the_current_host_follows_the_account() {
+    assert_eq!(current_host(), "github.com");
+    assert_eq!(as_account(Some("octo@contoso.ghe.com".into()), async { current_host() }).await, "contoso.ghe.com");
+    assert_eq!(as_account(Some("octo".into()), async { current_host() }).await, "github.com");
   }
 
   #[tokio::test]
