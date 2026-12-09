@@ -1,6 +1,6 @@
 ---
 title: Use your own models
-description: Use models from OpenRouter, Ollama, your own Anthropic, OpenAI, xAI or Google API key, or any OpenAI-compatible server in chat, the Advisor and Help, with or without GitHub Copilot.
+description: Use models from your own Anthropic, OpenAI, xAI, Google or OpenRouter key, your organization's LLM gateway, Ollama or any OpenAI-compatible server, with or without GitHub Copilot.
 ---
 
 Fabricator's model pickers can offer models from other providers, next to the models in your
@@ -13,6 +13,7 @@ GitHub Copilot plan, or instead of them:
 | **xAI** | Grok models | Your xAI account |
 | **Google** | Gemini and Gemma models | The Google Cloud project your key belongs to |
 | **OpenRouter** | Models from many makers on one key | Your OpenRouter account |
+| **LLM gateway** | Models from your organization's LLM gateway, such as LiteLLM, Portkey or Azure API Management | Whoever runs the gateway |
 | **Ollama** | Open models that run on this computer | Nobody: they run on your own hardware |
 | **OpenAI-compatible server** | Models from LM Studio, vLLM, LiteLLM or another server with an OpenAI-compatible API | Whoever runs the server |
 
@@ -96,6 +97,44 @@ Any server with an OpenAI-compatible API works, such as LM Studio, vLLM or a Lit
 Fabricator lists every model the server offers. It assumes a 128k-token context window unless
 the server reports one.
 
+## Connect an LLM gateway
+
+Many organizations give their people one gateway in front of several model providers, with
+its own address and keys, such as LiteLLM, Portkey, Azure API Management or a gateway of their
+own. Fabricator works with a gateway that serves an OpenAI-compatible API or Anthropic's
+Messages API.
+
+1. Get the gateway's address and an API key from whoever runs it, and ask which API it serves
+   and which header the key goes in.
+2. In **Model providers**, under **LLM gateway**, select **Connect**.
+3. In **LLM gateway address**, enter the base URL of its API, such as
+   `https://llm.contoso.com/v1`. If you leave out `https://`, Fabricator adds it.
+4. Paste your key into **API key**.
+5. Under **API**, choose the API the gateway serves:
+   - **OpenAI-compatible**: Chat Completions, which most gateways serve. If you leave out
+     `/v1`, Fabricator tries it too.
+   - **Anthropic Messages**: Anthropic's API, for a gateway in front of Claude models. Enter
+     the address without `/v1`. If you include it, Fabricator removes it.
+6. Under **Key header**, choose the header the gateway takes the key in. It starts at the
+   usual one for the API: **Authorization: Bearer** for OpenAI-compatible, `x-api-key` for
+   Anthropic Messages. Azure API Management takes `api-key`. For another header, choose
+   **Another header…** and enter its name, such as `Ocp-Apim-Subscription-Key`.
+7. If the gateway doesn't list its models, enter their IDs in **Model IDs (optional)**, one per
+   line or separated by commas.
+8. Select **Connect**.
+
+Fabricator checks the key with the gateway and lists the models it offers before it keeps
+anything. A Claude, GPT, Gemini or Grok model gets its maker's context window and logo. Other
+models get a 128k-token context window unless the gateway reports one. If the gateway turns
+the key down, you see "LLM gateway didn't accept this key. Check that you copied all of it."
+and nothing is saved. If nothing answers, check the address and that you're on your
+organization's network or VPN.
+
+> [!NOTE]
+> Fabricator sends the key in the one header you chose. With **Model IDs**, Fabricator
+> offers the models you entered even when the gateway can't list them, so check each ID with
+> whoever runs the gateway: a wrong one shows an error when you first chat with it.
+
 ## Choose which models the pickers show
 
 Under **In the model pickers**, each card lists the models the provider offers, with each
@@ -158,6 +197,9 @@ holds the message until you remove them or choose a model that can read images.
   Fabricator keeps the old key if the provider doesn't accept the new one.
 - To change a server's address, select **Change**, enter the new address, and select
   **Connect**. For an OpenAI-compatible server, enter its key again if it needs one.
+- To change an LLM gateway's address, API, key header or models, select **Change**, make your
+  changes, and select **Connect**. Leave **API key** empty to keep the saved key, or paste a
+  new one to replace it.
 - To remove a key or a server, select **Remove**, then select **Remove** again to confirm. Its
   models leave the pickers. A chat or the Advisor set to one of them asks you to choose
   another model, or, while you're not signed in to GitHub Copilot, runs on your default model.
@@ -191,9 +233,10 @@ For other errors from a provider, see
 - When you use one of your models, Fabricator on your computer sends your request and the
   project context it needs straight to the provider, under the provider's terms for your
   account. With Ollama on your computer, nothing leaves it.
-- Requests to OpenAI, xAI, Google, OpenRouter, Ollama and OpenAI-compatible servers pass
-  through a relay on your computer that adapts them to what each API accepts: for example, it
-  leaves out a reasoning effort a model doesn't take. With each request to Ollama, it also asks
+- Requests to OpenAI, xAI, Google, OpenRouter, LLM gateways, Ollama and OpenAI-compatible
+  servers pass through a relay on your computer that adapts them to what each API accepts: for
+  example, it leaves out a reasoning effort a model doesn't take, and it puts an LLM gateway's
+  key in the header the gateway takes it in. With each request to Ollama, it also asks
   Ollama what context length the model runs with. Nothing leaves your computer through it
   except the request to that provider. While Fabricator runs, the relay keeps the signatures
   Gemini adds to its tool calls in memory, to send them back with the conversation.

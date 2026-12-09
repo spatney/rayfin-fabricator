@@ -182,6 +182,8 @@ pub fn build_routed(
     let Some(saved) = settings.providers.get(spec.id) else {
       continue;
     };
+    // An LLM gateway serving Anthropic's API registers as an Anthropic provider.
+    let spec = catalog::configured(spec, saved.gateway.as_ref());
     let key = keys.get(spec.id).map(String::as_str).filter(|_| spec.key != KeyNeed::Unused);
     if !spec.usable(key.is_some()) {
       continue;
@@ -338,6 +340,35 @@ mod tests {
     let json = serde_json::to_value(&reg.providers).unwrap();
     let custom = json.as_array().unwrap().iter().find(|p| p["name"] == "custom").unwrap();
     assert_eq!((custom["baseUrl"].as_str(), custom["apiKey"].as_str()), (Some("http://localhost:1234/v1"), Some("lm-key")));
+  }
+
+  #[test]
+  fn an_llm_gateway_registers_with_the_api_it_serves() {
+    use crate::types::{ByokGatewayApi, ByokGatewayOptions};
+    let gateway = |api| ByokProviderSettings {
+      models: vec![model("claude-sonnet-5-5")],
+      enabled: vec!["claude-sonnet-5-5".into()],
+      base_url: Some("https://llm.contoso.com".into()),
+      gateway: Some(ByokGatewayOptions { api, ..Default::default() }),
+      ..Default::default()
+    };
+    let mut s = ByokSettings::default();
+    s.providers.insert("gateway".into(), gateway(ByokGatewayApi::Anthropic));
+    assert!(build(&s, &keys(&[])).providers.is_empty(), "not without its key");
+    let reg = build(&s, &keys(&[("gateway", "gw-key")]));
+    let json = serde_json::to_value((&reg.providers, &reg.models)).unwrap();
+    let provider = &json[0][0];
+    assert_eq!((provider["name"].as_str(), provider["type"].as_str()), (Some("gateway"), Some("anthropic")));
+    assert_eq!((provider["baseUrl"].as_str(), provider["apiKey"].as_str()), (Some("https://llm.contoso.com"), Some("gw-key")));
+    assert!(provider.get("wireApi").is_none());
+    assert_eq!(json[1][0]["name"], "claude-sonnet-5-5 (your LLM gateway key)");
+    assert_eq!(split_session_name("claude-sonnet-5-5 (your LLM gateway key)"), Some(("claude-sonnet-5-5", "LLM gateway")));
+
+    s.providers.insert("gateway".into(), gateway(ByokGatewayApi::Openai));
+    let openai = build(&s, &keys(&[("gateway", "gw-key")]));
+    let json = serde_json::to_value(&openai.providers).unwrap();
+    assert_eq!((json[0]["type"].as_str(), json[0]["wireApi"].as_str()), (Some("openai"), Some("completions")));
+    assert_ne!(reg.revision, openai.revision, "a session sees the API change");
   }
 
   #[test]

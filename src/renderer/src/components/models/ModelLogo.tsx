@@ -93,6 +93,8 @@ export function ProviderLogo({
         <Codicon name="device-desktop" />
       ) : provider === 'custom' ? (
         <Codicon name="server" />
+      ) : provider === 'gateway' ? (
+        <Codicon name="cloud" />
       ) : (
         <Codicon name="key" />
       )}

@@ -1232,9 +1232,37 @@ pub struct McpToolInfo {
   pub description: Option<String>,
 }
 
+/// The API an LLM gateway serves its models through.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ByokGatewayApi {
+  /// An OpenAI-compatible Chat Completions API (LiteLLM, Portkey, most gateways).
+  #[default]
+  Openai,
+  /// Anthropic's Messages API (`/v1/messages`), for gateways in front of Claude.
+  Anthropic,
+}
+
+/// How Fabricator talks to an LLM gateway: the API it serves, the header its
+/// key goes in, and the models to offer when it doesn't list them.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ByokGatewayOptions {
+  #[serde(default)]
+  pub api: ByokGatewayApi,
+  /// The header the key goes in: `Authorization` (as `Bearer <key>`),
+  /// `x-api-key`, `api-key`, or another the gateway names. None: the API's
+  /// usual one (`Authorization` for OpenAI's, `x-api-key` for Anthropic's).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub key_header: Option<String>,
+  /// Model ids to offer, for a gateway that doesn't list its models.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub models: Vec<String>,
+}
+
 /// Persisted state of Your own API keys, by provider id
-/// (`"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`, `"ollama"`,
-/// `"custom"`). Keys are never stored here.
+/// (`"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`, `"gateway"`,
+/// `"ollama"`, `"custom"`). Keys are never stored here.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ByokSettings {
@@ -1257,8 +1285,12 @@ pub struct ByokProviderSettings {
   pub checked_at: Option<String>,
   /// Where a server people run is (Ollama, an OpenAI-compatible server): the
   /// base URL of its OpenAI-compatible API, e.g. `http://localhost:11434/v1`.
+  /// For an LLM gateway, the base URL of the API it serves.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub base_url: Option<String>,
+  /// How an LLM gateway is reached (the `"gateway"` provider only).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub gateway: Option<ByokGatewayOptions>,
 }
 
 /// A model a provider offers to the user's key, with what a Copilot session
@@ -3619,7 +3651,7 @@ pub struct AutoTierOption {
 #[serde(rename_all = "camelCase")]
 pub struct ByokModelMeta {
   /// Provider id: `"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`,
-  /// `"ollama"` or `"custom"`.
+  /// `"gateway"`, `"ollama"` or `"custom"`.
   pub provider: String,
   /// Provider name, e.g. `"Anthropic"`.
   pub provider_name: String,
@@ -3647,8 +3679,9 @@ pub struct ByokProviderStatus {
   /// How keys start, for the input's placeholder (e.g. `"sk-ant-"`).
   pub key_prefix: String,
   /// Where its API is: `"fixed"`, `"local"` (a server people run, such as
-  /// Ollama, at a default address they can change) or `"custom"` (any
-  /// OpenAI-compatible server, at the address they give).
+  /// Ollama, at a default address they can change), `"custom"` (any
+  /// OpenAI-compatible server, at the address they give) or `"gateway"` (an
+  /// LLM gateway, at the address they give, with its key).
   pub endpoint: String,
   /// Whether it takes an API key: `"required"`, `"optional"` or `"unused"`.
   pub key_need: String,
@@ -3661,6 +3694,9 @@ pub struct ByokProviderStatus {
   /// The address a `"local"` server has unless people give another.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub default_base_url: Option<String>,
+  /// How a `"gateway"` provider is reached, as last saved.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub gateway: Option<ByokGatewayOptions>,
   pub models: Vec<ByokModelInfo>,
   /// Model ids shown in the model pickers.
   pub enabled: Vec<String>,

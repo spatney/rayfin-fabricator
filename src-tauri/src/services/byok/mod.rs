@@ -1,6 +1,7 @@
 //! Your own API keys: models from Anthropic, OpenAI, xAI, Google and
-//! OpenRouter on the user's own keys, and from Ollama or any OpenAI-compatible
-//! server they run, next to Copilot's in Build chat, the Advisor and Design.
+//! OpenRouter on the user's own keys, from an LLM gateway their organization
+//! runs, and from Ollama or any OpenAI-compatible server they run, next to
+//! Copilot's in Build chat, the Advisor and Design.
 //!
 //! - [`keychain`](crate::services::keychain) keeps keys in the OS credential
 //!   store (never in settings).
@@ -31,7 +32,9 @@ use self::catalog::{Auth, CopilotTwin, Endpoint, KeyNeed, Listed, ProviderSpec};
 use self::registry::ByokRegistry;
 use crate::services::keychain;
 use crate::services::store;
-use crate::types::{ByokModelInfo, ByokModelMeta, ByokProviderSettings, ByokProviderStatus, ByokStatus, CopilotModel};
+use crate::types::{
+  ByokGatewayOptions, ByokModelInfo, ByokModelMeta, ByokProviderSettings, ByokProviderStatus, ByokStatus, CopilotModel,
+};
 
 /// Sent to a model whose response was empty: no reply and no tool call. A model
 /// can end a response that way (gpt-oss when it garbles a tool call, Claude now
@@ -81,20 +84,27 @@ fn unreachable(spec: &ProviderSpec, url: &str, timeout: bool) -> String {
   match spec.endpoint {
     Endpoint::Local => t!("services.byok.ollamaUnreachable", url = relay::origin_of(url)),
     Endpoint::Custom => t!("services.byok.serverUnreachable", url = relay::origin_of(url)),
+    Endpoint::Gateway => t!("services.byok.gatewayUnreachable", url = relay::origin_of(url)),
     Endpoint::Fixed if timeout => t!("services.byok.noAnswer", name = spec.display_name()),
     Endpoint::Fixed => t!("services.byok.unreachable", name = spec.display_name()),
   }
 }
 
 /// GET one of a provider's model lists with `key`, the user's saved key when
-/// `saved` (with none, for a server that takes none).
-async fn get_list(spec: &ProviderSpec, url: &str, key: Option<&str>, saved: bool) -> Result<Value, String> {
+/// `saved` (with none, for a server that takes none). `header` names the header
+/// an LLM gateway wants its key in (see [`catalog::gateway_key_header`]).
+async fn get_list(spec: &ProviderSpec, url: &str, key: Option<&str>, saved: bool, header: Option<&str>) -> Result<Value, String> {
   let mut request = HTTP.get(url);
+  if spec.auth == Auth::Anthropic {
+    request = request.header("anthropic-version", "2023-06-01");
+  }
   if let Some(key) = key {
-    request = match spec.auth {
-      Auth::Anthropic => request.header("x-api-key", key).header("anthropic-version", "2023-06-01"),
-      Auth::Bearer => request.bearer_auth(key),
-      Auth::Google => request.header("x-goog-api-key", key),
+    request = match (header, spec.auth) {
+      (Some("authorization"), _) => request.bearer_auth(key),
+      (Some(header), _) => request.header(header, key),
+      (None, Auth::Anthropic) => request.header("x-api-key", key),
+      (None, Auth::Bearer) => request.bearer_auth(key),
+      (None, Auth::Google) => request.header("x-goog-api-key", key),
     };
   }
   let response = request.send().await.map_err(|e| {
@@ -122,22 +132,30 @@ async fn get_list(spec: &ProviderSpec, url: &str, key: Option<&str>, saved: bool
 
 /// List the models a provider offers at `base` with `key`, which also checks
 /// the key (the saved one when `saved`).
-async fn list_models(spec: &ProviderSpec, base: &str, key: Option<&str>, saved: bool) -> Result<Vec<Listed>, String> {
+async fn list_models(
+  spec: &ProviderSpec,
+  base: &str,
+  key: Option<&str>,
+  saved: bool,
+  header: Option<&str>,
+) -> Result<Vec<Listed>, String> {
   if spec.id == "ollama" {
     return list_ollama(spec, base).await;
   }
   // OpenRouter lists its models to anyone, so the key is checked on its own.
   if let Some(url) = spec.key_check_url {
-    get_list(spec, url, key, saved).await?;
+    get_list(spec, url, key, saved, header).await?;
   }
   let url = if spec.models_url.starts_with('/') {
     format!("{}{}", base.trim_end_matches('/'), spec.models_url)
   } else {
     spec.models_url.to_string()
   };
-  let mut listed = catalog::parse_models(spec.id, &get_list(spec, &url, key, saved).await?);
+  // A gateway serving Anthropic's API lists its models in Anthropic's shape.
+  let shape = if spec.endpoint == Endpoint::Gateway && spec.kind == "anthropic" { "anthropic" } else { spec.id };
+  let mut listed = catalog::parse_models(shape, &get_list(spec, &url, key, saved, header).await?);
   if let Some(url) = spec.details_url {
-    match get_list(spec, url, key, saved).await {
+    match get_list(spec, url, key, saved, header).await {
       Ok(details) => catalog::fill_in(&mut listed, catalog::parse_models(spec.id, &details)),
       Err(e) => log::warn!("listing {} model details failed: {e}", spec.name),
     }
@@ -155,7 +173,7 @@ fn ollama_root(base: &str) -> &str {
 /// The models pulled into Ollama, with what `/api/show` says each one can do.
 async fn list_ollama(spec: &ProviderSpec, base: &str) -> Result<Vec<Listed>, String> {
   let root = ollama_root(base);
-  let tags = get_list(spec, &format!("{root}{}", spec.models_url), None, false).await?;
+  let tags = get_list(spec, &format!("{root}{}", spec.models_url), None, false, None).await?;
   let entries = tags.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
   let shows = futures::future::join_all(entries.iter().map(|tag| async move {
     let name = tag.get("name").or_else(|| tag.get("model")).and_then(Value::as_str)?;
@@ -179,18 +197,105 @@ async fn list_ollama(spec: &ProviderSpec, base: &str) -> Result<Vec<Listed>, Str
 }
 
 /// The address people gave for a server, tidied: `http://` when they left the
-/// scheme out, no trailing slash, and for Ollama, its OpenAI-compatible API
-/// under `/v1`.
+/// scheme out (`https://` for a gateway, which is rarely on this computer), no
+/// trailing slash, and for Ollama, its OpenAI-compatible API under `/v1`. A
+/// gateway serving Anthropic's API loses a trailing `/v1`, which the runtime's
+/// Anthropic client adds itself.
 fn server_url(spec: &ProviderSpec, url: &str) -> Result<String, String> {
+  let gateway = spec.endpoint == Endpoint::Gateway;
   let url = url.trim();
-  let url = if url.contains("://") { url.to_string() } else { format!("http://{url}") };
+  let url = if url.contains("://") {
+    url.to_string()
+  } else if gateway {
+    format!("https://{url}")
+  } else {
+    format!("http://{url}")
+  };
   let valid = reqwest::Url::parse(&url)
     .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some_and(|h| !h.is_empty()));
   if !valid {
-    return Err(t!("services.byok.badServerUrl"));
+    return Err(if gateway { t!("services.byok.badGatewayUrl") } else { t!("services.byok.badServerUrl") });
   }
   let url = url.trim_end_matches('/');
-  Ok(if spec.id == "ollama" && !url.ends_with("/v1") { format!("{url}/v1") } else { url.to_string() })
+  Ok(if spec.id == "ollama" && !url.ends_with("/v1") {
+    format!("{url}/v1")
+  } else if gateway && spec.kind == "anthropic" {
+    url.strip_suffix("/v1").unwrap_or(url).to_string()
+  } else {
+    url.to_string()
+  })
+}
+
+/// An LLM gateway's options as people gave them, tidied: the key header in
+/// lowercase (none when it's the API's usual one) and the model ids trimmed,
+/// each once. Turns down a header that can't carry a key.
+fn tidy_gateway(options: ByokGatewayOptions) -> Result<ByokGatewayOptions, String> {
+  let header = options.key_header.as_deref().map(str::trim).filter(|h| !h.is_empty());
+  if let Some(header) = header {
+    if !catalog::is_key_header(header) {
+      return Err(t!("services.byok.badKeyHeader", header = header));
+    }
+  }
+  let mut tidy = ByokGatewayOptions { api: options.api, key_header: None, models: Vec::new() };
+  let usual = catalog::gateway_key_header(&tidy);
+  tidy.key_header = header.map(str::to_ascii_lowercase).filter(|h| *h != usual);
+  for id in options.models.iter().map(|id| id.trim()).filter(|id| !id.is_empty()) {
+    if !tidy.models.iter().any(|m| m == id) {
+      tidy.models.push(id.to_string());
+    }
+  }
+  Ok(tidy)
+}
+
+/// Whether a listing failed because the key was turned down (or none was
+/// sent), rather than because the provider couldn't list its models.
+fn key_refused(spec: &ProviderSpec, error: &str) -> bool {
+  let name = spec.display_name();
+  [
+    t!("services.byok.keyRefused", name = name),
+    t!("services.byok.savedKeyRefused", name = name),
+    t!("services.byok.serverNeedsKey"),
+  ]
+  .iter()
+  .any(|refused| refused == error)
+}
+
+/// The models an LLM gateway offers at `base`, and the base URL it answered
+/// at. Like a server people run, an OpenAI-compatible gateway may have its API
+/// under `/v1`. When people named models (a gateway that doesn't list them),
+/// those are offered, with what the gateway's list says about them if it has
+/// one; only a key it turned down stops them.
+async fn list_gateway(
+  spec: &ProviderSpec,
+  base: String,
+  key: Option<&str>,
+  saved: bool,
+  options: &ByokGatewayOptions,
+) -> Result<(String, Vec<Listed>), String> {
+  let header = catalog::gateway_key_header(options);
+  let header = Some(header.as_str());
+  let mut base = base;
+  let mut listing = list_models(spec, &base, key, saved, header).await;
+  let found = |listing: &Result<Vec<Listed>, String>| listing.as_ref().is_ok_and(|l| !l.is_empty());
+  if spec.kind != "anthropic" && !base.ends_with("/v1") && !found(&listing) {
+    let under_v1 = format!("{base}/v1");
+    let again = list_models(spec, &under_v1, key, saved, header).await;
+    if found(&again) {
+      base = under_v1;
+      listing = again;
+    }
+  }
+  if options.models.is_empty() {
+    return listing.map(|listed| (base, listed));
+  }
+  let mut given: Vec<Listed> =
+    options.models.iter().map(|id| Listed { id: id.clone(), active: true, ..Default::default() }).collect();
+  match listing {
+    Ok(listed) => catalog::fill_in(&mut given, listed),
+    Err(e) if key_refused(spec, &e) => return Err(e),
+    Err(e) => log::warn!("the LLM gateway didn't list its models, so the ones given are offered: {e}"),
+  }
+  Ok((base, given))
 }
 
 /// What Copilot's catalog says about one of its models.
@@ -230,8 +335,19 @@ fn keep_enabled(previous: Option<Vec<String>>, models: &[ByokModelInfo]) -> Vec<
 
 /// Who makes a model, for its logo in the picker: each provider's models are
 /// its own, but OpenRouter's come from many makers, named in their ids
-/// (`anthropic/claude-sonnet-5.5`).
+/// (`anthropic/claude-sonnet-5.5`), and a gateway's are its makers', known by
+/// their ids (`claude-sonnet-5-5`).
 fn vendor_for(spec: &ProviderSpec, model: &str) -> String {
+  if spec.endpoint == Endpoint::Gateway {
+    return match catalog::maker_of(model) {
+      Some("anthropic") => "Anthropic",
+      Some("openai") => "OpenAI",
+      Some("google") => "Google",
+      Some("xai") => "xAI",
+      _ => spec.name,
+    }
+    .to_string();
+  }
   if spec.id != "openrouter" {
     return spec.name.to_string();
   }
@@ -311,6 +427,7 @@ impl ByokManager {
       connected,
       base_url: saved.base_url,
       default_base_url: (spec.endpoint == Endpoint::Local).then(|| spec.base_url.to_string()),
+      gateway: saved.gateway,
       models: saved.models,
       enabled: saved.enabled,
       checked_at: saved.checked_at,
@@ -346,73 +463,101 @@ impl ByokManager {
     if key.chars().any(char::is_whitespace) {
       return Err(t!("services.byok.keyHasSpaces"));
     }
-    let models = catalog::resolve(spec.id, list_models(spec, spec.base_url, Some(key), false).await?, twins);
+    let models = catalog::resolve(spec.id, list_models(spec, spec.base_url, Some(key), false, None).await?, twins);
     if models.is_empty() {
       return Err(t!("services.byok.noModels", name = spec.display_name()));
     }
     keychain::set(spec.id, key)?;
     KEYS.lock().unwrap().insert(spec.id.into(), Some(key.to_string()));
-    self.save(spec, models, None);
+    self.save(spec, models, None, None);
     Ok(self.provider_status(spec))
   }
 
-  /// Reach a server people run (Ollama, an OpenAI-compatible server) at `url`,
-  /// with `key` when it wants one, then save it and the models it offers.
+  /// Reach a server people run (Ollama, an OpenAI-compatible server) or an LLM
+  /// gateway at `url`, with `key` when it wants one (for a gateway, the saved
+  /// key when none is given) and, for a gateway, how to reach it, then save it
+  /// and the models it offers.
   pub async fn connect(
     &self,
     provider: &str,
     url: &str,
     key: Option<&str>,
+    gateway: Option<ByokGatewayOptions>,
     twins: &[CopilotTwin],
   ) -> Result<ByokProviderStatus, String> {
     let spec = Self::spec(provider)?;
     if spec.endpoint == Endpoint::Fixed {
       return Err(t!("services.byok.unsupportedProvider", provider = provider));
     }
+    let gateway = (spec.endpoint == Endpoint::Gateway).then(|| tidy_gateway(gateway.unwrap_or_default())).transpose()?;
+    let spec = catalog::configured(spec, gateway.as_ref());
     let base = server_url(spec, url)?;
-    let key = key.map(str::trim).filter(|k| !k.is_empty() && spec.key != KeyNeed::Unused);
-    if key.is_some_and(|k| k.chars().any(char::is_whitespace)) {
+    let typed = key.map(str::trim).filter(|k| !k.is_empty() && spec.key != KeyNeed::Unused);
+    if typed.is_some_and(|k| k.chars().any(char::is_whitespace)) {
       return Err(t!("services.byok.keyHasSpaces"));
     }
-    // Servers differ on whether their OpenAI-compatible API is under /v1
-    // (LM Studio's and vLLM's are), so try there when the address people gave
-    // doesn't list any models.
-    let (base, listed) = match list_models(spec, &base, key, false).await {
-      Ok(listed) if !listed.is_empty() => (base, listed),
-      first if spec.endpoint == Endpoint::Custom && !base.ends_with("/v1") => {
-        let under_v1 = format!("{base}/v1");
-        match list_models(spec, &under_v1, key, false).await {
-          Ok(listed) if !listed.is_empty() => (under_v1, listed),
-          _ => (base, first?),
-        }
-      }
-      other => (base, other?),
+    // A gateway always takes a key: the one given, else the one saved.
+    let key = match spec.key {
+      KeyNeed::Required => Some(typed.map(str::to_string).or_else(|| self.key(spec.id)).ok_or_else(|| t!("services.byok.pasteKey"))?),
+      _ => typed.map(str::to_string),
     };
-    let models = catalog::resolve(spec.id, listed, twins);
+    let key = key.as_deref();
+    let (base, listed) = if let Some(options) = &gateway {
+      list_gateway(spec, base, key, typed.is_none(), options).await?
+    } else {
+      // Servers differ on whether their OpenAI-compatible API is under /v1
+      // (LM Studio's and vLLM's are), so try there when the address people gave
+      // doesn't list any models.
+      match list_models(spec, &base, key, false, None).await {
+        Ok(listed) if !listed.is_empty() => (base, listed),
+        first if spec.endpoint == Endpoint::Custom && !base.ends_with("/v1") => {
+          let under_v1 = format!("{base}/v1");
+          match list_models(spec, &under_v1, key, false, None).await {
+            Ok(listed) if !listed.is_empty() => (under_v1, listed),
+            _ => (base, first?),
+          }
+        }
+        other => (base, other?),
+      }
+    };
+    let models = catalog::resolve_for(spec, listed, twins);
     if models.is_empty() {
-      return Err(if spec.id == "ollama" {
-        t!("services.byok.noOllamaModels")
-      } else {
-        t!("services.byok.noServerModels")
+      return Err(match spec.endpoint {
+        Endpoint::Local => t!("services.byok.noOllamaModels"),
+        Endpoint::Gateway => t!("services.byok.noGatewayModels"),
+        _ => t!("services.byok.noServerModels"),
       });
     }
-    if spec.key == KeyNeed::Optional {
-      match key {
-        Some(key) => keychain::set(spec.id, key)?,
-        None => keychain::delete(spec.id)?,
+    match spec.key {
+      KeyNeed::Optional => {
+        match key {
+          Some(key) => keychain::set(spec.id, key)?,
+          None => keychain::delete(spec.id)?,
+        }
+        KEYS.lock().unwrap().insert(spec.id.into(), key.map(str::to_string));
       }
-      KEYS.lock().unwrap().insert(spec.id.into(), key.map(str::to_string));
+      KeyNeed::Required => {
+        if let Some(key) = typed {
+          keychain::set(spec.id, key)?;
+          KEYS.lock().unwrap().insert(spec.id.into(), Some(key.to_string()));
+        }
+      }
+      KeyNeed::Unused => {}
     }
-    self.save(spec, models, Some(base));
+    self.save(spec, models, Some(base), gateway);
     Ok(self.provider_status(spec))
   }
 
   /// Save a provider's models, keeping the ones the user had chosen that it
-  /// still offers (else its suggestions), and where it is.
-  fn save(&self, spec: &ProviderSpec, models: Vec<ByokModelInfo>, base_url: Option<String>) {
+  /// still offers (else its suggestions), where it is, and for a gateway, how
+  /// to reach it.
+  fn save(&self, spec: &ProviderSpec, models: Vec<ByokModelInfo>, base_url: Option<String>, gateway: Option<ByokGatewayOptions>) {
     let previous = store::byok_settings().providers.remove(spec.id).map(|p| p.enabled);
     let enabled = keep_enabled(previous, &models);
-    store::set_byok_provider(spec.id, Some(ByokProviderSettings { models, enabled, checked_at: Some(now()), base_url }));
+    store::set_byok_provider(
+      spec.id,
+      Some(ByokProviderSettings { models, enabled, checked_at: Some(now()), base_url, gateway }),
+    );
     ERRORS.lock().unwrap().remove(spec.id);
   }
 
@@ -428,18 +573,23 @@ impl ByokManager {
     if !spec.usable(key.is_some()) {
       return Err(t!("services.byok.addKeyFirst", name = spec.display_name()));
     }
-    let saved_url = saved.and_then(|p| p.base_url);
+    let (saved_url, gateway) = saved.map(|p| (p.base_url, p.gateway)).unwrap_or_default();
+    let spec = catalog::configured(spec, gateway.as_ref());
     let base = spec
       .base_url_with(saved_url.as_deref())
       .ok_or_else(|| t!("services.byok.connectFirst", name = spec.display_name()))?;
-    let listed = match list_models(spec, &base, key.as_deref(), true).await {
+    let listing = match &gateway {
+      Some(options) => list_gateway(spec, base, key.as_deref(), true, options).await.map(|(_, listed)| listed),
+      None => list_models(spec, &base, key.as_deref(), true, None).await,
+    };
+    let listed = match listing {
       Ok(listed) => listed,
       Err(e) => {
         ERRORS.lock().unwrap().insert(spec.id.into(), e.clone());
         return Err(e);
       }
     };
-    self.save(spec, catalog::resolve(spec.id, listed, twins), saved_url);
+    self.save(spec, catalog::resolve_for(spec, listed, twins), saved_url, gateway);
     Ok(self.provider_status(spec))
   }
 
@@ -809,6 +959,88 @@ mod tests {
     }
     assert_eq!(ollama_root("http://localhost:11434/v1"), "http://localhost:11434");
     assert_eq!(ollama_root("https://gpu.contoso.com/ollama/v1/"), "https://gpu.contoso.com/ollama");
+  }
+
+  #[test]
+  fn gateway_addresses_and_options_are_tidied_or_turned_down() {
+    let openai = catalog::find("gateway").unwrap();
+    let anthropic = &catalog::GATEWAY_ANTHROPIC;
+    assert_eq!(server_url(openai, " llm.contoso.com/v1/ ").unwrap(), "https://llm.contoso.com/v1");
+    assert_eq!(server_url(openai, "http://localhost:4000").unwrap(), "http://localhost:4000");
+    assert_eq!(server_url(anthropic, "https://llm.contoso.com/v1").unwrap(), "https://llm.contoso.com");
+    assert_eq!(server_url(anthropic, "https://apim.contoso.com/claude").unwrap(), "https://apim.contoso.com/claude");
+    assert_eq!(server_url(openai, "ftp://llm.contoso.com").unwrap_err(), t!("services.byok.badGatewayUrl"));
+
+    let given = ByokGatewayOptions {
+      api: crate::types::ByokGatewayApi::Openai,
+      key_header: Some(" API-Key ".into()),
+      models: vec![" gpt-6-astra ".into(), "".into(), "claude-sonnet-5-5".into(), "gpt-6-astra".into()],
+    };
+    let tidy = tidy_gateway(given).unwrap();
+    assert_eq!(tidy.key_header.as_deref(), Some("api-key"));
+    assert_eq!(tidy.models, ["gpt-6-astra", "claude-sonnet-5-5"]);
+    let usual = ByokGatewayOptions { key_header: Some("Authorization".into()), ..Default::default() };
+    assert_eq!(tidy_gateway(usual).unwrap().key_header, None, "the API's usual header isn't kept");
+    let bad = ByokGatewayOptions { key_header: Some("Content-Type".into()), ..Default::default() };
+    assert_eq!(tidy_gateway(bad).unwrap_err(), t!("services.byok.badKeyHeader", header = "Content-Type"));
+
+    assert_eq!(vendor_for(openai, "claude-opus-5@20260101"), "Anthropic");
+    assert_eq!(vendor_for(openai, "azure/gpt-6-astra"), "OpenAI");
+    assert_eq!(vendor_for(openai, "acme-coder-70b"), "LLM gateway");
+  }
+
+  /// A gateway that answers `/v1/models` (and nothing at its root) when the
+  /// key comes in `api-key`, and turns any other request down with a 401.
+  async fn fake_gateway(models: bool) -> String {
+    use http_body_util::Full;
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let root = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+      while let Ok((stream, _)) = listener.accept().await {
+        tokio::spawn(async move {
+          let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| async move {
+            let keyed = req.headers().get("api-key").is_some_and(|k| k == "gw-key") && req.headers().get("authorization").is_none();
+            let (status, body) = match (keyed, req.uri().path()) {
+              (false, _) => (401, json!({ "error": { "message": "Access denied due to missing subscription key." } })),
+              (true, "/v1/models") if models => (200, json!({ "object": "list", "data": [{ "id": "gpt-6-astra" }, { "id": "claude-sonnet-5-5" }] })),
+              _ => (404, json!({ "error": { "message": "Resource not found" } })),
+            };
+            let mut response = hyper::Response::new(Full::new(bytes::Bytes::from(body.to_string())));
+            *response.status_mut() = hyper::StatusCode::from_u16(status).unwrap();
+            Ok::<_, std::convert::Infallible>(response)
+          });
+          let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
+        });
+      }
+    });
+    root
+  }
+
+  #[tokio::test]
+  async fn a_gateway_lists_its_models_with_the_key_in_its_header_or_offers_the_ones_given() {
+    let spec = catalog::find("gateway").unwrap();
+    let options = |models: &[&str]| ByokGatewayOptions {
+      key_header: Some("api-key".into()),
+      models: models.iter().map(|m| m.to_string()).collect(),
+      ..Default::default()
+    };
+    // Its API is under /v1, which people left out.
+    let root = fake_gateway(true).await;
+    let (base, listed) = list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&[])).await.unwrap();
+    assert_eq!(base, format!("{root}/v1"));
+    assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["gpt-6-astra", "claude-sonnet-5-5"]);
+    // A key the gateway turns down stops it, even with models given.
+    let refused = list_gateway(spec, root.clone(), Some("wrong"), false, &options(&["gpt-6-astra"])).await.unwrap_err();
+    assert_eq!(refused, t!("services.byok.keyRefused", name = spec.display_name()));
+
+    // One that doesn't list its models offers the ones people gave.
+    let root = fake_gateway(false).await;
+    assert!(list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&[])).await.is_err());
+    let (base, listed) = list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&["my-deployment"])).await.unwrap();
+    assert_eq!((base, listed.len(), listed[0].id.as_str(), listed[0].active), (root, 1, "my-deployment", true));
   }
 
   #[test]

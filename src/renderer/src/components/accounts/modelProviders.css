@@ -141,3 +141,17 @@
 .byok-link .codicon[class*='codicon-'] {
   font-size: 11px;
 }
+
+/* The LLM gateway form: its API choice sits at the start of the row, and the
+   model ids take a line each. */
+.seg.byok-gateway-api {
+  align-self: flex-start;
+  margin-bottom: 0;
+}
+
+.byok-gateway-models {
+  resize: vertical;
+  min-height: 52px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}

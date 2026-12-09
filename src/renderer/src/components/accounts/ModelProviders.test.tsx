@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ByokModelInfo, ByokProviderStatus, ByokStatus } from '@shared/ipc'
-import { ModelProviders } from './ModelProviders'
+import { ModelProviders, parseModelIds } from './ModelProviders'
 
 const info = (id: string, name: string, recommended: boolean): ByokModelInfo => ({
   id,
@@ -52,6 +52,12 @@ const CUSTOM = provider('custom', 'OpenAI-compatible server', {
   keyNeed: 'optional'
 })
 
+const GATEWAY = provider('gateway', 'LLM gateway', {
+  keyUrl: '',
+  keyPrefix: '',
+  endpoint: 'gateway'
+})
+
 let api: {
   status: ReturnType<typeof vi.fn>
   setKey: ReturnType<typeof vi.fn>
@@ -65,7 +71,7 @@ beforeEach(() => {
   const status: ByokStatus = {
     supported: true,
     store: 'Windows Credential Manager',
-    providers: [ANTHROPIC, OPENAI, OLLAMA, CUSTOM],
+    providers: [ANTHROPIC, OPENAI, GATEWAY, OLLAMA, CUSTOM],
     ownModels: true
   }
   api = {
@@ -200,6 +206,65 @@ describe('ModelProviders', () => {
       expect(api.connect).toHaveBeenCalledWith('custom', 'http://localhost:1234/v1', 'lm-key')
     )
     expect(await form.findByText('API key saved in Windows Credential Manager')).toBeTruthy()
+  })
+
+  it('connects an LLM gateway with its key, API, key header and the models it serves', async () => {
+    const connected = {
+      ...GATEWAY,
+      connected: true,
+      hasKey: true,
+      baseUrl: 'https://llm.contoso.com',
+      gateway: { api: 'anthropic' as const, keyHeader: 'api-key', models: ['claude-sonnet-5-5'] },
+      models: [info('claude-sonnet-5-5', 'Claude Sonnet 5.5', true)],
+      enabled: ['claude-sonnet-5-5']
+    }
+    api.connect.mockResolvedValueOnce(connected).mockResolvedValueOnce(connected)
+    render(<ModelProviders />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect LLM gateway' }))
+    const form = within(card('LLM gateway'))
+    const connect = form.getByRole('button', { name: 'Connect' }) as HTMLButtonElement
+    fireEvent.change(form.getByLabelText('LLM gateway address'), { target: { value: ' https://llm.contoso.com/v1 ' } })
+    expect(connect.disabled).toBe(true)
+    fireEvent.change(form.getByLabelText('API key'), { target: { value: 'gw-key' } })
+    expect(connect.disabled).toBe(false)
+
+    // The usual header follows the API until one is chosen.
+    const header = form.getByLabelText('Key header') as HTMLSelectElement
+    expect(header.value).toBe('authorization')
+    fireEvent.click(form.getByRole('button', { name: 'Anthropic Messages' }))
+    expect(header.value).toBe('x-api-key')
+    fireEvent.change(header, { target: { value: 'api-key' } })
+    fireEvent.change(form.getByLabelText('Model IDs (optional)'), { target: { value: 'claude-sonnet-5-5, claude-sonnet-5-5\n' } })
+    fireEvent.click(connect)
+    await waitFor(() =>
+      expect(api.connect).toHaveBeenCalledWith('gateway', 'https://llm.contoso.com/v1', 'gw-key', {
+        api: 'anthropic',
+        keyHeader: 'api-key',
+        models: ['claude-sonnet-5-5']
+      })
+    )
+    expect(await form.findByText('https://llm.contoso.com')).toBeTruthy()
+    expect(form.getByText('API key saved in Windows Credential Manager')).toBeTruthy()
+    expect((form.getByRole('checkbox', { name: 'Claude Sonnet 5.5' }) as HTMLInputElement).checked).toBe(true)
+
+    // Changing it keeps the saved key when none is typed, and another header can be named.
+    fireEvent.click(form.getByRole('button', { name: 'Change' }))
+    expect((form.getByLabelText('Key header') as HTMLSelectElement).value).toBe('api-key')
+    fireEvent.change(form.getByLabelText('Key header'), { target: { value: 'other' } })
+    fireEvent.change(form.getByLabelText('Header name'), { target: { value: 'Ocp-Apim-Subscription-Key' } })
+    fireEvent.click(form.getByRole('button', { name: 'Connect' }))
+    await waitFor(() =>
+      expect(api.connect).toHaveBeenLastCalledWith('gateway', 'https://llm.contoso.com', undefined, {
+        api: 'anthropic',
+        keyHeader: 'Ocp-Apim-Subscription-Key',
+        models: ['claude-sonnet-5-5']
+      })
+    )
+  })
+
+  it('reads model ids one per line or separated by commas, each once', () => {
+    expect(parseModelIds(' gpt-6-astra,\nclaude-sonnet-5-5 \n\n gpt-6-astra ')).toEqual(['gpt-6-astra', 'claude-sonnet-5-5'])
+    expect(parseModelIds('  ')).toEqual([])
   })
 
   it('finds a model in a long list', async () => {

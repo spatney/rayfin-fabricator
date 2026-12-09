@@ -112,6 +112,10 @@
     "badServerUrl": "Enter the server's address, such as http://localhost:1234/v1.",
     "noOllamaModels": "None of the models in Ollama can call tools, which Fabricator needs. Pull one that can, such as gpt-oss or qwen3, then try again.",
     "noServerModels": "The server didn't list any models. Check its address, then try again.",
+    "gatewayUnreachable": "Nothing answered at {{url}}. Check the gateway's address and your network or VPN, then try again.",
+    "badGatewayUrl": "Enter the gateway's address, such as https://llm.contoso.com/v1.",
+    "noGatewayModels": "The gateway didn't list any models. Check its address and API, or enter the IDs of the models it serves, then try again.",
+    "badKeyHeader": "The API key can't go in a header named {{header}}. Enter a header name such as Authorization, x-api-key or api-key.",
     "connectFirst": "{{name}} isn't set up. Set it up in Accounts, or choose another model.",
     "failure": {
       "keyRejected": "{{provider}} didn't accept your API key. Replace it in Accounts, or choose another model.",
@@ -125,7 +129,8 @@
       "contextOutgrown": "This conversation got longer than the context length {{provider}} gives {{model}}. In {{provider}}'s settings, set Context length to 64k or more, then try again, or choose another model."
     },
     "names": {
-      "custom": "OpenAI-compatible server"
+      "custom": "OpenAI-compatible server",
+      "gateway": "LLM gateway"
     },
     "models": {
       "anthropic": "Claude models",
@@ -133,6 +138,7 @@
       "xai": "Grok models",
       "google": "Gemini and Gemma models",
       "openrouter": "Models from many makers on one key",
+      "gateway": "Models from your organization's LLM gateway, such as LiteLLM, Portkey or Azure API Management, through an OpenAI- or Anthropic-compatible API",
       "ollama": "Open models that run on this computer",
       "custom": "Models from LM Studio, vLLM, LiteLLM or another server with an OpenAI-compatible API"
     }

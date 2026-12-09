@@ -112,6 +112,10 @@
     "badServerUrl": "サーバーのアドレスを入力してください (例: http://localhost:1234/v1)。",
     "noOllamaModels": "Ollama のモデルに、Fabricator が必要とするツール呼び出しに対応したものがありません。gpt-oss や qwen3 など対応するモデルを取得してから、もう一度お試しください。",
     "noServerModels": "サーバーにモデルが表示されませんでした。アドレスを確認してから、もう一度お試しください。",
+    "gatewayUnreachable": "{{url}} から応答がありませんでした。ゲートウェイのアドレスとネットワークまたは VPN を確認してから、もう一度お試しください。",
+    "badGatewayUrl": "ゲートウェイのアドレスを入力してください (例: https://llm.contoso.com/v1)。",
+    "noGatewayModels": "ゲートウェイにモデルが表示されませんでした。アドレスと API を確認するか、提供されているモデルの ID を入力してから、もう一度お試しください。",
+    "badKeyHeader": "API キーは {{header}} という名前のヘッダーでは送信できません。Authorization、x-api-key、api-key などのヘッダー名を入力してください。",
     "connectFirst": "{{name}} が設定されていません。[アカウント] で設定するか、別のモデルを選んでください。",
     "failure": {
       "keyRejected": "{{provider}} は API キーを受け付けませんでした。[アカウント] でキーを置き換えるか、別のモデルを選んでください。",
@@ -125,7 +129,8 @@
       "contextOutgrown": "この会話は、{{provider}} が {{model}} に使用しているコンテキスト長を超えました。{{provider}} の設定でコンテキスト長を 64k 以上にしてください。その後、もう一度お試しいただくか、別のモデルを選んでください。"
     },
     "names": {
-      "custom": "OpenAI 互換サーバー"
+      "custom": "OpenAI 互換サーバー",
+      "gateway": "LLM ゲートウェイ"
     },
     "models": {
       "anthropic": "Claude モデル",
@@ -133,6 +138,7 @@
       "xai": "Grok モデル",
       "google": "Gemini と Gemma のモデル",
       "openrouter": "1 つのキーで使える多くのメーカーのモデル",
+      "gateway": "LiteLLM、Portkey、Azure API Management など、組織の LLM ゲートウェイのモデル (OpenAI 互換または Anthropic 互換 API 経由)",
       "ollama": "このコンピューターで実行するオープン モデル",
       "custom": "LM Studio、vLLM、LiteLLM など、OpenAI 互換 API を持つサーバーのモデル"
     }
