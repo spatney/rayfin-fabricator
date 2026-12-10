@@ -61,6 +61,7 @@ static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
   reqwest::Client::builder()
     .timeout(Duration::from_secs(20))
     .user_agent("rayfin-fabricator")
+    .redirect(relay::redirects())
     .build()
     .unwrap_or_default()
 });
@@ -112,6 +113,10 @@ async fn get_list(spec: &ProviderSpec, url: &str, key: Option<&str>, saved: bool
     unreachable(spec, url, e.is_timeout())
   })?;
   let status = response.status();
+  // One it didn't follow (see `relay::redirects`): the key isn't sent there.
+  if status.is_redirection() {
+    return Err(t!("services.byok.redirected", name = spec.display_name()));
+  }
   let body: Value = response.json().await.unwrap_or(Value::Null);
   let detail = error_detail(&body);
   // xAI and Google turn a bad key down with a 400, not a 401.
@@ -247,8 +252,7 @@ fn tidy_gateway(options: ByokGatewayOptions) -> Result<ByokGatewayOptions, Strin
   Ok(tidy)
 }
 
-/// Whether a listing failed because the key was turned down (or none was
-/// sent), rather than because the provider couldn't list its models.
+/// Whether a listing failed because the key was turned down (or none was sent).
 fn key_refused(spec: &ProviderSpec, error: &str) -> bool {
   let name = spec.display_name();
   [
@@ -260,11 +264,28 @@ fn key_refused(spec: &ProviderSpec, error: &str) -> bool {
   .any(|refused| refused == error)
 }
 
+/// Whether a gateway's listing failed in a way that stops its setup even with
+/// model IDs given: it turned the key down, sent Fabricator to another
+/// address, or nothing answered at `base`. Any other failure means only that
+/// it doesn't list its models.
+fn stops_setup(spec: &ProviderSpec, base: &str, error: &str) -> bool {
+  key_refused(spec, error)
+    || error == unreachable(spec, base, false)
+    || error == t!("services.byok.redirected", name = spec.display_name())
+}
+
+/// Whether `base` is the gateway (scheme, host and port) a key was saved for
+/// at `saved`: a saved key goes nowhere else.
+fn same_gateway(saved: Option<&str>, base: &str) -> bool {
+  let origin = |url: &str| reqwest::Url::parse(url).ok().map(|u| u.origin());
+  saved.and_then(origin).is_some_and(|saved| Some(saved) == origin(base))
+}
+
 /// The models an LLM gateway offers at `base`, and the base URL it answered
 /// at. Like a server people run, an OpenAI-compatible gateway may have its API
 /// under `/v1`. When people named models (a gateway that doesn't list them),
 /// those are offered, with what the gateway's list says about them if it has
-/// one; only a key it turned down stops them.
+/// one; a key it turned down, or no answer at all, still stops them.
 async fn list_gateway(
   spec: &ProviderSpec,
   base: String,
@@ -280,7 +301,9 @@ async fn list_gateway(
   if spec.kind != "anthropic" && !base.ends_with("/v1") && !found(&listing) {
     let under_v1 = format!("{base}/v1");
     let again = list_models(spec, &under_v1, key, saved, header).await;
-    if found(&again) {
+    // Its API is there when it lists models there, and also when it turns
+    // the key down there, which mustn't go unnoticed.
+    if found(&again) || again.as_ref().is_err_and(|e| stops_setup(spec, &under_v1, e)) {
       base = under_v1;
       listing = again;
     }
@@ -292,7 +315,7 @@ async fn list_gateway(
     options.models.iter().map(|id| Listed { id: id.clone(), active: true, ..Default::default() }).collect();
   match listing {
     Ok(listed) => catalog::fill_in(&mut given, listed),
-    Err(e) if key_refused(spec, &e) => return Err(e),
+    Err(e) if stops_setup(spec, &base, &e) => return Err(e),
     Err(e) => log::warn!("the LLM gateway didn't list its models, so the ones given are offered: {e}"),
   }
   Ok((base, given))
@@ -496,10 +519,19 @@ impl ByokManager {
     if typed.is_some_and(|k| k.chars().any(char::is_whitespace)) {
       return Err(t!("services.byok.keyHasSpaces"));
     }
-    // A gateway always takes a key: the one given, else the one saved.
-    let key = match spec.key {
-      KeyNeed::Required => Some(typed.map(str::to_string).or_else(|| self.key(spec.id)).ok_or_else(|| t!("services.byok.pasteKey"))?),
-      _ => typed.map(str::to_string),
+    // A gateway always takes a key: the one given, else the one saved, which
+    // only ever goes to the gateway it was saved for.
+    let key = match (spec.key, typed) {
+      (_, Some(typed)) => Some(typed.to_string()),
+      (KeyNeed::Required, None) => {
+        let saved = self.key(spec.id).ok_or_else(|| t!("services.byok.pasteKey"))?;
+        let saved_url = store::byok_settings().providers.remove(spec.id).and_then(|p| p.base_url);
+        if !same_gateway(saved_url.as_deref(), &base) {
+          return Err(t!("services.byok.gatewayKeyAgain"));
+        }
+        Some(saved)
+      }
+      _ => None,
     };
     let key = key.as_deref();
     let (base, listed) = if let Some(options) = &gateway {
@@ -989,34 +1021,58 @@ mod tests {
     assert_eq!(vendor_for(openai, "acme-coder-70b"), "LLM gateway");
   }
 
-  /// A gateway that answers `/v1/models` (and nothing at its root) when the
-  /// key comes in `api-key`, and turns any other request down with a 401.
-  async fn fake_gateway(models: bool) -> String {
+  /// A server on this computer that answers every request with what `reply`
+  /// gives for its path and headers: a status, headers and a JSON body. Its address.
+  async fn serve<R>(reply: R) -> String
+  where
+    R: Fn(&str, &hyper::HeaderMap) -> (u16, Vec<(&'static str, String)>, Value) + Send + Sync + 'static,
+  {
     use http_body_util::Full;
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
     use hyper_util::rt::TokioIo;
+    let reply = std::sync::Arc::new(reply);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let root = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
       while let Ok((stream, _)) = listener.accept().await {
+        let reply = reply.clone();
         tokio::spawn(async move {
-          let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| async move {
-            let keyed = req.headers().get("api-key").is_some_and(|k| k == "gw-key") && req.headers().get("authorization").is_none();
-            let (status, body) = match (keyed, req.uri().path()) {
-              (false, _) => (401, json!({ "error": { "message": "Access denied due to missing subscription key." } })),
-              (true, "/v1/models") if models => (200, json!({ "object": "list", "data": [{ "id": "gpt-6-astra" }, { "id": "claude-sonnet-5-5" }] })),
-              _ => (404, json!({ "error": { "message": "Resource not found" } })),
-            };
-            let mut response = hyper::Response::new(Full::new(bytes::Bytes::from(body.to_string())));
-            *response.status_mut() = hyper::StatusCode::from_u16(status).unwrap();
-            Ok::<_, std::convert::Infallible>(response)
+          let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+            let (status, headers, body) = reply(req.uri().path(), req.headers());
+            async move {
+              let mut response = hyper::Response::new(Full::new(bytes::Bytes::from(body.to_string())));
+              *response.status_mut() = hyper::StatusCode::from_u16(status).unwrap();
+              for (name, value) in headers {
+                response.headers_mut().insert(name, value.parse().unwrap());
+              }
+              Ok::<_, std::convert::Infallible>(response)
+            }
           });
           let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
         });
       }
     });
     root
+  }
+
+  /// A gateway that serves its API under `/v1` only, as Portkey does: it
+  /// answers 404 anywhere else, and under `/v1` turns down a request whose key
+  /// doesn't come in `api-key` with a 401. It lists models when `models`.
+  async fn fake_gateway(models: bool) -> String {
+    serve(move |path, headers| {
+      let keyed = headers.get("api-key").is_some_and(|k| k == "gw-key") && headers.get("authorization").is_none();
+      let missing = json!({ "error": { "message": "Resource not found" } });
+      match (path.strip_prefix("/v1/"), keyed) {
+        (None, _) => (404, vec![], missing),
+        (Some(_), false) => (401, vec![], json!({ "error": { "message": "Access denied due to missing subscription key." } })),
+        (Some("models"), true) if models => {
+          (200, vec![], json!({ "object": "list", "data": [{ "id": "gpt-6-astra" }, { "id": "claude-sonnet-5-5" }] }))
+        }
+        _ => (404, vec![], missing),
+      }
+    })
+    .await
   }
 
   #[tokio::test]
@@ -1032,7 +1088,8 @@ mod tests {
     let (base, listed) = list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&[])).await.unwrap();
     assert_eq!(base, format!("{root}/v1"));
     assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["gpt-6-astra", "claude-sonnet-5-5"]);
-    // A key the gateway turns down stops it, even with models given.
+    // A key the gateway turns down stops it, even with models given, also when
+    // only its API under /v1 says so.
     let refused = list_gateway(spec, root.clone(), Some("wrong"), false, &options(&["gpt-6-astra"])).await.unwrap_err();
     assert_eq!(refused, t!("services.byok.keyRefused", name = spec.display_name()));
 
@@ -1041,6 +1098,54 @@ mod tests {
     assert!(list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&[])).await.is_err());
     let (base, listed) = list_gateway(spec, root.clone(), Some("gw-key"), false, &options(&["my-deployment"])).await.unwrap();
     assert_eq!((base, listed.len(), listed[0].id.as_str(), listed[0].active), (root, 1, "my-deployment", true));
+
+    // But nothing that doesn't answer is kept, models given or not.
+    let closed = format!("http://{}", std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap());
+    let silent = list_gateway(spec, closed.clone(), Some("gw-key"), false, &options(&["my-deployment"])).await.unwrap_err();
+    assert_eq!(silent, t!("services.byok.gatewayUnreachable", url = closed));
+  }
+
+  #[tokio::test]
+  async fn a_gateways_key_never_follows_a_redirect_to_another_host() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let spec = catalog::find("gateway").unwrap();
+    let options = ByokGatewayOptions { key_header: Some("api-key".into()), models: vec!["gpt-6-astra".into()], ..Default::default() };
+    // A sign-in page on another host, which counts what reaches it.
+    let reached = std::sync::Arc::new(AtomicUsize::new(0));
+    let counted = reached.clone();
+    let login = serve(move |_, _| {
+      counted.fetch_add(1, Ordering::SeqCst);
+      (200, vec![], json!({ "data": [{ "id": "gpt-6-astra" }] }))
+    })
+    .await;
+    // A front door that sends every request there to sign in.
+    let door = serve(move |_, _| (302, vec![("location", format!("{login}/sign-in"))], json!({}))).await;
+    let error = list_gateway(spec, door, Some("gw-key"), false, &options).await.unwrap_err();
+    assert_eq!(error, t!("services.byok.redirected", name = spec.display_name()));
+    assert_eq!(reached.load(Ordering::SeqCst), 0, "nothing, the key least of all, went to the other host");
+
+    // A redirect within the gateway's own address is followed, key and all.
+    let moved = serve(|path, headers| match path {
+      "/models" => (307, vec![("location", "/v1/models".to_string())], json!({})),
+      "/v1/models" if headers.get("api-key").is_some_and(|k| k == "gw-key") => {
+        (200, vec![], json!({ "data": [{ "id": "gpt-6-astra" }] }))
+      }
+      _ => (401, vec![], json!({})),
+    })
+    .await;
+    let (_, listed) = list_gateway(spec, moved, Some("gw-key"), false, &ByokGatewayOptions { models: Vec::new(), ..options }).await.unwrap();
+    assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["gpt-6-astra"]);
+  }
+
+  #[test]
+  fn a_saved_gateway_key_goes_only_to_the_gateway_it_was_saved_for() {
+    let saved = Some("https://llm.contoso.com/v1");
+    assert!(same_gateway(saved, "https://llm.contoso.com"));
+    assert!(same_gateway(saved, "https://LLM.contoso.com:443/anthropic"));
+    assert!(!same_gateway(saved, "https://llm.fabrikam.com/v1"), "another host");
+    assert!(!same_gateway(saved, "http://llm.contoso.com/v1"), "not over plain HTTP");
+    assert!(!same_gateway(saved, "https://llm.contoso.com:8443/v1"), "another port");
+    assert!(!same_gateway(None, "https://llm.contoso.com/v1"), "nothing was saved");
   }
 
   #[test]

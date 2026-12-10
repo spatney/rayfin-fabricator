@@ -116,6 +116,8 @@
     "badGatewayUrl": "Gib die Adresse des Gateways ein, z. B. https://llm.contoso.com/v1.",
     "noGatewayModels": "Das Gateway hat keine Modelle aufgelistet. Prüfe seine Adresse und API, oder gib die IDs der Modelle ein, die es bereitstellt, und versuche es dann erneut.",
     "badKeyHeader": "Der API-Schlüssel kann nicht in einem Header namens {{header}} gesendet werden. Gib einen Headernamen wie Authorization, x-api-key oder api-key ein.",
+    "gatewayKeyAgain": "Füge den API-Schlüssel erneut ein. Fabricator sendet einen gespeicherten Schlüssel nur an das Gateway, für das er gespeichert wurde.",
+    "redirected": "{{name}} hat Fabricator an eine andere Adresse weitergeleitet. Dorthin sendet Fabricator deinen Schlüssel nicht. Prüfe die Adresse, und versuche es dann erneut.",
     "connectFirst": "{{name}} ist nicht eingerichtet. Richte es unter „Konten“ ein, oder wähle ein anderes Modell.",
     "failure": {
       "keyRejected": "{{provider}} hat deinen API-Schlüssel nicht akzeptiert. Ersetze ihn unter „Konten“, oder wähle ein anderes Modell.",

@@ -116,6 +116,8 @@
     "badGatewayUrl": "ゲートウェイのアドレスを入力してください (例: https://llm.contoso.com/v1)。",
     "noGatewayModels": "ゲートウェイにモデルが表示されませんでした。アドレスと API を確認するか、提供されているモデルの ID を入力してから、もう一度お試しください。",
     "badKeyHeader": "API キーは {{header}} という名前のヘッダーでは送信できません。Authorization、x-api-key、api-key などのヘッダー名を入力してください。",
+    "gatewayKeyAgain": "API キーをもう一度貼り付けてください。Fabricator は、保存済みのキーを、そのキーを保存したゲートウェイにのみ送信します。",
+    "redirected": "{{name}} から別のアドレスへのリダイレクトが返されました。Fabricator はそのアドレスにはキーを送信しません。アドレスを確認してから、もう一度お試しください。",
     "connectFirst": "{{name}} が設定されていません。[アカウント] で設定するか、別のモデルを選んでください。",
     "failure": {
       "keyRejected": "{{provider}} は API キーを受け付けませんでした。[アカウント] でキーを置き換えるか、別のモデルを選んでください。",

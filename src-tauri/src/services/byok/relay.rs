@@ -1,6 +1,7 @@
 //! A relay on this computer for providers that take less than the Copilot
 //! runtime sends them: OpenAI, xAI, Google (Gemini, through its
-//! OpenAI-compatible endpoint), OpenRouter, Ollama and OpenAI-compatible servers.
+//! OpenAI-compatible endpoint), OpenRouter, Ollama, OpenAI-compatible servers
+//! and LLM gateways.
 //!
 //! For each of them it fits the reasoning effort to the model. When none was
 //! chosen, the runtime asks for `medium`, and models without effort levels
@@ -50,8 +51,9 @@
 //! API Management, `x-api-key`, or one its owners named) rather than the one
 //! the runtime's client sends it in (`Authorization` for an OpenAI-compatible
 //! API, `x-api-key` for Anthropic's). The relay moves it there, so the key
-//! leaves this computer in that one header only. Requests to a gateway pass
-//! through otherwise unchanged, Anthropic's Messages API included.
+//! leaves this computer in that one header only. A gateway's chat requests to
+//! an OpenAI-compatible API are adapted like a server's; its requests to
+//! Anthropic's Messages API pass through unchanged.
 //!
 //! It listens on 127.0.0.1 only, under a random path token, and only forwards to
 //! the provider's own host, or for a server people run or a gateway, the
@@ -147,6 +149,7 @@ fn start() -> Result<Relay, String> {
   let client = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(20))
     .read_timeout(Duration::from_secs(300))
+    .redirect(redirects())
     .build()
     .map_err(|e| e.to_string())?;
   let path_token = token.clone();
@@ -174,6 +177,23 @@ fn start() -> Result<Relay, String> {
   });
   log::info!("provider relay listening on 127.0.0.1:{port}");
   Ok(Relay { port, token })
+}
+
+/// Follow a redirect only within the origin a request went to. Going on to
+/// another host would take the key along: a redirect leaves only
+/// `Authorization` behind there, not `x-api-key` or a header an LLM gateway
+/// names.
+pub(super) fn redirects() -> reqwest::redirect::Policy {
+  reqwest::redirect::Policy::custom(|attempt| {
+    let same_origin = attempt.previous().first().is_some_and(|first| first.origin() == attempt.url().origin());
+    if !same_origin {
+      attempt.stop()
+    } else if attempt.previous().len() > 10 {
+      attempt.error("too many redirects")
+    } else {
+      attempt.follow()
+    }
+  })
 }
 
 /// The base URL a session reaches `spec` at through the relay, for its base
@@ -341,6 +361,14 @@ async fn forward(
     .send()
     .await
     .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Couldn't reach {} ({e}).", spec.name)))?;
+  // A redirect the relay didn't follow goes to another host (see
+  // [`redirects`]), and the runtime's client would follow it with the key.
+  if reply.status().is_redirection() {
+    return Err((
+      StatusCode::BAD_GATEWAY,
+      format!("{} redirected the request to another address, where Fabricator doesn't send your key.", spec.name),
+    ));
+  }
   // Ollama runs the model for the request now. Dropping the reply on the way
   // out stops it.
   if let Some((root, model, needed)) = &context_needed {

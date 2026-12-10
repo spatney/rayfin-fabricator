@@ -116,6 +116,8 @@
     "badGatewayUrl": "Escribe la dirección de la puerta de enlace, por ejemplo https://llm.contoso.com/v1.",
     "noGatewayModels": "La puerta de enlace no mostró ningún modelo. Comprueba su dirección y su API, o escribe los ID de los modelos que ofrece, y vuelve a intentarlo.",
     "badKeyHeader": "La clave de API no puede ir en un encabezado llamado {{header}}. Escribe un nombre de encabezado como Authorization, x-api-key o api-key.",
+    "gatewayKeyAgain": "Vuelve a pegar la clave de API. Fabricator solo envía una clave guardada a la puerta de enlace para la que se guardó.",
+    "redirected": "{{name}} envió a Fabricator a otra dirección, a la que no envía tu clave. Comprueba la dirección y vuelve a intentarlo.",
     "connectFirst": "{{name}} no está configurado. Configúralo en Cuentas o elige otro modelo.",
     "failure": {
       "keyRejected": "{{provider}} no aceptó tu clave de API. Reemplázala en Cuentas o elige otro modelo.",

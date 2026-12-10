@@ -223,7 +223,9 @@ describe('ModelProviders', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Connect LLM gateway' }))
     const form = within(card('LLM gateway'))
     const connect = form.getByRole('button', { name: 'Connect' }) as HTMLButtonElement
-    fireEvent.change(form.getByLabelText('LLM gateway address'), { target: { value: ' https://llm.contoso.com/v1 ' } })
+    fireEvent.change(form.getByLabelText('LLM gateway address'), {
+      target: { value: ' https://llm.contoso.com/v1 ' }
+    })
     expect(connect.disabled).toBe(true)
     fireEvent.change(form.getByLabelText('API key'), { target: { value: 'gw-key' } })
     expect(connect.disabled).toBe(false)
@@ -234,7 +236,9 @@ describe('ModelProviders', () => {
     fireEvent.click(form.getByRole('button', { name: 'Anthropic Messages' }))
     expect(header.value).toBe('x-api-key')
     fireEvent.change(header, { target: { value: 'api-key' } })
-    fireEvent.change(form.getByLabelText('Model IDs (optional)'), { target: { value: 'claude-sonnet-5-5, claude-sonnet-5-5\n' } })
+    fireEvent.change(form.getByLabelText('Model IDs (optional)'), {
+      target: { value: 'claude-sonnet-5-5, claude-sonnet-5-5\n' }
+    })
     fireEvent.click(connect)
     await waitFor(() =>
       expect(api.connect).toHaveBeenCalledWith('gateway', 'https://llm.contoso.com/v1', 'gw-key', {
@@ -245,26 +249,79 @@ describe('ModelProviders', () => {
     )
     expect(await form.findByText('https://llm.contoso.com')).toBeTruthy()
     expect(form.getByText('API key saved in Windows Credential Manager')).toBeTruthy()
-    expect((form.getByRole('checkbox', { name: 'Claude Sonnet 5.5' }) as HTMLInputElement).checked).toBe(true)
+    expect(
+      (form.getByRole('checkbox', { name: 'Claude Sonnet 5.5' }) as HTMLInputElement).checked
+    ).toBe(true)
 
     // Changing it keeps the saved key when none is typed, and another header can be named.
     fireEvent.click(form.getByRole('button', { name: 'Change' }))
     expect((form.getByLabelText('Key header') as HTMLSelectElement).value).toBe('api-key')
     fireEvent.change(form.getByLabelText('Key header'), { target: { value: 'other' } })
-    fireEvent.change(form.getByLabelText('Header name'), { target: { value: 'Ocp-Apim-Subscription-Key' } })
+    fireEvent.change(form.getByLabelText('Header name'), {
+      target: { value: 'Ocp-Apim-Subscription-Key' }
+    })
     fireEvent.click(form.getByRole('button', { name: 'Connect' }))
     await waitFor(() =>
-      expect(api.connect).toHaveBeenLastCalledWith('gateway', 'https://llm.contoso.com', undefined, {
-        api: 'anthropic',
-        keyHeader: 'Ocp-Apim-Subscription-Key',
-        models: ['claude-sonnet-5-5']
-      })
+      expect(api.connect).toHaveBeenLastCalledWith(
+        'gateway',
+        'https://llm.contoso.com',
+        undefined,
+        {
+          api: 'anthropic',
+          keyHeader: 'Ocp-Apim-Subscription-Key',
+          models: ['claude-sonnet-5-5']
+        }
+      )
     )
   })
 
   it('reads model ids one per line or separated by commas, each once', () => {
-    expect(parseModelIds(' gpt-6-astra,\nclaude-sonnet-5-5 \n\n gpt-6-astra ')).toEqual(['gpt-6-astra', 'claude-sonnet-5-5'])
+    expect(parseModelIds(' gpt-6-astra,\nclaude-sonnet-5-5 \n\n gpt-6-astra ')).toEqual([
+      'gpt-6-astra',
+      'claude-sonnet-5-5'
+    ])
     expect(parseModelIds('  ')).toEqual([])
+  })
+
+  it('offers to keep a saved gateway key only at the gateway it was saved for', async () => {
+    const saved = {
+      ...GATEWAY,
+      connected: true,
+      hasKey: true,
+      baseUrl: 'https://llm.contoso.com/v1',
+      gateway: { api: 'openai' as const },
+      models: [info('gpt-6-astra', 'GPT-6 Astra', true)],
+      enabled: ['gpt-6-astra']
+    }
+    api.status.mockResolvedValueOnce({
+      supported: true,
+      store: 'Windows Credential Manager',
+      providers: [saved],
+      ownModels: true
+    })
+    render(<ModelProviders />)
+    const gateway = await screen.findByRole('region', { name: 'LLM gateway' })
+    fireEvent.click(await within(gateway).findByRole('button', { name: 'Change' }))
+    const form = within(card('LLM gateway'))
+    const connect = form.getByRole('button', { name: 'Connect' }) as HTMLButtonElement
+    const address = form.getByLabelText('LLM gateway address')
+    expect(form.getByLabelText('API key (leave empty to keep the saved one)')).toBeTruthy()
+    expect(connect.disabled).toBe(false)
+
+    // Another gateway, or the same one over plain HTTP, needs its key pasted.
+    for (const elsewhere of ['https://llm.fabrikam.com/v1', 'http://llm.contoso.com/v1']) {
+      fireEvent.change(address, { target: { value: elsewhere } })
+      expect(form.queryByLabelText('API key (leave empty to keep the saved one)')).toBeNull()
+      expect(connect.disabled).toBe(true)
+    }
+    fireEvent.change(form.getByLabelText('API key'), { target: { value: 'fab-key' } })
+    expect(connect.disabled).toBe(false)
+
+    // The same gateway, written without its scheme or /v1, keeps it.
+    fireEvent.change(form.getByLabelText('API key'), { target: { value: '' } })
+    fireEvent.change(address, { target: { value: 'llm.contoso.com' } })
+    expect(form.getByLabelText('API key (leave empty to keep the saved one)')).toBeTruthy()
+    expect(connect.disabled).toBe(false)
   })
 
   it('finds a model in a long list', async () => {

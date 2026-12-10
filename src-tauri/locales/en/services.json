@@ -116,6 +116,8 @@
     "badGatewayUrl": "Enter the gateway's address, such as https://llm.contoso.com/v1.",
     "noGatewayModels": "The gateway didn't list any models. Check its address and API, or enter the IDs of the models it serves, then try again.",
     "badKeyHeader": "The API key can't go in a header named {{header}}. Enter a header name such as Authorization, x-api-key or api-key.",
+    "gatewayKeyAgain": "Paste the API key again. Fabricator sends a saved key only to the gateway it was saved for.",
+    "redirected": "{{name}} sent Fabricator to another address, where it doesn't send your key. Check the address, then try again.",
     "connectFirst": "{{name}} isn't set up. Set it up in Accounts, or choose another model.",
     "failure": {
       "keyRejected": "{{provider}} didn't accept your API key. Replace it in Accounts, or choose another model.",

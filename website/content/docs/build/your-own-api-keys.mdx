@@ -127,12 +127,16 @@ Fabricator checks the key with the gateway and lists the models it offers before
 anything. A Claude, GPT, Gemini or Grok model gets its maker's context window and logo. Other
 models get a 128k-token context window unless the gateway reports one. If the gateway turns
 the key down, you see "LLM gateway didn't accept this key. Check that you copied all of it."
-and nothing is saved. If nothing answers, check the address and that you're on your
-organization's network or VPN.
+and nothing is saved. If nothing answers, you see "Nothing answered at `<address>`. Check the
+gateway's address and your network or VPN, then try again." Fabricator doesn't follow a
+gateway to another address, such as a sign-in page in front of it, because your key would go
+there too. You see "LLM gateway sent Fabricator to another address, where it doesn't send your
+key. Check the address, then try again."
 
 > [!NOTE]
-> Fabricator sends the key in the one header you chose. With **Model IDs**, Fabricator
-> offers the models you entered even when the gateway can't list them, so check each ID with
+> Fabricator sends the key only in the header you chose, and only to the gateway you saved it
+> for. When the gateway can't list its models, Fabricator offers the ones in **Model IDs
+> (optional)** as long as the gateway answers and accepts the key, so check each ID with
 > whoever runs the gateway: a wrong one shows an error when you first chat with it.
 
 ## Choose which models the pickers show
@@ -198,8 +202,9 @@ holds the message until you remove them or choose a model that can read images.
 - To change a server's address, select **Change**, enter the new address, and select
   **Connect**. For an OpenAI-compatible server, enter its key again if it needs one.
 - To change an LLM gateway's address, API, key header or models, select **Change**, make your
-  changes, and select **Connect**. Leave **API key** empty to keep the saved key, or paste a
-  new one to replace it.
+  changes, and select **Connect**. The saved key stays unless you paste a new one into **API key
+  (leave empty to keep the saved one)**. At another gateway's address, paste that gateway's key:
+  Fabricator sends a saved key only to the gateway you saved it for.
 - To remove a key or a server, select **Remove**, then select **Remove** again to confirm. Its
   models leave the pickers. A chat or the Advisor set to one of them asks you to choose
   another model, or, while you're not signed in to GitHub Copilot, runs on your default model.
@@ -229,7 +234,8 @@ For other errors from a provider, see
 
 - Fabricator keeps your keys in Windows Credential Manager, or in your Keychain on macOS.
   They never go into Fabricator's settings, logs or diagnostics, and Fabricator never shows
-  a saved key. It keeps the address of a server you connect in its settings.
+  a saved key. It keeps the address of a server you connect in its settings, and for an LLM
+  gateway, also its API, key header and model IDs.
 - When you use one of your models, Fabricator on your computer sends your request and the
   project context it needs straight to the provider, under the provider's terms for your
   account. With Ollama on your computer, nothing leaves it.

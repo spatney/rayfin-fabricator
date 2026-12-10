@@ -568,10 +568,22 @@ export function parseModelIds(text: string): string[] {
   return [...new Set(ids)]
 }
 
-/** An LLM gateway: its address, its key (kept when left empty on a change),
- *  the API it serves, the header the key goes in, and the models to offer
- *  when it doesn't list them. Fabricator reaches it with the key and lists its
- *  models before keeping it. */
+/** An address's scheme, host and port, read as the core reads a gateway's
+ *  (`https://` when it has none); null when it isn't one. */
+function originOf(address: string | undefined): string | null {
+  const text = address?.trim()
+  if (!text) return null
+  try {
+    return new URL(text.includes('://') ? text : `https://${text}`).origin
+  } catch {
+    return null
+  }
+}
+
+/** An LLM gateway: its address, its key (kept when left empty on a change at
+ *  the same gateway: a saved key goes nowhere else), the API it serves, the
+ *  header the key goes in, and the models to offer when it doesn't list them.
+ *  Fabricator reaches it with the key and lists its models before keeping it. */
 function GatewayForm({
   provider,
   store,
@@ -607,7 +619,9 @@ function GatewayForm({
   const otherId = useId()
   const modelsId = useId()
   const keyHeader = header === 'other' ? otherHeader.trim() : header
-  const ready = url.trim() && (key.trim() || provider.hasKey) && keyHeader
+  const keepsKey =
+    provider.hasKey && originOf(url) !== null && originOf(url) === originOf(provider.baseUrl)
+  const ready = url.trim() && (key.trim() || keepsKey) && keyHeader
 
   function chooseApi(next: ByokGatewayOptions['api']): void {
     setApi(next)
@@ -644,12 +658,12 @@ function GatewayForm({
         spellCheck={false}
         autoFocus
         value={url}
-        placeholder="https://llm.contoso.com/v1"
+        placeholder={api === 'anthropic' ? 'https://llm.contoso.com' : 'https://llm.contoso.com/v1'}
         disabled={checking}
         onChange={(event) => setUrl(event.target.value)}
       />
       <label className="field-label" htmlFor={keyId}>
-        {provider.hasKey ? t('providers.gatewayKeyKeep') : t('providers.apiKey')}
+        {keepsKey ? t('providers.gatewayKeyKeep') : t('providers.apiKey')}
       </label>
       <input
         id={keyId}
@@ -737,7 +751,7 @@ function GatewayForm({
       />
       <span className="field-hint">{t('providers.gatewayModelsHint')}</span>
       <span className="field-hint">
-        {provider.hasKey
+        {keepsKey
           ? t('providers.gatewayHintAgain', { store })
           : t('providers.gatewayHint', { store })}
       </span>

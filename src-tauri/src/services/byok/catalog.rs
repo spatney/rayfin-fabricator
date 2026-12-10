@@ -727,12 +727,14 @@ fn strip_date(id: &str) -> &str {
   id
 }
 
-/// The id Copilot would use for the same model: no owner prefix, no date, no
-/// `-latest`, and dots between version numbers (`claude-opus-5-5` →
-/// `claude-opus-5.5`).
+/// The id Copilot would use for the same model: no owner prefix, no date
+/// (`-20250929`, or the `@20250929` of a model a gateway serves from a cloud
+/// marketplace), no `-latest`, and dots between version numbers
+/// (`claude-opus-5-5` → `claude-opus-5.5`).
 pub fn normalize_id(id: &str) -> String {
   let id = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
-  let id = id.strip_suffix("-latest").unwrap_or(&id).to_string();
+  let id = id.split('@').next().unwrap_or_default();
+  let id = id.strip_suffix("-latest").unwrap_or(id).to_string();
   let id = strip_date(&id);
   let chars: Vec<char> = id.chars().collect();
   chars
@@ -1011,6 +1013,7 @@ mod tests {
     assert_eq!(normalize_id("gpt-6.1-sol"), "gpt-6.1-sol");
     assert_eq!(normalize_id("gpt-4o-2024-08-06"), "gpt-4o");
     assert_eq!(normalize_id("openai/gpt-oss-120b"), "gpt-oss-120b");
+    assert_eq!(normalize_id("vertex_ai/claude-opus-5-5@20260101"), "claude-opus-5.5");
   }
 
   #[test]
