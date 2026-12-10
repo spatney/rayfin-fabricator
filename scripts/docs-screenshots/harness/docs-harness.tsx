@@ -368,6 +368,16 @@ const sampleByok: ByokStatus = {
     ),
     {
       ...keyProvider(
+        'gateway',
+        'LLM gateway',
+        'Models from your organization’s LLM gateway, such as LiteLLM, Portkey or Azure API Management, through an OpenAI- or Anthropic-compatible API',
+        '',
+        ''
+      ),
+      endpoint: 'gateway'
+    },
+    {
+      ...keyProvider(
         'ollama',
         'Ollama',
         'Open models that run on this computer',

@@ -2107,6 +2107,23 @@ export interface ByokModelInfo {
   created: number
 }
 
+/**
+ * How Fabricator talks to an LLM gateway: the API it serves, the header its key
+ * goes in, and the models to offer when it doesn't list them.
+ */
+export interface ByokGatewayOptions {
+  /** An OpenAI-compatible Chat Completions API, or Anthropic's Messages API. */
+  api: 'openai' | 'anthropic'
+  /**
+   * The header the key goes in: "authorization" (as `Bearer <key>`),
+   * "x-api-key", "api-key" or another the gateway names. Unset: the API's usual
+   * one ("authorization" for OpenAI's, "x-api-key" for Anthropic's).
+   */
+  keyHeader?: string
+  /** Model ids to offer, for a gateway that doesn't list its models. */
+  models?: string[]
+}
+
 /** One provider in Accounts → Model providers. */
 export interface ByokProviderStatus {
   id: string
@@ -2119,10 +2136,11 @@ export interface ByokProviderStatus {
   keyPrefix: string
   /**
    * Where its API is: "fixed", "local" (a server the user runs, such as Ollama,
-   * at a default address they can change) or "custom" (any OpenAI-compatible
-   * server, at the address they give).
+   * at a default address they can change), "custom" (any OpenAI-compatible
+   * server, at the address they give) or "gateway" (an LLM gateway, at the
+   * address they give, with its key).
    */
-  endpoint: 'fixed' | 'local' | 'custom'
+  endpoint: 'fixed' | 'local' | 'custom' | 'gateway'
   /** Whether it takes an API key. */
   keyNeed: 'required' | 'optional' | 'unused'
   hasKey: boolean
@@ -2132,6 +2150,8 @@ export interface ByokProviderStatus {
   baseUrl?: string
   /** The address a "local" server has unless the user gives another. */
   defaultBaseUrl?: string
+  /** How a "gateway" provider is reached, as last saved. */
+  gateway?: ByokGatewayOptions
   models: ByokModelInfo[]
   /** Model ids shown in the model pickers. */
   enabled: string[]
@@ -5432,10 +5452,17 @@ export interface RayfinStudioApi {
     /** Check a key with the provider, then save it and the models it can use. */
     setKey: (provider: string, key: string) => Promise<ByokProviderStatus>
     /**
-     * Reach a server the user runs (Ollama, an OpenAI-compatible server) at
-     * `url`, with `key` when it wants one, then save it and the models it offers.
+     * Reach a server the user runs (Ollama, an OpenAI-compatible server) or an
+     * LLM gateway at `url`, with `key` when it wants one (for a gateway, the
+     * saved key when none is given) and, for a gateway, how to reach it, then
+     * save it and the models it offers.
      */
-    connect: (provider: string, url: string, key?: string) => Promise<ByokProviderStatus>
+    connect: (
+      provider: string,
+      url: string,
+      key?: string,
+      gateway?: ByokGatewayOptions
+    ) => Promise<ByokProviderStatus>
     /** Check the saved key (or server) again and update its models. */
     refresh: (provider: string) => Promise<ByokProviderStatus>
     /** Delete the saved key (or forget the server) and the provider's models. */

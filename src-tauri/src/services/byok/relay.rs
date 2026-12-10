@@ -1,6 +1,7 @@
 //! A relay on this computer for providers that take less than the Copilot
 //! runtime sends them: OpenAI, xAI, Google (Gemini, through its
-//! OpenAI-compatible endpoint), OpenRouter, Ollama and OpenAI-compatible servers.
+//! OpenAI-compatible endpoint), OpenRouter, Ollama, OpenAI-compatible servers
+//! and LLM gateways.
 //!
 //! For each of them it fits the reasoning effort to the model. When none was
 //! chosen, the runtime asks for `medium`, and models without effort levels
@@ -46,9 +47,17 @@
 //! asks the model to go on from), and Ollama turns down a request with one
 //! ("invalid message content type: <nil>").
 //!
+//! An LLM gateway can want its key in a header of its own (`api-key` for Azure
+//! API Management, `x-api-key`, or one its owners named) rather than the one
+//! the runtime's client sends it in (`Authorization` for an OpenAI-compatible
+//! API, `x-api-key` for Anthropic's). The relay moves it there, so the key
+//! leaves this computer in that one header only. A gateway's chat requests to
+//! an OpenAI-compatible API are adapted like a server's; its requests to
+//! Anthropic's Messages API pass through unchanged.
+//!
 //! It listens on 127.0.0.1 only, under a random path token, and only forwards to
-//! the provider's own host, or for a server people run, the address saved for
-//! it. It keeps nothing but Gemini's thought signatures, in
+//! the provider's own host, or for a server people run or a gateway, the
+//! address saved for it. It keeps nothing but Gemini's thought signatures, in
 //! memory: the runtime's credentials pass through, and it never logs a request
 //! or a header.
 
@@ -140,6 +149,7 @@ fn start() -> Result<Relay, String> {
   let client = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(20))
     .read_timeout(Duration::from_secs(300))
+    .redirect(redirects())
     .build()
     .map_err(|e| e.to_string())?;
   let path_token = token.clone();
@@ -169,6 +179,23 @@ fn start() -> Result<Relay, String> {
   Ok(Relay { port, token })
 }
 
+/// Follow a redirect only within the origin a request went to. Going on to
+/// another host would take the key along: a redirect leaves only
+/// `Authorization` behind there, not `x-api-key` or a header an LLM gateway
+/// names.
+pub(super) fn redirects() -> reqwest::redirect::Policy {
+  reqwest::redirect::Policy::custom(|attempt| {
+    let same_origin = attempt.previous().first().is_some_and(|first| first.origin() == attempt.url().origin());
+    if !same_origin {
+      attempt.stop()
+    } else if attempt.previous().len() > 10 {
+      attempt.error("too many redirects")
+    } else {
+      attempt.follow()
+    }
+  })
+}
+
 /// The base URL a session reaches `spec` at through the relay, for its base
 /// URL `upstream`, e.g. `http://127.0.0.1:52811/<token>/google/v1beta/openai`.
 pub fn base_url(spec: &ProviderSpec, upstream: &str) -> Result<String, String> {
@@ -193,6 +220,46 @@ pub(super) fn origin_of(url: &str) -> &str {
 /// `https://generativelanguage.googleapis.com/v1beta/openai` → `/v1beta/openai`.
 fn path_of(url: &str) -> &str {
   &url[origin_of(url).len()..]
+}
+
+/// The header an LLM gateway wants its key in (lowercase), read for each
+/// request, so a changed setting takes effect at once.
+fn gateway_header(spec: &ProviderSpec) -> Option<String> {
+  if spec.endpoint != Endpoint::Gateway {
+    return None;
+  }
+  let settings = store::byok_settings();
+  Some(catalog::gateway_key_header(&settings.providers.get(spec.id)?.gateway.clone().unwrap_or_default()))
+}
+
+/// The key the runtime's client sent: `Authorization: Bearer <key>` (OpenAI's
+/// client) or `x-api-key: <key>` (Anthropic's).
+fn sent_key(headers: &hyper::HeaderMap) -> Option<String> {
+  let bearer = headers
+    .get(header::AUTHORIZATION)
+    .and_then(|v| v.to_str().ok())
+    .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")));
+  let key = bearer.or_else(|| headers.get("x-api-key").and_then(|v| v.to_str().ok()))?;
+  let key = key.trim();
+  (!key.is_empty()).then(|| key.to_string())
+}
+
+/// The headers a request to an LLM gateway goes with: the key moved from the
+/// headers the runtime's client sent it in to the one the gateway wants
+/// (`Authorization` as `Bearer <key>`), every other header as it came.
+fn gateway_headers(headers: &hyper::HeaderMap, key_header: &str) -> Vec<(String, String)> {
+  let key = sent_key(headers);
+  let mut out: Vec<(String, String)> = headers
+    .iter()
+    .filter(|(name, _)| passes(name))
+    .filter(|(name, _)| !matches!(name.as_str(), "authorization" | "x-api-key") && name.as_str() != key_header)
+    .filter_map(|(name, value)| Some((name.as_str().to_string(), value.to_str().ok()?.to_string())))
+    .collect();
+  if let Some(key) = key {
+    let value = if key_header == "authorization" { format!("Bearer {key}") } else { key };
+    out.push((key_header.to_string(), value));
+  }
+  out
 }
 
 /// Headers that belong to one connection, or that the relay sets itself.
@@ -281,13 +348,27 @@ async fn forward(
   let chat = chat && gemini;
 
   let mut upstream = client.request(parts.method, &url).body(body);
-  for (name, value) in parts.headers.iter().filter(|(name, _)| passes(name)) {
-    upstream = upstream.header(name, value);
+  if let Some(key_header) = gateway_header(spec) {
+    for (name, value) in gateway_headers(&parts.headers, &key_header) {
+      upstream = upstream.header(name, value);
+    }
+  } else {
+    for (name, value) in parts.headers.iter().filter(|(name, _)| passes(name)) {
+      upstream = upstream.header(name, value);
+    }
   }
   let reply = upstream
     .send()
     .await
     .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Couldn't reach {} ({e}).", spec.name)))?;
+  // A redirect the relay didn't follow goes to another host (see
+  // [`redirects`]), and the runtime's client would follow it with the key.
+  if reply.status().is_redirection() {
+    return Err((
+      StatusCode::BAD_GATEWAY,
+      format!("{} redirected the request to another address, where Fabricator doesn't send your key.", spec.name),
+    ));
+  }
   // Ollama runs the model for the request now. Dropping the reply on the way
   // out stops it.
   if let Some((root, model, needed)) = &context_needed {
@@ -969,6 +1050,40 @@ mod tests {
     assert!(check_context(&client, &root, "gpt-oss:120b-cloud", 64_000).await.is_ok());
     let closed = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap();
     assert!(check_context(&client, &format!("http://{closed}"), "qwen3.8:latest", 64_000).await.is_ok());
+  }
+
+  #[test]
+  fn a_gateways_key_goes_in_the_one_header_it_wants() {
+    let headers = |pairs: &[(&'static str, &str)]| {
+      let mut map = hyper::HeaderMap::new();
+      for (name, value) in pairs {
+        map.insert(*name, value.parse().unwrap());
+      }
+      map
+    };
+    let sorted = |mut out: Vec<(String, String)>| {
+      out.sort();
+      out
+    };
+    let pair = |name: &str, value: &str| (name.to_string(), value.to_string());
+    // OpenAI's client sends it as a bearer token; Azure API Management wants `api-key`.
+    let openai = headers(&[("authorization", "Bearer gw-key"), ("content-type", "application/json"), ("host", "127.0.0.1")]);
+    assert_eq!(
+      sorted(gateway_headers(&openai, "api-key")),
+      [pair("api-key", "gw-key"), pair("content-type", "application/json")]
+    );
+    assert_eq!(gateway_headers(&openai, "authorization"), [pair("content-type", "application/json"), pair("authorization", "Bearer gw-key")]);
+    // Anthropic's client sends `x-api-key`; a gateway can want a bearer token instead.
+    let anthropic = headers(&[("x-api-key", "gw-key"), ("anthropic-version", "2023-06-01")]);
+    assert_eq!(
+      sorted(gateway_headers(&anthropic, "authorization")),
+      [pair("anthropic-version", "2023-06-01"), pair("authorization", "Bearer gw-key")]
+    );
+    assert_eq!(sorted(gateway_headers(&anthropic, "x-api-key")), [pair("anthropic-version", "2023-06-01"), pair("x-api-key", "gw-key")]);
+    // A header the client already sent under the gateway's name doesn't go twice.
+    let both = headers(&[("authorization", "Bearer gw-key"), ("api-key", "stale")]);
+    assert_eq!(gateway_headers(&both, "api-key"), [pair("api-key", "gw-key")]);
+    assert_eq!(sent_key(&headers(&[("authorization", "Basic abc")])), None);
   }
 
   #[test]

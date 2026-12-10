@@ -112,6 +112,12 @@
     "badServerUrl": "Gib die Adresse des Servers ein, z. B. http://localhost:1234/v1.",
     "noOllamaModels": "Keines der Modelle in Ollama kann Tools aufrufen, was Fabricator benötigt. Lade eines herunter, das es kann, z. B. gpt-oss oder qwen3, und versuche es dann erneut.",
     "noServerModels": "Der Server hat keine Modelle aufgelistet. Prüfe seine Adresse, und versuche es dann erneut.",
+    "gatewayUnreachable": "Unter {{url}} hat nichts geantwortet. Prüfe die Adresse des Gateways und dein Netzwerk oder VPN, und versuche es dann erneut.",
+    "badGatewayUrl": "Gib die Adresse des Gateways ein, z. B. https://llm.contoso.com/v1.",
+    "noGatewayModels": "Das Gateway hat keine Modelle aufgelistet. Prüfe seine Adresse und API, oder gib die IDs der Modelle ein, die es bereitstellt, und versuche es dann erneut.",
+    "badKeyHeader": "Der API-Schlüssel kann nicht in einem Header namens {{header}} gesendet werden. Gib einen Headernamen wie Authorization, x-api-key oder api-key ein.",
+    "gatewayKeyAgain": "Füge den API-Schlüssel erneut ein. Fabricator sendet einen gespeicherten Schlüssel nur an das Gateway, für das er gespeichert wurde.",
+    "redirected": "{{name}} hat Fabricator an eine andere Adresse weitergeleitet. Dorthin sendet Fabricator deinen Schlüssel nicht. Prüfe die Adresse, und versuche es dann erneut.",
     "connectFirst": "{{name}} ist nicht eingerichtet. Richte es unter „Konten“ ein, oder wähle ein anderes Modell.",
     "failure": {
       "keyRejected": "{{provider}} hat deinen API-Schlüssel nicht akzeptiert. Ersetze ihn unter „Konten“, oder wähle ein anderes Modell.",
@@ -125,7 +131,8 @@
       "contextOutgrown": "Diese Unterhaltung ist länger geworden als die Kontextlänge, die {{provider}} für {{model}} verwendet. Stelle in den Einstellungen von {{provider}} die Kontextlänge auf 64k oder mehr ein. Versuche es dann erneut, oder wähle ein anderes Modell."
     },
     "names": {
-      "custom": "OpenAI-kompatibler Server"
+      "custom": "OpenAI-kompatibler Server",
+      "gateway": "LLM-Gateway"
     },
     "models": {
       "anthropic": "Claude-Modelle",
@@ -133,6 +140,7 @@
       "xai": "Grok-Modelle",
       "google": "Gemini- und Gemma-Modelle",
       "openrouter": "Modelle vieler Anbieter mit einem Schlüssel",
+      "gateway": "Modelle aus dem LLM-Gateway deiner Organisation, z. B. LiteLLM, Portkey oder Azure API Management, über eine OpenAI- oder Anthropic-kompatible API",
       "ollama": "Offene Modelle, die auf diesem Computer laufen",
       "custom": "Modelle aus LM Studio, vLLM, LiteLLM oder einem anderen Server mit OpenAI-kompatibler API"
     }

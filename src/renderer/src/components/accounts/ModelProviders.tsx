@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
-import type { ByokProviderStatus, ByokStatus } from '@shared/ipc'
+import type { ByokGatewayOptions, ByokProviderStatus, ByokStatus } from '@shared/ipc'
 import { authErrorMessage } from '../../authErrors'
 import { invalidateCopilotModels } from '../../copilotModels'
 import { openDocs } from '../../docsLinks'
@@ -98,9 +98,17 @@ export function ModelProviders({ focus = false }: { focus?: boolean }): JSX.Elem
     if (await run(provider, 'save', () => window.api.byok.setKey(provider, key))) setEditing(null)
   }
 
-  const connect = async (provider: string, url: string, key?: string): Promise<void> => {
-    if (await run(provider, 'save', () => window.api.byok.connect(provider, url, key)))
-      setEditing(null)
+  const connect = async (
+    provider: string,
+    url: string,
+    key?: string,
+    gateway?: ByokGatewayOptions
+  ): Promise<void> => {
+    const work = (): Promise<ByokProviderStatus> =>
+      gateway
+        ? window.api.byok.connect(provider, url, key, gateway)
+        : window.api.byok.connect(provider, url, key)
+    if (await run(provider, 'save', work)) setEditing(null)
   }
 
   function toggleModel(p: ByokProviderStatus, id: string, on: boolean): void {
@@ -143,7 +151,8 @@ export function ModelProviders({ focus = false }: { focus?: boolean }): JSX.Elem
   /** What a provider is for: billed to the user's account, or run on their own hardware. */
   function purposeOf(p: ByokProviderStatus): string {
     if (p.endpoint === 'local') return t('providers.purposeLocal', { description: p.description })
-    if (p.endpoint === 'custom') return t('providers.purposeServer', { description: p.description })
+    if (p.endpoint === 'custom' || p.endpoint === 'gateway')
+      return t('providers.purposeServer', { description: p.description })
     return t('providers.purpose', { description: p.description, name: p.name })
   }
 
@@ -264,7 +273,7 @@ export function ModelProviders({ focus = false }: { focus?: boolean }): JSX.Elem
                   <Row
                     name={serverAddress(p)}
                     meta={
-                      p.keyNeed === 'optional'
+                      p.keyNeed === 'optional' || p.endpoint === 'gateway'
                         ? p.hasKey
                           ? t('providers.keySavedIn', { store: status.store })
                           : t('providers.noKeyUsed')
@@ -291,7 +300,16 @@ export function ModelProviders({ focus = false }: { focus?: boolean }): JSX.Elem
               )}
               <Foot>
                 {open &&
-                  (server ? (
+                  (p.endpoint === 'gateway' ? (
+                    <GatewayForm
+                      provider={p}
+                      store={status.store}
+                      busy={busy}
+                      checking={action === `${p.id}:save`}
+                      onSubmit={(url, key, gateway) => connect(p.id, url, key, gateway)}
+                      onCancel={cancel}
+                    />
+                  ) : server ? (
                     <ServerForm
                       provider={p}
                       store={status.store}
@@ -512,6 +530,233 @@ function ServerForm({
       </span>
       <div className="acct-add-actions">
         <button type="submit" className="btn btn--sm btn--primary" disabled={busy || !url.trim()}>
+          {checking ? t('status.checking') : t('providers.connect')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--sm btn--ghost"
+          disabled={checking}
+          onClick={onCancel}
+        >
+          {t('actions.cancel')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** The header an LLM gateway's key goes in, by default, for each API. */
+const USUAL_KEY_HEADER: Record<ByokGatewayOptions['api'], string> = {
+  openai: 'authorization',
+  anthropic: 'x-api-key'
+}
+
+/** Headers gateways commonly take a key in; any other can be typed. Header
+ *  names stay as the gateway's docs write them. */
+const KEY_HEADERS: { value: string; label: string }[] = [
+  { value: 'authorization', label: 'Authorization: Bearer' },
+  { value: 'x-api-key', label: 'x-api-key' },
+  { value: 'api-key', label: 'api-key' }
+]
+
+/** Model ids typed one per line or separated by commas. */
+export function parseModelIds(text: string): string[] {
+  const ids = text
+    .split(/[\n,]/)
+    .map((id) => id.trim())
+    .filter(Boolean)
+  return [...new Set(ids)]
+}
+
+/** An address's scheme, host and port, read as the core reads a gateway's
+ *  (`https://` when it has none); null when it isn't one. */
+function originOf(address: string | undefined): string | null {
+  const text = address?.trim()
+  if (!text) return null
+  try {
+    return new URL(text.includes('://') ? text : `https://${text}`).origin
+  } catch {
+    return null
+  }
+}
+
+/** An LLM gateway: its address, its key (kept when left empty on a change at
+ *  the same gateway: a saved key goes nowhere else), the API it serves, the
+ *  header the key goes in, and the models to offer when it doesn't list them.
+ *  Fabricator reaches it with the key and lists its models before keeping it. */
+function GatewayForm({
+  provider,
+  store,
+  busy,
+  checking,
+  onSubmit,
+  onCancel
+}: {
+  provider: ByokProviderStatus
+  store: string
+  busy: boolean
+  checking: boolean
+  onSubmit: (url: string, key: string | undefined, gateway: ByokGatewayOptions) => Promise<void>
+  onCancel: () => void
+}): JSX.Element {
+  const { t } = useTranslation('models')
+  const saved = provider.gateway
+  const [url, setUrl] = useState(provider.baseUrl ?? '')
+  const [key, setKey] = useState('')
+  const [api, setApi] = useState<ByokGatewayOptions['api']>(saved?.api ?? 'openai')
+  const savedHeader = saved?.keyHeader ?? USUAL_KEY_HEADER[api]
+  const known = KEY_HEADERS.some((h) => h.value === savedHeader)
+  /** The chosen header, or "other" to type one. */
+  const [header, setHeader] = useState(known ? savedHeader : 'other')
+  const [otherHeader, setOtherHeader] = useState(known ? '' : savedHeader)
+  /** Whether people chose a header themselves, so changing the API keeps it. */
+  const [headerChosen, setHeaderChosen] = useState(Boolean(saved?.keyHeader))
+  const [models, setModels] = useState((saved?.models ?? []).join('\n'))
+  const urlId = useId()
+  const keyId = useId()
+  const apiId = useId()
+  const headerId = useId()
+  const otherId = useId()
+  const modelsId = useId()
+  const keyHeader = header === 'other' ? otherHeader.trim() : header
+  const keepsKey =
+    provider.hasKey && originOf(url) !== null && originOf(url) === originOf(provider.baseUrl)
+  const ready = url.trim() && (key.trim() || keepsKey) && keyHeader
+
+  function chooseApi(next: ByokGatewayOptions['api']): void {
+    setApi(next)
+    if (!headerChosen) setHeader(USUAL_KEY_HEADER[next])
+  }
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault()
+    if (!ready) return
+    const ids = parseModelIds(models)
+    await onSubmit(url.trim(), key.trim() || undefined, {
+      api,
+      ...(keyHeader === USUAL_KEY_HEADER[api] ? {} : { keyHeader }),
+      ...(ids.length > 0 ? { models: ids } : {})
+    })
+  }
+
+  return (
+    <form
+      className="acct-add"
+      aria-label={t('providers.connectLabel', { name: provider.name })}
+      onSubmit={(event) => void submit(event)}
+    >
+      <label className="field-label" htmlFor={urlId}>
+        {t('providers.addressLabel', { name: provider.name })}
+      </label>
+      <input
+        id={urlId}
+        className="field-input"
+        type="text"
+        inputMode="url"
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+        value={url}
+        placeholder={api === 'anthropic' ? 'https://llm.contoso.com' : 'https://llm.contoso.com/v1'}
+        disabled={checking}
+        onChange={(event) => setUrl(event.target.value)}
+      />
+      <label className="field-label" htmlFor={keyId}>
+        {keepsKey ? t('providers.gatewayKeyKeep') : t('providers.apiKey')}
+      </label>
+      <input
+        id={keyId}
+        className="field-input"
+        type="password"
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        value={key}
+        disabled={checking}
+        onChange={(event) => setKey(event.target.value)}
+      />
+      <span className="field-label" id={apiId}>
+        {t('providers.gatewayApi')}
+      </span>
+      <div className="seg byok-gateway-api" role="group" aria-labelledby={apiId}>
+        {(['openai', 'anthropic'] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            className={`seg-btn${api === choice ? ' seg-btn--active' : ''}`}
+            aria-pressed={api === choice}
+            disabled={checking}
+            onClick={() => chooseApi(choice)}
+          >
+            {choice === 'openai'
+              ? t('providers.gatewayApiOpenai')
+              : t('providers.gatewayApiAnthropic')}
+          </button>
+        ))}
+      </div>
+      <label className="field-label" htmlFor={headerId}>
+        {t('providers.keyHeader')}
+      </label>
+      <select
+        id={headerId}
+        className="field-input"
+        value={header}
+        disabled={checking}
+        onChange={(event) => {
+          setHeader(event.target.value)
+          setHeaderChosen(true)
+        }}
+      >
+        {KEY_HEADERS.map((h) => (
+          <option key={h.value} value={h.value}>
+            {h.label}
+          </option>
+        ))}
+        <option value="other">{t('providers.keyHeaderOther')}</option>
+      </select>
+      {header === 'other' && (
+        <>
+          <label className="field-label" htmlFor={otherId}>
+            {t('providers.keyHeaderName')}
+          </label>
+          <input
+            id={otherId}
+            className="field-input"
+            type="text"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            value={otherHeader}
+            placeholder="Ocp-Apim-Subscription-Key"
+            disabled={checking}
+            onChange={(event) => setOtherHeader(event.target.value)}
+          />
+        </>
+      )}
+      <label className="field-label" htmlFor={modelsId}>
+        {t('providers.gatewayModels')}
+      </label>
+      <textarea
+        id={modelsId}
+        className="field-input byok-gateway-models"
+        rows={2}
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        value={models}
+        placeholder={'gpt-6-astra\nclaude-sonnet-5-5'}
+        disabled={checking}
+        onChange={(event) => setModels(event.target.value)}
+      />
+      <span className="field-hint">{t('providers.gatewayModelsHint')}</span>
+      <span className="field-hint">
+        {keepsKey
+          ? t('providers.gatewayHintAgain', { store })
+          : t('providers.gatewayHint', { store })}
+      </span>
+      <div className="acct-add-actions">
+        <button type="submit" className="btn btn--sm btn--primary" disabled={busy || !ready}>
           {checking ? t('status.checking') : t('providers.connect')}
         </button>
         <button

@@ -112,6 +112,12 @@
     "badServerUrl": "Insira o endereço do servidor, como http://localhost:1234/v1.",
     "noOllamaModels": "Nenhum dos modelos do Ollama pode chamar ferramentas, algo de que o Fabricator precisa. Baixe um que possa, como gpt-oss ou qwen3, e tente novamente.",
     "noServerModels": "O servidor não listou nenhum modelo. Verifique o endereço dele e tente novamente.",
+    "gatewayUnreachable": "Não houve resposta em {{url}}. Verifique o endereço do gateway e sua rede ou VPN. Depois, tente novamente.",
+    "badGatewayUrl": "Insira o endereço do gateway, como https://llm.contoso.com/v1.",
+    "noGatewayModels": "O gateway não listou nenhum modelo. Verifique o endereço e a API dele ou insira os IDs dos modelos que ele oferece e tente novamente.",
+    "badKeyHeader": "A chave de API não pode ir em um cabeçalho chamado {{header}}. Insira um nome de cabeçalho como Authorization, x-api-key ou api-key.",
+    "gatewayKeyAgain": "Cole a chave de API novamente. O Fabricator só envia uma chave salva para o gateway para o qual ela foi salva.",
+    "redirected": "{{name}} redirecionou o Fabricator para outro endereço, para o qual ele não envia sua chave. Verifique o endereço e tente novamente.",
     "connectFirst": "{{name}} não está configurado. Configure-o em Contas ou escolha outro modelo.",
     "failure": {
       "keyRejected": "{{provider}} não aceitou sua chave de API. Substitua-a em Contas ou escolha outro modelo.",
@@ -125,7 +131,8 @@
       "contextOutgrown": "Esta conversa ficou maior do que o tamanho de contexto que {{provider}} oferece a {{model}}. Nas configurações de {{provider}}, defina o tamanho do contexto (Context length) como 64k ou mais e tente novamente, ou escolha outro modelo."
     },
     "names": {
-      "custom": "Servidor compatível com OpenAI"
+      "custom": "Servidor compatível com OpenAI",
+      "gateway": "Gateway de LLM"
     },
     "models": {
       "anthropic": "Modelos Claude",
@@ -133,6 +140,7 @@
       "xai": "Modelos Grok",
       "google": "Modelos Gemini e Gemma",
       "openrouter": "Modelos de vários desenvolvedores com uma só chave",
+      "gateway": "Modelos do gateway de LLM da sua organização, como LiteLLM, Portkey ou Azure API Management, por meio de uma API compatível com OpenAI ou Anthropic",
       "ollama": "Modelos abertos executados neste computador",
       "custom": "Modelos do LM Studio, vLLM, LiteLLM ou outro servidor com uma API compatível com OpenAI"
     }
