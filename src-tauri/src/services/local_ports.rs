@@ -314,6 +314,58 @@ mod tests {
     assert!(!is_listening(port));
   }
 
+  // TEMPORARY: diagnoses the macOS runner image where the test above fails.
+  #[cfg(target_os = "macos")]
+  #[test]
+  fn zz_diagnose_port_release() {
+    fn probe(port: u16) -> (String, String) {
+      let one = |address: SocketAddr| match TcpStream::connect_timeout(&address, PROBE_TIMEOUT) {
+        Ok(stream) => format!("ACCEPTED local={:?} peer={:?}", stream.local_addr().ok(), stream.peer_addr().ok()),
+        Err(error) => format!("{:?}", error.kind()),
+      };
+      (one(SocketAddr::from((Ipv4Addr::LOCALHOST, port))), one(SocketAddr::from((Ipv6Addr::LOCALHOST, port))))
+    }
+    fn lsof(port: u16) -> String {
+      Command::new("lsof")
+        .args(["-nP", &format!("-iTCP:{port}")])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_else(|e| e.to_string())
+    }
+    let mut report = vec![format!("image={:?} os={:?}", std::env::var("ImageVersion"), std::env::var("ImageOS"))];
+    for probed_first in [true, false] {
+      let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+      let port = listener.local_addr().unwrap().port();
+      if probed_first {
+        report.push(format!(
+          "port={port} before drop: listening={} free={} next={:?}",
+          is_listening(port),
+          is_free(port),
+          next_free(port, &[])
+        ));
+      }
+      drop(listener);
+      let start = Instant::now();
+      let mut lsof_out = None;
+      for _ in 0..60 {
+        let (v4, v6) = probe(port);
+        let accepted = v4.starts_with("ACCEPTED") || v6.starts_with("ACCEPTED");
+        if accepted && lsof_out.is_none() {
+          lsof_out = Some(lsof(port));
+        }
+        report.push(format!("probed_first={probed_first} port={port} {:>5}ms v4={v4} v6={v6}", start.elapsed().as_millis()));
+        if !accepted {
+          break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+      }
+      if let Some(out) = lsof_out {
+        report.push(format!("lsof:\n{out}"));
+      }
+    }
+    panic!("DIAGNOSTICS\n{}", report.join("\n"));
+  }
+
   #[test]
   fn next_free_skips_excluded_ports() {
     let first = next_free(20_000, &[]).expect("a free port");
