@@ -12,11 +12,13 @@
 //! Most providers are cloud APIs at a fixed address that take a key. Ollama
 //! runs on this computer (or another one people give the address of) and takes
 //! no key, and any other OpenAI-compatible server can be added by its address,
-//! with a key when it needs one.
+//! with a key when it needs one. An LLM gateway (LiteLLM, Portkey, Azure API
+//! Management, a company's own) is added by its address and key, and serves
+//! either an OpenAI-compatible API or Anthropic's Messages API.
 
 use serde_json::Value;
 
-use crate::types::ByokModelInfo;
+use crate::types::{ByokGatewayApi, ByokGatewayOptions, ByokModelInfo};
 
 /// How a provider's API expects its key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +41,9 @@ pub enum Endpoint {
   Local,
   /// Any OpenAI-compatible server, at the address people give.
   Custom,
+  /// An LLM gateway, at the address people give, with its key: it can serve an
+  /// OpenAI-compatible API or Anthropic's (see [`configured`]).
+  Gateway,
 }
 
 impl Endpoint {
@@ -48,6 +53,7 @@ impl Endpoint {
       Endpoint::Fixed => "fixed",
       Endpoint::Local => "local",
       Endpoint::Custom => "custom",
+      Endpoint::Gateway => "gateway",
     }
   }
 }
@@ -117,7 +123,7 @@ impl ProviderSpec {
     match self.endpoint {
       Endpoint::Fixed => Some(self.base_url.to_string()),
       Endpoint::Local => Some(saved.unwrap_or(self.base_url).to_string()),
-      Endpoint::Custom => saved.map(str::to_string),
+      Endpoint::Custom | Endpoint::Gateway => saved.map(str::to_string),
     }
   }
 
@@ -132,12 +138,13 @@ impl ProviderSpec {
   pub fn display_name(&self) -> String {
     match self.endpoint {
       Endpoint::Custom => t!("services.byok.names.custom"),
+      Endpoint::Gateway => t!("services.byok.names.gateway"),
       _ => self.name.to_string(),
     }
   }
 }
 
-pub const PROVIDERS: [ProviderSpec; 7] = [
+pub const PROVIDERS: [ProviderSpec; 8] = [
   ProviderSpec {
     id: "anthropic",
     name: "Anthropic",
@@ -228,6 +235,27 @@ pub const PROVIDERS: [ProviderSpec; 7] = [
     key: KeyNeed::Required,
     key_check_url: Some("https://openrouter.ai/api/v1/key"),
   },
+  // An LLM gateway serving an OpenAI-compatible API; one serving Anthropic's
+  // is [`GATEWAY_ANTHROPIC`]. Either way sessions reach it through the relay,
+  // which puts the key in the header the gateway wants (see `relay`).
+  ProviderSpec {
+    id: "gateway",
+    name: "LLM gateway",
+    description: || t!("services.byok.models.gateway"),
+    kind: "openai",
+    base_url: "",
+    wire_api: Some("completions"),
+    telemetry: None,
+    models_url: "/models",
+    details_url: None,
+    auth: Auth::Bearer,
+    key_url: "",
+    key_prefix: "",
+    relay: true,
+    endpoint: Endpoint::Gateway,
+    key: KeyNeed::Required,
+    key_check_url: None,
+  },
   ProviderSpec {
     id: "ollama",
     name: "Ollama",
@@ -267,8 +295,97 @@ pub const PROVIDERS: [ProviderSpec; 7] = [
   },
 ];
 
+/// An LLM gateway serving Anthropic's Messages API: the same provider as the
+/// `gateway` entry of [`PROVIDERS`], which [`configured`] swaps it for. Its
+/// base URL has no `/v1`, as the runtime's Anthropic client adds `/v1/messages`.
+pub static GATEWAY_ANTHROPIC: ProviderSpec = ProviderSpec {
+  id: "gateway",
+  name: "LLM gateway",
+  description: || t!("services.byok.models.gateway"),
+  kind: "anthropic",
+  base_url: "",
+  wire_api: None,
+  telemetry: None,
+  models_url: "/v1/models",
+  details_url: None,
+  auth: Auth::Anthropic,
+  key_url: "",
+  key_prefix: "",
+  relay: true,
+  endpoint: Endpoint::Gateway,
+  key: KeyNeed::Required,
+  key_check_url: None,
+};
+
 pub fn find(id: &str) -> Option<&'static ProviderSpec> {
   PROVIDERS.iter().find(|p| p.id == id)
+}
+
+/// A provider as people set it up: for an LLM gateway that serves Anthropic's
+/// API, [`GATEWAY_ANTHROPIC`]; any other provider as it is.
+pub fn configured(spec: &'static ProviderSpec, gateway: Option<&ByokGatewayOptions>) -> &'static ProviderSpec {
+  match gateway {
+    Some(options) if spec.endpoint == Endpoint::Gateway && options.api == ByokGatewayApi::Anthropic => &GATEWAY_ANTHROPIC,
+    _ => spec,
+  }
+}
+
+/// The header an LLM gateway's key goes in, in lowercase: the one people named,
+/// else the usual one for its API.
+pub fn gateway_key_header(options: &ByokGatewayOptions) -> String {
+  options
+    .key_header
+    .as_deref()
+    .map(str::trim)
+    .filter(|h| !h.is_empty())
+    .map(str::to_ascii_lowercase)
+    .unwrap_or_else(|| match options.api {
+      ByokGatewayApi::Openai => "authorization".into(),
+      ByokGatewayApi::Anthropic => "x-api-key".into(),
+    })
+}
+
+/// Headers that can't carry a key: the ones a request's connection and body
+/// need, which the relay and the HTTP client set themselves.
+const RESERVED_HEADERS: [&str; 11] = [
+  "host",
+  "connection",
+  "content-length",
+  "content-type",
+  "transfer-encoding",
+  "keep-alive",
+  "upgrade",
+  "te",
+  "trailer",
+  "accept",
+  "accept-encoding",
+];
+
+/// Whether `name` is a header an LLM gateway's key can go in.
+pub fn is_key_header(name: &str) -> bool {
+  let name = name.trim();
+  !name.is_empty()
+    && reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_ok()
+    && !RESERVED_HEADERS.contains(&name.to_ascii_lowercase().as_str())
+}
+
+/// Who makes a model a gateway serves, from its id (`claude-sonnet-5-5`,
+/// `anthropic/claude-sonnet-5-5`, `claude-opus-5@20260101`), named as
+/// Fabricator's providers are: `"anthropic"`, `"openai"`, `"google"`, `"xai"`.
+pub fn maker_of(id: &str) -> Option<&'static str> {
+  let bare = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
+  let bare = bare.split('@').next().unwrap_or(&bare);
+  if bare.starts_with("claude") {
+    Some("anthropic")
+  } else if bare.starts_with("gpt-") || bare.starts_with("chatgpt-") || bare.starts_with("codex") || is_o_series(bare) {
+    Some("openai")
+  } else if bare.starts_with("gemini") || bare.starts_with("gemma") {
+    Some("google")
+  } else if bare.starts_with("grok") {
+    Some("xai")
+  } else {
+    None
+  }
 }
 
 /// Fabricator's reasoning-effort vocabulary (what the model picker can show).
@@ -535,8 +652,9 @@ pub fn is_chat_model(provider: &str, m: &Listed) -> bool {
   match provider {
     // They list what each model can do, and the agent needs only tools.
     "openrouter" | "ollama" => m.tools == Some(true),
-    // An OpenAI-compatible server lists only names: offer them all.
-    "custom" => true,
+    // An OpenAI-compatible server lists only names, and a gateway serves the
+    // models its owners chose: offer them all.
+    "custom" | "gateway" => true,
     "anthropic" => id.starts_with("claude"),
     "openai" => {
       const NOT_CHAT: [&str; 16] = [
@@ -609,12 +727,14 @@ fn strip_date(id: &str) -> &str {
   id
 }
 
-/// The id Copilot would use for the same model: no owner prefix, no date, no
-/// `-latest`, and dots between version numbers (`claude-opus-5-5` →
-/// `claude-opus-5.5`).
+/// The id Copilot would use for the same model: no owner prefix, no date
+/// (`-20250929`, or the `@20250929` of a model a gateway serves from a cloud
+/// marketplace), no `-latest`, and dots between version numbers
+/// (`claude-opus-5-5` → `claude-opus-5.5`).
 pub fn normalize_id(id: &str) -> String {
   let id = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
-  let id = id.strip_suffix("-latest").unwrap_or(&id).to_string();
+  let id = id.split('@').next().unwrap_or_default();
+  let id = id.strip_suffix("-latest").unwrap_or(id).to_string();
   let id = strip_date(&id);
   let chars: Vec<char> = id.chars().collect();
   chars
@@ -653,6 +773,11 @@ fn defaults(provider: &str, id: &str) -> Defaults {
     "google" if id.starts_with("gemma") => d(262_144, 32_768, true, &[]),
     "google" => d(1_048_576, 65_536, true, &["low", "medium", "high"]),
     "ollama" => d(OLLAMA_CONTEXT, 16_384, false, &[]),
+    // A gateway's models are its makers': their defaults, by the bare id.
+    "gateway" => match maker_of(&id) {
+      Some(maker) => defaults(maker, id.rsplit('/').next().unwrap_or(&id).split('@').next().unwrap_or_default()),
+      None => d(128_000, 16_384, false, &[]),
+    },
     _ => d(128_000, 16_384, false, &[]),
   }
 }
@@ -663,8 +788,9 @@ pub fn pretty_name(provider: &str, id: &str) -> String {
   match provider {
     "openai" => openai_name(bare),
     "xai" => grok_name(bare),
-    // Local and self-hosted models go by the names people pulled or served them as.
-    "ollama" | "custom" => id.to_string(),
+    // Local and self-hosted models go by the names people pulled or served
+    // them as, and a gateway's by the names its owners gave them.
+    "ollama" | "custom" | "gateway" => id.to_string(),
     _ => bare.to_string(),
   }
 }
@@ -738,6 +864,17 @@ fn family(provider: &str, m: &Listed) -> String {
 /// matched with Copilot's catalog, newest first (models being retired last),
 /// with a few recommended.
 pub fn resolve(provider: &str, listed: Vec<Listed>, copilot: &[CopilotTwin]) -> Vec<ByokModelInfo> {
+  let anthropic_api = find(provider).is_some_and(|spec| spec.kind == "anthropic");
+  resolve_with(provider, anthropic_api, listed, copilot)
+}
+
+/// [`resolve`] for a provider as people set it up (see [`configured`]): an LLM
+/// gateway's models take Anthropic's settings only when it serves Anthropic's API.
+pub fn resolve_for(spec: &ProviderSpec, listed: Vec<Listed>, copilot: &[CopilotTwin]) -> Vec<ByokModelInfo> {
+  resolve_with(spec.id, spec.kind == "anthropic", listed, copilot)
+}
+
+fn resolve_with(provider: &str, anthropic_api: bool, listed: Vec<Listed>, copilot: &[CopilotTwin]) -> Vec<ByokModelInfo> {
   let mut models: Vec<(String, ByokModelInfo)> = listed
     .into_iter()
     .filter(|m| is_chat_model(provider, m))
@@ -774,7 +911,7 @@ pub fn resolve(provider: &str, listed: Vec<Listed>, copilot: &[CopilotTwin]) -> 
         copilot_id: twin.map(|t| t.id.clone()),
         // Adaptive thinking is a setting of Anthropic's Messages API, which a
         // Claude model reached through an OpenAI-compatible API (OpenRouter's) doesn't take.
-        adaptive_thinking: if find(provider).is_some_and(|spec| spec.kind == "anthropic") {
+        adaptive_thinking: if anthropic_api {
           m.adaptive_thinking.clone().or(twin.and_then(|t| t.adaptive_thinking.clone()))
         } else {
           None
@@ -817,7 +954,7 @@ fn recommend(provider: &str, models: &mut [(String, ByokModelInfo)]) {
       }
     }
   } else {
-    let limit = if matches!(provider, "openai" | "openrouter" | "custom") { 3 } else { 2 };
+    let limit = if matches!(provider, "openai" | "openrouter" | "custom" | "gateway") { 3 } else { 2 };
     let main = |family: &str, m: &ByokModelInfo| match provider {
       "openai" => m.id.starts_with("gpt-"),
       "xai" => family == "grok",
@@ -876,6 +1013,7 @@ mod tests {
     assert_eq!(normalize_id("gpt-6.1-sol"), "gpt-6.1-sol");
     assert_eq!(normalize_id("gpt-4o-2024-08-06"), "gpt-4o");
     assert_eq!(normalize_id("openai/gpt-oss-120b"), "gpt-oss-120b");
+    assert_eq!(normalize_id("vertex_ai/claude-opus-5-5@20260101"), "claude-opus-5.5");
   }
 
   #[test]
@@ -1094,5 +1232,68 @@ mod tests {
     assert_eq!(custom.base_url_with(Some(" ")), None);
     assert_eq!(find("openrouter").unwrap().base_url_with(Some("http://elsewhere")).as_deref(), Some("https://openrouter.ai/api/v1"));
     assert!(ollama.usable(false) && custom.usable(false) && !find("openrouter").unwrap().usable(false));
+  }
+
+  #[test]
+  fn an_llm_gateway_serves_the_api_people_chose_with_the_key_in_the_header_they_name() {
+    let gateway = find("gateway").unwrap();
+    let options = |api, key_header: Option<&str>| ByokGatewayOptions { api, key_header: key_header.map(String::from), models: Vec::new() };
+    let openai = configured(gateway, Some(&options(ByokGatewayApi::Openai, None)));
+    let anthropic = configured(gateway, Some(&options(ByokGatewayApi::Anthropic, None)));
+    assert_eq!((openai.id, openai.kind, openai.wire_api), ("gateway", "openai", Some("completions")));
+    assert_eq!((anthropic.id, anthropic.kind, anthropic.wire_api), ("gateway", "anthropic", None));
+    assert!(openai.relay && anthropic.relay, "the relay puts the key in the gateway's header");
+    assert_eq!(configured(gateway, None).kind, "openai");
+    assert_eq!(configured(find("anthropic").unwrap(), Some(&options(ByokGatewayApi::Openai, None))).id, "anthropic");
+    assert_eq!(gateway.base_url_with(None), None);
+    assert_eq!(gateway.base_url_with(Some("https://llm.contoso.com/v1")).as_deref(), Some("https://llm.contoso.com/v1"));
+    assert!(!gateway.usable(false), "a gateway takes a key");
+
+    assert_eq!(gateway_key_header(&options(ByokGatewayApi::Openai, None)), "authorization");
+    assert_eq!(gateway_key_header(&options(ByokGatewayApi::Anthropic, None)), "x-api-key");
+    assert_eq!(gateway_key_header(&options(ByokGatewayApi::Openai, Some(" Ocp-Apim-Subscription-Key "))), "ocp-apim-subscription-key");
+    assert_eq!(gateway_key_header(&options(ByokGatewayApi::Anthropic, Some(""))), "x-api-key");
+    for good in ["api-key", "Authorization", "x-portkey-api-key"] {
+      assert!(is_key_header(good), "{good}");
+    }
+    for bad in ["", "two words", "content-type", "Host", "bad:colon"] {
+      assert!(!is_key_header(bad), "{bad:?}");
+    }
+  }
+
+  #[test]
+  fn a_gateways_models_take_their_makers_defaults() {
+    assert_eq!(maker_of("claude-opus-5@20260101"), Some("anthropic"));
+    assert_eq!(maker_of("anthropic/claude-sonnet-5-5"), Some("anthropic"));
+    assert_eq!(maker_of("azure/gpt-6-astra"), Some("openai"));
+    assert_eq!(maker_of("o4-mini"), Some("openai"));
+    assert_eq!(maker_of("vertex_ai/gemini-4-argon"), Some("google"));
+    assert_eq!(maker_of("grok-5"), Some("xai"));
+    assert_eq!(maker_of("acme-coder-70b"), None);
+
+    let body = json!({ "object": "list", "data": [
+      { "id": "claude-sonnet-5-5@20261001", "object": "model" },
+      { "id": "acme-coder-70b", "object": "model" },
+      { "id": "text-embedding-4", "object": "model", "context_length": 8_192 },
+    ]});
+    let mut sonnet = twin("claude-sonnet-5.5", "Claude Sonnet 5.5");
+    sonnet.adaptive_thinking = Some("required".into());
+    let openai = find("gateway").unwrap();
+    let models = resolve_for(openai, parse_models("gateway", &body), &[]);
+    let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["claude-sonnet-5-5@20261001", "acme-coder-70b"], "every chat model, by the names the gateway gave them");
+    let claude = models.iter().find(|m| m.id.starts_with("claude")).unwrap();
+    assert_eq!((claude.context_window, claude.vision), (200_000, true), "Anthropic's defaults");
+    assert_eq!(claude.name, "claude-sonnet-5-5@20261001");
+    let acme = models.iter().find(|m| m.id == "acme-coder-70b").unwrap();
+    assert_eq!((acme.context_window, acme.vision), (128_000, false));
+
+    // Over Anthropic's API, its models list in Anthropic's shape and keep its thinking setting.
+    let body = json!({ "data": [{ "type": "model", "id": "claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5" }] });
+    let models = resolve_for(&GATEWAY_ANTHROPIC, parse_models("anthropic", &body), &[sonnet.clone()]);
+    assert_eq!((models[0].name.as_str(), models[0].adaptive_thinking.as_deref()), ("Claude Sonnet 5.5", Some("required")));
+    let models = resolve_for(openai, parse_models("gateway", &body), &[sonnet]);
+    assert_eq!(models[0].adaptive_thinking, None, "Anthropic's thinking setting doesn't travel over an OpenAI-compatible API");
+    assert!(models[0].recommended, "Copilot offers it");
   }
 }

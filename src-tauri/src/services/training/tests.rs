@@ -9,7 +9,7 @@ use super::capture::{record_live, LiveTurn};
 use super::convert::{self, Style};
 use super::export;
 use super::store::{Store, TurnMeta, TurnRecord};
-use super::{backfill, summary};
+use super::{backfill, is_local_model, summary};
 use crate::services::byok::CONTINUE_PROMPT;
 use crate::types::{TrainingExportOptions, TrainingStudent};
 
@@ -435,4 +435,13 @@ fn own_key_models_take_the_chats_name_and_listed_tools_fill_in() {
   assert_eq!(example["tools"].as_array().unwrap().len(), 2);
   let _ = std::fs::remove_dir_all(&dir);
   let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn models_on_a_server_people_run_are_local_but_an_llm_gateways_are_not() {
+  assert!(is_local_model(GEMMA));
+  assert!(is_local_model("custom/qwen3-coder-30b"));
+  assert!(!is_local_model("gateway/claude-sonnet-5-5"), "a gateway serves its makers' models");
+  assert!(!is_local_model("anthropic/claude-opus-5-5"));
+  assert!(!is_local_model(OPUS));
 }

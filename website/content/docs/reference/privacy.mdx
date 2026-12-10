@@ -83,9 +83,9 @@ The Advisor's **Run deep review** also uses Copilot in a read-only mode.
 
 ## Your own models
 
-You can choose models from Anthropic, OpenAI, xAI, Google and OpenRouter that run on your own API keys, or from an Ollama or OpenAI-compatible server you connect. When you use one, Copilot on your computer sends the request and the project context it needs to that provider, under the provider's terms for your account, instead of to a GitHub Copilot model. With Ollama on your computer, the request doesn't leave it.
+You can choose models from Anthropic, OpenAI, xAI, Google and OpenRouter that run on your own API keys, from your organization's LLM gateway, or from an Ollama or OpenAI-compatible server you connect. When you use one, Copilot on your computer sends the request and the project context it needs to that provider, under the provider's terms for your account, instead of to a GitHub Copilot model. With Ollama on your computer, the request doesn't leave it.
 
-Fabricator keeps your keys in Windows Credential Manager, or in your Keychain on macOS. They never go into Fabricator's settings, logs, diagnostics or telemetry. Fabricator keeps the address of a server you connect in its settings. Requests to OpenAI, xAI, Google, OpenRouter, Ollama and OpenAI-compatible servers pass through a relay on your computer that adapts them to what each API accepts; it sends them only to that provider, and keeps nothing on disk. See [Use your own models](/docs/build/your-own-api-keys).
+Fabricator keeps your keys in Windows Credential Manager, or in your Keychain on macOS. They never go into Fabricator's settings, logs, diagnostics or telemetry. Fabricator keeps the address of a server or LLM gateway you connect in its settings, and sends a gateway's key only to that gateway. Requests to OpenAI, xAI, Google, OpenRouter, LLM gateways, Ollama and OpenAI-compatible servers pass through a relay on your computer that adapts them to what each API accepts; it sends them only to that provider, and keeps nothing on disk. See [Use your own models](/docs/build/your-own-api-keys).
 
 ## Power BI report migrations
 

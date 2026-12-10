@@ -36,7 +36,7 @@ pub fn is_local_model(model: &str) -> bool {
   model
     .split_once('/')
     .and_then(|(provider, _)| catalog::find(provider))
-    .is_some_and(|spec| spec.endpoint != Endpoint::Fixed)
+    .is_some_and(|spec| matches!(spec.endpoint, Endpoint::Local | Endpoint::Custom))
 }
 
 /// What the store holds, for the Training data dialog.
