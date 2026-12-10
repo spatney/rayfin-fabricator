@@ -311,52 +311,13 @@ mod tests {
     assert!(!is_free(port));
     assert_ne!(next_free(port, &[]), Some(port));
     drop(listener);
-    assert!(!is_listening(port));
-  }
-
-  // TEMPORARY: reproduces the macOS runner failure of the test above, with details.
-  #[cfg(target_os = "macos")]
-  #[test]
-  fn zz_diagnose_port_release() {
-    use std::io::Read;
-    fn netstat(port: u16) -> String {
-      let out = Command::new("netstat")
-        .args(["-an", "-p", "tcp"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_else(|e| e.to_string());
-      out.lines().filter(|l| l.contains(&format!(".{port} "))).collect::<Vec<_>>().join("\n")
+    // macOS can finish a handshake on a listener it is closing and then reset
+    // the connection, so the port may still answer for a moment.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while is_listening(port) {
+      assert!(Instant::now() < deadline, "port {port} still answers after its listener closed");
+      std::thread::sleep(Duration::from_millis(20));
     }
-    let mut hits = Vec::new();
-    let mut rounds = 0;
-    for round in 0..300 {
-      rounds = round + 1;
-      let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-      let port = listener.local_addr().unwrap().port();
-      let before = (is_listening(port), is_free(port), next_free(port, &[]));
-      drop(listener);
-      for address in [SocketAddr::from((Ipv4Addr::LOCALHOST, port)), SocketAddr::from((Ipv6Addr::LOCALHOST, port))] {
-        let started = Instant::now();
-        if let Ok(stream) = TcpStream::connect_timeout(&address, PROBE_TIMEOUT) {
-          let took = started.elapsed();
-          let peer = stream.peer_addr();
-          let error = stream.take_error();
-          let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
-          let mut byte = [0u8; 1];
-          let read = (&stream).read(&mut byte).map_err(|e| e.kind());
-          hits.push(format!(
-            "round {round} {address} before={before:?} took={took:?}: local={:?} peer={peer:?} so_error={error:?} read={read:?}\nnetstat:\n{}\nagain={}",
-            stream.local_addr(),
-            netstat(port),
-            is_listening(port)
-          ));
-        }
-      }
-      if hits.len() >= 3 {
-        break;
-      }
-    }
-    panic!("DIAGNOSTICS image={:?} rounds={rounds} hits={}\n{}", std::env::var("ImageVersion"), hits.len(), hits.join("\n---\n"));
   }
 
   #[test]
