@@ -1,11 +1,20 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
-import type { GithubAccountsResult, ProjectNameCheck, TeamOwner } from '@shared/ipc'
+import {
+  GITHUB_DEFAULT_HOST,
+  type GithubAccountsResult,
+  type ProjectNameCheck,
+  type TeamOwner
+} from '@shared/ipc'
 import { useTranslation } from '../../i18n'
+import GithubHostForm, { githubAccountLabel } from './GithubHostForm'
 import './githubRepo.css'
 
 /** Who creates a project's GitHub repository, who owns it, and who can see it. */
 export interface GithubRepoChoice {
-  /** The GitHub CLI account that creates it, and that later gets and pushes changes. */
+  /**
+   * The GitHub CLI account that creates it, and that later gets and pushes
+   * changes: its id, `login` on github.com or `login@host` on GitHub Enterprise.
+   */
   account: string
   /** The account itself, or one of its organizations. */
   owner: string
@@ -92,11 +101,15 @@ export default function GithubRepoFields({
   const [check, setCheck] = useState<(ProjectNameCheck & { key: string }) | null>(null)
   /** A terminal sign-in is open: the accounts that were signed in before it. */
   const [waiting, setWaiting] = useState<string[] | null>(null)
+  /** Asking where to sign in to another account (github.com or a GitHub Enterprise host). */
+  const [choosingHost, setChoosingHost] = useState(false)
   const [signInError, setSignInError] = useState<string | null>(null)
   const valueRef = useRef(value)
   valueRef.current = value
 
   const signedIn = (accounts?.accounts ?? []).filter((a) => a.signedIn)
+  const chosen = signedIn.find((a) => sameLogin(a.id, value.account))
+  const host = chosen?.host ?? GITHUB_DEFAULT_HOST
 
   async function loadAccounts(): Promise<void> {
     try {
@@ -114,11 +127,14 @@ export default function GithubRepoFields({
     void loadAccounts()
   }, [])
 
-  // Create as the GitHub CLI's active account, or the first one signed in.
+  // Create as the GitHub CLI's active github.com account, or the first one signed in.
   useEffect(() => {
-    if (!accounts || signedIn.some((a) => sameLogin(a.login, valueRef.current.account))) return
-    const pick = signedIn.find((a) => a.active) ?? signedIn[0]
-    if (pick) onChange({ ...valueRef.current, account: pick.login, owner: '' })
+    if (!accounts || signedIn.some((a) => sameLogin(a.id, valueRef.current.account))) return
+    const pick =
+      signedIn.find((a) => a.active && a.host === GITHUB_DEFAULT_HOST) ??
+      signedIn.find((a) => a.active) ??
+      signedIn[0]
+    if (pick) onChange({ ...valueRef.current, account: pick.id, owner: '' })
   }, [accounts])
 
   // The owners follow the account, the account itself first.
@@ -190,11 +206,14 @@ export default function GithubRepoFields({
     onReady(ready)
   }, [ready])
 
-  async function signIn(): Promise<void> {
+  async function signIn(host: string): Promise<void> {
     setSignInError(null)
-    const before = signedIn.map((a) => a.login.toLowerCase())
+    setChoosingHost(false)
+    const before = signedIn.map((a) => a.id.toLowerCase())
     try {
-      const result = await window.api.github.addAccount()
+      const result = await window.api.github.addAccount(
+        host === GITHUB_DEFAULT_HOST ? undefined : host
+      )
       if (!result.ok) {
         setSignInError(result.error ?? t('githubRepo.errors.signIn'))
         return
@@ -224,11 +243,11 @@ export default function GithubRepoFields({
           (next) => {
             setAccounts(next)
             const added = next.accounts.find(
-              (a) => a.signedIn && !before.includes(a.login.toLowerCase())
+              (a) => a.signedIn && !before.includes(a.id.toLowerCase())
             )
             if (added) {
               setWaiting(null)
-              onChange({ ...valueRef.current, account: added.login, owner: '' })
+              onChange({ ...valueRef.current, account: added.id, owner: '' })
             }
           },
           () => {}
@@ -287,6 +306,14 @@ export default function GithubRepoFields({
     )
   }
 
+  const hostForm = choosingHost && !waiting && (
+    <GithubHostForm
+      disabled={disabled}
+      onSubmit={(host) => void signIn(host)}
+      onCancel={() => setChoosingHost(false)}
+    />
+  )
+
   if (signedIn.length === 0) {
     return (
       <div className={className}>
@@ -296,11 +323,22 @@ export default function GithubRepoFields({
             type="button"
             className="btn btn--sm"
             disabled={disabled || Boolean(waiting)}
-            onClick={() => void signIn()}
+            onClick={() => void signIn(GITHUB_DEFAULT_HOST)}
           >
             {waiting ? t('githubRepo.waiting') : t('githubSignIn')}
           </button>
+          {!waiting && !choosingHost && (
+            <button
+              type="button"
+              className="link-btn"
+              disabled={disabled}
+              onClick={() => setChoosingHost(true)}
+            >
+              {t('githubRepo.useEnterprise')}
+            </button>
+          )}
         </div>
+        {hostForm}
         {waitingNote}
         {problem(
           signInError ?? accounts.error,
@@ -320,26 +358,27 @@ export default function GithubRepoFields({
           <select
             id={accountId}
             className="field-input"
-            value={signedIn.find((a) => sameLogin(a.login, value.account))?.login ?? ''}
+            value={chosen?.id ?? ''}
             disabled={disabled || Boolean(waiting)}
             onChange={(e) => onChange({ ...value, account: e.target.value, owner: '' })}
           >
             {signedIn.map((a) => (
-              <option key={a.login} value={a.login}>
-                {a.login}
+              <option key={a.id} value={a.id}>
+                {githubAccountLabel(a)}
               </option>
             ))}
           </select>
           <button
             type="button"
             className="link-btn"
-            disabled={disabled || Boolean(waiting)}
-            onClick={() => void signIn()}
+            disabled={disabled || Boolean(waiting) || choosingHost}
+            onClick={() => setChoosingHost(true)}
           >
             {waiting ? t('githubRepo.waiting') : t('addAccount')}
           </button>
         </div>
       </div>
+      {hostForm}
       {waitingNote}
       {problem(signInError)}
 
@@ -411,7 +450,7 @@ export default function GithubRepoFields({
         </div>
       )}
       <span className="gh-repo-where">
-        github.com/{value.owner || '…'}/{name || '…'}
+        {host}/{value.owner || '…'}/{name || '…'}
       </span>
       {!nameValid
         ? (name.trim() || onNameChange) &&

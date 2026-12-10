@@ -282,7 +282,9 @@ describe('CreateProjectScreen GitHub repository', () => {
       api.github = {
         accounts: vi.fn().mockResolvedValue({
           ghInstalled: true,
-          accounts: [{ login: 'octo', active: true, signedIn: true }]
+          accounts: [
+            { id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true }
+          ]
         }),
         owners: vi.fn().mockResolvedValue({ ok: true, owners: [{ login: 'octo', isOrg: false }] }),
         checkRepo: vi.fn().mockResolvedValue({ ok: true }),

@@ -158,6 +158,14 @@
     "name": "Nombre del repositorio",
     "invalidName": "Usa solo letras, números, guiones, guiones bajos y puntos en el nombre del repositorio.",
     "noName": "Escribe un nombre para el repositorio.",
-    "taken": "Ese nombre ya está en uso."
+    "taken": "Ese nombre ya está en uso.",
+    "useEnterprise": "Usar GitHub Enterprise"
+  },
+  "githubHost": {
+    "label": "Iniciar sesión en",
+    "hint": "github.com o el host de GitHub Enterprise de tu empresa, como contoso.ghe.com.",
+    "invalid": "Escribe github.com o un host de GitHub Enterprise que termine en .ghe.com, como contoso.ghe.com.",
+    "signIn": "Iniciar sesión",
+    "cancel": "Cancelar"
   }
 }

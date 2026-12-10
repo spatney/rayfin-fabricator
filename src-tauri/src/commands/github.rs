@@ -35,9 +35,15 @@ const AUTH_PROBE_ARGS: &[&str] =
   &["api", "--hostname", "github.com", "user", "--jq", ".login // empty"];
 
 pub(crate) fn gh_options(timeout_ms: u64) -> RunOptions {
+  gh_options_for(gh::DEFAULT_HOST, timeout_ms)
+}
+
+/// [`gh_options`] for a command aimed at `host` (github.com or a `<name>.ghe.com`
+/// enterprise host).
+pub(crate) fn gh_options_for(host: &str, timeout_ms: u64) -> RunOptions {
   RunOptions {
     env: vec![
-      ("GH_HOST".into(), "github.com".into()),
+      ("GH_HOST".into(), host.into()),
       ("GH_PROMPT_DISABLED".into(), "1".into()),
       ("GIT_TERMINAL_PROMPT".into(), "0".into()),
       ("GCM_INTERACTIVE".into(), "Never".into()),
@@ -89,15 +95,23 @@ pub async fn github_status() -> GithubStatus {
 
 /* -------------------------------- accounts -------------------------------- */
 
-/// Every github.com account the GitHub CLI is signed in to, active first.
+/// Every account the GitHub CLI is signed in to, on github.com and on GitHub
+/// Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active
+/// account first.
 #[tauri::command]
 pub async fn github_accounts() -> GithubAccountsResult {
-  match gh::accounts().await {
+  match gh::all_accounts().await {
     Ok(list) => GithubAccountsResult {
       gh_installed: true,
       accounts: list
         .into_iter()
-        .map(|a| GithubAccount { login: a.login, active: a.active, signed_in: a.signed_in })
+        .map(|a| GithubAccount {
+          id: gh::account_ref(&a.login, &a.host),
+          login: a.login,
+          host: a.host,
+          active: a.active,
+          signed_in: a.signed_in,
+        })
         .collect(),
       error: None,
     },
@@ -109,28 +123,28 @@ pub async fn github_accounts() -> GithubAccountsResult {
   }
 }
 
-/// The terminal command that signs in to another account. `gh auth login` makes
-/// the new account active, so the previous one is switched back afterwards —
-/// even when sign-in is cancelled — and adding an account never changes which
-/// one the terminal and Clone from GitHub use.
-fn add_account_command(active: Option<&str>, windows: bool) -> String {
-  let (clear, always) = if windows {
-    ("set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && ", " & ")
-  } else {
-    ("unset GH_TOKEN GITHUB_TOKEN; ", "; ")
-  };
-  let mut cmd = format!("{clear}gh auth login --web --git-protocol https --hostname github.com");
+/// The terminal command that signs in to another account on `host` (already
+/// checked with [`gh::is_host`]). `gh auth login` makes the new account active
+/// on its host, so that host's previous one is switched back afterwards — even
+/// when sign-in is cancelled — and adding an account never changes which one
+/// the terminal and Clone from GitHub use.
+fn add_account_command(host: &str, active: Option<&str>, windows: bool) -> String {
+  // On Windows the terminal starts without GH_TOKEN and GITHUB_TOKEN (see
+  // `launch_in_terminal`); elsewhere the shell unsets them.
+  let (clear, always) = if windows { ("", " & ") } else { ("unset GH_TOKEN GITHUB_TOKEN; ", "; ") };
+  let mut cmd = format!("{clear}gh auth login --web --git-protocol https --hostname {host}");
   if let Some(login) = active {
     cmd.push_str(always);
-    cmd.push_str(&format!("gh auth switch --hostname github.com --user {login}"));
+    cmd.push_str(&format!("gh auth switch --hostname {host} --user {login}"));
   }
   cmd
 }
 
-/// Open a terminal to sign in to another GitHub account; the renderer polls
+/// Open a terminal to sign in to another GitHub account, on github.com or, with
+/// `host`, a GitHub Enterprise (`<name>.ghe.com`) host; the renderer polls
 /// [`github_accounts`] to see it arrive.
 #[tauri::command]
-pub async fn github_add_account() -> ProcResult {
+pub async fn github_add_account(host: Option<String>) -> ProcResult {
   if which::which("gh").is_err() {
     return ProcResult {
       ok: false,
@@ -138,14 +152,23 @@ pub async fn github_add_account() -> ProcResult {
       error: Some(t!("commands.github.ghMissingSetup")),
     };
   }
-  let active = gh::accounts()
+  let host = match host.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+    None => gh::DEFAULT_HOST.to_string(),
+    Some(input) => match gh::normalize_host(input) {
+      Some(host) => host,
+      None => {
+        return ProcResult { ok: false, exit_code: None, error: Some(t!("commands.github.notGithubHost", host = input)) }
+      }
+    },
+  };
+  let active = gh::accounts_on(&host)
     .await
     .ok()
     .and_then(|list| list.into_iter().find(|a| a.active))
     .map(|a| a.login)
     .filter(|login| gh::is_login(login));
   crate::commands::team::forget_viewer();
-  let cmd = add_account_command(active.as_deref(), cfg!(target_os = "windows"));
+  let cmd = add_account_command(&host, active.as_deref(), cfg!(target_os = "windows"));
   let ok = launch_in_terminal(&cmd);
   ProcResult {
     ok,
@@ -154,27 +177,29 @@ pub async fn github_add_account() -> ProcResult {
   }
 }
 
-fn checked_login(login: &str) -> Result<&str, ProcResult> {
-  let login = login.trim();
-  if gh::is_login(login) {
-    Ok(login)
-  } else {
-    Err(ProcResult { ok: false, exit_code: None, error: Some(t!("commands.github.notAccountName", login = login)) })
-  }
+/// The login and host of an account reference (`login` or `login@host`).
+fn checked_login(account: &str) -> Result<(String, String), ProcResult> {
+  gh::split_account(account).ok_or_else(|| ProcResult {
+    ok: false,
+    exit_code: None,
+    error: Some(t!("commands.github.notAccountName", login = account.trim())),
+  })
 }
 
-/// Make `login` the GitHub CLI's active account (what Clone from GitHub and the
-/// terminal use). Team workspaces keep the account they remember.
+/// Make `login` (`login@host` for a GitHub Enterprise account) the GitHub CLI's
+/// active account on its host (what Clone from GitHub and the terminal use on
+/// github.com). Team workspaces keep the account they remember.
 #[tauri::command]
 pub async fn github_switch_account(login: String) -> ProcResult {
-  let login = match checked_login(&login) {
-    Ok(login) => login,
+  let (login, host) = match checked_login(&login) {
+    Ok(account) => account,
     Err(failure) => return failure,
   };
+  let login = login.as_str();
   let res = exec::run(
     "gh",
-    &["auth", "switch", "--hostname", "github.com", "--user", login],
-    gh_options(20_000),
+    &["auth", "switch", "--hostname", &host, "--user", login],
+    gh_options_for(&host, 20_000),
   )
   .await;
   crate::commands::team::forget_viewer();
@@ -185,20 +210,22 @@ pub async fn github_switch_account(login: String) -> ProcResult {
   }
 }
 
-/// Remove `login`'s sign-in from the GitHub CLI on this computer.
+/// Remove `login`'s (`login@host`'s) sign-in from the GitHub CLI on this computer.
 #[tauri::command]
 pub async fn github_sign_out_account(login: String) -> ProcResult {
-  let login = match checked_login(&login) {
-    Ok(login) => login,
+  let (login, host) = match checked_login(&login) {
+    Ok(account) => account,
     Err(failure) => return failure,
   };
+  let login = login.as_str();
   let res = exec::run(
     "gh",
-    &["auth", "logout", "--hostname", "github.com", "--user", login],
-    gh_options(30_000),
+    &["auth", "logout", "--hostname", &host, "--user", login],
+    gh_options_for(&host, 30_000),
   )
   .await;
   crate::commands::team::forget_viewer();
+  gh::forget_tokens();
   ProcResult {
     ok: res.ok,
     exit_code: res.exit_code,
@@ -209,10 +236,10 @@ pub async fn github_sign_out_account(login: String) -> ProcResult {
 /* ---------------------------------- login --------------------------------- */
 
 /// The `gh auth login` invocation used in the launched terminal — the web/device
-/// flow, with the git protocol pinned so gh doesn't prompt for it.
+/// flow, with the git protocol pinned so gh doesn't prompt for it. On Windows
+/// the terminal starts without GH_TOKEN and GITHUB_TOKEN (see `launch_in_terminal`).
 #[cfg(target_os = "windows")]
-const LOGIN_CMD: &str =
-  "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth login --web --git-protocol https --hostname github.com";
+const LOGIN_CMD: &str = "gh auth login --web --git-protocol https --hostname github.com";
 
 #[cfg(not(target_os = "windows"))]
 const LOGIN_CMD: &str =
@@ -246,12 +273,22 @@ fn launch_login_terminal() -> bool {
 /// a shell command elsewhere), for interactive CLI sign-ins.
 #[cfg(target_os = "windows")]
 pub(crate) fn launch_in_terminal(cmd: &str) -> bool {
-  // `start "" cmd /K <cmd>` opens a fresh console window that stays open (so the
-  // user can read the one-time code and any errors). No CREATE_NO_WINDOW here —
-  // we want the window to be visible. What the user runs in it isn't Fabricator's.
+  crate::services::rayfin_telemetry::for_user_program(&mut windows_terminal(cmd)).spawn().is_ok()
+}
+
+/// `start "" cmd /K <cmd>` opens a fresh console window that stays open (so the
+/// user can read the one-time code and any errors). No CREATE_NO_WINDOW here —
+/// we want the window to be visible. What the user runs in it isn't Fabricator's.
+#[cfg(target_os = "windows")]
+fn windows_terminal(cmd: &str) -> std::process::Command {
   let mut terminal = std::process::Command::new("cmd");
   terminal.args(["/C", "start", "", "cmd", "/K", cmd]);
-  crate::services::rayfin_telemetry::for_user_program(&mut terminal).spawn().is_ok()
+  // A token in either stops `gh auth login` ("The value of the GH_TOKEN
+  // environment variable is being used for authentication"). cmd.exe can't be
+  // told to unset them: Rust quotes `cmd` as C programs read it, and cmd.exe
+  // takes `set \"GH_TOKEN=\"` literally. So the terminal starts without them.
+  terminal.env_remove("GH_TOKEN").env_remove("GITHUB_TOKEN");
+  terminal
 }
 
 #[cfg(target_os = "macos")]
@@ -540,27 +577,43 @@ mod tests {
   #[test]
   fn adding_an_account_keeps_the_default_account_active() {
     assert_eq!(
-      add_account_command(Some("octo"), true),
-      "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth login --web --git-protocol https --hostname github.com & gh auth switch --hostname github.com --user octo"
+      add_account_command("contoso.ghe.com", Some("octo_c"), false),
+      "unset GH_TOKEN GITHUB_TOKEN; gh auth login --web --git-protocol https --hostname contoso.ghe.com; gh auth switch --hostname contoso.ghe.com --user octo_c"
     );
     assert_eq!(
-      add_account_command(Some("octo"), false),
+      add_account_command("github.com", Some("octo"), true),
+      "gh auth login --web --git-protocol https --hostname github.com & gh auth switch --hostname github.com --user octo"
+    );
+    assert_eq!(
+      add_account_command("github.com", Some("octo"), false),
       "unset GH_TOKEN GITHUB_TOKEN; gh auth login --web --git-protocol https --hostname github.com; gh auth switch --hostname github.com --user octo"
     );
     // The first account has nothing to switch back to.
     assert_eq!(
-      add_account_command(None, false),
+      add_account_command("github.com", None, false),
       "unset GH_TOKEN GITHUB_TOKEN; gh auth login --web --git-protocol https --hostname github.com"
     );
   }
 
+  #[cfg(target_os = "windows")]
+  #[test]
+  fn the_windows_sign_in_terminal_starts_without_github_tokens() {
+    // The command line can't clear them, and `gh auth login` won't sign in while
+    // either is set.
+    let terminal = windows_terminal(LOGIN_CMD);
+    let removed: Vec<_> = terminal.get_envs().filter(|(_, value)| value.is_none()).map(|(key, _)| key).collect();
+    assert!(removed.contains(&std::ffi::OsStr::new("GH_TOKEN")), "{removed:?}");
+    assert!(removed.contains(&std::ffi::OsStr::new("GITHUB_TOKEN")), "{removed:?}");
+  }
+
   #[test]
   fn account_commands_reject_names_that_are_not_logins() {
-    for bad in ["", "  ", "octo; rm -rf", "-octo", "octo cat", "octo&calc"] {
+    for bad in ["", "  ", "octo; rm -rf", "-octo", "octo cat", "octo&calc", "octo@evil.com", "octo@contoso.ghe.com; calc"] {
       let failure = checked_login(bad).unwrap_err();
       assert!(!failure.ok, "{bad:?}");
     }
-    assert_eq!(checked_login(" octo_contoso ").ok(), Some("octo_contoso"));
+    assert_eq!(checked_login(" octo_contoso ").ok(), Some(("octo_contoso".into(), "github.com".into())));
+    assert_eq!(checked_login("octo@contoso.ghe.com").ok(), Some(("octo".into(), "contoso.ghe.com".into())));
   }
 
   #[test]
