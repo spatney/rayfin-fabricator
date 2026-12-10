@@ -369,27 +369,11 @@ fn parse_accounts(stdout: &str, enterprise: bool) -> Option<Vec<Account>> {
 /// Team workspaces use these. CLIs too old for `auth status --json` report just
 /// the active account.
 pub async fn accounts() -> Result<Vec<Account>, GhError> {
-  list_accounts(false).await
-}
-
-/// Every account the GitHub CLI is signed in to on github.com and on GitHub
-/// Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active
-/// account first. A project's own repository can be on any of them.
-pub async fn all_accounts() -> Result<Vec<Account>, GhError> {
-  list_accounts(true).await
-}
-
-async fn list_accounts(enterprise: bool) -> Result<Vec<Account>, GhError> {
-  let args: &[&str] = if enterprise {
-    &["auth", "status", "--json", "hosts"]
-  } else {
-    &["auth", "status", "--hostname", "github.com", "--json", "hosts"]
-  };
-  let res = exec::run("gh", args, gh_options(45_000)).await;
+  let res = exec::run("gh", &["auth", "status", "--hostname", DEFAULT_HOST, "--json", "hosts"], gh_options(45_000)).await;
   if res.not_found {
     return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
   }
-  if let Some(list) = parse_accounts(&res.stdout, enterprise) {
+  if let Some(list) = parse_accounts(&res.stdout, false) {
     return Ok(list);
   }
   if !res.stderr.contains("unknown flag") {
@@ -404,6 +388,47 @@ async fn list_accounts(enterprise: bool) -> Result<Vec<Account>, GhError> {
     Err(e) if e.is_auth() => Ok(Vec::new()),
     Err(e) => Err(e),
   }
+}
+
+/// How long the check of every host may take. `gh auth status` checks each
+/// account on each host it knows in turn, and a host it can't reach (off the
+/// VPN, or a GitHub Enterprise Server one) can hold it up for long.
+const ALL_HOSTS_TIMEOUT_MS: u64 = 20_000;
+
+/// Every account the GitHub CLI is signed in to on github.com and on GitHub
+/// Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active
+/// account first. A project's own repository can be on any of them.
+/// github.com's come from their own check, as team workspaces see them, so a
+/// slow or unreachable enterprise host only leaves its own accounts out.
+pub async fn all_accounts() -> Result<Vec<Account>, GhError> {
+  let (github, everywhere) = tokio::join!(
+    accounts(),
+    exec::run("gh", &["auth", "status", "--json", "hosts"], gh_options(ALL_HOSTS_TIMEOUT_MS))
+  );
+  let mut list = github?;
+  list.extend(enterprise_accounts(&everywhere.stdout));
+  Ok(list)
+}
+
+/// The GitHub Enterprise accounts in `gh auth status --json hosts`, by host,
+/// active first; none when the output isn't that JSON.
+fn enterprise_accounts(stdout: &str) -> Vec<Account> {
+  parse_accounts(stdout, true).unwrap_or_default().into_iter().filter(|a| a.host != DEFAULT_HOST).collect()
+}
+
+/// The accounts on `host` alone (github.com or a `<name>.ghe.com` host), active
+/// first, without waiting on any other host.
+pub async fn accounts_on(host: &str) -> Result<Vec<Account>, GhError> {
+  if host == DEFAULT_HOST {
+    return accounts().await;
+  }
+  let res = exec::run("gh", &["auth", "status", "--hostname", host, "--json", "hosts"], gh_options_for(host, 45_000)).await;
+  if res.not_found {
+    return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
+  }
+  parse_accounts(&res.stdout, true)
+    .map(|list| list.into_iter().filter(|a| a.host == host).collect())
+    .ok_or_else(|| parse_error(&res))
 }
 
 /// `args` aimed at `host`: every `--hostname github.com` names it instead.
@@ -1715,6 +1740,18 @@ pub async fn delete_repo(full_name: &str) -> Result<(), GhError> {
 /// `git -c …` arguments that make git authenticate to GitHub with the gh
 /// sign-in for this one command (no global configuration is changed).
 pub fn git_credential_args() -> Vec<String> {
+  credential_args("credential.helper")
+}
+
+/// [`git_credential_args`] for `host` alone: git asks the CLI's helper, and so
+/// gets the account's token, only for that host. Another host a command
+/// reaches, such as a submodule's on the other GitHub, gets nothing from it,
+/// as the token in `GH_TOKEN` is good for github.com and `*.ghe.com` alike.
+pub fn git_credential_args_for(host: &str) -> Vec<String> {
+  credential_args(&format!("credential.https://{host}.helper"))
+}
+
+fn credential_args(helper_key: &str) -> Vec<String> {
   let gh = which::which("gh")
     .map(|p| p.to_string_lossy().replace('\\', "/"))
     .unwrap_or_else(|_| "gh".to_string());
@@ -1722,7 +1759,7 @@ pub fn git_credential_args() -> Vec<String> {
     "-c".into(),
     "credential.helper=".into(),
     "-c".into(),
-    format!("credential.helper=!'{gh}' auth git-credential"),
+    format!("{helper_key}=!'{gh}' auth git-credential"),
   ]
 }
 
@@ -1903,6 +1940,11 @@ mod tests {
     let accounts = parse_accounts(json, true).unwrap();
     let listed: Vec<(&str, &str, bool)> = accounts.iter().map(|a| (a.login.as_str(), a.host.as_str(), a.active)).collect();
     assert_eq!(listed, vec![("octo", "github.com", true), ("octo-contoso", "contoso.ghe.com", true), ("octo_two", "contoso.ghe.com", false)]);
+    // The check of every host adds only the enterprise accounts: github.com's
+    // come from their own check, and a check that timed out adds none.
+    let enterprise: Vec<String> = enterprise_accounts(json).into_iter().map(|a| a.login).collect();
+    assert_eq!(enterprise, ["octo-contoso", "octo_two"]);
+    assert!(enterprise_accounts("").is_empty());
   }
 
   #[test]
@@ -2116,6 +2158,11 @@ mod tests {
     assert_eq!(args[1], "credential.helper=");
     assert!(args[3].starts_with("credential.helper=!'"));
     assert!(args[3].ends_with("' auth git-credential"));
+    // For one host, every other host's helpers are cleared and none takes their place.
+    let scoped = git_credential_args_for("contoso.ghe.com");
+    assert_eq!(scoped[1], "credential.helper=");
+    assert!(scoped[3].starts_with("credential.https://contoso.ghe.com.helper=!'"), "{}", scoped[3]);
+    assert!(scoped[3].ends_with("' auth git-credential"));
   }
 
   #[test]

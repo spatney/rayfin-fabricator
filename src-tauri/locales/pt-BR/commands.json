@@ -352,7 +352,7 @@
     "adoptEmpty": "{{name}} está vazio, então o Fabricator vai colocar o aplicativo nele.",
     "teamApp": "Os aplicativos de equipe já estão no GitHub, no repositório do respectivo workspace de equipe.",
     "folderMissing": "A pasta do projeto não foi encontrada.",
-    "pushFailed": "O Fabricator criou github.com/{{name}}, mas não conseguiu enviar o aplicativo para lá. {{message}}",
+    "pushFailed": "O Fabricator criou {{name}}, mas não conseguiu enviar o aplicativo para lá. {{message}}",
     "notTracked": "Este projeto não é rastreado pelo git, então não tem versões para colocar no GitHub.",
     "partOfRepo": "Este aplicativo faz parte do repositório git em {{path}}, então não pode ter um repositório próprio no GitHub.",
     "hasRemote": "Este projeto já tem um repositório remoto.",

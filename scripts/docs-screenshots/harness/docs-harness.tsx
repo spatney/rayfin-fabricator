@@ -118,7 +118,13 @@ const sampleEnterpriseGithub = {
     ghInstalled: true,
     accounts: [
       { id: 'averychen', login: 'averychen', host: 'github.com', active: true, signedIn: true },
-      { id: ENTERPRISE_ACCOUNT, login: 'avery-chen', host: 'contoso.ghe.com', active: true, signedIn: true }
+      {
+        id: ENTERPRISE_ACCOUNT,
+        login: 'avery-chen',
+        host: 'contoso.ghe.com',
+        active: true,
+        signedIn: true
+      }
     ]
   }),
   owners: (account?: string) =>
@@ -1642,7 +1648,15 @@ function installApi(): void {
       : {
           accounts: ok({
             ghInstalled: true,
-            accounts: [{ id: 'averychen', login: 'averychen', host: 'github.com', active: true, signedIn: true }]
+            accounts: [
+              {
+                id: 'averychen',
+                login: 'averychen',
+                host: 'github.com',
+                active: true,
+                signedIn: true
+              }
+            ]
           })
         },
     accounts: {
@@ -2959,12 +2973,14 @@ function TouchUpDrawShot(): JSX.Element {
 function choose(label: string, value: string): Promise<void> {
   return new Promise((resolve) => {
     const id = window.setInterval(() => {
-      const select = [...document.querySelectorAll('label')]
-        .find((l) => l.textContent === label)
+      const select = [...document.querySelectorAll('label')].find((l) => l.textContent === label)
         ?.control as HTMLSelectElement | null | undefined
       if (!select || select.disabled || ![...select.options].some((o) => o.value === value)) return
       window.clearInterval(id)
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value)
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
+        select,
+        value
+      )
       select.dispatchEvent(new Event('change', { bubbles: true }))
       resolve()
     }, 100)

@@ -352,7 +352,7 @@
     "adoptEmpty": "{{name}} is empty, so Fabricator puts the app in it.",
     "teamApp": "Team apps are already on GitHub, in their team workspace's repository.",
     "folderMissing": "The project's folder is missing.",
-    "pushFailed": "Fabricator created github.com/{{name}}, but couldn't push the app to it. {{message}}",
+    "pushFailed": "Fabricator created {{name}}, but couldn't push the app to it. {{message}}",
     "notTracked": "This project isn't tracked by git, so it has no versions to put on GitHub.",
     "partOfRepo": "This app is part of the git repository at {{path}}, so it can't have a GitHub repository of its own.",
     "hasRemote": "This project already has a remote repository.",

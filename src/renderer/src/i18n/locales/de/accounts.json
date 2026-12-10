@@ -163,8 +163,8 @@
   },
   "githubHost": {
     "label": "Anmelden bei",
-    "hint": "github.com oder der GitHub Enterprise-Host Ihres Unternehmens, z. B. contoso.ghe.com.",
-    "invalid": "Geben Sie github.com oder einen GitHub Enterprise-Host ein, der auf .ghe.com endet, z. B. contoso.ghe.com.",
+    "hint": "github.com oder der GitHub Enterprise-Host deines Unternehmens, z. B. contoso.ghe.com.",
+    "invalid": "Gib github.com oder einen GitHub Enterprise-Host ein, der auf .ghe.com endet, z. B. contoso.ghe.com.",
     "signIn": "Anmelden",
     "cancel": "Abbrechen"
   }

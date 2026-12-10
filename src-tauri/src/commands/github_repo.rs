@@ -186,7 +186,7 @@ async fn create_repo(id: &str, request: &GithubRepoRequest) -> GithubRepoResult 
       Err(message) => return failed(message),
     };
     if let Err(message) = push_first(dir, &host, &repo.full_name).await {
-      return failed(t!("commands.githubRepo.pushFailed", name = repo.full_name, message = message));
+      return failed(t!("commands.githubRepo.pushFailed", name = on_host(&host, &repo.full_name), message = message));
     }
     let account = gh::account_ref(&login, &host);
     store::mutate_project(id, |p| p.github_account = Some(account.clone()));
@@ -297,10 +297,11 @@ impl NetAuth {
     ];
     if let Some(token) = token {
       // The CLI's credential helper prefers it to the active account's sign-in,
-      // on github.com and on `<name>.ghe.com` hosts alike.
+      // on github.com and on `<name>.ghe.com` hosts alike, so the helper answers
+      // for `host` alone.
       env.push(("GH_TOKEN".to_string(), token));
     }
-    NetAuth { args: gh::git_credential_args(), env }
+    NetAuth { args: gh::git_credential_args_for(host), env }
   }
 
   async fn git(&self, dir: &Path, args: &[&str], timeout_ms: u64) -> RunResult {

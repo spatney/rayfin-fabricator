@@ -129,11 +129,9 @@ pub async fn github_accounts() -> GithubAccountsResult {
 /// when sign-in is cancelled — and adding an account never changes which one
 /// the terminal and Clone from GitHub use.
 fn add_account_command(host: &str, active: Option<&str>, windows: bool) -> String {
-  let (clear, always) = if windows {
-    ("set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && ", " & ")
-  } else {
-    ("unset GH_TOKEN GITHUB_TOKEN; ", "; ")
-  };
+  // On Windows the terminal starts without GH_TOKEN and GITHUB_TOKEN (see
+  // `launch_in_terminal`); elsewhere the shell unsets them.
+  let (clear, always) = if windows { ("", " & ") } else { ("unset GH_TOKEN GITHUB_TOKEN; ", "; ") };
   let mut cmd = format!("{clear}gh auth login --web --git-protocol https --hostname {host}");
   if let Some(login) = active {
     cmd.push_str(always);
@@ -163,10 +161,10 @@ pub async fn github_add_account(host: Option<String>) -> ProcResult {
       }
     },
   };
-  let active = gh::all_accounts()
+  let active = gh::accounts_on(&host)
     .await
     .ok()
-    .and_then(|list| list.into_iter().find(|a| a.active && a.host == host))
+    .and_then(|list| list.into_iter().find(|a| a.active))
     .map(|a| a.login)
     .filter(|login| gh::is_login(login));
   crate::commands::team::forget_viewer();
@@ -238,10 +236,10 @@ pub async fn github_sign_out_account(login: String) -> ProcResult {
 /* ---------------------------------- login --------------------------------- */
 
 /// The `gh auth login` invocation used in the launched terminal — the web/device
-/// flow, with the git protocol pinned so gh doesn't prompt for it.
+/// flow, with the git protocol pinned so gh doesn't prompt for it. On Windows
+/// the terminal starts without GH_TOKEN and GITHUB_TOKEN (see `launch_in_terminal`).
 #[cfg(target_os = "windows")]
-const LOGIN_CMD: &str =
-  "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth login --web --git-protocol https --hostname github.com";
+const LOGIN_CMD: &str = "gh auth login --web --git-protocol https --hostname github.com";
 
 #[cfg(not(target_os = "windows"))]
 const LOGIN_CMD: &str =
@@ -275,12 +273,22 @@ fn launch_login_terminal() -> bool {
 /// a shell command elsewhere), for interactive CLI sign-ins.
 #[cfg(target_os = "windows")]
 pub(crate) fn launch_in_terminal(cmd: &str) -> bool {
-  // `start "" cmd /K <cmd>` opens a fresh console window that stays open (so the
-  // user can read the one-time code and any errors). No CREATE_NO_WINDOW here —
-  // we want the window to be visible. What the user runs in it isn't Fabricator's.
+  crate::services::rayfin_telemetry::for_user_program(&mut windows_terminal(cmd)).spawn().is_ok()
+}
+
+/// `start "" cmd /K <cmd>` opens a fresh console window that stays open (so the
+/// user can read the one-time code and any errors). No CREATE_NO_WINDOW here —
+/// we want the window to be visible. What the user runs in it isn't Fabricator's.
+#[cfg(target_os = "windows")]
+fn windows_terminal(cmd: &str) -> std::process::Command {
   let mut terminal = std::process::Command::new("cmd");
   terminal.args(["/C", "start", "", "cmd", "/K", cmd]);
-  crate::services::rayfin_telemetry::for_user_program(&mut terminal).spawn().is_ok()
+  // A token in either stops `gh auth login` ("The value of the GH_TOKEN
+  // environment variable is being used for authentication"). cmd.exe can't be
+  // told to unset them: Rust quotes `cmd` as C programs read it, and cmd.exe
+  // takes `set \"GH_TOKEN=\"` literally. So the terminal starts without them.
+  terminal.env_remove("GH_TOKEN").env_remove("GITHUB_TOKEN");
+  terminal
 }
 
 #[cfg(target_os = "macos")]
@@ -574,7 +582,7 @@ mod tests {
     );
     assert_eq!(
       add_account_command("github.com", Some("octo"), true),
-      "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth login --web --git-protocol https --hostname github.com & gh auth switch --hostname github.com --user octo"
+      "gh auth login --web --git-protocol https --hostname github.com & gh auth switch --hostname github.com --user octo"
     );
     assert_eq!(
       add_account_command("github.com", Some("octo"), false),
@@ -585,6 +593,17 @@ mod tests {
       add_account_command("github.com", None, false),
       "unset GH_TOKEN GITHUB_TOKEN; gh auth login --web --git-protocol https --hostname github.com"
     );
+  }
+
+  #[cfg(target_os = "windows")]
+  #[test]
+  fn the_windows_sign_in_terminal_starts_without_github_tokens() {
+    // The command line can't clear them, and `gh auth login` won't sign in while
+    // either is set.
+    let terminal = windows_terminal(LOGIN_CMD);
+    let removed: Vec<_> = terminal.get_envs().filter(|(_, value)| value.is_none()).map(|(key, _)| key).collect();
+    assert!(removed.contains(&std::ffi::OsStr::new("GH_TOKEN")), "{removed:?}");
+    assert!(removed.contains(&std::ffi::OsStr::new("GITHUB_TOKEN")), "{removed:?}");
   }
 
   #[test]

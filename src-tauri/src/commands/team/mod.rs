@@ -340,8 +340,10 @@ fn signin_command(refresh: Option<&str>, active: Option<&str>, scopes: &str, win
     Some(login) => (vec![switch(login), refresh_cmd], active),
     None => (vec![format!("gh auth login --web --git-protocol https --hostname github.com --scopes {scopes}")], active),
   };
+  // On Windows the terminal starts without GH_TOKEN and GITHUB_TOKEN (see
+  // `launch_in_terminal`); elsewhere the shell unsets them.
   let (clear, then, always) =
-    if windows { ("set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && ", " && ", " & ") } else { ("unset GH_TOKEN GITHUB_TOKEN; ", " && ", "; ") };
+    if windows { ("", " && ", " & ") } else { ("unset GH_TOKEN GITHUB_TOKEN; ", " && ", "; ") };
   let mut cmd = format!("{clear}{}", steps.join(then));
   if let Some(back) = back {
     cmd.push_str(always);
@@ -509,12 +511,12 @@ mod tests {
     // Refreshing the active account is just a refresh.
     assert_eq!(
       signin_command(Some("Octo"), Some("octo"), SCOPES, true),
-      "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth refresh --hostname github.com --scopes repo,read:org,workflow"
+      "gh auth refresh --hostname github.com --scopes repo,read:org,workflow"
     );
     // Another account: switch to it, refresh, then always switch back.
     assert_eq!(
       signin_command(Some("octo_work"), Some("octo"), SCOPES, true),
-      "set \"GH_TOKEN=\" && set \"GITHUB_TOKEN=\" && gh auth switch --hostname github.com --user octo_work && gh auth refresh --hostname github.com --scopes repo,read:org,workflow & gh auth switch --hostname github.com --user octo"
+      "gh auth switch --hostname github.com --user octo_work && gh auth refresh --hostname github.com --scopes repo,read:org,workflow & gh auth switch --hostname github.com --user octo"
     );
     // Adding an account makes it active; the previous one comes back.
     assert_eq!(
