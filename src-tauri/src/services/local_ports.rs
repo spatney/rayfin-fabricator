@@ -326,13 +326,28 @@ mod tests {
       (one(SocketAddr::from((Ipv4Addr::LOCALHOST, port))), one(SocketAddr::from((Ipv6Addr::LOCALHOST, port))))
     }
     fn lsof(port: u16) -> String {
-      Command::new("lsof")
+      let netstat = Command::new("netstat")
+        .args(["-an", "-p", "tcp"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_else(|e| e.to_string());
+      let sockets: Vec<&str> = netstat.lines().filter(|l| l.contains(&format!(".{port} "))).collect();
+      let ours = Command::new("lsof")
         .args(["-nP", &format!("-iTCP:{port}")])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_else(|e| e.to_string())
+        .unwrap_or_else(|e| e.to_string());
+      format!("netstat:\n{}\nlsof:\n{ours}", sockets.join("\n"))
     }
-    let mut report = vec![format!("image={:?} os={:?}", std::env::var("ImageVersion"), std::env::var("ImageOS"))];
+    let listeners = Command::new("netstat")
+      .args(["-an", "-p", "tcp"])
+      .output()
+      .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| l.contains("LISTEN")).collect::<Vec<_>>().join("\n"))
+      .unwrap_or_else(|e| e.to_string());
+    let mut report = vec![
+      format!("image={:?} os={:?}", std::env::var("ImageVersion"), std::env::var("ImageOS")),
+      format!("listeners at start:\n{listeners}"),
+    ];
     for probed_first in [true, false] {
       let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
       let port = listener.local_addr().unwrap().port();
