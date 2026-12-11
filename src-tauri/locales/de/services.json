@@ -455,6 +455,12 @@
     "busyRelocate": "Fabricator ändert gerade den Ordner dieses Projekts. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "unavailable": "Die Sperre für Projektänderungen ist nicht verfügbar."
   },
+  "projectLocks": {
+    "openElsewhere": "Dieses Projekt ist in einem anderen Fabricator-Fenster geöffnet. Wechsle zu diesem Fenster, um daran zu arbeiten."
+  },
+  "launch": {
+    "anotherWindowFailed": "Es konnte kein weiteres Fabricator-Fenster geöffnet werden: {{error}}"
+  },
   "quickLook": {
     "notAnAddress": "Das ist keine Adresse.",
     "httpsOnly": "Die Schnellansicht öffnet nur https-Adressen.",
@@ -490,7 +496,8 @@
     "projectGone": "Dieses Projekt ist nicht mehr in Fabricator."
   },
   "updater": {
-    "nothingDownloaded": "Es gibt kein heruntergeladenes Update zum Installieren. Suche zuerst nach Updates."
+    "nothingDownloaded": "Es gibt kein heruntergeladenes Update zum Installieren. Suche zuerst nach Updates.",
+    "otherWindows": "Schließe deine anderen Fabricator-Fenster und installiere dann das Update."
   },
   "preview": {
     "noAnswer": "Die Vorschau hat nicht geantwortet, deshalb wurde sie nicht neu geladen."

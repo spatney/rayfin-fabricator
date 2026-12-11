@@ -176,7 +176,8 @@ pub fn bring_forward(app: &AppHandle) {
 /// first screen is painted (see `window_reveal`); should the page never get
 /// that far, it shows anyway after a few seconds. Closing it while app windows
 /// stay open stops the projects' local backends, dev servers and
-/// terminals, which nothing shows anymore.
+/// terminals, which nothing shows anymore, and lets other Fabricator windows
+/// open its projects.
 pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   use tauri::Manager;
   if app.get_webview_window("main").is_some() {
@@ -191,8 +192,10 @@ pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   let handle = app.clone();
   window.on_window_event(move |event| {
     if let tauri::WindowEvent::Destroyed = event {
+      crate::services::project_locks::shared().close_all();
       let handle = handle.clone();
       tauri::async_runtime::spawn(async move {
+        crate::services::store::set_active(None);
         crate::services::dev_server::kill_all(&handle);
         if let Some(terminals) = handle.try_state::<crate::services::terminal::Terminals>() {
           terminals.kill_all(None);

@@ -449,6 +449,12 @@
     "busyRelocate": "Fabricator がこのプロジェクトのフォルダーを変更しています。完了するまで待ってから、もう一度お試しください。",
     "unavailable": "プロジェクトの変更ロックを利用できません。"
   },
+  "projectLocks": {
+    "openElsewhere": "このプロジェクトは別の Fabricator ウィンドウで開いています。そのウィンドウに切り替えて作業してください。"
+  },
+  "launch": {
+    "anotherWindowFailed": "別の Fabricator ウィンドウを開けませんでした: {{error}}"
+  },
   "quickLook": {
     "notAnAddress": "アドレスではありません。",
     "httpsOnly": "クイック ルックで開けるのは https のアドレスだけです。",
@@ -484,7 +490,8 @@
     "projectGone": "そのプロジェクトはもう Fabricator にありません。"
   },
   "updater": {
-    "nothingDownloaded": "インストールするダウンロード済みの更新プログラムがありません。先に更新プログラムを確認してください。"
+    "nothingDownloaded": "インストールするダウンロード済みの更新プログラムがありません。先に更新プログラムを確認してください。",
+    "otherWindows": "他の Fabricator ウィンドウを閉じてから、更新プログラムをインストールしてください。"
   },
   "preview": {
     "noAnswer": "プレビューが応答しなかったため、再読み込みされませんでした。"

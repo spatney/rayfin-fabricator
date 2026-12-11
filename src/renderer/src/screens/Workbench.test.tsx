@@ -1036,6 +1036,34 @@ describe('Workbench app bar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Project Two' })).toBeNull()
   })
 
+  it('stays on the project, saying why, when another window has the one picked open', async () => {
+    const api = installApi(true)
+    const other: StudioProject = {
+      ...project,
+      id: 'p2',
+      name: 'Project Two',
+      path: 'C:\\projects\\p2'
+    }
+    const current = {
+      workspaceRoot: 'C:\\projects',
+      activeProjectId: project.id as string | null,
+      projects: [project, other]
+    }
+    api.projects.state.mockImplementation(async () => current)
+    api.deploy.reconcile.mockImplementation(async () => current)
+    const elsewhere =
+      'This project is open in another Fabricator window. Switch to that window to work on it.'
+    api.projects.setActive.mockRejectedValue(elsewhere)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Project One — Switch projects' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Two' }))
+
+    expect(await screen.findByText(elsewhere)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Project One — Switch projects' })).toBeTruthy()
+  })
+
   it('keeps tabs and deploys locked until the project dependencies are ready', async () => {
     guardState.ready = false
     installApi(true)

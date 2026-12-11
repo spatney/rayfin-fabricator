@@ -66,6 +66,7 @@
     "restartToApply": "Fabricator se reiniciará para aplicarla.",
     "restartsAutomatically": "Fabricator se reiniciará automáticamente.",
     "restartAndUpdate": "Reiniciar y actualizar",
+    "closeOtherWindows": "Cierra las demás ventanas de Fabricator para actualizar.",
     "required": "Hay que instalar una actualización obligatoria para continuar."
   },
   "attention": {

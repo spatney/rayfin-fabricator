@@ -66,6 +66,7 @@
     "restartToApply": "Fabricator will restart to apply it.",
     "restartsAutomatically": "Fabricator will restart automatically.",
     "restartAndUpdate": "Restart & update",
+    "closeOtherWindows": "Close your other Fabricator windows to update.",
     "required": "A required update must be installed to continue."
   },
   "attention": {

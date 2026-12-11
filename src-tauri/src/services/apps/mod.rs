@@ -445,6 +445,7 @@ fn swap_in(dir: &Path, incoming: &Path) -> Result<(), String> {
     }
     let old = dir.join(format!(".old-{}", short_id()));
     patiently(|| std::fs::rename(&code, &old)).map_err(|e| t!("services.apps.replaceFailed", error = e))?;
+    touch(&old);
     std::thread::spawn(move || {
       let _ = std::fs::remove_dir_all(&old);
     });
@@ -706,6 +707,7 @@ pub async fn remove(app: &AppHandle, key: &str) -> AppActionResult {
   let gone = paths::apps_dir().join(format!(".removed-{}", short_id()));
   let removed = tokio::task::spawn_blocking(move || {
     patiently(|| std::fs::rename(&dir, &gone))?;
+    touch(&gone);
     std::fs::remove_dir_all(&gone)
   })
   .await;
@@ -721,21 +723,38 @@ pub async fn remove(app: &AppHandle, key: &str) -> AppActionResult {
   }
 }
 
+/// How long what an install, update or removal left must sit unchanged before
+/// a cleanup takes it, so another Fabricator window's one in progress stays.
+const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(15 * 60);
+
+/// Mark `dir`, just renamed to a leftover's name, as changed now: a rename
+/// keeps a folder's own modified time, which cleanups go by.
+fn touch(dir: &Path) {
+  let _ = std::fs::write(dir.join(".leaving"), "");
+}
+
 /// Remove what installs, updates and removals left when Fabricator stopped
 /// part way. Blocks: run it off the main thread.
 pub fn clean_up() {
-  let Ok(entries) = std::fs::read_dir(paths::apps_dir()) else {
+  clean_up_in(&paths::apps_dir(), LEFT_BEHIND_AFTER);
+}
+
+fn clean_up_in(apps: &Path, idle: Duration) {
+  let Ok(entries) = std::fs::read_dir(apps) else {
     return;
   };
+  let left = |path: &Path| crate::commands::util::untouched_for(path, idle);
   for entry in entries.flatten() {
     if entry.file_name().to_string_lossy().starts_with(".removed-") {
-      let _ = std::fs::remove_dir_all(entry.path());
+      if left(&entry.path()) {
+        let _ = std::fs::remove_dir_all(entry.path());
+      }
       continue;
     }
     let Ok(inside) = std::fs::read_dir(entry.path()) else { continue };
     for leftover in inside.flatten() {
       let name = leftover.file_name().to_string_lossy().to_string();
-      if name.starts_with(".incoming-") || name.starts_with(".old-") {
+      if (name.starts_with(".incoming-") || name.starts_with(".old-")) && left(&leftover.path()) {
         let _ = std::fs::remove_dir_all(leftover.path());
       }
     }
@@ -769,6 +788,25 @@ fn stop(app: &AppHandle, key: &str) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_cleanup_leaves_an_install_another_window_is_running() {
+    let apps = std::env::temp_dir().join(format!("fab-apps-clean-{}", uuid::Uuid::new_v4()));
+    let app = apps.join("notes-1a2b3c4d");
+    for dir in [app.join("current"), app.join(".incoming-1"), app.join(".old-1"), apps.join(".removed-2")] {
+      std::fs::create_dir_all(dir).unwrap();
+    }
+    let exists = |dirs: [&Path; 3]| dirs.map(Path::is_dir);
+    let leftovers = [app.join(".incoming-1"), app.join(".old-1"), apps.join(".removed-2")];
+    clean_up_in(&apps, Duration::from_secs(3600));
+    assert_eq!(exists([&leftovers[0], &leftovers[1], &leftovers[2]]), [true; 3]);
+    // What a Fabricator that stopped part way left, untouched since, goes; the app stays.
+    clean_up_in(&apps, Duration::ZERO);
+    let gone = exists([&leftovers[0], &leftovers[1], &leftovers[2]]);
+    let app_stays = app.join("current").is_dir();
+    let _ = std::fs::remove_dir_all(&apps);
+    assert_eq!((gone, app_stays), ([false; 3], true));
+  }
 
   #[test]
   fn launches_choosing_a_port_at_once_agree() {

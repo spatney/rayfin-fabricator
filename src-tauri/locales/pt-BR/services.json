@@ -455,6 +455,12 @@
     "busyRelocate": "O Fabricator está alterando a pasta deste projeto. Aguarde a conclusão e tente novamente.",
     "unavailable": "O bloqueio de alterações do projeto não está disponível."
   },
+  "projectLocks": {
+    "openElsewhere": "Este projeto está aberto em outra janela do Fabricator. Mude para essa janela para trabalhar nele."
+  },
+  "launch": {
+    "anotherWindowFailed": "Não foi possível abrir outra janela do Fabricator: {{error}}"
+  },
   "quickLook": {
     "notAnAddress": "Isso não é um endereço.",
     "httpsOnly": "A visualização rápida abre somente endereços https.",
@@ -490,7 +496,8 @@
     "projectGone": "Esse projeto não está mais no Fabricator."
   },
   "updater": {
-    "nothingDownloaded": "Não há nenhuma atualização baixada para instalar. Verifique se há atualizações primeiro."
+    "nothingDownloaded": "Não há nenhuma atualização baixada para instalar. Verifique se há atualizações primeiro.",
+    "otherWindows": "Feche as outras janelas do Fabricator e depois instale a atualização."
   },
   "preview": {
     "noAnswer": "A visualização não respondeu, então não foi recarregada."

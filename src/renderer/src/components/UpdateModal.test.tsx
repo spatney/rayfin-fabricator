@@ -19,6 +19,7 @@ const updates = vi.hoisted(() => ({
   progress: null,
   blocking: false,
   modalOpen: true,
+  othersOpen: false as boolean,
   checkNow: vi.fn(),
   install: vi.fn(),
   later: vi.fn(),
@@ -45,6 +46,16 @@ describe('UpdateModal', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Connect MCP servers' }))
     expect(openExternal).toHaveBeenCalledWith(
       'https://spatney.github.io/rayfin-fabricator/docs/build/mcp-servers'
+    )
+  })
+
+  it('asks to close the other Fabricator windows while they hold the update back', () => {
+    ;(window as unknown as { api: unknown }).api = { openExternal: vi.fn() }
+    updates.othersOpen = true
+    render(<UpdateModal />)
+    updates.othersOpen = false
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Close your other Fabricator windows to update.'
     )
   })
 })

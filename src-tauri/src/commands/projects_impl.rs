@@ -288,6 +288,13 @@ async fn init_git_repo(dir: &Path, summary: &str, on: &OnData) {
   git::run(&["commit", "-m", summary], run_in(dir, Some(on.clone()))).await;
 }
 
+/// Show project `id` in this window, unless another Fabricator window has it
+/// open (see `project_locks`).
+pub(crate) fn show(id: &str) -> Result<ProjectsState, String> {
+  crate::services::project_locks::shared().open(Some(id))?;
+  Ok(store::set_active(Some(id.to_string())))
+}
+
 fn err(message: impl Into<String>) -> ProjectActionResult {
   ProjectActionResult {
     ok: false,
@@ -764,7 +771,9 @@ pub async fn create_project(app: &AppHandle, input: CreateProjectInput) -> Proje
   // its default (direct view); a project that later connects a semantic model
   // is switched to the embedded Fabric view on its next publish.
   let project = register_project(&dir, Some(&request.name));
-  store::set_active(Some(project.id.clone()));
+  if let Err(e) = show(&project.id) {
+    return err(e);
+  }
   say(&on, &format!("\n✅ {}\n", t!("commands.projects.ready")));
   ProjectActionResult {
     ok: true,
@@ -790,7 +799,9 @@ pub async fn open_project(path: String) -> ProjectActionResult {
   if !known {
     crate::commands::export::adopt(&abs, &project.id);
   }
-  store::set_active(Some(project.id.clone()));
+  if let Err(e) = show(&project.id) {
+    return err(e);
+  }
   ProjectActionResult {
     ok: true,
     error: None,

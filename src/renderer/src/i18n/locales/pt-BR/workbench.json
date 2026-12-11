@@ -51,6 +51,7 @@
     "revealFailed": "Não foi possível mostrar a pasta de {{name}}.",
     "openFolderFailed": "Não foi possível abrir essa pasta.",
     "openFileFailed": "Não foi possível abrir esse arquivo.",
+    "openFailed": "Não foi possível abrir {{name}}.",
     "importedWhere": "Está em {{path}}.",
     "imported": "{{name}} importado",
     "renameFailed": "Não foi possível renomear o projeto.",

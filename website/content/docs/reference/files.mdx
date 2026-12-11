@@ -24,6 +24,7 @@ Fabricator creates this folder when it needs to save app-owned files.
 | `suggestions/` | Cached starter suggestion sets for projects. | Yes. Fabricator can recreate suggestions. |
 | `logs/` | Diagnostics JSONL files, exported diagnostics bundles, and crash or hang logs. | Yes, if you no longer need them for bug reports. |
 | `logs/local-backend/` | Each project's recent local backend output, in files named for the project's ID, up to about 2 MB per project. | Yes. Fabricator starts new files as your apps run. |
+| `studio.json.lock`, `project-locks/`, `rayfin-cache.lock`, `windows.lock` | Empty or almost empty files that Fabricator's windows take turns with: for settings and project lists, each project, and the Rayfin CLI's sign-in, and to tell whether other windows are open. See [More than one window](/docs/reference/how-it-works#more-than-one-window). | Yes, while Fabricator is closed. |
 | `fabric-accounts.json`, `fabric-accounts/` | The Fabric accounts you added after the first, each in its own Rayfin CLI config folder, and which one is in use. | Only to sign out of those accounts. Use **Accounts** instead; see [Manage your accounts](/docs/start/accounts). |
 | `training-data/` | The chat turns the **Collect training data** experiment recorded, compressed, with your ratings. See [Collect training data](/docs/build/training-data). | Yes, but you lose the recordings and ratings. Use **Delete all…** in **Training data** instead. |
 

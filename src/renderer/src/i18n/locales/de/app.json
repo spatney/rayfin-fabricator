@@ -66,6 +66,7 @@
     "restartToApply": "Fabricator wird neu gestartet, um es anzuwenden.",
     "restartsAutomatically": "Fabricator wird automatisch neu gestartet.",
     "restartAndUpdate": "Neu starten und aktualisieren",
+    "closeOtherWindows": "Schließe deine anderen Fabricator-Fenster, um zu aktualisieren.",
     "required": "Ein erforderliches Update muss installiert werden, bevor es weitergeht."
   },
   "attention": {

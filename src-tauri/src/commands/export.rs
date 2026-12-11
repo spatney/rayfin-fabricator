@@ -1657,7 +1657,9 @@ pub async fn projects_import(app: AppHandle, path: String) -> ImportResult {
       .project(Some(project.id.clone()))
       .write();
   }
-  store::set_active(Some(project.id.clone()));
+  if let Err(error) = crate::commands::projects_impl::show(&project.id) {
+    return ImportResult { error: Some(error), ..Default::default() };
+  }
   ImportResult { ok: true, error: None, project: store::find_project(&project.id).map(annotate_project) }
 }
 

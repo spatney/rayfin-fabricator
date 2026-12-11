@@ -62,6 +62,8 @@ pub fn terminal_spawn(
   // Tools installed since Fabricator started, as checking for tools finds them.
   #[cfg(windows)]
   crate::services::env_path::repair();
+  // The Fabric account active in Accounts, which another window may have switched.
+  crate::services::fabric_accounts::follow_active();
   let shell = shells::resolve(shell.as_deref()).ok_or_else(|| t!("commands.terminal.noShell"))?;
   let mut restore = npm_env::for_user_shell();
   restore.push(rayfin_telemetry::for_user_shell());

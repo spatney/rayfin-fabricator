@@ -64,6 +64,7 @@
     "restartToApply": "適用するために Fabricator が再起動します。",
     "restartsAutomatically": "Fabricator は自動的に再起動します。",
     "restartAndUpdate": "再起動して更新",
+    "closeOtherWindows": "更新するには、他の Fabricator ウィンドウを閉じてください。",
     "required": "続行するには、必須の更新プログラムをインストールする必要があります。"
   },
   "attention": {

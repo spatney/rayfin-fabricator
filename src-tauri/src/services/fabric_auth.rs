@@ -2,7 +2,7 @@
 //! reads its structured result and never accepts success from a failed process.
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use once_cell::sync::{Lazy, OnceCell};
@@ -106,20 +106,52 @@ pub fn write_helper() -> std::io::Result<PathBuf> {
 /// Opening the cache first checks that its encryption works, with a test file in
 /// the CLI's folder that every process shares. Two processes checking at once
 /// can fail the check; the CLI then falls back to an unencrypted cache, can't
-/// read the encrypted one, and deletes it, which signs you out of Fabric.
+/// read the encrypted one, and deletes it, which signs you out of Fabric. Every
+/// Fabricator window takes its turn with the same lock file, so windows take
+/// turns too. The process acts as the account active in Accounts, which another
+/// window may have switched.
 pub async fn one_at_a_time<F: Future>(task: F) -> F::Output {
-  take_turn(&CACHE_OPENING, CACHE_OPEN_WAIT, task).await
+  crate::services::fabric_accounts::follow_active();
+  // Unit tests keep out of the real data folder.
+  let windows = (!cfg!(test)).then(|| paths::data_dir().join("rayfin-cache.lock"));
+  take_turn(&CACHE_OPENING, windows.as_deref(), CACHE_OPEN_WAIT, task).await
 }
 
-async fn take_turn<F: Future>(turns: &Mutex<()>, wait: Duration, task: F) -> F::Output {
+async fn take_turn<F: Future>(turns: &Mutex<()>, windows: Option<&Path>, wait: Duration, task: F) -> F::Output {
   let turn = turns.lock().await;
+  // Another window's turn ends within `wait` too, so one that takes twice as
+  // long is stuck, and isn't waited for any longer.
+  let window_turn = match windows {
+    Some(path) => other_windows_turn(path, wait * 2).await,
+    None => None,
+  };
   tokio::pin!(task);
   tokio::select! {
     output = &mut task => return output,
     () = tokio::time::sleep(wait) => {}
   }
+  drop(window_turn);
   drop(turn);
   task.await
+}
+
+/// The lock file at `path`, once no other window holds it or `patience` runs
+/// out; `None` without one.
+async fn other_windows_turn(path: &Path, patience: Duration) -> Option<std::fs::File> {
+  if let Some(dir) = path.parent() {
+    let _ = std::fs::create_dir_all(dir);
+  }
+  let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path).ok()?;
+  let deadline = tokio::time::Instant::now() + patience;
+  loop {
+    match file.try_lock() {
+      Ok(()) => return Some(file),
+      Err(std::fs::TryLockError::WouldBlock) if tokio::time::Instant::now() < deadline => {
+        tokio::time::sleep(Duration::from_millis(50)).await
+      }
+      Err(_) => return None,
+    }
+  }
 }
 
 /// Run a Fabric helper, `node <script> …`, that opens the Rayfin CLI's token
@@ -174,20 +206,56 @@ mod tests {
     log.lock().unwrap().push(format!("{name} end"));
   }
 
+  /// The lock file the windows of a test share, in a folder removed afterwards.
+  struct WindowsLock(PathBuf);
+
+  impl WindowsLock {
+    fn new() -> WindowsLock {
+      let dir = std::env::temp_dir().join(format!("fab-rayfin-lock-{}", uuid::Uuid::new_v4()));
+      WindowsLock(dir.join("rayfin-cache.lock"))
+    }
+  }
+
+  impl Drop for WindowsLock {
+    fn drop(&mut self) {
+      if let Some(dir) = self.0.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+      }
+    }
+  }
+
   #[tokio::test]
   async fn processes_that_open_the_token_cache_start_one_at_a_time() {
-    let (turns, log) = (Mutex::new(()), std::sync::Mutex::new(Vec::new()));
+    let (turns, log, windows) = (Mutex::new(()), std::sync::Mutex::new(Vec::new()), WindowsLock::new());
     let wait = Duration::from_secs(5);
-    tokio::join!(take_turn(&turns, wait, step(&log, "check", 30)), take_turn(&turns, wait, step(&log, "list", 0)));
+    tokio::join!(
+      take_turn(&turns, Some(&windows.0), wait, step(&log, "check", 30)),
+      take_turn(&turns, Some(&windows.0), wait, step(&log, "list", 0))
+    );
     assert_eq!(*log.lock().unwrap(), ["check start", "check end", "list start", "list end"]);
   }
 
   #[tokio::test]
   async fn a_long_process_lets_the_next_one_start_once_it_has_had_time_to_open_the_cache() {
-    let (turns, log) = (Mutex::new(()), std::sync::Mutex::new(Vec::new()));
+    let (turns, log, windows) = (Mutex::new(()), std::sync::Mutex::new(Vec::new()), WindowsLock::new());
     let wait = Duration::from_millis(20);
-    tokio::join!(take_turn(&turns, wait, step(&log, "deploy", 400)), take_turn(&turns, wait, step(&log, "check", 0)));
+    tokio::join!(
+      take_turn(&turns, Some(&windows.0), wait, step(&log, "deploy", 400)),
+      take_turn(&turns, Some(&windows.0), wait, step(&log, "check", 0))
+    );
     assert_eq!(*log.lock().unwrap(), ["deploy start", "check start", "check end", "deploy end"]);
+  }
+
+  #[tokio::test]
+  async fn processes_in_different_windows_take_turns_too() {
+    // Each window orders its own processes; the lock file orders the windows.
+    let (here, there, log, windows) = (Mutex::new(()), Mutex::new(()), std::sync::Mutex::new(Vec::new()), WindowsLock::new());
+    let wait = Duration::from_secs(5);
+    tokio::join!(
+      take_turn(&here, Some(&windows.0), wait, step(&log, "publish", 120)),
+      take_turn(&there, Some(&windows.0), wait, step(&log, "check", 0))
+    );
+    assert_eq!(*log.lock().unwrap(), ["publish start", "publish end", "check start", "check end"]);
   }
 
   #[test]

@@ -38,7 +38,7 @@ fn register(ws: &TeamWorkspace, folder: &str, branch: &str, pr: Option<&TeamPull
     ..Default::default()
   };
   store::mutate_project(&project.id, |p| p.team = Some(binding));
-  store::set_active(Some(project.id.clone()));
+  projects_impl::show(&project.id).ok()?;
   store::find_project(&project.id)
 }
 
@@ -71,7 +71,9 @@ async fn open_project(app: AppHandle, workspace_id: String, folder: String) -> T
   }
   if let Some(existing) = local_project(&ws.id, &folder) {
     if Path::new(&existing.path).exists() {
-      store::set_active(Some(existing.id.clone()));
+      if let Err(e) = projects_impl::show(&existing.id) {
+        return fail(e);
+      }
       return with_project(store::find_project(&existing.id));
     }
     // The folder was deleted outside Fabricator: forget it and check out again.
