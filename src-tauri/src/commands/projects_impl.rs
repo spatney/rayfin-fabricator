@@ -524,7 +524,7 @@ fn scaffold_failure(init: &RunResult, dir: &Path, request: &ScaffoldRequest) -> 
   } else {
     t!("commands.projects.createFailed", code = code)
   };
-  Some(with_earlier_rayfin_hint(failure, init))
+  Some(with_earlier_rayfin_hint(failure, init, !request.is_url))
 }
 
 /// Whether npm couldn't get a Rayfin package from its registry, which hasn't
@@ -541,10 +541,9 @@ fn registry_lacks_rayfin(result: &RunResult) -> bool {
   missing && errors.iter().any(|line| line.contains("microsoft") && line.contains("rayfin"))
 }
 
-/// `message`, saying how to start on an earlier Rayfin release when npm
-/// couldn't get a Rayfin package from its registry.
-fn with_earlier_rayfin_hint(message: String, result: &RunResult) -> String {
-  if registry_lacks_rayfin(result) { format!("{message} {}", t!("commands.projects.tryEarlierRayfin")) } else { message }
+/// Only built-in templates offer a choice of Rayfin release in New project.
+fn with_earlier_rayfin_hint(message: String, result: &RunResult, built_in: bool) -> String {
+  if built_in && registry_lacks_rayfin(result) { format!("{message} {}", t!("commands.projects.tryEarlierRayfin")) } else { message }
 }
 
 /// Run the Rayfin scaffolder into `<root>/<folder>` on the release new projects
@@ -661,7 +660,7 @@ async fn install_new_project(dir: &Path, release: &str, built_in: bool, on: &OnD
   let outcome = if result.ok {
     ensure_functions_dependencies(dir, Some(on.clone())).await
   } else {
-    Err(with_earlier_rayfin_hint(install_failure(&t!("commands.projects.theProject"), &result), &result))
+    Err(with_earlier_rayfin_hint(install_failure(&t!("commands.projects.theProject"), &result), &result, built_in))
   };
   if let Err(e) = outcome {
     say(on, &format!("\n⚠️ {e}\n{}\n", t!("commands.shared.retryOnOpen")));
@@ -1260,7 +1259,7 @@ entries:
   }
 
   #[test]
-  fn npm_errors_from_a_registry_without_a_rayfin_release_suggest_an_earlier_one() {
+  fn npm_errors_from_a_registry_without_a_rayfin_release_suggest_an_earlier_one_only_for_built_in_templates() {
     let failed = |stderr: &str| RunResult {
       ok: false,
       exit_code: Some(1),
@@ -1275,8 +1274,9 @@ entries:
     ];
     for stderr in lacking {
       assert!(registry_lacks_rayfin(&failed(stderr)), "{stderr}");
-      let message = with_earlier_rayfin_hint("Project creation failed (exit code 1).".into(), &failed(stderr));
+      let message = with_earlier_rayfin_hint("Project creation failed (exit code 1).".into(), &failed(stderr), true);
       assert!(message.starts_with("Project creation failed (exit code 1). ") && message.contains("Rayfin version"), "{message}");
+      assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr), false), "Failed.");
     }
     for stderr in [
       "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found",
@@ -1284,7 +1284,7 @@ entries:
       "npm error code ECONNRESET\nnpm error network aborted",
     ] {
       assert!(!registry_lacks_rayfin(&failed(stderr)), "{stderr}");
-      assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr)), "Failed.");
+      assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr), true), "Failed.");
     }
   }
 

@@ -17,6 +17,7 @@ function installApi(): void {
   ;(window as unknown as { api: unknown }).api = {
     projects: {
       communityTemplates: vi.fn(() => Promise.resolve({ ok: true, gallery: { templates: [] } })),
+      rayfinLines: vi.fn(async () => []),
       checkName: vi.fn(() => Promise.resolve({ ok: true })),
       create: vi.fn(() => Promise.resolve({ ok: true }))
     },
@@ -412,8 +413,7 @@ describe('CreateProjectScreen starting point', () => {
   })
 
   it('starts on the newest Rayfin line unless an earlier one is picked', async () => {
-    const projects = (window as unknown as { api: { projects: Record<string, unknown> } }).api.projects
-    projects.rayfinLines = vi.fn(async () => ['2.0', '1.36'])
+    vi.mocked(window.api.projects.rayfinLines).mockResolvedValue(['2.0', '1.36'])
     await act(async () => renderCreate())
 
     const version = screen.getByRole('combobox', { name: /Rayfin version/ }) as HTMLSelectElement
@@ -447,12 +447,17 @@ describe('CreateProjectScreen starting point', () => {
       ]
     }
     api().communityTemplates.mockResolvedValue({ ok: true, gallery })
+    vi.mocked(window.api.projects.rayfinLines).mockResolvedValue(['2.0', '1.36'])
     await act(async () => renderCreate())
 
+    const versionPicker = { name: /Rayfin version/ }
+    fireEvent.change(screen.getByRole('combobox', versionPicker), { target: { value: '1.36' } })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start from a community example' }))
     })
     expect(api().communityTemplates).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('combobox', versionPicker)).toBeNull()
+    expect(screen.queryByText(/if your npm registry doesn’t have the newest Rayfin packages/)).toBeNull()
 
     // Changing your mind returns to the starter.
     await act(async () => {
@@ -460,6 +465,7 @@ describe('CreateProjectScreen starting point', () => {
     })
     expect(screen.getByRole('button', { name: 'Start from a community example' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Expenses/ })).toBeNull()
+    expect((screen.getByRole('combobox', versionPicker) as HTMLSelectElement).value).toBe('1.36')
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start from a community example' }))

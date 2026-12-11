@@ -442,13 +442,15 @@ export default function CreateProjectScreen({
         tmpl = selectedEntry?.repoUrl ?? gallery?.repoUrl ?? ''
         tmplName = selectedEntry?.name
       }
+      const input = {
+        name,
+        template: tmpl,
+        templateName: tmplName,
+        ...(customLocation ? { location: customLocation } : {}),
+        ...(start === 'scratch' && rayfinLine ? { rayfinLine } : {})
+      }
       if (destination) {
-        const teamResult = await window.api.team.createProject(destination, {
-          name,
-          template: tmpl,
-          templateName: tmplName,
-          ...(rayfinLine ? { rayfinLine } : {})
-        })
+        const teamResult = await window.api.team.createProject(destination, input)
         if (teamResult.project) {
           setDone(true)
           // The screen closes in the same moment, so tell Ray directly.
@@ -460,13 +462,7 @@ export default function CreateProjectScreen({
         }
         return
       }
-      const result = await window.api.projects.create({
-        name,
-        template: tmpl,
-        templateName: tmplName,
-        ...(customLocation ? { location: customLocation } : {}),
-        ...(rayfinLine ? { rayfinLine } : {})
-      })
+      const result = await window.api.projects.create(input)
       if (result.ok) {
         if (wantsGithub && result.project) await createRepo(result.project.id, slug)
         setDone(true)
@@ -769,7 +765,7 @@ export default function CreateProjectScreen({
             </div>
           )}
 
-          {rayfinLines.length > 1 && (
+          {start === 'scratch' && rayfinLines.length > 1 && (
             <label className={`field${hideFields ? ' create-field-hidden' : ''}`}>
               <span className="field-label">{t('create.rayfinVersion')}</span>
               <select

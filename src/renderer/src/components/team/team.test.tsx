@@ -520,6 +520,38 @@ describe('CreateProjectScreen team destination', () => {
     expect(onTeamCreated).toHaveBeenCalledTimes(1)
   })
 
+  it('omits the version for an example opened directly, including a custom URL', async () => {
+    const { createProject } = installApi()
+    window.api.projects.rayfinLines = vi.fn(async () => ['2.0', '1.36'])
+    const repoUrl = 'https://github.com/octo/examples'
+    vi.mocked(window.api.projects.communityTemplates).mockResolvedValue({
+      ok: true,
+      gallery: { repoUrl, templates: [{ repoUrl, name: 'Leads', path: 'apps/leads', description: '' }] }
+    })
+    await act(async () => {
+      render(
+        <OverlayProvider>
+          <CreateProjectScreen
+            onCancel={() => {}}
+            teamWorkspaces={workspaces}
+            initialTeamWorkspaceId="w1"
+            initialExample="apps/leads"
+            initialName="Leads"
+          />
+        </OverlayProvider>
+      )
+    })
+    expect(screen.queryByRole('combobox', { name: /Rayfin version/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Use a custom URL' }))
+    expect(screen.queryByRole('combobox', { name: /Rayfin version/ })).toBeNull()
+    const template = 'https://github.com/octo/leads'
+    fireEvent.change(screen.getByPlaceholderText(/^https:/), { target: { value: template } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    })
+    expect(createProject).toHaveBeenCalledWith('w1', { name: 'Leads', template, templateName: undefined })
+  })
+
   it('keeps creating local projects by default', async () => {
     const { create, createProject } = installApi()
     await act(async () => {

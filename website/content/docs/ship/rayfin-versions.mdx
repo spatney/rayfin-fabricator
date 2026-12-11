@@ -61,7 +61,7 @@ Upgrade this app to Rayfin 2.1.0. Move every Rayfin package, the CLI included, t
 Fabricator runs your app on this computer with a local backend that runs some lines of Rayfin releases, such as 1.36.x, 2.0.x and 2.1.x. So:
 
 - **Update with Copilot** offers Rayfin's latest release that the local backend runs.
-- New projects, team apps included, start on the newest of those lines, such as 2.1.x, or on an earlier one you choose under **Rayfin version** in **New project**, such as 2.0.x, when your npm registry doesn't have the newest Rayfin packages yet. They pin every `@microsoft/rayfin-*` package to their line with a `~` range, such as `~2.1.0`, so a later `npm install` doesn't move them to another release.
+- Projects you start from scratch, including team apps, start on the newest of those lines, such as 2.1.x, or on an earlier one you choose under **Rayfin version** in **New project**, such as 2.0.x, when your npm registry doesn't have the newest Rayfin packages yet. They pin every `@microsoft/rayfin-*` package to their line with a `~` range, such as `~2.1.0`, so a later `npm install` doesn't move them to another line. [Community examples](/docs/build/projects#start-from-a-community-example) don't ask you to choose a version.
 - The Advisor flags **Rayfin packages aren't pinned to a release Fabricator runs locally** when a package is on a release older than those lines, or declared with a range that lets the next install leave its line.
 
 An app on a newer release than the local backend runs still runs on this computer, but a note above the preview says some things might not work as expected. See [The preview says some things might not work](/docs/troubleshooting/preview#the-preview-says-some-things-might-not-work). An app on an older release can misbehave on this computer. Once it's published, its preview uses the published app's backend instead. See [What runs only on Fabric](/docs/build/local-development#what-runs-only-on-fabric).
@@ -74,7 +74,7 @@ The CLI and SDK version independently, but newer releases carry fixes and match 
 
 ## Minimum version for current Fabricator features
 
-Team workspaces require Rayfin **1.36.2 or newer**. New projects, team apps included, start on the newest release of the line you choose under **Rayfin version** in **New project**, pinned to that line.
+Team workspaces require Rayfin **1.36.2 or newer**.
 
 Older existing projects keep their pinned dependencies until you update them.
 

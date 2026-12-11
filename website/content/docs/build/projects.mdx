@@ -48,9 +48,9 @@ Community examples are Rayfin templates, such as the `awesome-rayfin` gallery. U
 5. For a custom URL, paste an `https`, `git`, or `git+` template URL. If the repository has more than one template, enter the optional template name.
 6. Select **Create project**.
 
-Use **Start from scratch instead** to return to the Universal App template.
+You don't choose a **Rayfin version** for an example, including one from a custom URL. Select **Start from scratch instead** to return to the Universal App and its version picker.
 
-Fabricator keeps the example's Rayfin packages on the release line it can run on this computer, as it does for a new project, and opens it with chat ready. If the example asks for a Rayfin release outside that line, Fabricator keeps the example's own versions, and the app may not run correctly on this computer. While the project is created, **Show details** then shows "The template asks for `<package>` `<version>`, outside the Rayfin releases Fabricator runs locally (`<range>`), so it keeps its versions."
+Fabricator checks the example's Rayfin requirements before installing its packages. If they allow the release line Fabricator uses for new projects, it pins the packages to that line. Otherwise, it keeps the versions the example asks for and explains why under **Show details**.
 
 ## Migrate a Power BI report
 
