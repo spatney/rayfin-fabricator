@@ -311,7 +311,13 @@ mod tests {
     assert!(!is_free(port));
     assert_ne!(next_free(port, &[]), Some(port));
     drop(listener);
-    assert!(!is_listening(port));
+    // macOS can finish a handshake on a listener it is closing and then reset
+    // the connection, so the port may still answer for a moment.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while is_listening(port) {
+      assert!(Instant::now() < deadline, "port {port} still answers after its listener closed");
+      std::thread::sleep(Duration::from_millis(20));
+    }
   }
 
   #[test]

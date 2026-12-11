@@ -996,7 +996,13 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         assert!(serving(port));
         drop(listener);
-        assert!(!serving(port));
+        // macOS can finish a handshake on a listener it is closing and then reset
+        // the connection, so the port may still answer for a moment.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while serving(port) {
+            assert!(std::time::Instant::now() < deadline, "port {port} still answers after its listener closed");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// The watchdog's recovery: a Vite that lost its server (but kept running) is
