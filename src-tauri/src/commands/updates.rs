@@ -30,3 +30,9 @@ pub async fn update_download(
 pub async fn update_install(app: AppHandle, state: State<'_, UpdaterState>) -> AppResult<()> {
   updater::install(&app, state.inner()).await
 }
+
+/// Whether other Fabricator windows are open, which an update waits for.
+#[tauri::command]
+pub fn update_others_open() -> bool {
+  crate::services::other_windows::others_running()
+}

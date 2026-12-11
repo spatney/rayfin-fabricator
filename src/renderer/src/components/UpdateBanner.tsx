@@ -19,7 +19,7 @@ function formatBytes(n: number): string {
  * downloaded, is ready to install, or is installing — otherwise nothing.
  */
 export default function UpdateBanner(): JSX.Element | null {
-  const { status, info, progress, blocking, modalOpen, install, dismiss } = useUpdates()
+  const { status, info, progress, blocking, modalOpen, othersOpen, install, dismiss } = useUpdates()
   const { t } = useTranslation('app')
 
   // The mandatory full-screen ForcedUpdateScreen takes over while blocking, and
@@ -46,7 +46,7 @@ export default function UpdateBanner(): JSX.Element | null {
       pct !== null ? `${pct}%` : progress ? formatBytes(progress.downloaded) : t('update.starting')
   } else if (status === 'ready') {
     title = info?.version ? t('update.readyVersion', { version: info.version }) : t('update.ready')
-    meta = t('update.restartToApply')
+    meta = othersOpen ? t('update.closeOtherWindows') : t('update.restartToApply')
   } else {
     title = t('update.installing')
   }

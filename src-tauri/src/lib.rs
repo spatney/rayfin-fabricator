@@ -62,45 +62,84 @@ fn open_requested(app: &tauri::AppHandle, opened: Vec<Opened>, asked: bool) {
   }
 }
 
+/// The arguments of a Fabricator window started for a plain launch while one
+/// runs (Windows): they skip the single-instance handoff, so the launch isn't
+/// handed back to the running one.
 #[cfg(any(all(windows, not(debug_assertions)), test))]
-const INDEPENDENT_INSTANCE_FLAG: &str = "--fabricator-independent-instance";
+const ANOTHER_WINDOW_ARGS: [&str; 1] = ["--fabricator-independent-instance"];
 
+/// Whether `args`, a whole command line (the program first), started a window
+/// that way.
+#[cfg(any(all(windows, not(debug_assertions)), test))]
+fn is_another_window(args: &[std::ffi::OsString]) -> bool {
+  args.len() == 1 + ANOTHER_WINDOW_ARGS.len() && args[1..].iter().zip(ANOTHER_WINDOW_ARGS).all(|(arg, ours)| arg == ours)
+}
+
+/// What the running Fabricator does with a later launch the single-instance
+/// plugin hands it (Windows).
 #[cfg(any(all(windows, not(debug_assertions)), test))]
 #[derive(Debug, PartialEq, Eq)]
-enum WindowsLaunch {
-  Independent,
-  NewInstance,
+enum LaterLaunch {
+  /// Open these files and apps here.
   Open(Vec<Opened>),
+  /// Show Fabricator's own window, which isn't open: it only runs apps.
+  ShowWindow,
+  /// Start another Fabricator window, a process of its own.
+  AnotherWindow,
+  /// Nothing: a window started for a plain launch never comes here.
+  Ignore,
 }
 
+/// `args` is the later launch's whole command line (the program first), and
+/// `window_open` whether this Fabricator's own window is.
 #[cfg(any(all(windows, not(debug_assertions)), test))]
-fn windows_launch<A: Into<std::ffi::OsString>>(
-  args: impl IntoIterator<Item = A>,
-  cwd: Option<&std::path::Path>,
-) -> WindowsLaunch {
-  let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
-  if args.len() == 1 && args[0] == INDEPENDENT_INSTANCE_FLAG {
-    return WindowsLaunch::Independent;
+fn later_launch(args: &[std::ffi::OsString], cwd: Option<&std::path::Path>, window_open: bool) -> LaterLaunch {
+  if is_another_window(args) {
+    return LaterLaunch::Ignore;
   }
-  let opened = services::apps::opened_in(args, cwd);
-  if opened.is_empty() {
-    WindowsLaunch::NewInstance
+  let opened = services::apps::opened_in(args.iter().skip(1).cloned(), cwd);
+  if !opened.is_empty() {
+    LaterLaunch::Open(opened)
+  } else if window_open {
+    LaterLaunch::AnotherWindow
   } else {
-    WindowsLaunch::Open(opened)
+    LaterLaunch::ShowWindow
   }
 }
 
+/// The environment Fabricator was launched with, before it changed its own:
+/// another window starts with it, as if it had been launched the same way.
 #[cfg(all(windows, not(debug_assertions)))]
-fn spawn_independent_instance(cwd: &std::path::Path) -> std::io::Result<()> {
+static LAUNCH_ENV: std::sync::OnceLock<Vec<(std::ffi::OsString, std::ffi::OsString)>> = std::sync::OnceLock::new();
+
+/// Start another Fabricator window for a plain launch from `cwd`, and let it
+/// come to the front, as the launch let this one.
+#[cfg(all(windows, not(debug_assertions)))]
+fn open_another_window(app: &tauri::AppHandle, cwd: &std::path::Path) {
   use std::process::{Command, Stdio};
-  Command::new(std::env::current_exe()?)
-    .arg(INDEPENDENT_INSTANCE_FLAG)
-    .current_dir(cwd)
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .spawn()?;
-  Ok(())
+  let started = std::env::current_exe().and_then(|exe| {
+    let mut command = Command::new(exe);
+    command.args(ANOTHER_WINDOW_ARGS).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(env) = LAUNCH_ENV.get() {
+      command.env_clear().envs(env.iter().cloned());
+    }
+    command.spawn()
+  });
+  match started {
+    // The launch let this process bring a window forward; it passes that on.
+    Ok(child) => unsafe {
+      let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id());
+    },
+    Err(error) => {
+      use tauri_plugin_dialog::DialogExt;
+      log::error!("could not open another Fabricator window: {error}");
+      app
+        .dialog()
+        .message(t!("services.launch.anotherWindowFailed", error = error))
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .show(|_| {});
+    }
+  }
 }
 
 /// Read the bundled telemetry connection string (App Insights) if present.
@@ -163,6 +202,8 @@ fn enable_rayfin_encryption_fallback() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  #[cfg(all(windows, not(debug_assertions)))]
+  let _ = LAUNCH_ENV.set(std::env::vars_os().collect());
   services::crashlog::install_panic_hook();
 
   // GUI launchers can inherit a stale Windows PATH or a minimal macOS PATH
@@ -182,6 +223,9 @@ pub fn run() {
   // account has its own config folder). Also before anything spawns the CLI.
   services::fabric_accounts::init();
 
+  // Count this process among the Fabricator windows, which an update waits for.
+  services::other_windows::register();
+
   // Quiet npm installs (no audit or funding passes) with normal registry
   // metadata freshness checks; scaffolding additionally revalidates metadata for
   // the latest CLI. Set before any child spawns so deploy-time installs and agent
@@ -189,33 +233,26 @@ pub fn run() {
   services::npm_env::configure_env();
 
   let builder = tauri::Builder::default();
-  // Keep file/app handoff on Windows. A plain second launch starts an independent
-  // process, whose private flag skips this plugin so it isn't forwarded again.
-  // Development builds still run beside the installed app.
+  // One Fabricator takes what's opened on Windows: opening a .fabricator or
+  // .rayfin file, or an installed app's shortcut, starts the app again with it,
+  // and that launch hands it to the running Fabricator and exits. A plain
+  // launch is handed over too, and the running Fabricator starts another window
+  // for it, which skips this so it isn't handed back. Release builds only, so a
+  // development build still runs beside the installed app.
   #[cfg(all(windows, not(debug_assertions)))]
-  let builder = {
-    let cwd = std::env::current_dir().ok();
-    if matches!(windows_launch(std::env::args_os().skip(1), cwd.as_deref()), WindowsLaunch::Independent) {
-      builder
-    } else {
-      builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-        let cwd = std::path::Path::new(&cwd);
-        match windows_launch(args.into_iter().skip(1), Some(cwd)) {
-          WindowsLaunch::Open(opened) => open_requested(app, opened, true),
-          WindowsLaunch::NewInstance | WindowsLaunch::Independent => {
-            if let Err(error) = spawn_independent_instance(cwd) {
-              use tauri_plugin_dialog::DialogExt;
-              log::error!("could not open another Fabricator window: {error}");
-              app
-                .dialog()
-                .message(format!("Couldn't open another Fabricator window: {error}"))
-                .kind(tauri_plugin_dialog::MessageDialogKind::Error)
-                .show(|_| {});
-            }
-          }
-        }
-      }))
-    }
+  let builder = if is_another_window(&std::env::args_os().collect::<Vec<_>>()) {
+    builder
+  } else {
+    builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+      let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+      let cwd = std::path::Path::new(&cwd);
+      match later_launch(&args, Some(cwd), app.get_webview_window("main").is_some()) {
+        LaterLaunch::Open(opened) => open_requested(app, opened, true),
+        LaterLaunch::ShowWindow => open_requested(app, Vec::new(), true),
+        LaterLaunch::AnotherWindow => open_another_window(app, cwd),
+        LaterLaunch::Ignore => log::warn!("a launch of another Fabricator window was handed to this one"),
+      }
+    }))
   };
 
   builder
@@ -332,6 +369,7 @@ pub fn run() {
       commands::updates::update_check,
       commands::updates::update_download,
       commands::updates::update_install,
+      commands::updates::update_others_open,
       // settings
       commands::settings::settings_get,
       commands::settings::settings_set,
@@ -739,43 +777,41 @@ pub fn run() {
 mod tests {
   use super::*;
 
-  #[test]
-  fn windows_plain_launches_open_independent_instances_without_forwarding_again() {
-    assert_eq!(windows_launch(Vec::<String>::new(), None), WindowsLaunch::NewInstance);
-    assert_eq!(windows_launch([INDEPENDENT_INSTANCE_FLAG], None), WindowsLaunch::Independent);
-    assert_eq!(windows_launch(["--unknown"], None), WindowsLaunch::NewInstance);
+  /// A command line as Windows gives Fabricator one: the program, then `args`.
+  fn command_line(args: &[&str]) -> Vec<std::ffi::OsString> {
+    std::iter::once(r"C:\Program Files\Rayfin Fabricator\Rayfin Fabricator.exe")
+      .chain(args.iter().copied())
+      .map(Into::into)
+      .collect()
   }
 
   #[test]
-  fn windows_file_launches_keep_the_handoff_and_the_launchers_working_directory() {
-    let dir = std::env::temp_dir().join(format!("fab-windows-launch-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for file in ["My project.FABRICATOR", "Notes.rayfin"] {
-      std::fs::write(dir.join(file), "zip").unwrap();
-    }
-    assert_eq!(
-      windows_launch(["My project.FABRICATOR", "Notes.rayfin"], Some(&dir)),
-      WindowsLaunch::Open(vec![
-        Opened::Project(dir.join("My project.FABRICATOR")),
-        Opened::AppFile(dir.join("Notes.rayfin")),
-      ])
-    );
-    assert_eq!(
-      windows_launch([INDEPENDENT_INSTANCE_FLAG, "My project.FABRICATOR"], Some(&dir)),
-      WindowsLaunch::Open(vec![Opened::Project(dir.join("My project.FABRICATOR"))])
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
+  fn a_plain_later_launch_opens_another_window_or_fabricators_own() {
+    assert_eq!(later_launch(&command_line(&[]), None, true), LaterLaunch::AnotherWindow);
+    assert_eq!(later_launch(&command_line(&["--unknown"]), None, true), LaterLaunch::AnotherWindow);
+    // Running only installed apps, Fabricator shows its own window instead.
+    assert_eq!(later_launch(&command_line(&[]), None, false), LaterLaunch::ShowWindow);
   }
 
   #[test]
-  fn windows_installed_app_shortcuts_still_use_the_handoff() {
-    assert_eq!(
-      windows_launch(["--app", "notes-1a2b3c4d"], None),
-      WindowsLaunch::Open(vec![Opened::App("notes-1a2b3c4d".into())])
-    );
-    assert_eq!(windows_launch(["--app"], None), WindowsLaunch::NewInstance);
+  fn another_window_is_never_handed_back() {
+    // The window started for a plain launch skips the handoff...
+    let started = command_line(&ANOTHER_WINDOW_ARGS);
+    assert!(is_another_window(&started));
+    // ...and were it handed over anyway, nothing starts again.
+    assert_eq!(later_launch(&started, None, true), LaterLaunch::Ignore);
+    assert!(!is_another_window(&command_line(&[])));
+    let with_more: Vec<&str> = ANOTHER_WINDOW_ARGS.iter().copied().chain(["--app", "notes-1a2b3c4d"]).collect();
+    assert!(!is_another_window(&command_line(&with_more)));
   }
 
+  #[test]
+  fn an_installed_apps_shortcut_still_goes_to_the_running_fabricator() {
+    assert_eq!(
+      later_launch(&command_line(&["--app", "notes-1a2b3c4d"]), None, true),
+      LaterLaunch::Open(vec![Opened::App("notes-1a2b3c4d".into())])
+    );
+  }
   #[test]
   fn defaults_rayfin_encryption_fallback_on_when_unset() {
     // Regression for #17: with no inherited value the CLI would abort on

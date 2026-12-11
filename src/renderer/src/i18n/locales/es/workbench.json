@@ -51,6 +51,7 @@
     "revealFailed": "No se pudo mostrar la carpeta de {{name}}.",
     "openFolderFailed": "No se pudo abrir esa carpeta.",
     "openFileFailed": "No se pudo abrir ese archivo.",
+    "openFailed": "No se pudo abrir {{name}}.",
     "importedWhere": "Está en {{path}}.",
     "imported": "Se importó {{name}}",
     "renameFailed": "No se pudo cambiar el nombre del proyecto.",

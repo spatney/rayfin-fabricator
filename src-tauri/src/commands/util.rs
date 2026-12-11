@@ -116,6 +116,16 @@ pub fn now_iso() -> String {
   chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
 
+/// Whether nothing has changed in `dir` itself for `period`. Cleanups use it to
+/// leave alone what another Fabricator window is still working in.
+pub fn untouched_for(dir: &Path, period: std::time::Duration) -> bool {
+  std::fs::metadata(dir)
+    .and_then(|meta| meta.modified())
+    .ok()
+    .and_then(|changed| std::time::SystemTime::now().duration_since(changed).ok())
+    .is_some_and(|age| age >= period)
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

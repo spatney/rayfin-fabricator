@@ -15,7 +15,7 @@ import type { JSX } from 'react'
  * (it uses {@link ForcedUpdateScreen} instead).
  */
 export default function UpdateModal(): JSX.Element | null {
-  const { modalOpen, info, status, install, later } = useUpdates()
+  const { modalOpen, info, status, othersOpen, install, later } = useUpdates()
   const { t } = useTranslation('app')
 
   if (!modalOpen) return null
@@ -37,7 +37,13 @@ export default function UpdateModal(): JSX.Element | null {
           <Markdown>{info.notes}</Markdown>
         </div>
       )}
-      <p className="update-modal__hint">{t('update.hint')}</p>
+      {othersOpen ? (
+        <p className="update-modal__hint" role="alert">
+          {t('update.closeOtherWindows')}
+        </p>
+      ) : (
+        <p className="update-modal__hint">{t('update.hint')}</p>
+      )}
     </div>
   )
 

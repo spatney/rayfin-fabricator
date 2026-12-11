@@ -51,6 +51,7 @@
     "revealFailed": "Der Ordner von {{name}} konnte nicht angezeigt werden.",
     "openFolderFailed": "Dieser Ordner konnte nicht geöffnet werden.",
     "openFileFailed": "Diese Datei konnte nicht geöffnet werden.",
+    "openFailed": "{{name}} konnte nicht geöffnet werden.",
     "importedWhere": "Es befindet sich in {{path}}.",
     "imported": "{{name}} importiert",
     "renameFailed": "Das Projekt konnte nicht umbenannt werden.",

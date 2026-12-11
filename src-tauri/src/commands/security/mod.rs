@@ -155,12 +155,25 @@ fn remove_dir(dir: &Path) {
   log::warn!("Couldn't remove the security check folder {}", dir.display());
 }
 
+/// How long what a check left must sit unchanged before a cleanup takes it:
+/// longer than a check runs, so another Fabricator window's running check stays.
+const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(15 * 60);
+
 /// Delete what checks left behind when Fabricator stopped part way.
 pub fn clean_up() {
-  let dir = paths::package_checks_dir();
-  if dir.is_dir() {
-    if let Err(e) = std::fs::remove_dir_all(&dir) {
-      log::warn!("failed to remove security check folders at {}: {e}", dir.display());
+  clean_up_in(&paths::package_checks_dir(), LEFT_BEHIND_AFTER);
+}
+
+fn clean_up_in(dir: &Path, idle: Duration) {
+  let Ok(entries) = std::fs::read_dir(dir) else { return };
+  for entry in entries.flatten() {
+    let path = entry.path();
+    if !crate::commands::util::untouched_for(&path, idle) {
+      continue;
+    }
+    let removed = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+    if let Err(e) = removed {
+      log::warn!("failed to remove the security check leftover {}: {e}", path.display());
     }
   }
 }
@@ -452,6 +465,20 @@ pub fn security_check_cancel(check_id: String) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_cleanup_leaves_a_check_another_window_is_running() {
+    let dir = std::env::temp_dir().join(format!("fab-checks-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("checks").join("running")).unwrap();
+    std::fs::write(dir.join("unpacked.zip"), "zip").unwrap();
+    clean_up_in(&dir, Duration::from_secs(3600));
+    assert!(dir.join("checks").join("running").is_dir() && dir.join("unpacked.zip").is_file());
+    // What a Fabricator that stopped part way left, untouched since, goes.
+    clean_up_in(&dir, Duration::ZERO);
+    let left = std::fs::read_dir(&dir).map(|entries| entries.count()).unwrap_or(0);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(left, 0);
+  }
 
   fn log_with(findings: &[(&str, &str)], completed: bool, reported: bool) -> CheckLog {
     let signals: Vec<checks::Signal> = findings

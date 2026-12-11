@@ -14,7 +14,7 @@
 //! still picks its own account from it, but `rayfin logout` clears the entry,
 //! so signing out of one account there signs every account out.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -114,22 +114,57 @@ pub fn active_id() -> String {
   load().active_id()
 }
 
+/// `RAYFIN_CONFIG_DIR` for account `id`: unset for the shared folder when
+/// Fabricator was launched without it.
+fn config_dir_env(id: &str) -> Option<OsString> {
+  if id == SHARED {
+    INHERITED.get().cloned().flatten()
+  } else {
+    Some(accounts_root().join(id).into_os_string())
+  }
+}
+
 /// Point every process started from now on at account `id`'s folder.
 fn export(id: &str) {
-  if id == SHARED {
-    match INHERITED.get().cloned().flatten() {
-      Some(dir) => std::env::set_var(CONFIG_DIR_ENV, dir),
-      None => std::env::remove_var(CONFIG_DIR_ENV),
-    }
-  } else {
-    std::env::set_var(CONFIG_DIR_ENV, accounts_root().join(id));
+  match config_dir_env(id) {
+    Some(dir) => std::env::set_var(CONFIG_DIR_ENV, dir),
+    None => std::env::remove_var(CONFIG_DIR_ENV),
   }
 }
 
 /// Once at startup, before anything starts the Rayfin CLI or its helpers.
 pub fn init() {
-  let _ = INHERITED.set(std::env::var_os(CONFIG_DIR_ENV));
+  let _ = INHERITED.set(launched_with(std::env::var_os(CONFIG_DIR_ENV), &accounts_root()));
   export(&active_id());
+}
+
+/// The folder Fabricator was launched with, unless it's one of Fabricator's own
+/// accounts: a restart, an update, or another Fabricator window starts with the
+/// running one's environment.
+fn launched_with(inherited: Option<OsString>, accounts: &Path) -> Option<OsString> {
+  inherited.filter(|dir| !Path::new(dir).starts_with(accounts))
+}
+
+/// Act as the account active in Accounts, which another Fabricator window may
+/// have switched to. Call before starting a process that uses it. Without
+/// `init` (unit tests), there's nothing to follow.
+pub fn follow_active() {
+  if INHERITED.get().is_none() {
+    return;
+  }
+  let id = active_id();
+  let want = config_dir_env(&id);
+  let signed_in = || identity(&accounts_root().join(&id)).is_some();
+  if should_follow(std::env::var_os(CONFIG_DIR_ENV).as_deref(), want.as_deref(), &id, signed_in) {
+    export(&id);
+  }
+}
+
+/// Whether to point this process at account `id` (`want`) instead of `current`.
+/// Adding an account makes its empty folder active while it signs in, in the
+/// window that adds it: the others follow once it's signed in.
+fn should_follow(current: Option<&OsStr>, want: Option<&OsStr>, id: &str, signed_in: impl FnOnce() -> bool) -> bool {
+  current != want && (id == SHARED || signed_in())
 }
 
 /// Make account `id` the one Fabricator uses. Callers hold the Fabric auth
@@ -272,6 +307,27 @@ mod tests {
     for bad in ["", SHARED, "..", "../../etc", "0123456789abcdef0123456789abcde/", "g123456789abcdef0123456789abcdef"] {
       assert!(!is_managed_id(bad), "{bad:?}");
     }
+  }
+
+  #[test]
+  fn other_windows_follow_an_added_account_once_it_is_signed_in() {
+    let (old, new) = (Some(OsStr::new("/accounts/old")), Some(OsStr::new("/accounts/new")));
+    let id = "0123456789abcdef0123456789abcdef";
+    assert!(!should_follow(new, new, id, || true), "already following");
+    assert!(!should_follow(old, new, id, || false), "still signing in, in another window");
+    assert!(should_follow(old, new, id, || true));
+    // The shared folder needs no sign-in to be followed back to.
+    assert!(should_follow(new, None, SHARED, || false));
+  }
+
+  #[test]
+  fn an_account_folder_of_fabricators_own_isnt_the_one_it_was_launched_with() {
+    let accounts = Path::new("/data/fabric-accounts");
+    // A restart, an update or another window passes the running one's account on.
+    assert_eq!(launched_with(Some(accounts.join("0123456789abcdef0123456789abcdef").into()), accounts), None);
+    // The user's own folder stays the shared one.
+    assert_eq!(launched_with(Some("/work/rayfin".into()), accounts), Some(OsString::from("/work/rayfin")));
+    assert_eq!(launched_with(None, accounts), None);
   }
 
   #[test]

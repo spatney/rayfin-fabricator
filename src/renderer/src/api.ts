@@ -178,6 +178,7 @@ export const api: RayfinStudioApi = {
     check: () => invoke('update_check'),
     download: () => invoke('update_download'),
     install: () => invoke('update_install'),
+    othersOpen: () => invoke('update_others_open'),
     onProgress: (cb: (progress: UpdateProgress) => void) =>
       subscribe<UpdateProgress>(IpcChannels.updateProgress, cb)
   },

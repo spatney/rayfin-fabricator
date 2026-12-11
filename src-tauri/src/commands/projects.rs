@@ -143,9 +143,12 @@ pub async fn projects_prepare_dependencies(id: String) -> ProjectActionResult {
   crate::commands::projects_impl::prepare_project_dependencies(id).await
 }
 
+/// Show a project in this window (`None`: close the one shown), unless another
+/// Fabricator window has it open.
 #[tauri::command]
-pub fn projects_set_active(id: Option<String>) -> ProjectsState {
-  annotate_state(store::set_active(id))
+pub fn projects_set_active(id: Option<String>) -> Result<ProjectsState, String> {
+  crate::services::project_locks::shared().open(id.as_deref())?;
+  Ok(annotate_state(store::set_active(id)))
 }
 
 /// Pin a project to the top of Home's recent projects, or unpin it.
@@ -241,7 +244,16 @@ pub async fn projects_remove(
   id: String,
   delete_files: Option<bool>,
 ) -> Result<ProjectsState, String> {
-  crate::commands::projects_impl::remove_project(&app, state.inner(), id, delete_files.unwrap_or(false)).await
+  // Not while another window has it open, nor may one open it meanwhile.
+  let locks = crate::services::project_locks::shared();
+  locks.take(&id)?;
+  let removed =
+    crate::commands::projects_impl::remove_project(&app, state.inner(), id.clone(), delete_files.unwrap_or(false)).await;
+  locks.give(&id);
+  if removed.is_ok() {
+    locks.forget(&id);
+  }
+  removed
 }
 
 /* ----------------------------- git (ported in Phase 3) ----------------------------- */

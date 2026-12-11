@@ -2132,8 +2132,16 @@ export default function Workbench({
       setShowHome(false)
       return
     }
-    remindUnpublished()
-    setProjects(await window.api.projects.setActive(p.id))
+    try {
+      // Refused while another Fabricator window has the project open.
+      const next = await window.api.projects.setActive(p.id)
+      remindUnpublished()
+      setProjects(next)
+    } catch (reason) {
+      // Its Rayfin update from Home doesn't wait for another time it opens.
+      if (pendingRayfinUpdateRef.current === p.id) pendingRayfinUpdateRef.current = null
+      toast.error(errorMessage(reason, t('project.openFailed', { name: p.name })))
+    }
   }
 
   /** Home's "Update": open the project, and hand its Rayfin update to Copilot. */

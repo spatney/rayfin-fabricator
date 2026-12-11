@@ -51,6 +51,7 @@
     "revealFailed": "Couldn’t show {{name}}’s folder.",
     "openFolderFailed": "Could not open that folder.",
     "openFileFailed": "Could not open that file.",
+    "openFailed": "Couldn’t open {{name}}.",
     "importedWhere": "It’s in {{path}}.",
     "imported": "Imported {{name}}",
     "renameFailed": "Could not rename the project.",

@@ -1,9 +1,12 @@
 //! Source-writing chat turns and deployments share one per-project lease, so a
 //! deploy never publishes a half-written turn and a turn never edits source
-//! while `rayfin up` is packaging it.
+//! while `rayfin up` is packaging it. A lease also holds the project's lock
+//! (`project_locks`), so no other Fabricator window opens or changes it meanwhile.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+
+use crate::services::project_locks::{self, ProjectLocks};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Owner {
@@ -33,9 +36,16 @@ struct Lease {
   owner: Owner,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ProjectMutations {
   inner: Arc<Mutex<HashMap<String, Lease>>>,
+  windows: &'static ProjectLocks,
+}
+
+impl Default for ProjectMutations {
+  fn default() -> Self {
+    ProjectMutations { inner: Default::default(), windows: project_locks::shared() }
+  }
 }
 
 /// Releases the project's lease when dropped (only if it still owns it).
@@ -50,6 +60,7 @@ impl Drop for MutationGuard {
     let mut map = self.state.inner.lock().unwrap();
     if map.get(&self.project_id).is_some_and(|l| l.generation == self.generation) {
       map.remove(&self.project_id);
+      self.state.windows.give(&self.project_id);
     }
   }
 }
@@ -60,6 +71,7 @@ impl ProjectMutations {
     if let Some(existing) = map.get(project_id) {
       return Err(existing.owner.busy_message());
     }
+    self.windows.take(project_id)?;
     let generation = uuid::Uuid::new_v4().to_string();
     map.insert(project_id.to_string(), Lease { generation: generation.clone(), owner });
     Ok(MutationGuard { state: self.clone(), project_id: project_id.to_string(), generation })
@@ -103,11 +115,30 @@ impl ProjectMutations {
   pub fn busy(&self, project_id: &str) -> bool {
     self.inner.lock().unwrap().contains_key(project_id)
   }
+
+  #[cfg(test)]
+  fn in_window(windows: &'static ProjectLocks) -> ProjectMutations {
+    ProjectMutations { inner: Default::default(), windows }
+  }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_change_in_one_window_holds_the_project_off_in_another() {
+    let dir = std::env::temp_dir().join(format!("fab-leases-{}", uuid::Uuid::new_v4()));
+    let window = || ProjectMutations::in_window(Box::leak(Box::new(ProjectLocks::at(Some(dir.clone())))));
+    let (one, two) = (window(), window());
+    let chat = one.chat("p").unwrap();
+    let elsewhere = two.deploy("p").err();
+    drop(chat);
+    let after = two.deploy("p").is_ok();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(elsewhere.unwrap().contains("another Fabricator window"));
+    assert!(after, "the lease's end lets the other window in");
+  }
 
   #[test]
   fn chat_and_deploy_exclude_each_other_until_released() {

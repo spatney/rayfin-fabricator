@@ -90,8 +90,13 @@ pub async fn download(app: &AppHandle, state: &UpdaterState) -> AppResult<Option
 /// it restarts, which would cut them off.
 const INSTALLS_GRACE: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// Install the previously downloaded update, then restart the app.
+/// Install the previously downloaded update, then restart the app. Not while
+/// other Fabricator windows run: the installer replaces what they use, and
+/// closes them without letting their work end.
 pub async fn install(app: &AppHandle, state: &UpdaterState) -> AppResult<()> {
+  if crate::services::other_windows::others_running() {
+    return Err(AppError::Msg(t!("services.updater.otherWindows")));
+  }
   // Restarting would cut off the npm installs Fabricator runs, maybe in the
   // middle of a file (issue #98): they get to end first.
   crate::services::exec::wait_for_installs(INSTALLS_GRACE).await;

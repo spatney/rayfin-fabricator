@@ -455,6 +455,12 @@
     "busyRelocate": "Fabricator is changing this project's folder. Wait for it to finish, then try again.",
     "unavailable": "Project mutation ownership is unavailable."
   },
+  "projectLocks": {
+    "openElsewhere": "This project is open in another Fabricator window. Switch to that window to work on it."
+  },
+  "launch": {
+    "anotherWindowFailed": "Couldn't open another Fabricator window: {{error}}"
+  },
   "quickLook": {
     "notAnAddress": "That isn't an address.",
     "httpsOnly": "Quick look opens https addresses only.",
@@ -490,7 +496,8 @@
     "projectGone": "That project isn't in Fabricator anymore."
   },
   "updater": {
-    "nothingDownloaded": "No downloaded update to install. Check for updates first."
+    "nothingDownloaded": "No downloaded update to install. Check for updates first.",
+    "otherWindows": "Close your other Fabricator windows, then install the update."
   },
   "preview": {
     "noAnswer": "The preview didn’t answer, so it wasn’t reloaded."

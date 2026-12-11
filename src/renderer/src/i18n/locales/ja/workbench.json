@@ -51,6 +51,7 @@
     "revealFailed": "{{name}} のフォルダーを表示できませんでした。",
     "openFolderFailed": "そのフォルダーを開けませんでした。",
     "openFileFailed": "そのファイルを開けませんでした。",
+    "openFailed": "{{name}} を開けませんでした。",
     "importedWhere": "{{path}} にあります。",
     "imported": "{{name}} をインポートしました",
     "renameFailed": "プロジェクトの名前を変更できませんでした。",

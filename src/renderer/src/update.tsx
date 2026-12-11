@@ -57,6 +57,11 @@ export interface UpdateApi {
    * flow. Drives {@link UpdateModal}; the {@link UpdateBanner} hides while it's up.
    */
   modalOpen: boolean
+  /**
+   * True when installing found other Fabricator windows open: the installer
+   * would close them, so the update stays ready until they're closed.
+   */
+  othersOpen: boolean
   /** Check now, and download in the background if an update is found. */
   checkNow: (opts?: { mandatory?: boolean; auto?: boolean }) => Promise<void>
   /** Install the downloaded update and restart the app. */
@@ -85,6 +90,7 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [info, setInfo] = useState<AppUpdateInfo | null>(null)
   const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const [mandatory, setMandatory] = useState(false)
+  const [othersOpen, setOthersOpen] = useState(false)
   // Was the in-flight check the automatic startup one (vs. a later background
   // check)? Only the startup check surfaces the centered modal.
   const [auto, setAuto] = useState(false)
@@ -98,6 +104,18 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
   useEffect(() => window.api.updates.onProgress((p) => setProgress(p)), [])
 
   const install = useCallback(async (): Promise<void> => {
+    try {
+      const others = await window.api.updates.othersOpen()
+      setOthersOpen(others)
+      if (others) {
+        // Nothing installs while they're open, so nothing may wait for it either.
+        mandatoryRef.current = false
+        setMandatory(false)
+        return
+      }
+    } catch (err) {
+      console.error('[update] could not check for other windows', err)
+    }
     setStatus('installing')
     try {
       await window.api.updates.install()
@@ -224,6 +242,7 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
     progress,
     blocking,
     modalOpen,
+    othersOpen,
     checkNow,
     install,
     later,

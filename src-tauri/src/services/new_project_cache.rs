@@ -42,6 +42,7 @@ use std::time::{Duration, SystemTime};
 use once_cell::sync::Lazy;
 use sha2::{Digest, Sha256};
 
+use crate::commands::util::untouched_for;
 use crate::services::exec::{self, OnData, RunOptions, RunResult, Stream};
 use crate::services::{paths, rayfin_sdk};
 
@@ -530,14 +531,6 @@ fn short_id() -> String {
   uuid::Uuid::new_v4().simple().to_string()[..8].to_string()
 }
 
-/// Whether nothing has changed in `dir` itself for `period`.
-fn untouched_for(dir: &Path, period: Duration) -> bool {
-  std::fs::metadata(dir)
-    .and_then(|meta| meta.modified())
-    .ok()
-    .and_then(|changed| SystemTime::now().duration_since(changed).ok())
-    .is_some_and(|age| age >= period)
-}
 
 /// The folders in `dir`, relative, where npm installed packages: its own
 /// `node_modules`, and its workspaces' when they have their own.

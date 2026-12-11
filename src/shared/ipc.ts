@@ -4571,6 +4571,8 @@ export interface RayfinStudioApi {
     download: () => Promise<AppUpdateInfo | null>
     /** Install the downloaded update and restart the app. */
     install: () => Promise<void>
+    /** Whether other Fabricator windows are open: an update waits until they're closed. */
+    othersOpen: () => Promise<boolean>
     /** Subscribe to background download progress; returns an unsubscribe fn. */
     onProgress: (cb: (progress: UpdateProgress) => void) => () => void
   }

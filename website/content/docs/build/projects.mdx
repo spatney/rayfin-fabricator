@@ -101,7 +101,7 @@ Fabricator unpacks the project into a new folder in your workspace folder, named
 
 If the file says where the app is published, publishing updates that same app. To publish, you need to be a Contributor, Member or Admin of its Fabric workspace, so ask the person who exported it to add you. The app also runs on this computer, with its own empty data. Secret values never come with an export: to run the app's functions here, set your own in **Code → Secrets**. See [Secrets](/docs/build/secrets).
 
-The Fabricator installer has your computer open `.fabricator` files with Fabricator. If Fabricator is already running, the file opens in it. If you've just installed Fabricator, it imports the file once you finish setup.
+The Fabricator installer has your computer open `.fabricator` files with Fabricator. If Fabricator is already running, the file opens in it; with more than one Fabricator window open, in the one you opened first. If you've just installed Fabricator, it imports the file once you finish setup.
 
 **Import a project** also imports a .zip of a Rayfin project, as long as the project is at the top of the .zip or in the one folder at its top.
 
@@ -139,9 +139,18 @@ Each Fabricator window runs at most two project apps on this computer at once: t
 
 ## Work in more than one window
 
-On Windows, launch Fabricator again to open another independent window. For example, right-click its taskbar icon and select **Rayfin Fabricator**. Open a different project in each window to work on them side by side, with a separate chat and preview.
+On Windows, you can open more than one Fabricator window, each with its own project, chat and preview, to work on projects side by side.
 
-Opening a `.fabricator` or `.rayfin` file, or using an installed app's shortcut, still uses the file-opening handoff rather than opening another empty workbench.
+1. While Fabricator is open, launch it again. For example, right-click its taskbar icon and select **Rayfin Fabricator**.
+2. In the new window, open a project.
+
+A project is open in one window at a time. Opening it in another window shows "This project is open in another Fabricator window. Switch to that window to work on it." A window keeps the project it shows, and the one it showed before, whose app keeps running, until it opens a third project or closes. While another window has a project open, you can't remove the project or point it at another folder.
+
+The windows share your settings, accounts and projects. Opening a `.fabricator` or `.rayfin` file, or an installed app's shortcut, goes to the window you opened first, or to a new window if you closed that one.
+
+To install an update, close the other windows first. Until you do, **Restart & update** and **Update now** show "Close your other Fabricator windows to update."
+
+On macOS, Fabricator has one window. Opening it again brings that window to the front.
 
 ## Manage recent projects
 

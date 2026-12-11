@@ -1,9 +1,16 @@
 //! JSON-file persistence for app state — the Rust counterpart to
 //! `src/main/services/store.ts`. State lives in `studio.json` under the per-user
-//! data directory and is cached in memory after first read. Credentials are never
-//! persisted here (each CLI owns its own credential store).
+//! data directory and is cached in memory. Several Fabricator windows, each its
+//! own process, can share the file: each use of the store holds a lock file
+//! beside it and reads the file again when another window changed it, and each
+//! change replaces the file whole, so no window overwrites another's changes.
+//! Credentials are never persisted here (each CLI owns its own credential store).
 
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{Read, Seek, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime};
 
 use once_cell::sync::Lazy;
 use serde::Deserialize;
@@ -16,8 +23,23 @@ use crate::types::{
 };
 
 struct Cache {
+  /// The file this copy was read from, and is saved to.
+  path: PathBuf,
+  /// The file as this window last read or wrote it.
+  seen: Seen,
+  /// `persist` saved it since the store was last locked.
+  written: bool,
   state: ProjectsState,
   settings: AppSettings,
+}
+
+/// How a window tells that the store changed since it last read it: another
+/// window wrote a new generation into the lock file, or the file itself changed.
+#[derive(Clone, Debug, PartialEq)]
+struct Seen {
+  generation: Option<String>,
+  modified: Option<SystemTime>,
+  len: Option<u64>,
 }
 
 static CACHE: Lazy<Mutex<Option<Cache>>> = Lazy::new(|| Mutex::new(None));
@@ -98,36 +120,137 @@ fn state_from(parsed: RawStore) -> ProjectsState {
   state
 }
 
-fn load() -> Cache {
-  match std::fs::read_to_string(paths::store_file()) {
-    Ok(raw) => match serde_json::from_str::<RawStore>(&raw) {
-      Ok(mut parsed) => {
-        let settings = settings_from(parsed.settings.take());
-        Cache { state: state_from(parsed), settings }
+/// The store saved at `path`: the defaults when there's none yet, and `None`
+/// when it can't be read or parsed (another program may have it open).
+fn read(path: &Path) -> Option<(ProjectsState, AppSettings)> {
+  match std::fs::read_to_string(path) {
+    Ok(raw) => {
+      let mut parsed = serde_json::from_str::<RawStore>(&raw).ok()?;
+      let settings = settings_from(parsed.settings.take());
+      Some((state_from(parsed), settings))
+    }
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some((default_state(), default_settings())),
+    Err(_) => None,
+  }
+}
+
+impl Cache {
+  /// The first read of the store. One that can't be read starts from the defaults.
+  fn load(path: &Path, seen: Seen) -> Cache {
+    let (state, settings) = read(path).unwrap_or_else(|| (default_state(), default_settings()));
+    Cache { path: path.to_path_buf(), seen, written: false, state, settings }
+  }
+
+  /// Take in the store another window changed. The project open in this window
+  /// stays open, unless the other window removed it. A store that can't be read
+  /// for a moment keeps this copy, and is read again on the next use.
+  fn reload(&mut self, seen: Seen) {
+    let Some((mut state, settings)) = read(&self.path) else {
+      log::warn!("couldn't read the project store at {} again", self.path.display());
+      return;
+    };
+    let open = self.state.active_project_id.take();
+    state.active_project_id = open.filter(|id| state.projects.iter().any(|p| &p.id == id));
+    self.state = state;
+    self.settings = settings;
+    self.seen = seen;
+  }
+}
+
+/// How long a window waits for another to finish with the store before it
+/// goes ahead anyway, rather than freeze.
+const LOCK_WAIT: Duration = Duration::from_secs(10);
+
+/// The lock file beside the store, held while a window reads or changes it. Its
+/// content is the store's generation, which each change replaces. Without a
+/// lock file (it can't be created), windows only notice changes to the store
+/// itself.
+struct StoreLock(Option<File>);
+
+impl StoreLock {
+  fn take(store: &Path) -> StoreLock {
+    if let Some(dir) = store.parent() {
+      let _ = std::fs::create_dir_all(dir);
+    }
+    let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(store.with_extension("json.lock"));
+    let file = match file {
+      Ok(file) => file,
+      Err(e) => {
+        log::warn!("couldn't open the project store's lock file: {e}");
+        return StoreLock(None);
       }
-      Err(_) => Cache {
-        state: default_state(),
-        settings: default_settings(),
-      },
-    },
-    Err(_) => Cache {
-      state: default_state(),
-      settings: default_settings(),
-    },
+    };
+    let deadline = Instant::now() + LOCK_WAIT;
+    loop {
+      match file.try_lock() {
+        Ok(()) => return StoreLock(Some(file)),
+        Err(TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+        Err(e) => {
+          log::warn!("going ahead without the project store's lock: {e}");
+          return StoreLock(None);
+        }
+      }
+    }
+  }
+
+  fn generation(&mut self) -> Option<String> {
+    let file = self.0.as_mut()?;
+    let mut generation = String::new();
+    file.rewind().ok()?;
+    file.read_to_string(&mut generation).ok()?;
+    Some(generation)
+  }
+
+  /// Tell the other windows the store changed.
+  fn bump(&mut self) -> Option<String> {
+    let file = self.0.as_mut()?;
+    let generation = uuid::Uuid::new_v4().simple().to_string();
+    file.set_len(0).ok()?;
+    file.rewind().ok()?;
+    file.write_all(generation.as_bytes()).ok()?;
+    Some(generation)
+  }
+
+  fn seen(&mut self, store: &Path) -> Seen {
+    let meta = std::fs::metadata(store).ok();
+    Seen {
+      generation: self.generation(),
+      modified: meta.as_ref().and_then(|m| m.modified().ok()),
+      len: meta.map(|m| m.len()),
+    }
   }
 }
 
 fn with_cache<R>(f: impl FnOnce(&mut Cache) -> R) -> R {
-  let mut guard = CACHE.lock().unwrap();
-  if guard.is_none() {
-    *guard = Some(load());
-  }
-  f(guard.as_mut().unwrap())
+  with_store(&CACHE, &paths::store_file(), f)
 }
 
-/// Write the current cache to disk as `{ ...state, settings }`.
-fn persist(cache: &Cache) {
-  let _ = paths::ensure_data_dir();
+/// Run `f` on `slot`, this window's copy of the store at `path`, holding the
+/// store's lock, after reading the store again if another window changed it.
+fn with_store<R>(slot: &Mutex<Option<Cache>>, path: &Path, f: impl FnOnce(&mut Cache) -> R) -> R {
+  let mut guard = slot.lock().unwrap();
+  let mut lock = StoreLock::take(path);
+  let seen = lock.seen(path);
+  match guard.as_mut() {
+    Some(cache) if cache.path == path => {
+      if cache.seen != seen {
+        cache.reload(seen);
+      }
+    }
+    _ => *guard = Some(Cache::load(path, seen)),
+  }
+  let cache = guard.as_mut().unwrap();
+  let out = f(cache);
+  if std::mem::take(&mut cache.written) {
+    let generation = lock.bump();
+    cache.seen = Seen { generation, ..lock.seen(path) };
+  }
+  out
+}
+
+/// Save the cache as `{ ...state, settings }`, replacing the file whole so a
+/// window never reads half of it.
+fn persist(cache: &mut Cache) {
   let mut value = match serde_json::to_value(&cache.state) {
     Ok(v) => v,
     Err(_) => return,
@@ -138,13 +261,31 @@ fn persist(cache: &Cache) {
     }
   }
   match serde_json::to_string_pretty(&value) {
-    Ok(text) => {
-      if let Err(e) = std::fs::write(paths::store_file(), text) {
-        log::error!("failed to persist project store to {}: {e}", paths::store_file().display());
-      }
-    }
+    Ok(text) => match replace_file(&cache.path, &text) {
+      Ok(()) => cache.written = true,
+      Err(e) => log::error!("failed to persist project store to {}: {e}", cache.path.display()),
+    },
     Err(e) => log::error!("failed to serialize project store: {e}"),
   }
+}
+
+/// Write `path` through a temporary file beside it. Antivirus or a backup tool
+/// can hold the file for a moment; if it keeps it, the file is written in place.
+fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+  if let Some(dir) = path.parent() {
+    std::fs::create_dir_all(dir)?;
+  }
+  let tmp = path.with_extension("json.tmp");
+  std::fs::write(&tmp, text)?;
+  for attempt in 0..4 {
+    match std::fs::rename(&tmp, path) {
+      Ok(()) => return Ok(()),
+      Err(_) if attempt < 3 => std::thread::sleep(Duration::from_millis(25)),
+      Err(_) => break,
+    }
+  }
+  let _ = std::fs::remove_file(&tmp);
+  std::fs::write(path, text)
 }
 
 pub fn get_state() -> ProjectsState {
@@ -486,6 +627,138 @@ pub fn active_project() -> Option<StudioProject> {
 mod tests {
   use super::*;
 
+  /// A folder for a test's store, removed afterwards even when the test fails.
+  struct Folder(PathBuf);
+
+  impl Folder {
+    fn new() -> Folder {
+      let dir = std::env::temp_dir().join(format!("fab-store-{}", uuid::Uuid::new_v4()));
+      std::fs::create_dir_all(&dir).unwrap();
+      Folder(dir)
+    }
+
+    fn store(&self) -> PathBuf {
+      self.0.join("studio.json")
+    }
+  }
+
+  impl Drop for Folder {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
+  /// A Fabricator window's copy of the store.
+  fn window() -> Mutex<Option<Cache>> {
+    Mutex::new(None)
+  }
+
+  fn project(id: &str) -> StudioProject {
+    serde_json::from_value(serde_json::json!({
+      "id": id, "name": id, "path": format!("C:/x/{id}"), "addedAt": "2026-01-01T00:00:00.000Z"
+    }))
+    .unwrap()
+  }
+
+  fn ids(cache: &Cache) -> Vec<String> {
+    cache.state.projects.iter().map(|p| p.id.clone()).collect()
+  }
+
+  #[test]
+  fn windows_sharing_the_store_keep_each_others_changes() {
+    let folder = Folder::new();
+    let path = folder.store();
+    let (a, b) = (window(), window());
+    with_store(&a, &path, |c| {
+      c.state.projects.push(project("old"));
+      persist(c)
+    });
+    assert_eq!(with_store(&b, &path, |c| ids(c)), ["old"]);
+    // B adds a project, then A, which read the store before that, changes a setting.
+    with_store(&b, &path, |c| {
+      c.state.projects.insert(0, project("new"));
+      persist(c)
+    });
+    with_store(&a, &path, |c| {
+      c.settings.theme = "dark".into();
+      persist(c)
+    });
+    let (state, settings) = read(&path).unwrap();
+    assert_eq!(state.projects.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["new", "old"]);
+    assert_eq!(settings.theme, "dark");
+    assert_eq!(with_store(&b, &path, |c| c.settings.theme.clone()), "dark");
+  }
+
+  #[test]
+  fn a_change_that_leaves_the_file_looking_the_same_is_still_seen() {
+    // Another window can save in the same clock tick, at the same length.
+    let folder = Folder::new();
+    let path = folder.store();
+    let (a, b) = (window(), window());
+    with_store(&a, &path, |c| {
+      c.settings.theme = "dark".into();
+      persist(c)
+    });
+    let written = std::fs::metadata(&path).unwrap().modified().unwrap();
+    with_store(&b, &path, |c| {
+      c.settings.theme = "lite".into();
+      persist(c)
+    });
+    File::options().write(true).open(&path).unwrap().set_modified(written).unwrap();
+    assert_eq!(with_store(&a, &path, |c| c.settings.theme.clone()), "lite");
+  }
+
+  #[test]
+  fn a_window_keeps_its_open_project_when_another_saves() {
+    let folder = Folder::new();
+    let path = folder.store();
+    let (a, b) = (window(), window());
+    with_store(&a, &path, |c| {
+      c.state.projects = vec![project("p1"), project("p2")];
+      c.state.active_project_id = Some("p1".into());
+      persist(c)
+    });
+    with_store(&b, &path, |c| {
+      c.state.active_project_id = Some("p2".into());
+      persist(c)
+    });
+    assert_eq!(with_store(&a, &path, |c| c.state.active_project_id.clone()).as_deref(), Some("p1"));
+    // A project another window removed isn't open anymore.
+    with_store(&b, &path, |c| {
+      c.state.projects.retain(|p| p.id != "p1");
+      persist(c)
+    });
+    assert_eq!(with_store(&a, &path, |c| c.state.active_project_id.clone()), None);
+  }
+
+  #[test]
+  fn a_store_that_cant_be_read_for_a_moment_doesnt_empty_a_window() {
+    let folder = Folder::new();
+    let path = folder.store();
+    let a = window();
+    with_store(&a, &path, |c| {
+      c.state.projects.push(project("p1"));
+      persist(c)
+    });
+    std::fs::write(&path, "{ \"projects\": [ half a sto").unwrap();
+    assert_eq!(with_store(&a, &path, |c| ids(c)), ["p1"]);
+    // Its next change saves the projects again.
+    with_store(&a, &path, |c| {
+      c.settings.theme = "dark".into();
+      persist(c)
+    });
+    assert_eq!(read(&path).unwrap().0.projects.len(), 1);
+  }
+
+  #[test]
+  fn other_windows_wait_while_one_uses_the_store() {
+    let folder = Folder::new();
+    let path = folder.store();
+    with_store(&window(), &path, |_| {
+      let other = File::options().read(true).write(true).open(path.with_extension("json.lock")).unwrap();
+      assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
+    });
+  }
   #[test]
   fn new_project_locations_are_remembered_newest_first_once_each() {
     let recent = (1..=5).fold(vec![], |list, n| with_recent(list, &format!("/work/apps/{n}")));
