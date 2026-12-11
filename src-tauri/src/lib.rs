@@ -275,6 +275,10 @@ pub fn run() {
       // in its status, so Help can see them (see commands::help::local_journal).
       commands::help::watch_local_backends(app.handle());
 
+      // Start running local backends again when the Azure CLI's account
+      // changes, so the app signs in, and reaches data, as the new account.
+      services::local_backend::watch_azure_account(app.handle());
+
       // Housekeeping nothing needs during startup runs off the main thread, so
       // the window and the first commands aren't kept waiting on the disk:
       //   - materialize Fabricator's product-scoped agent skills/instructions
@@ -305,6 +309,7 @@ pub fn run() {
           }
         }
         services::new_project_cache::clean_up();
+        services::exec::clean_up();
         services::apps::clean_up();
         commands::security::clean_up();
       });
@@ -343,6 +348,27 @@ pub fn run() {
       commands::mcp::mcp_save,
       commands::mcp::mcp_remove,
       commands::mcp::mcp_check,
+      // tools made with Copilot (experiment)
+      commands::tool_maker::tool_maker_make,
+      commands::tool_maker::tool_maker_change,
+      commands::tool_maker::tool_maker_cancel,
+      commands::tool_maker::tool_maker_code,
+      commands::tool_maker::tool_maker_undo,
+      commands::tool_maker::tool_maker_reveal,
+      commands::tool_maker::tool_maker_specs,
+      commands::tool_maker::tool_maker_try,
+      commands::tool_maker::tool_maker_export,
+      commands::tool_maker::tool_maker_pick_import,
+      commands::tool_maker::tool_maker_import,
+      // training data (experiment)
+      commands::training::training_summary,
+      commands::training::training_ratings,
+      commands::training::training_rate,
+      commands::training::training_backfill,
+      commands::training::training_backfill_cancel,
+      commands::training::training_export,
+      commands::training::training_delete_all,
+      commands::training::training_open_folder,
       // doctor
       commands::doctor::doctor_check,
       commands::doctor::doctor_install,
@@ -471,6 +497,7 @@ pub fn run() {
       commands::projects::projects_thumbnail_save,
       commands::projects::projects_thumbnails,
       commands::projects::projects_rename,
+      commands::projects::projects_relocate,
       commands::projects::projects_set_workspace,
       commands::projects::projects_set_preview_mode,
       commands::projects::projects_remove,
@@ -564,6 +591,9 @@ pub fn run() {
       commands::chat::chat_reset,
       commands::chat::chat_resolve_plan,
       commands::chat::chat_resolve_question,
+      commands::chat::chat_resolve_supporting_review,
+      commands::chat::chat_supporting_allowed,
+      commands::chat::chat_allow_supporting,
       commands::chat::chat_export_plan,
       commands::chat::chat_pick_paths,
       commands::chat::chat_inspect_paths,
@@ -575,6 +605,13 @@ pub fn run() {
       commands::chat::chat_auto_tiers,
       commands::chat::chat_usage,
       commands::chat::chat_quota,
+      // supporting items
+      commands::supporting_items::supporting_items_list,
+      commands::supporting_items::supporting_items_workspaces,
+      commands::supporting_items::supporting_items_schema,
+      commands::supporting_items::supporting_items_fabric,
+      commands::supporting_items::supporting_items_delete,
+      commands::supporting_items::supporting_items_delete_all,
       // suggestions
       commands::suggest::chat_suggest,
       commands::suggest::chat_suggest_cancel,

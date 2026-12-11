@@ -55,7 +55,10 @@
     "enterCommand": "Gib den Befehl ein, der den Server startet, z. B. npx.",
     "commandLineBreaks": "Der Befehl darf keine Zeilenumbrüche enthalten.",
     "valuesUnsupported": "Fabricator kann die Werte von Umgebungsvariablen oder Headern auf diesem Betriebssystem noch nicht sicher speichern.",
-    "valuesNotSaved": "Die Werte des Servers konnten nicht gespeichert werden ({{error}})."
+    "valuesNotSaved": "Die Werte des Servers konnten nicht gespeichert werden ({{error}}).",
+    "noSuchProvider": "{{provider}} ist kein Modellanbieter, dessen Schlüssel eine Umgebungsvariable erhalten kann.",
+    "noProviderKey": "{{name}} erhält deinen {{provider}}-Schlüssel, aber du hast keinen gespeichert. Füge ihn zuerst unter „Konten“ → „Modellanbieter“ hinzu.",
+    "providerKeyGone": "Dein {{provider}}-Schlüssel ist nicht mehr unter „Konten“ → „Modellanbieter“ vorhanden. Füge ihn dort erneut hinzu, oder gib der Variablen einen eigenen Wert."
   },
   "keychain": {
     "keyUnreadable": "Der gespeicherte Schlüssel konnte nicht gelesen werden. Füge ihn erneut hinzu.",
@@ -109,6 +112,12 @@
     "badServerUrl": "Gib die Adresse des Servers ein, z. B. http://localhost:1234/v1.",
     "noOllamaModels": "Keines der Modelle in Ollama kann Tools aufrufen, was Fabricator benötigt. Lade eines herunter, das es kann, z. B. gpt-oss oder qwen3, und versuche es dann erneut.",
     "noServerModels": "Der Server hat keine Modelle aufgelistet. Prüfe seine Adresse, und versuche es dann erneut.",
+    "gatewayUnreachable": "Unter {{url}} hat nichts geantwortet. Prüfe die Adresse des Gateways und dein Netzwerk oder VPN, und versuche es dann erneut.",
+    "badGatewayUrl": "Gib die Adresse des Gateways ein, z. B. https://llm.contoso.com/v1.",
+    "noGatewayModels": "Das Gateway hat keine Modelle aufgelistet. Prüfe seine Adresse und API, oder gib die IDs der Modelle ein, die es bereitstellt, und versuche es dann erneut.",
+    "badKeyHeader": "Der API-Schlüssel kann nicht in einem Header namens {{header}} gesendet werden. Gib einen Headernamen wie Authorization, x-api-key oder api-key ein.",
+    "gatewayKeyAgain": "Füge den API-Schlüssel erneut ein. Fabricator sendet einen gespeicherten Schlüssel nur an das Gateway, für das er gespeichert wurde.",
+    "redirected": "{{name}} hat Fabricator an eine andere Adresse weitergeleitet. Dorthin sendet Fabricator deinen Schlüssel nicht. Prüfe die Adresse, und versuche es dann erneut.",
     "connectFirst": "{{name}} ist nicht eingerichtet. Richte es unter „Konten“ ein, oder wähle ein anderes Modell.",
     "failure": {
       "keyRejected": "{{provider}} hat deinen API-Schlüssel nicht akzeptiert. Ersetze ihn unter „Konten“, oder wähle ein anderes Modell.",
@@ -122,7 +131,8 @@
       "contextOutgrown": "Diese Unterhaltung ist länger geworden als die Kontextlänge, die {{provider}} für {{model}} verwendet. Stelle in den Einstellungen von {{provider}} die Kontextlänge auf 64k oder mehr ein. Versuche es dann erneut, oder wähle ein anderes Modell."
     },
     "names": {
-      "custom": "OpenAI-kompatibler Server"
+      "custom": "OpenAI-kompatibler Server",
+      "gateway": "LLM-Gateway"
     },
     "models": {
       "anthropic": "Claude-Modelle",
@@ -130,6 +140,7 @@
       "xai": "Grok-Modelle",
       "google": "Gemini- und Gemma-Modelle",
       "openrouter": "Modelle vieler Anbieter mit einem Schlüssel",
+      "gateway": "Modelle aus dem LLM-Gateway deiner Organisation, z. B. LiteLLM, Portkey oder Azure API Management, über eine OpenAI- oder Anthropic-kompatible API",
       "ollama": "Offene Modelle, die auf diesem Computer laufen",
       "custom": "Modelle aus LM Studio, vLLM, LiteLLM oder einem anderen Server mit OpenAI-kompatibler API"
     }
@@ -198,6 +209,7 @@
     "andMore_one": "{{names}} und {{count}} weiteres",
     "andMore_other": "{{names}} und {{count}} weitere",
     "legacyPeers": "npm konnte die Peer-Abhängigkeiten der Pakete nicht auflösen; neuer Versuch mit --legacy-peer-deps...",
+    "registryDownloads": "Deine npm-Registry stellt ihre Pakete über {{host}} bereit, und npm hat es abgelehnt, sie von dort herunterzuladen (npm-Einstellung allow-remote); neuer Versuch über die Registry mit replace-registry-host={{prefix}}... Damit das auch für npm außerhalb von Fabricator gilt, führe aus: npm config set replace-registry-host {{prefix}}",
     "ciRejected": "npm ci wurde abgelehnt; neuer Versuch mit npm install...",
     "noPackageJson": "Dieses Rayfin-Projekt hat keine package.json, daher können seine Abhängigkeiten nicht installiert werden.",
     "npmMissing": "npm wurde im PATH nicht gefunden. Installiere Node.js (enthält npm), und versuche es dann erneut.",
@@ -335,6 +347,7 @@
     "seedReplaceFailedHint": "Schließe alle Programme, die Dateien daraus geöffnet haben, und speichere dann erneut.",
     "startingCommand": "{{command}} wird gestartet",
     "restartingForChange": "Das lokale Back-End wird neu gestartet, um die Änderung zu übernehmen.",
+    "azureAccountChanged": "Das Konto der Azure CLI hat sich geändert. Das lokale Back-End wird neu gestartet, damit sich die App mit dem neuen Konto anmeldet und damit auf Daten zugreift.",
     "stopTimedOut": "Das lokale Back-End wurde nicht rechtzeitig beendet, deshalb hat Fabricator es zwangsweise beendet.",
     "badAddress": "Die Back-End-Adresse {{address}} ist ungültig: {{error}}",
     "remoteAddress": "Die Back-End-Adresse {{address}} befindet sich nicht auf diesem Computer.",
@@ -439,6 +452,7 @@
     "busyTeam": "Fabricator speichert oder veröffentlicht gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busySecrets": "Fabricator aktualisiert gerade die Geheimnisse dieser App. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busyExport": "Fabricator exportiert gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
+    "busyRelocate": "Fabricator ändert gerade den Ordner dieses Projekts. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "unavailable": "Die Sperre für Projektänderungen ist nicht verfügbar."
   },
   "quickLook": {
@@ -484,5 +498,54 @@
   "rayfinSdk": {
     "readFailed": "{{path}} konnte nicht gelesen werden: {{error}}",
     "updateFailed": "{{path}} konnte nicht aktualisiert werden: {{error}}"
+  },
+  "supportingItems": {
+    "signInQuestion": "Fabricator ändert unterstützende Elemente als dein Fabric-Konto, mit dem du veröffentlichst, und dafür musst du dich erneut anmelden.",
+    "signIn": "Bei Fabric anmelden",
+    "purgeQuestion": "Wenn du diese Änderung auf {{name}} anwendest, werden seine geladenen Daten verworfen. Es bleibt leer, bis es aktualisiert wird. Trotzdem anwenden?",
+    "purgeApply": "Anwenden und Daten verwerfen",
+    "purgeKeep": "Nicht anwenden",
+    "keptData": "Nicht angewendet: Du hast seine Daten behalten.",
+    "noWorkspace": "Es wurde kein Arbeitsbereich ausgewählt, daher wurde nichts geändert.",
+    "nameTaken": "Der Arbeitsbereich {{workspace}} hat bereits ein Element namens {{name}}, das diese App nicht erstellt hat, daher wurde nichts geändert.",
+    "following": "Die noch laufende Aktualisierung von {{name}} wird geprüft…",
+    "refreshCancelled": "Die Aktualisierung wurde in Fabric abgebrochen.",
+    "turnOn": "Einschalten und weitermachen",
+    "turnOnQuestion": "Copilot möchte Fabric-Elemente für diese App erstellen, etwa ein semantisches Modell oder ein Lakehouse für ihre Daten. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
+    "turnOnQuestionFor": "Copilot möchte Fabric-Elemente wie ein semantisches Modell oder ein Lakehouse erstellen, für {{reason}}. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
+    "firstRefreshFailed": "Es ist in Fabric, aber die erste Aktualisierung, die die Tabellen des Lakehouse liest, hat nicht funktioniert: {{error}}"
+  },
+  "toolMaker": {
+    "noNode": "Fabricator braucht Node.js, um die Tools auszuführen, die du erstellst, und es ist auf diesem Computer nicht vorhanden. Installiere es, und versuche es dann erneut.",
+    "cantStart": "Fabricator konnte Node.js nicht starten ({{error}}).",
+    "stopped": "Das Tool wurde ohne Angabe von Gründen beendet.",
+    "stoppedWith": "Das Tool wurde beendet: {{output}}",
+    "slow": "Das Tool braucht zu lange für eine Antwort.",
+    "cancelled": "Angehalten.",
+    "answered": "Das Tool hat mit einem Fehler geantwortet: {{error}}",
+    "cantSave": "Das Tool konnte nicht gespeichert werden ({{error}}).",
+    "cantRead": "Das Tool konnte nicht gelesen werden ({{error}}).",
+    "gone": "Dieses Tool ist nicht mehr in Fabricator vorhanden.",
+    "describe": "Beschreibe, was das Tool tun soll.",
+    "requestTooLong": "Beschreibe es in höchstens {{max}} Zeichen.",
+    "didntWork": "Copilot konnte kein Tool erstellen, das startet. {{error}}",
+    "notSaved": "Copilot ist fertig, ohne das Tool zu erstellen. Versuche es erneut, oder beschreibe es genauer.",
+    "didntStart": "Das Tool ist nicht gestartet und wurde daher nicht hinzugefügt. {{error}}",
+    "pictureLeftOut": "Ein Bild wurde weggelassen: Es ist zu groß, oder es ist kein PNG, JPEG, GIF oder WebP.",
+    "badArguments": "Gib die Argumente des Tools als JSON-Objekt an.",
+    "notATool": "Diese Datei ist kein Tool, das aus Fabricator geteilt wurde.",
+    "newerTool": "Dieses Tool wurde aus einer neueren Version von Fabricator geteilt. Aktualisiere Fabricator, und füge es dann erneut hinzu.",
+    "defaultName": "Tool",
+    "notSavedSaid": "Copilot ist fertig, ohne das Tool zu erstellen. Copilot schrieb: {{said}}",
+    "fileChanged": "Die Datei hat sich geändert, nachdem du sie geprüft hast. Füge das geteilte Tool erneut hinzu, um es in seiner jetzigen Form zu prüfen.",
+    "nothingToUndo": "Es gibt keine Änderung, die sich rückgängig machen lässt."
+  },
+  "training": {
+    "folderMissing": "Fabricator hat {{folder}} nicht gefunden. Wähle einen anderen Ordner für die Trainingsdaten aus.",
+    "writeFailed": "Fabricator konnte die Trainingsdaten nicht schreiben ({{error}}).",
+    "saveFailed": "Fabricator konnte die Trainingsdaten nicht speichern ({{error}}).",
+    "busy": "Fabricator fügt bereits frühere Chats hinzu.",
+    "exportBusy": "Fabricator exportiert bereits einen Datensatz.",
+    "openFailed": "Fabricator konnte den Ordner mit den Trainingsdaten nicht öffnen ({{error}})."
   }
 }

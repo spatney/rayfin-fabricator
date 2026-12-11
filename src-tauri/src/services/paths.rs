@@ -103,6 +103,12 @@ pub fn chats_dir() -> PathBuf {
   data_dir().join("chats")
 }
 
+/// Where the Collect training data experiment keeps recorded chat turns (see
+/// `services::training::store`). Created when the first turn is recorded.
+pub fn training_dir() -> PathBuf {
+  data_dir().join("training-data")
+}
+
 /// Directory holding saved Advisor reports (one JSON file per project).
 pub fn advisor_dir() -> PathBuf {
   let d = data_dir().join("advisor");
@@ -163,6 +169,12 @@ pub fn store_file() -> PathBuf {
   data_dir().join("studio.json")
 }
 
+/// Where the tools the user makes with Copilot live, one folder each, with
+/// the user's other settings (see `tool_maker`).
+pub fn tools_dir() -> PathBuf {
+  data_dir().join("tools")
+}
+
 /// Where apps installed from `.rayfin` files live, with their packages and
 /// data: on this computer only (`%LOCALAPPDATA%\com.rayfin.fabricator\apps`,
 /// `~/Library/Application Support/com.rayfin.fabricator/apps`), never in the
@@ -181,6 +193,13 @@ pub fn apps_dir() -> PathBuf {
 /// the check ends. On this computer only, beside the other caches.
 pub fn package_checks_dir() -> PathBuf {
   cache_dir().join("checks")
+}
+
+/// Fabricator's notes of the npm installs it started and hasn't seen end, one
+/// file per folder they install in (see `exec::earlier_install_cut_off`). On
+/// this computer only, beside the other caches.
+pub fn npm_installs_dir() -> PathBuf {
+  cache_dir().join("npm-installs")
 }
 
 /// Storage left behind by the retired Design Studio experiment (drafts,

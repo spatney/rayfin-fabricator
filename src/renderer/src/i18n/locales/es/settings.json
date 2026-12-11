@@ -28,6 +28,11 @@
       "desc": "Lo que Copilot sigue en cada aplicación que creas, como “Usa el tema del sistema de forma predeterminada”.",
       "action": "Editar instrucciones"
     },
+    "trainingData": {
+      "title": "Datos de entrenamiento",
+      "desc": "Los turnos de chat grabados para ajustar un modelo más pequeño. Agrega chats anteriores, exporta un conjunto de datos o elimínalos.",
+      "action": "Administrar datos de entrenamiento"
+    },
     "setup": {
       "title": "Configuración inicial",
       "desc": "Comprueba las herramientas que necesita Fabricator e instala las que falten, como la CLI de GitHub.",
@@ -90,6 +95,14 @@
     "workIq": {
       "title": "Work IQ",
       "desc": "Agrega Work IQ a los complementos del chat. Si lo activas en un chat, el chat puede consultar tu correo, tus reuniones, tus archivos, tus mensajes de Teams y a las personas de Microsoft 365 con Work IQ de Microsoft, y usar lo que encuentre mientras crea. Solo lectura. Inicias sesión con tu cuenta profesional en el explorador. Requiere una licencia de Microsoft 365 Copilot y la aprobación de tu organización."
+    },
+    "customTools": {
+      "title": "Crear herramientas con Copilot",
+      "desc": "En Servidores MCP, describe una herramienta y Copilot la escribe como un servidor MCP que se ejecuta en este dispositivo, como una que crea imágenes con tu clave de OpenAI. Puedes probarla, cambiarla, leer su código y compartirla como un archivo."
+    },
+    "trainingData": {
+      "title": "Recopilar datos de entrenamiento",
+      "desc": "Graba cada turno de chat, con tu valoración, para exportar un conjunto de datos con el que ajustar un modelo más pequeño, como Gemma 4, con el trabajo de modelos más capaces. Lo grabado se queda en este dispositivo hasta que lo exportes."
     }
   },
   "about": {

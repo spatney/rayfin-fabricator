@@ -417,6 +417,8 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
       'google',
       'xai',
       'openrouter',
+      'llm gateway',
+      'litellm',
       'ollama',
       'local models'
     ],

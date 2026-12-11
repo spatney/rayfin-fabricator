@@ -24,7 +24,9 @@ import {
   type CopilotAuthStatus,
   type DirListing,
   type ExperimentFlags,
-  type StudioProject
+  type StudioProject,
+  type SupportingReviewItem,
+  type SupportingWorkspace
 } from '@shared/ipc'
 import { isCopilotAuthError } from '../copilotAuth'
 import { openDocs } from '../docsLinks'
@@ -47,6 +49,7 @@ import { splitMentions } from './MentionText'
 import { ExpandIcon, CollapseIcon, CloseIcon, StopIcon, ImageIcon, Codicon, PenIcon } from './icons'
 import ConnectDataModal from './ConnectDataModal'
 import ConfirmModal from './ConfirmModal'
+import SupportingModelDialog from './supporting/SupportingModelDialog'
 import { MarkdownLinksContext, type MarkdownLinks } from './Markdown'
 import {
   buildRecoveredPlanPrompt,
@@ -58,8 +61,9 @@ import type { OutboundPrompt, UIChatMessage } from './chat/types'
 import { suggestionsFor, useGeneratedSuggestions } from './chat/suggestions'
 import { SendIcon } from './chat/icons'
 import { AddMenu, PluginsMenu } from './chat/ComposerMenus'
+import { composerActionsClass, useComposerFit } from './chat/composerFit'
 import { UsageMeter } from './chat/UsageMeter'
-import { offeredPlugins } from './chat/plugins'
+import { offeredPlugins, offersSupportingItems } from './chat/plugins'
 import { useMcpServers } from '../mcpServers'
 import { ModelPicker } from './models/ModelPicker'
 import { selectionArgs, selectionOf, type ModelSelection } from '../modelSelection'
@@ -85,6 +89,7 @@ import {
 } from './chat/mentions'
 import { createFileResolver } from './chat/paths'
 import { MessageRow } from './chat/MessageRow'
+import { useTrainingRatings } from './chat/trainingRatings'
 import { tryAgainPrompt } from './chat/prompts'
 import { PickTray } from '../pick/PickTray'
 import type { PickedElement, PickTurn } from '../pick/useTouchUp'
@@ -226,6 +231,8 @@ interface Props {
   experiments?: ExperimentFlags
   /** Open the MCP servers dialog, adding a server when `add` is set. */
   onManageMcpServers?: (add: boolean) => void
+  /** Open the MCP servers dialog on making a tool with Copilot (its experiment is on). */
+  onMakeTool?: () => void
 }
 
 export default function ChatPanel({
@@ -268,7 +275,8 @@ export default function ChatPanel({
   recentWorkspaces,
   banner,
   experiments,
-  onManageMcpServers
+  onManageMcpServers,
+  onMakeTool
 }: Props): JSX.Element {
   const { t } = useTranslation('chat')
   // The composer draft is seeded from — and mirrored back to — the parent so a
@@ -290,6 +298,8 @@ export default function ChatPanel({
     onDraftChangeRef.current?.(value)
   }, [])
   const [sending, setSending] = useState(false)
+  // Collect training data (an experiment): the turns recorded here, and their ratings.
+  const training = useTrainingRatings(project.id, Boolean(experiments?.trainingData), sending)
   /** A message's picks are being composed (guards double sends). */
   const pickBuildRef = useRef(false)
   const [pickSending, setPickSending] = useState(false)
@@ -330,6 +340,10 @@ export default function ChatPanel({
       : undefined
   const imagesBlocked = Boolean(imageNote) && (attachments?.length ?? 0) > 0
   const [planBusyId, setPlanBusyId] = useState<string | null>(null)
+  /** The supporting items card whose answer is on its way. */
+  const [supportingBusyId, setSupportingBusyId] = useState<string | null>(null)
+  /** The supporting item whose model is open for review. */
+  const [supportingModel, setSupportingModel] = useState<SupportingReviewItem | null>(null)
   const [confirmNewChat, setConfirmNewChat] = useState(false)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -349,6 +363,8 @@ export default function ChatPanel({
   changePlanContentRef.current = changePlanContent
   const answerPlanQuestionRef = useRef(answerPlanQuestion)
   answerPlanQuestionRef.current = answerPlanQuestion
+  const resolveSupportingRef = useRef(resolveSupporting)
+  resolveSupportingRef.current = resolveSupporting
   const resumePlanRef = useRef(resumePlan)
   resumePlanRef.current = resumePlan
   const exportPlanRef = useRef(exportPlan)
@@ -368,6 +384,20 @@ export default function ChatPanel({
   const onAnswerPlanQuestion = useCallback(
     (msgId: string, requestId: string, answer: string, wasFreeform: boolean) =>
       void answerPlanQuestionRef.current(msgId, requestId, answer, wasFreeform),
+    []
+  )
+  const onResolveSupporting = useCallback(
+    (
+      msgId: string,
+      requestId: string,
+      approve: boolean,
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
+    ) => void resolveSupportingRef.current(msgId, requestId, approve, workspace, allowAll),
+    []
+  )
+  const onViewSupportingModel = useCallback(
+    (item: SupportingReviewItem) => setSupportingModel(item),
     []
   )
   const onResumePlan = useCallback(
@@ -413,6 +443,9 @@ export default function ChatPanel({
   const sizerRef = useRef<HTMLDivElement>(null)
   const revealRaf = useRef<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  /** The composer's bottom row: what fits in it beside the model's whole name. */
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const actionsFit = useComposerFit(actionsRef)
   const [attaching, setAttaching] = useState(false)
   /** The Add Fabric data picker, open on one kind of data or on every kind. */
   const [connect, setConnect] = useState<{ kind?: DataKind } | null>(null)
@@ -601,6 +634,32 @@ export default function ChatPanel({
     window.api.chat.setPlugin(project.id, plugin, on).then(
       () => onOptionsChanged?.(),
       () => setPlugins(turn(!on))
+    )
+  }
+
+  // Whether this chat changes supporting items without asking, for the rest of
+  // the session. Best effort: until it's known, the chat asks first.
+  const [supportingAllowed, setSupportingAllowed] = useState(false)
+  useEffect(() => {
+    let alive = true
+    setSupportingAllowed(false)
+    void Promise.resolve()
+      .then(() => window.api.chat.supportingAllowed(project.id))
+      .then(
+        (allowed) => {
+          if (alive) setSupportingAllowed(allowed)
+        },
+        () => undefined
+      )
+    return () => {
+      alive = false
+    }
+  }, [project.id])
+  function allowSupporting(allowed: boolean): void {
+    setSupportingAllowed(allowed)
+    window.api.chat.allowSupporting(project.id, allowed).then(
+      (now) => setSupportingAllowed(now),
+      () => setSupportingAllowed(!allowed)
     )
   }
 
@@ -1358,6 +1417,37 @@ export default function ChatPanel({
     }
   }
 
+  /** Answer a supporting items card: the tool waiting on it updates the card from there. */
+  async function resolveSupporting(
+    msgId: string,
+    requestId: string,
+    approve: boolean,
+    workspace?: SupportingWorkspace,
+    allowAll?: boolean
+  ): Promise<void> {
+    if (supportingBusyId) return
+    setSupportingBusyId(requestId)
+    const setError = (error?: { id: string; text: string }): void =>
+      onChange((prev) =>
+        prev.map((item) => (item.id === msgId ? { ...item, supportingError: error } : item))
+      )
+    try {
+      await window.api.chat.resolveSupportingReview(
+        project.id,
+        requestId,
+        approve,
+        workspace,
+        allowAll
+      )
+      setError(undefined)
+      if (approve && allowAll) setSupportingAllowed(true)
+    } catch (err) {
+      setError({ id: requestId, text: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setSupportingBusyId(null)
+    }
+  }
+
   async function resumePlan(
     msgId: string,
     kind: 'review' | 'execute' | 'revise',
@@ -1433,6 +1523,8 @@ export default function ChatPanel({
   async function newChat(): Promise<void> {
     setConfirmNewChat(false)
     await window.api.chat.reset(project.id)
+    // A new chat asks before changing supporting items again.
+    setSupportingAllowed(false)
     onChange(() => [])
     onClearHistory?.()
   }
@@ -1740,12 +1832,23 @@ export default function ChatPanel({
             onTryAgain={onTryAgain}
             planBusy={m.plan?.id === planBusyId}
             questionBusy={planBusyId === m.id}
+            supportingBusyId={
+              supportingBusyId && m.supportingReviews?.some((r) => r.id === supportingBusyId)
+                ? supportingBusyId
+                : null
+            }
             onChangePlanContent={onChangePlanContent}
             onResolvePlan={onResolvePlan}
             onAnswerPlanQuestion={onAnswerPlanQuestion}
+            onResolveSupporting={onResolveSupporting}
+            onViewSupportingModel={onViewSupportingModel}
             onResumePlan={onResumePlan}
             onExportPlan={onExportPlan}
             onOpenMention={onOpenMention}
+            trainingRating={
+              m.role === 'assistant' && m.turnId ? training.ratings[m.turnId] : undefined
+            }
+            onRate={training.rate}
           />
         )
       }),
@@ -1755,15 +1858,20 @@ export default function ChatPanel({
       project.name,
       project.path,
       planBusyId,
+      supportingBusyId,
       onRetry,
       onResume,
       onTryAgain,
       onChangePlanContent,
       onResolvePlan,
       onAnswerPlanQuestion,
+      onResolveSupporting,
+      onViewSupportingModel,
       onResumePlan,
       onExportPlan,
-      onOpenMention
+      onOpenMention,
+      training.ratings,
+      training.rate
     ]
   )
 
@@ -2018,7 +2126,7 @@ export default function ChatPanel({
               onFocus={revealCaretSoon}
             />
           </div>
-          <div className="composer-actions">
+          <div ref={actionsRef} className={composerActionsClass(actionsFit)}>
             <div className="composer-left">
               <AddMenu
                 attaching={attaching}
@@ -2031,10 +2139,15 @@ export default function ChatPanel({
                 plugins={offeredPlugins(experiments)}
                 servers={mcpServers}
                 on={plugins}
+                supportingItems={offersSupportingItems(Boolean(project.team))}
+                supportingAllowed={supportingAllowed}
+                onAllowSupporting={allowSupporting}
                 disabled={sending}
                 onToggle={togglePlugin}
                 onManageServers={onManageMcpServers}
+                onMakeTool={onMakeTool}
                 onLearnMore={() => openDocs('plugins')}
+                compact={!actionsFit.names}
               />
               <ModelPicker
                 value={selection}
@@ -2152,6 +2265,15 @@ export default function ChatPanel({
           confirmLabel={t('panel.newChat')}
           onConfirm={() => void newChat()}
           onCancel={() => setConfirmNewChat(false)}
+        />
+      )}
+      {supportingModel && (
+        <SupportingModelDialog
+          projectId={project.id}
+          name={supportingModel.name}
+          folder={supportingModel.folder}
+          summary={supportingModel.summary}
+          onClose={() => setSupportingModel(null)}
         />
       )}
     </div>

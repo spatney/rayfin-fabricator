@@ -33,6 +33,7 @@ import { ToastProvider } from '../toast'
 import { OverlayProvider } from '../overlay'
 import { deferred } from '../../test/deferred'
 import { localBackendStore } from '../localBackend'
+import { projectTerminals, terminalStore } from '../terminal/store'
 import { LOCAL_QUESTION } from '../components/local/problems'
 import { DEPLOY_QUESTION } from '../components/help/parts'
 import type PreviewPane from '../components/PreviewPane'
@@ -1965,7 +1966,7 @@ describe('Workbench local backend', () => {
         live: true,
         time
       },
-      functions: { state: functions, names: [], errors: [], message: null, time }
+      functions: { state: functions, names: [], errors: [], message: null, typesError: null, time }
     })
 
     setTurnRunning(true)
@@ -2811,6 +2812,94 @@ describe('Workbench project removal', () => {
     expect(api.projects.setActive.mock.invocationCallOrder[0]).toBeLessThan(
       remove.mock.invocationCallOrder[1]
     )
+  })
+})
+
+describe('Workbench project folder', () => {
+  const refused = 'That folder is not a Rayfin project (no rayfin/rayfin.yml).'
+
+  it('points a Missing project at the folder you pick, and Home stops marking it Missing', async () => {
+    const api = installApi(false)
+    const missing: StudioProject = { ...project, missing: true }
+    const found: StudioProject = { ...project, path: 'D:\\moved\\p1', missing: false }
+    const home: ProjectsState = {
+      workspaceRoot: 'C:\\projects',
+      activeProjectId: null,
+      projects: [missing]
+    }
+    api.projects.state.mockResolvedValue(home)
+    api.deploy.reconcile.mockResolvedValue(home)
+    const pickFolder = vi
+      .fn<RayfinStudioApi['projects']['pickFolder']>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue('D:\\moved\\p1')
+    const relocate = vi.fn<RayfinStudioApi['projects']['relocate']>(async () => {
+      api.projects.state.mockResolvedValue({ ...home, projects: [found] })
+      return { ok: true, project: found }
+    })
+    Object.assign(api.projects, { pickFolder, relocate })
+    terminalStore.add('p1')
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() => expect(homeProps.mock.lastCall?.[0].projects).toEqual([missing]))
+    act(() => homeProps.mock.lastCall![0].onManageProject(missing))
+    const locate = (): HTMLButtonElement =>
+      screen.getByRole('button', { name: 'Locate folder' }) as HTMLButtonElement
+
+    // Cancelling the picker changes nothing.
+    fireEvent.click(locate())
+    await waitFor(() => expect(locate().disabled).toBe(false))
+    expect(pickFolder).toHaveBeenCalledTimes(1)
+    expect(relocate).not.toHaveBeenCalled()
+
+    fireEvent.click(locate())
+    expect(await screen.findByText('D:\\moved\\p1')).toBeTruthy()
+    expect(relocate).toHaveBeenCalledWith('p1', 'D:\\moved\\p1')
+    expect(screen.queryByText('Missing')).toBeNull()
+    expect(homeProps.mock.lastCall![0].projects).toEqual([found])
+    // Its terminals ran in the old folder; the core ended them.
+    expect(projectTerminals(terminalStore.getState(), 'p1').tabs).toEqual([])
+    expect(api.projects.setActive).not.toHaveBeenCalled()
+  })
+
+  it('closes the open project when its folder changes, and keeps it open when a folder is refused', async () => {
+    const api = installApi(true)
+    const moved: StudioProject = { ...project, path: 'D:\\copies\\p1' }
+    const open: ProjectsState = {
+      workspaceRoot: 'C:\\projects',
+      activeProjectId: project.id,
+      projects: [project]
+    }
+    const closed: ProjectsState = { ...open, activeProjectId: null, projects: [moved] }
+    api.projects.state.mockResolvedValue(open)
+    api.deploy.reconcile.mockResolvedValue(open)
+    api.projects.setActive.mockResolvedValue(closed)
+    const relocate = vi
+      .fn<RayfinStudioApi['projects']['relocate']>()
+      .mockResolvedValueOnce({ ok: false, error: refused })
+      .mockImplementation(async () => {
+        api.projects.state.mockResolvedValue(closed)
+        return { ok: true, project: moved }
+      })
+    const pickFolder = vi
+      .fn<RayfinStudioApi['projects']['pickFolder']>()
+      .mockResolvedValue('D:\\copies\\p1')
+    Object.assign(api.projects, { pickFolder, relocate })
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    fireEvent.click(screen.getByRole('button', { name: 'Project One — Switch projects' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'All projects' }))
+    act(() => homeProps.mock.lastCall![0].onManageProject(project))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change folder location' }))
+    expect(await screen.findByText(refused)).toBeTruthy()
+    expect(api.projects.setActive).not.toHaveBeenCalledWith(null)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change folder location' }))
+    await waitFor(() => expect(api.projects.setActive).toHaveBeenCalledWith(null))
+    expect(await screen.findByText('D:\\copies\\p1')).toBeTruthy()
+    expect(screen.queryByText(refused)).toBeNull()
+    expect(homeProps.mock.lastCall![0].activeId).toBeUndefined()
+    expect(homeProps.mock.lastCall![0].projects).toEqual([moved])
   })
 })
 

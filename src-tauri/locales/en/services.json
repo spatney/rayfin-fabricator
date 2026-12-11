@@ -55,7 +55,10 @@
     "enterCommand": "Enter the command that starts the server, such as npx.",
     "commandLineBreaks": "The command can't contain line breaks.",
     "valuesUnsupported": "Fabricator can't keep the values of environment variables or headers safely on this operating system yet.",
-    "valuesNotSaved": "Couldn't save the server's values ({{error}})."
+    "valuesNotSaved": "Couldn't save the server's values ({{error}}).",
+    "noSuchProvider": "{{provider}} isn't a model provider whose key an environment variable can get.",
+    "noProviderKey": "{{name}} gets your {{provider}} key, and you haven't saved one. Add it in Accounts → Model providers first.",
+    "providerKeyGone": "Your {{provider}} key isn't in Accounts → Model providers anymore. Add it there again, or give the variable a value of its own."
   },
   "keychain": {
     "keyUnreadable": "The saved key couldn't be read. Add it again.",
@@ -109,6 +112,12 @@
     "badServerUrl": "Enter the server's address, such as http://localhost:1234/v1.",
     "noOllamaModels": "None of the models in Ollama can call tools, which Fabricator needs. Pull one that can, such as gpt-oss or qwen3, then try again.",
     "noServerModels": "The server didn't list any models. Check its address, then try again.",
+    "gatewayUnreachable": "Nothing answered at {{url}}. Check the gateway's address and your network or VPN, then try again.",
+    "badGatewayUrl": "Enter the gateway's address, such as https://llm.contoso.com/v1.",
+    "noGatewayModels": "The gateway didn't list any models. Check its address and API, or enter the IDs of the models it serves, then try again.",
+    "badKeyHeader": "The API key can't go in a header named {{header}}. Enter a header name such as Authorization, x-api-key or api-key.",
+    "gatewayKeyAgain": "Paste the API key again. Fabricator sends a saved key only to the gateway it was saved for.",
+    "redirected": "{{name}} sent Fabricator to another address, where it doesn't send your key. Check the address, then try again.",
     "connectFirst": "{{name}} isn't set up. Set it up in Accounts, or choose another model.",
     "failure": {
       "keyRejected": "{{provider}} didn't accept your API key. Replace it in Accounts, or choose another model.",
@@ -122,7 +131,8 @@
       "contextOutgrown": "This conversation got longer than the context length {{provider}} gives {{model}}. In {{provider}}'s settings, set Context length to 64k or more, then try again, or choose another model."
     },
     "names": {
-      "custom": "OpenAI-compatible server"
+      "custom": "OpenAI-compatible server",
+      "gateway": "LLM gateway"
     },
     "models": {
       "anthropic": "Claude models",
@@ -130,6 +140,7 @@
       "xai": "Grok models",
       "google": "Gemini and Gemma models",
       "openrouter": "Models from many makers on one key",
+      "gateway": "Models from your organization's LLM gateway, such as LiteLLM, Portkey or Azure API Management, through an OpenAI- or Anthropic-compatible API",
       "ollama": "Open models that run on this computer",
       "custom": "Models from LM Studio, vLLM, LiteLLM or another server with an OpenAI-compatible API"
     }
@@ -198,6 +209,7 @@
     "andMore_one": "{{names}} and {{count}} more",
     "andMore_other": "{{names}} and {{count}} more",
     "legacyPeers": "npm couldn't work out the packages' peer dependencies; retrying with --legacy-peer-deps...",
+    "registryDownloads": "Your npm registry serves its packages from {{host}}, and npm refused to download them from there (npm's allow-remote setting); retrying through the registry with replace-registry-host={{prefix}}... To fix this for npm outside Fabricator too, run: npm config set replace-registry-host {{prefix}}",
     "ciRejected": "npm ci was rejected; retrying with npm install...",
     "noPackageJson": "This Rayfin project has no package.json, so its dependencies cannot be installed.",
     "npmMissing": "npm was not found on PATH. Install Node.js (which includes npm), then retry.",
@@ -335,6 +347,7 @@
     "seedReplaceFailedHint": "Close any program that has its files open, then save again.",
     "startingCommand": "Starting {{command}}",
     "restartingForChange": "Restarting the local backend to apply the change.",
+    "azureAccountChanged": "The Azure CLI's account changed. Restarting the local backend, so the app signs in, and reaches data, as the new account.",
     "stopTimedOut": "The local backend didn't stop in time, so Fabricator ended it.",
     "badAddress": "The backend address {{address}} isn't valid: {{error}}",
     "remoteAddress": "The backend address {{address}} isn't on this computer.",
@@ -439,6 +452,7 @@
     "busyTeam": "Fabricator is saving or publishing this project. Wait for it to finish, then try again.",
     "busySecrets": "Fabricator is updating this app's secrets. Wait for it to finish, then try again.",
     "busyExport": "Fabricator is exporting this project. Wait for it to finish, then try again.",
+    "busyRelocate": "Fabricator is changing this project's folder. Wait for it to finish, then try again.",
     "unavailable": "Project mutation ownership is unavailable."
   },
   "quickLook": {
@@ -484,5 +498,54 @@
   "rayfinSdk": {
     "readFailed": "Couldn't read {{path}}: {{error}}",
     "updateFailed": "Couldn't update {{path}}: {{error}}"
+  },
+  "supportingItems": {
+    "signInQuestion": "Fabricator changes supporting items as your Fabric account, the one you publish with, and it needs you to sign in again.",
+    "signIn": "Sign in to Fabric",
+    "purgeQuestion": "Applying this change to {{name}} discards the data it has loaded, so it stays empty until it's refreshed. Apply it anyway?",
+    "purgeApply": "Apply and discard data",
+    "purgeKeep": "Don't apply",
+    "keptData": "Not applied: you kept its data.",
+    "noWorkspace": "No workspace was picked, so nothing changed.",
+    "nameTaken": "The workspace {{workspace}} already has an item named {{name}} that this app didn't create, so nothing changed.",
+    "following": "Checking the refresh of {{name}} that's still running…",
+    "refreshCancelled": "The refresh was cancelled in Fabric.",
+    "turnOn": "Turn on and continue",
+    "turnOnQuestion": "Copilot wants to create Fabric items for this app, such as a semantic model, or a lakehouse for its data. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
+    "turnOnQuestionFor": "Copilot wants to create Fabric items, such as a semantic model or a lakehouse, for {{reason}}. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
+    "firstRefreshFailed": "It's in Fabric, but its first refresh, which reads the lakehouse's tables, didn't work: {{error}}"
+  },
+  "toolMaker": {
+    "noNode": "Fabricator needs Node.js to run the tools you make, and it isn't on this computer. Install it, then try again.",
+    "cantStart": "Fabricator couldn't start Node.js ({{error}}).",
+    "stopped": "The tool stopped without saying why.",
+    "stoppedWith": "The tool stopped: {{output}}",
+    "slow": "The tool is taking too long to answer.",
+    "cancelled": "Stopped.",
+    "answered": "The tool answered with an error: {{error}}",
+    "cantSave": "Couldn't save the tool ({{error}}).",
+    "cantRead": "Couldn't read the tool ({{error}}).",
+    "gone": "That tool isn't in Fabricator anymore.",
+    "describe": "Describe what the tool should do.",
+    "requestTooLong": "Describe it in up to {{max}} characters.",
+    "didntWork": "Copilot couldn't make a tool that starts. {{error}}",
+    "notSaved": "Copilot finished without making the tool. Try again, or describe it in more detail.",
+    "didntStart": "The tool didn't start, so it wasn't added. {{error}}",
+    "pictureLeftOut": "A picture was left out: it's too large, or it isn't a PNG, JPEG, GIF or WebP.",
+    "badArguments": "Give the tool's arguments as a JSON object.",
+    "notATool": "That file isn't a tool shared from Fabricator.",
+    "newerTool": "That tool was shared from a newer version of Fabricator. Update Fabricator, then add it again.",
+    "defaultName": "Tool",
+    "notSavedSaid": "Copilot finished without making the tool. It said: {{said}}",
+    "fileChanged": "The file changed after you reviewed it. Add the shared tool again to review it as it is now.",
+    "nothingToUndo": "There's no change to undo."
+  },
+  "training": {
+    "folderMissing": "Fabricator couldn't find {{folder}}. Pick another folder for the training data.",
+    "writeFailed": "Fabricator couldn't write the training data ({{error}}).",
+    "saveFailed": "Fabricator couldn't save the training data ({{error}}).",
+    "busy": "Fabricator is already adding earlier chats.",
+    "exportBusy": "Fabricator is already exporting a dataset.",
+    "openFailed": "Fabricator couldn't open the training data folder ({{error}})."
   }
 }

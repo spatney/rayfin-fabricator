@@ -45,7 +45,8 @@
     "writing": "Escribiendo la respuesta",
     "working": "Trabajando",
     "waitingDecision": "Esperando tu decisión",
-    "waitingAnswer": "Esperando tu respuesta"
+    "waitingAnswer": "Esperando tu respuesta",
+    "waitingApproval": "Esperando tu aprobación"
   },
   "assistant": {
     "needsInput": "Fabricator necesita tu respuesta",
@@ -144,7 +145,8 @@
   },
   "plugins": {
     "fabricIq": "Explora los informes de Power BI y los modelos semánticos que puedes abrir.",
-    "workIq": "Busca tus correos, reuniones, archivos, mensajes de Teams y personas de Microsoft 365."
+    "workIq": "Busca tus correos, reuniones, archivos, mensajes de Teams y personas de Microsoft 365.",
+    "supportingItems": "Crea, cambia y actualiza los modelos semánticos y los lakehouses de los que depende esta aplicación."
   },
   "markup": {
     "pen": "Lápiz",
@@ -264,7 +266,14 @@
     "manage": "Administrar servidores MCP…",
     "addServer": "Agregar un servidor MCP…",
     "note": "El chat solo los usa cuando una solicitud los necesita.",
-    "learn": "Más información sobre los complementos"
+    "learn": "Más información sobre los complementos",
+    "changesFabric": "Cambia Fabric",
+    "asksFirst": "Te pregunta antes",
+    "allowedSession": "Permitido en esta sesión",
+    "allowAll": "Permitir todos los cambios en esta sesión",
+    "allowAllDesc": "Copilot los cambia en Fabric sin preguntarte, hasta que inicies un chat nuevo o cierres Fabricator.",
+    "supportingItems": "Elementos de apoyo",
+    "makeTool": "Crear una herramienta con Copilot…"
   },
   "turnFooter": {
     "changedFiles_one": "Se cambió {{count}} archivo",
@@ -283,6 +292,10 @@
     "followed_one": "Siguió tu instrucción <list/>",
     "followed_other": "Siguió tus instrucciones <list/>",
     "copyAnswer": "Copiar respuesta",
+    "rateGood": "Buen ejemplo",
+    "rateGoodTitle": "Buen ejemplo: entrenar modelos más pequeños con este turno",
+    "rateBad": "Mal ejemplo",
+    "rateBadTitle": "Mal ejemplo: dejar este turno fuera de los datos de entrenamiento",
     "tryAgainTitle": "Volver a ejecutar tu último mensaje para intentarlo de nuevo",
     "durationTitle": "Cuánto tardó"
   },

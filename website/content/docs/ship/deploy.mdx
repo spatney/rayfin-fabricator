@@ -5,7 +5,7 @@ description: "Publish your app to a Fabric workspace, choose whether chat turns 
 
 Publishing puts the app in your current project into a Fabric workspace, where the people you share it with can use it. Fabricator runs the project's own `rayfin up`, records the published app that Rayfin creates, and shows it in the preview. Earlier versions of Fabricator called this deploying.
 
-Rayfin apps are published as Fabric apps in a Fabric workspace. For Rayfin's platform details, see [Deploy Fabric apps](https://rayfin.ai/docs/deploy/fabric-apps). Publishing uses your Fabric capacity; see [Rayfin pricing and capacity notes](https://rayfin.ai/docs/deploy/pricing).
+Rayfin apps are published as Fabric apps in a Fabric workspace. For Rayfin's platform details, see [Deploy Fabric apps](https://rayfin.ai/docs/deploy/fabric-apps) and [Rayfin pricing and capacity notes](https://rayfin.ai/docs/deploy/pricing).
 
 Your app runs on this computer while you build it, so you don't need to publish it to try it: publish it when you want other people to use it. Until you turn on **Publish after each chat turn**, your changes stay on this computer until you publish them. See [Develop on this computer](/docs/build/local-development).
 
@@ -35,13 +35,19 @@ A new app runs on this computer from the start, so creating it doesn't publish i
 
 Above the form, "Publishes as" names the Fabric account that publishes. Select **Change** to use another.
 
-Eligible workspaces are on a Fabric **F-SKU** capacity, a Power BI Premium **P-SKU** capacity, or a dedicated capacity whose SKU Fabricator cannot see. Workspaces without an eligible capacity are listed under **Not eligible** with the reason. If Fabricator cannot find an eligible workspace, it offers **Start a free trial** and **Buy a capacity** links.
+The picker lists workspaces on a Fabric **F-SKU** capacity, a Power BI Premium **P-SKU** capacity, or a dedicated capacity whose SKU Fabricator cannot see. For apps on Rayfin 2.1.0 or later, it also offers [Pro workspaces](/docs/ship/deploy#pro-workspaces) without a dedicated capacity. Look under **Not eligible** to see why you can't select a workspace.
 
 When your apps already use some eligible workspaces, the list starts with up to five of them under **Recent**, the workspace of the app you published or opened most recently first. The rest follow under **Other workspaces**.
 
-To create a workspace from Fabricator, select **+ New workspace**, choose an active F-SKU or P-SKU capacity, enter a name, and select **Create workspace**. The new workspace uses the selected capacity's region.
+To create a workspace, select **+ New workspace** and enter a name. Choose an active F-SKU or P-SKU capacity to use its region, or choose **No capacity (Pro workspace)** if your app's Rayfin version supports it. Select **Create workspace**.
 
-Fabric apps aren't available in every Fabric region yet. Fabricator doesn't guess from a list of regions: Fabric answers when you publish. If Fabric turns the app down in the workspace you chose, Fabricator says so and helps you choose another; see [Fabric apps aren't available in the workspace](/docs/troubleshooting/deploy#fabric-apps-arent-available-in-the-workspace).
+Fabric apps aren't available in every Fabric region yet. If Fabric turns the app down in the workspace you chose, Fabricator helps you choose another. See [Fabric apps aren't available in the workspace](/docs/troubleshooting/deploy#fabric-apps-arent-available-in-the-workspace).
+
+### Pro workspaces
+
+A Pro workspace is a shared workspace without a dedicated Fabric or Power BI Premium capacity. To publish there, select a workspace marked **Pro**. Your app needs Rayfin 2.1.0 or later, including 2.1.0's alpha releases. If it uses an earlier version, the picker lists Pro workspaces under **Not eligible** and tells you to [update the app's Rayfin version](/docs/ship/rayfin-versions). **My workspace** isn't a Pro workspace.
+
+Pro workspaces don't support file storage or functions, and an app's data there must use PostgreSQL rather than MSSQL, Rayfin's default. When you choose a Pro workspace for an app that uses any of these, the picker says "Pro workspaces don’t support what this app uses, so publishing to one will likely fail:" and lists which of them the app uses: File storage, Functions or MSSQL data, which adds "Pro workspaces need PostgreSQL". **Publish** then reads **Publish anyway**: select it to publish there anyway. **+ New workspace** shows the same warning when you choose **No capacity (Pro workspace)**.
 
 ## Same-name warning
 

@@ -18,9 +18,10 @@
 //!
 //! Registered on each chat session via
 //! [`SessionConfig::with_tools`](github_copilot_sdk::SessionConfig::with_tools)
-//! (see [`crate::services::copilot`]). Each handler runs inside the Tauri host
-//! process. The agent checks visuals headlessly (`npm run preview`), so there are
-//! no preview-browser tools.
+//! (see [`crate::services::copilot`]), which keeps every one of them in the
+//! agent's tool list rather than behind tool search. Each handler runs inside
+//! the Tauri host process. The agent checks visuals headlessly (`npm run
+//! preview`), so there are no preview-browser tools.
 //!
 //! These tools exist **only** in Fabricator-driven sessions — they are never part
 //! of the project on disk, so a plain `copilot` CLI run sees none of them.
@@ -32,7 +33,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
 use github_copilot_sdk::tool::ToolHandler;
-use github_copilot_sdk::types::{DeferMode, ToolInvocation, ToolResultExpanded};
+use github_copilot_sdk::types::{ToolInvocation, ToolResultExpanded};
 use github_copilot_sdk::{Error as SdkError, Tool, ToolResult};
 use once_cell::sync::Lazy;
 use serde::Deserialize;
@@ -56,12 +57,21 @@ use crate::types::{
 /// Build the Fabricator in-process tool set for one project's chat session.
 /// The local backend tools come with the Local guidance only: other apps'
 /// backends run on Microsoft Fabric. The tool that shows a followed custom
-/// instruction comes only while the user has some (`custom_instructions`).
-pub fn fabricator_tools(app: AppHandle, project_id: String, guidance: Guidance, custom_instructions: bool) -> Vec<Tool> {
+/// instruction comes only while the user has some (`custom_instructions`), and
+/// the supporting items tools as the app's chat has them (`supporting`, see
+/// [`crate::services::supporting_items::in_chat`]).
+pub fn fabricator_tools(
+  app: AppHandle,
+  project_id: String,
+  guidance: Guidance,
+  custom_instructions: bool,
+  supporting: crate::services::supporting_items::InChat,
+) -> Vec<Tool> {
   let mut tools = vec![connect_fabric_iq_tool(app.clone(), project_id.clone())];
   if custom_instructions {
     tools.push(followed_instruction_tool());
   }
+  tools.extend(crate::services::supporting_items::tools::tools(app.clone(), project_id.clone(), supporting));
   if guidance == Guidance::Local {
     tools.push(local_status_tool(app.clone(), project_id.clone()));
     tools.push(local_call_tool(app.clone(), project_id.clone()));
@@ -86,7 +96,7 @@ pub(crate) fn failure(message: impl Into<String>) -> ToolResult {
 pub(crate) const CONNECT_FABRIC_IQ_TOOL: &str = "fabricator_connect_fabric_iq";
 
 /// The choice on the card that leaves Fabric IQ as it is.
-fn not_now() -> String {
+pub(crate) fn not_now() -> String {
   t!("services.agentTools.notNow")
 }
 
@@ -124,8 +134,6 @@ fn connect_fabric_iq_tool(app: AppHandle, project_id: String) -> Tool {
       "required": ["reason"]
     }))
     .with_skip_permission(true)
-    // Always in the agent's tool list: a deferred tool is only found by searching for it.
-    .with_defer(DeferMode::Never)
     .with_handler(Arc::new(ConnectFabricIqTool { app, project_id }))
 }
 
@@ -151,7 +159,7 @@ impl ToolHandler for ConnectFabricIqTool {
 
 /// The agent's `reason`, as the user sees it in a sentence: on one line, without
 /// a closing period, and short.
-fn shown_reason(reason: &str) -> String {
+pub(crate) fn shown_reason(reason: &str) -> String {
   let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
   let reason = reason.trim_end_matches('.');
   match reason.char_indices().nth(REASON_CHARS) {
@@ -307,7 +315,7 @@ async fn connect_fabric_iq(app: &AppHandle, project_id: &str, session_id: &str, 
 }
 
 /// How often a question waiting for another one to be answered looks again.
-const QUESTION_POLL: Duration = Duration::from_millis(300);
+pub(crate) const QUESTION_POLL: Duration = Duration::from_millis(300);
 
 /// One Fabric IQ connection at a time in a project, so a second call (from a
 /// subagent, or made in parallel) waits, then finds it connected rather than
@@ -331,9 +339,9 @@ fn remember_declined(project_id: &str, turn_id: &str, ask: FabricIqAsk) {
 }
 
 /// A question for the user, and the choices on its card.
-struct Card {
-  question: String,
-  choices: Vec<String>,
+pub(crate) struct Card {
+  pub(crate) question: String,
+  pub(crate) choices: Vec<String>,
 }
 
 /// Asks the user on a question card in the turn, the way `ask_user` does, and
@@ -341,7 +349,7 @@ struct Card {
 /// come one at a time: it waits for any other question to be answered before
 /// it asks, and when another one replaces it (an `ask_user` card, say), it
 /// takes its card back and asks again once that one's answered.
-async fn ask_on_card(
+pub(crate) async fn ask_on_card(
   gate: &PlanGate,
   session_id: &str,
   plan_context: bool,
@@ -413,8 +421,6 @@ fn followed_instruction_tool() -> Tool {
       "required": ["instruction", "how"]
     }))
     .with_skip_permission(true)
-    // Always in the agent's tool list: a deferred tool is only found by searching for it.
-    .with_defer(DeferMode::Never)
     .with_handler(Arc::new(FollowedInstructionTool))
 }
 
@@ -1226,6 +1232,15 @@ fn advice(status: &LocalStatus, output: &[LocalLogEvent]) -> Vec<String> {
         .into(),
     );
   }
+  if status.functions.as_ref().is_some_and(|f| f.types_error.is_some()) {
+    out.push(
+      "The functions' generated types (`types.ts` with `AppFunctionsSchema`, and `secrets.generated.ts`) couldn't \
+       be regenerated (`functions.typesError`), so they may still describe the functions as they were, and checks \
+       that compare them with the functions fail. Fix what it says; they're generated again after your next \
+       change to the functions. Never edit them by hand."
+        .into(),
+    );
+  }
   if status.vite.as_ref().is_some_and(|v| matches!(v.state.as_str(), "exited" | "failed")) {
     out.push("The app's Vite stopped (`vite.message`, `recentOutput`), so the preview can't show the app.".into());
   }
@@ -1874,6 +1889,21 @@ mod tests {
     // Credentials never reach the model.
     for secret in ["c2lnbmF0dXJl", "abcdef123456", "pk-local-abcdefghijklmnopqrstuvwx"] {
       assert!(!text.contains(secret), "{secret} leaked: {text}");
+    }
+  }
+
+  #[test]
+  fn stale_function_types_say_why_until_they_are_generated_again() {
+    let mut status = eventful();
+    let report_of = |status: &LocalStatus| -> Value { serde_json::from_str(&status_report(status, &[], &[])).unwrap() };
+    assert!(!report_of(&status)["advice"].to_string().contains("functions.typesError"));
+    let why = "could not regenerate the functions' generated types (src/types.ts): run `npm install`";
+    status.functions.as_mut().unwrap().types_error = Some(why.into());
+    let report = report_of(&status);
+    assert_eq!(report["functions"]["typesError"], why);
+    let advice = report["advice"].to_string();
+    for marker in ["`functions.typesError`", "`AppFunctionsSchema`", "Never edit them by hand"] {
+      assert!(advice.contains(marker), "advice should mention {marker}: {advice}");
     }
   }
 

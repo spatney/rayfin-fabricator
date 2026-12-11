@@ -9,7 +9,7 @@ import {
   useState,
   type JSX
 } from 'react'
-import type { ChatFusion } from '@shared/ipc'
+import type { ChatFusion, TrainingRating } from '@shared/ipc'
 import { useAutoTiers, useCopilotModels } from '@renderer/copilotModels'
 import { formatList, Trans, useTranslation } from '../../i18n'
 import { ClockIcon, Codicon, ReloadIcon } from '../icons'
@@ -218,7 +218,8 @@ function InstructionsLine({ followed }: { followed: FollowedInstruction[] }): JS
 
 /**
  * The foot of a finished assistant turn, in one wrapping row: the files it
- * changed, then its duration, timestamp, and actions (Copy, Try again). What
+ * changed, then its duration, timestamp, and actions (Copy, Good example and
+ * Bad example while Collect training data records it, Try again). What
  * Copilot Fusion chose, and the user's custom instructions the turn followed,
  * go on lines above it.
  */
@@ -226,12 +227,18 @@ export const TurnFooter = memo(function TurnFooter({
   message: m,
   projectPath,
   latest,
+  rating,
+  onRate,
   onOpenFile,
   onTryAgain
 }: {
   message: UIChatMessage
   projectPath: string
   latest: boolean
+  /** How the turn is rated as a training example ('' for not yet), when it was recorded. */
+  rating?: TrainingRating | ''
+  /** Rate the recorded turn, or clear its rating; offered with `rating`. */
+  onRate?: (rating: TrainingRating | null) => void
   onOpenFile?: (path: string) => void
   onTryAgain?: () => void
 }): JSX.Element | null {
@@ -241,7 +248,10 @@ export const TurnFooter = memo(function TurnFooter({
   const [shown, setShown] = useState<string | null>(null)
   const panelId = useId()
   const toggle = useCallback((path: string) => setShown((cur) => (cur === path ? null : path)), [])
-  const hasActions = Boolean(copy || onTryAgain || m.elapsedMs != null || m.createdAt != null)
+  const rate = rating !== undefined ? onRate : undefined
+  const hasActions = Boolean(
+    copy || rate || onTryAgain || m.elapsedMs != null || m.createdAt != null
+  )
   const followed = useMemo(() => followedInstructions(m.tools), [m.tools])
   const fusion = m.fusion ? <FusionLine fusion={m.fusion} /> : null
   const lines =
@@ -276,6 +286,30 @@ export const TurnFooter = memo(function TurnFooter({
           compact
           className="turn-action turn-action--icon"
         />
+      )}
+      {rate && (
+        <>
+          <button
+            type="button"
+            className="turn-action turn-rate"
+            aria-pressed={rating === 'good'}
+            aria-label={t('turnFooter.rateGood')}
+            title={t('turnFooter.rateGoodTitle')}
+            onClick={() => rate(rating === 'good' ? null : 'good')}
+          >
+            <Codicon name={rating === 'good' ? 'thumbsup-filled' : 'thumbsup'} />
+          </button>
+          <button
+            type="button"
+            className="turn-action turn-rate"
+            aria-pressed={rating === 'bad'}
+            aria-label={t('turnFooter.rateBad')}
+            title={t('turnFooter.rateBadTitle')}
+            onClick={() => rate(rating === 'bad' ? null : 'bad')}
+          >
+            <Codicon name={rating === 'bad' ? 'thumbsdown-filled' : 'thumbsdown'} />
+          </button>
+        </>
       )}
       {onTryAgain && (
         <button

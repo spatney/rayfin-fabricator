@@ -8,6 +8,8 @@ import type {
   FabricCapacity,
   FabricWorkspace,
   FabricWorkspacesResult,
+  ProUnsupported,
+  ProWorkspaces,
   UnsupportedWorkspace
 } from '@shared/ipc'
 
@@ -35,9 +37,17 @@ const SEARCH_THRESHOLD = 10
 /** How many of the workspaces your apps use most recently are listed first. */
 const RECENT_LIMIT = 5
 
+/** The capacity picked for a new workspace with no capacity: a Pro workspace. */
+const PRO = 'pro'
+
+function isPro(w: FabricWorkspace): boolean {
+  return w.capacityKind === 'pro'
+}
+
 /** "F-SKU · F2" style label for a workspace's capacity. */
 function skuText(w: FabricWorkspace): string {
   if (w.capacityKind === 'unknown') return translator('publish')('create.unknownSku')
+  if (isPro(w)) return translator('publish')('create.proSku')
   const fam = w.capacityKind === 'fabric' ? 'F-SKU' : w.capacityKind === 'premium' ? 'P-SKU' : ''
   return fam + (w.sku ? ` · ${w.sku}` : '')
 }
@@ -47,15 +57,20 @@ function skuTitle(w: FabricWorkspace): string | undefined {
   if (w.capacityKind === 'unknown') {
     return translator('publish')('create.unknownSkuTitle')
   }
+  if (isPro(w)) return translator('publish')('create.proSkuTitle')
   return w.capacityName ? `${w.capacityName} (${w.sku})` : w.sku
 }
 
-/** Why a workspace can't host a Rayfin app — shown on greyed-out ineligible rows. */
-function reasonFor(w: FabricWorkspace): string {
+/**
+ * Why a workspace can't host a Rayfin app — shown on greyed-out ineligible rows.
+ */
+function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
   const t = translator('publish')
   if (w.capacityKind === 'other') {
     return w.sku ? t('create.otherCapacitySku', { sku: w.sku }) : t('create.otherCapacity')
   }
+  if (pro && isPro(w)) return t('create.proNeeds', { needs: pro.needs })
+  if (w.type === 'Personal') return t('create.personalNoCapacity')
   return t('create.noCapacity')
 }
 
@@ -80,6 +95,31 @@ function refusedNote(refused: readonly UnsupportedWorkspace[]): string {
     return t('create.refusedNote.region', { region: regions[0] })
   }
   return t('create.refusedNote.capacity')
+}
+
+/**
+ * Why publishing the app to a Pro workspace will likely fail: what it uses that
+ * they don't support, one per line.
+ */
+function ProLimits({ unsupported }: { unsupported: readonly ProUnsupported[] }): JSX.Element {
+  const { t } = useTranslation('publish')
+  return (
+    <>
+      {t('create.proUnsupported')}
+      <ul className="ws-pro-limits">
+        {unsupported.map((u) => (
+          <li key={u}>
+            <span>
+              <strong>{t(`create.proFeature.${u}`)}</strong>
+              {u === 'mssql' && (
+                <span className="ws-pro-limit-hint"> · {t('create.proPostgres')}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
 }
 
 interface Props {
@@ -126,7 +166,7 @@ interface Props {
 
 /**
  * The presentational "pick a workspace and publish" form, in the app bar's
- * publish popover: one consistent picker (eligible F-SKU/P-SKU list, greyed-out
+ * publish popover: one consistent picker (eligible workspaces, greyed-out
  * ineligible rows with reasons, search, optional name, and the no-capacity /
  * error empty states).
  * It owns only its transient input state; the workspace data is supplied (and
@@ -158,8 +198,6 @@ export default function DeploymentCreateForm({
   const [replaceIn, setReplaceIn] = useState<string | null>(null)
   /** An existing app picked to publish into, in the workspace it's in. */
   const [appIn, setAppIn] = useState<{ workspaceId: string; name: string } | null>(null)
-  /** A workspace Fabric turned down before that the user chose to publish to anyway. */
-  const [tryIn, setTryIn] = useState<string | null>(null)
   const [showIneligible, setShowIneligible] = useState(false)
   // Inline "create a new workspace" sub-flow: pick a capacity + name.
   const [creatingWs, setCreatingWs] = useState(false)
@@ -174,6 +212,16 @@ export default function DeploymentCreateForm({
   const [authExpired, setAuthExpired] = useState(false)
   const loginSeqRef = useRef(0)
   const loginBusyRef = useRef(false)
+  const pro = wsResult?.ok ? wsResult.proWorkspaces : undefined
+  const proReady = Boolean(pro?.ready)
+  const proEmptyHint = proReady
+    ? t('create.proEmptyHint', {
+        newWorkspace: t('create.newWorkspace'),
+        proCapacity: t('create.proCapacity')
+      })
+    : null
+  /** What this app uses that Pro workspaces don't support. */
+  const proUnsupported = pro?.unsupported ?? []
 
   /** Fabric turned down an app on this capacity, or in its region. */
   function capacityRefusal(c: FabricCapacity): Refusal | undefined {
@@ -215,11 +263,10 @@ export default function DeploymentCreateForm({
       const res = await window.api.fabric.listCapacities()
       const list = res.ok && res.capacities ? res.capacities : []
       setCaps(list)
+      const kept =
+        selectedCap === PRO && proReady ? PRO : list.find((c) => c.id === selectedCap)?.id
       setSelectedCap(
-        list.find((c) => c.id === selectedCap)?.id ??
-          list.find((c) => !capacityRefusal(c))?.id ??
-          list[0]?.id ??
-          ''
+        kept ?? list.find((c) => !capacityRefusal(c))?.id ?? list[0]?.id ?? (proReady ? PRO : '')
       )
       if (!res.ok) {
         setCreateErr(authErrorMessage(res.error, t('create.errors.capacities')))
@@ -227,7 +274,7 @@ export default function DeploymentCreateForm({
       }
     } catch (reason) {
       setCaps([])
-      setSelectedCap('')
+      setSelectedCap(proReady ? PRO : '')
       setCreateErr(authErrorMessage(reason, t('create.errors.capacities')))
     } finally {
       setLoadingCaps(false)
@@ -247,7 +294,9 @@ export default function DeploymentCreateForm({
     setCreatingBusy(true)
     setCreateErr(null)
     try {
-      const res = await window.api.fabric.createWorkspace(newWsName.trim(), selectedCap)
+      // No capacity makes a Pro workspace.
+      const capacityId = selectedCap === PRO ? '' : selectedCap
+      const res = await window.api.fabric.createWorkspace(newWsName.trim(), capacityId)
       if (!res.ok) {
         setCreateErr(res.error || t('create.errors.createWorkspace'))
         if (res.needsLogin) setAuthExpired(true)
@@ -344,7 +393,10 @@ export default function DeploymentCreateForm({
   // Choosing the app to publish into settles which one is replaced.
   const blockedByConflict = Boolean(replaces) && replaceIn !== selectedWs && !chosenApp
   const selectedRefusal = selectedWorkspace ? refusal(selectedWorkspace) : undefined
-  const blockedByRefusal = Boolean(selectedRefusal) && tryIn !== selectedWs
+  /** The selected workspace is a Pro one, which doesn't support some of what the app uses. */
+  const proRisk = Boolean(selectedWorkspace && isPro(selectedWorkspace) && proUnsupported.length)
+  // Publishing will likely fail there, so the button says "Publish anyway".
+  const anyway = (Boolean(selectedRefusal) || proRisk) && !running
   const canSubmit =
     Boolean(selectedWorkspace) &&
     !running &&
@@ -352,8 +404,7 @@ export default function DeploymentCreateForm({
     !reauthing &&
     !signingIn &&
     !checkingTarget &&
-    !blockedByConflict &&
-    !blockedByRefusal
+    !blockedByConflict
 
   function submit(): void {
     if (!canSubmit || !selectedWorkspace) return
@@ -400,7 +451,8 @@ export default function DeploymentCreateForm({
           spellCheck={false}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && selectedWs) submit()
+            // Where publishing will likely fail, only "Publish anyway" publishes.
+            if (e.key === 'Enter' && selectedWs && !anyway) submit()
           }}
         />
       </label>
@@ -446,6 +498,16 @@ export default function DeploymentCreateForm({
             </span>
           </div>
         )}
+        {pro && !pro.ready && (
+          <div className="ws-refused-note" role="note">
+            <Codicon name="info" />
+            <span className="ws-refused-note-text">
+              {pro.rayfin
+                ? t('create.proNote', { needs: pro.needs, version: pro.rayfin })
+                : t('create.proNoteNoCli', { needs: pro.needs })}
+            </span>
+          </div>
+        )}
         {creatingWs && (
           <div className="ws-create">
             <input
@@ -469,7 +531,7 @@ export default function DeploymentCreateForm({
                 <span className="ws-spinner" />
                 {t('create.loadingCapacities')}
               </div>
-            ) : caps && caps.length > 0 ? (
+            ) : caps && (caps.length > 0 || proReady) ? (
               <select
                 className="ws-input"
                 value={selectedCap}
@@ -485,9 +547,18 @@ export default function DeploymentCreateForm({
                     {capacityRefusal(c) ? ` · ${t('create.unavailable')}` : ''}
                   </option>
                 ))}
+                {proReady && <option value={PRO}>{t('create.proCapacity')}</option>}
               </select>
             ) : (
               <p className="ws-empty-sub">{t('create.noCapacities')}</p>
+            )}
+            {!loadingCaps && proReady && selectedCap === PRO && proUnsupported.length > 0 && (
+              <div className="ws-refused-note" role="note">
+                <Codicon name="warning" />
+                <div className="ws-refused-note-text">
+                  <ProLimits unsupported={proUnsupported} />
+                </div>
+              </div>
             )}
             {createErr && <p className="ws-create-err" role="alert">{createErr}</p>}
             <div className="dep-create-actions">
@@ -546,12 +617,14 @@ export default function DeploymentCreateForm({
               <div className="ws-empty">
                 <p className="ws-empty-title">{t('create.noEligible.title')}</p>
                 <p className="ws-empty-sub">
-                  <Trans
-                    t={t}
-                    i18nKey="create.noEligible.body"
-                    count={all.length}
-                    components={{ strong: <strong /> }}
-                  />
+                  {proEmptyHint ?? (
+                    <Trans
+                      t={t}
+                      i18nKey="create.noEligible.body"
+                      count={all.length}
+                      components={{ strong: <strong /> }}
+                    />
+                  )}
                 </p>
                 <div className="ws-empty-actions">
                   <button
@@ -656,15 +729,14 @@ export default function DeploymentCreateForm({
                 <span className="ws-target-conflict-text">
                   {refusalText(selectedWorkspace, selectedRefusal)}
                 </span>
-                {tryIn !== selectedWorkspace.id && (
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => setTryIn(selectedWorkspace.id)}
-                  >
-                    {t('create.publishAnyway')}
-                  </button>
-                )}
+              </div>
+            )}
+            {selectedWorkspace && proRisk && (
+              <div className="ws-target-conflict ws-target-conflict--refused" role="alert">
+                <span className="codicon codicon-warning" aria-hidden="true" />
+                <div className="ws-target-conflict-text">
+                  <ProLimits unsupported={proUnsupported} />
+                </div>
               </div>
             )}
             {shownIneligible.length > 0 && (
@@ -714,7 +786,7 @@ export default function DeploymentCreateForm({
                           type="button"
                           className="ws-item ws-item--ineligible"
                           disabled
-                          title={reasonFor(w)}
+                          title={reasonFor(w, pro)}
                         >
                           <span className="ws-item-main">
                             <span className="ws-item-name">{w.displayName}</span>
@@ -724,7 +796,7 @@ export default function DeploymentCreateForm({
                             className={`ws-sku ws-sku--${w.capacityKind}`}
                             title={w.capacityName ?? undefined}
                           >
-                            {w.sku ?? '—'}
+                            {isPro(w) ? t('create.proSku') : (w.sku ?? '—')}
                           </span>
                         </button>
                       ))}
@@ -745,7 +817,7 @@ export default function DeploymentCreateForm({
         ) : wsResult?.ok && !authExpired ? (
           <div className="ws-empty">
             <p className="ws-empty-title">{t('create.noWorkspaces.title')}</p>
-            <p className="ws-empty-sub">{t('create.noWorkspaces.body')}</p>
+            <p className="ws-empty-sub">{proEmptyHint ?? t('create.noWorkspaces.body')}</p>
             <div className="ws-empty-actions">
               <button
                 className="btn btn--xs btn--primary"
@@ -801,8 +873,16 @@ export default function DeploymentCreateForm({
             {cancelLabel ?? t('actions.cancel')}
           </button>
         )}
-        <button className="btn btn--xs btn--primary" disabled={!canSubmit} onClick={submit}>
-          {running ? (busyLabel ?? t('button.publishing')) : (submitLabel ?? t('button.publish'))}
+        <button
+          className={`btn btn--xs ${anyway ? 'btn--caution' : 'btn--primary'}`}
+          disabled={!canSubmit}
+          onClick={submit}
+        >
+          {running
+            ? (busyLabel ?? t('button.publishing'))
+            : anyway
+              ? t('create.publishAnyway')
+              : (submitLabel ?? t('button.publish'))}
         </button>
       </div>
     </div>

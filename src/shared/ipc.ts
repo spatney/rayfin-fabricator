@@ -180,10 +180,20 @@ export interface GithubStatus {
   user?: string
 }
 
-/** A github.com account the GitHub CLI is signed in to. */
+/** The GitHub host accounts are on unless they say otherwise. */
+export const GITHUB_DEFAULT_HOST = 'github.com'
+
+/** An account the GitHub CLI is signed in to, on github.com or a GitHub Enterprise (`<name>.ghe.com`) host. */
 export interface GithubAccount {
+  /**
+   * How Fabricator refers to it, and what the `account` of other GitHub calls
+   * takes: `login` on github.com, `login@host` on a GitHub Enterprise host.
+   */
+  id: string
   login: string
-  /** The CLI's active account: Clone from GitHub and the terminal use it. */
+  /** `github.com`, or the GitHub Enterprise host (`<name>.ghe.com`) it's signed in to. */
+  host: string
+  /** The CLI's active account on its host: on github.com, Clone from GitHub and the terminal use it. */
   active: boolean
   /** Its stored sign-in still works. */
   signedIn: boolean
@@ -198,7 +208,10 @@ export interface GithubAccountsResult {
 
 /** A GitHub repository to create for a project. */
 export interface GithubRepoRequest {
-  /** The GitHub CLI account that creates it, and that Fabricator then gets and pushes changes as. */
+  /**
+   * The GitHub CLI account that creates it, and that Fabricator then gets and
+   * pushes changes as ({@link GithubAccount.id}: `login@host` for GitHub Enterprise).
+   */
   account: string
   /** Who owns it: the account itself, or one of its organizations. */
   owner: string
@@ -209,7 +222,7 @@ export interface GithubRepoRequest {
 export interface GithubRepoResult {
   ok: boolean
   error?: string
-  /** The repository's page, such as `https://github.com/contoso/sales`. */
+  /** The repository's page, such as `https://github.com/contoso/sales` or `https://contoso.ghe.com/contoso/sales`. */
   url?: string
 }
 
@@ -924,12 +937,15 @@ export interface FabricWorkspace {
    * Capacity family inferred from the SKU prefix (F* = fabric, P* = premium).
    * 'unknown' = the workspace is on a dedicated capacity but its SKU isn't
    * visible to the signed-in user (they don't administer that capacity).
+   * Without a dedicated capacity, shared workspaces are 'pro'; personal and
+   * admin workspaces are 'none'.
    */
-  capacityKind: 'fabric' | 'premium' | 'other' | 'none' | 'unknown'
+  capacityKind: 'fabric' | 'premium' | 'other' | 'none' | 'unknown' | 'pro'
   /**
    * True when a Rayfin app can be created in this workspace — Fabric (F-SKU),
    * Power BI Premium (P-SKU), or 'unknown' (capacity present, SKU not visible)
-   * qualify; the deploy performs the final validation.
+   * qualify, and 'pro' when the app's Rayfin can publish to a Pro workspace
+   * ({@link ProWorkspaces.ready}); the deploy performs the final validation.
    */
   eligible: boolean
 }
@@ -941,7 +957,31 @@ export interface FabricWorkspacesResult {
   /** True when the failure was a missing/expired Fabric session. */
   needsLogin?: boolean
   error?: string
+  /** On a successful listing, whether this app can publish to a Pro workspace. */
+  proWorkspaces?: ProWorkspaces
 }
+
+/** What publishing to a Pro workspace needs, and whether the app has it. */
+export interface ProWorkspaces {
+  /** The app's Rayfin CLI is {@link needs} or later, so its Pro workspaces are eligible. */
+  ready: boolean
+  /** The first Rayfin version that publishes to a Pro workspace, e.g. '2.1.0'. */
+  needs: string
+  /** The app's Rayfin CLI version, when it's installed. */
+  rayfin?: string
+  /**
+   * What the app uses that Pro workspaces don't support, so publishing it to one
+   * will likely fail. Omitted when there's nothing.
+   */
+  unsupported?: ProUnsupported[]
+}
+
+/**
+ * Something an app's `rayfin.yml` turns on that Pro workspaces don't support:
+ * storage, functions (or dynamic claims, which run on them), or data on MSSQL,
+ * since Pro workspaces need `dialect: postgresql`.
+ */
+export type ProUnsupported = 'storage' | 'functions' | 'mssql'
 
 /** A dedicated capacity the user can create a workspace on. */
 export interface FabricCapacity {
@@ -1166,6 +1206,256 @@ export interface SemanticSchemaResult {
   relationships: SemanticRelationship[]
   /** Non-fatal notes (e.g. a sub-query that failed while tables succeeded). */
   notes: string[]
+}
+
+/* ------------------------------------------------------------------ *
+ * Supporting items: the Fabric items an app relies on that aren't part
+ * of the Rayfin app, defined in its supporting-items/ folder
+ * ------------------------------------------------------------------ */
+
+/** A Fabric workspace, by id and the name Fabricator last saw it with. */
+export interface SupportingWorkspace {
+  id: string
+  name: string
+}
+
+/** Where a review card can put an app's supporting items when it has no workspace yet. */
+export interface SupportingWorkspaceChoices {
+  /** The workspaces the user's apps are published to, most recently opened first. */
+  recent: SupportingWorkspace[]
+  /** The rest, by name. */
+  others: SupportingWorkspace[]
+}
+
+/** A data source a supporting model's M reads. */
+export interface SupportingSource {
+  /** 'Snowflake', 'SQL Server', 'Fabric Lakehouse', 'Web'… */
+  kind: string
+  /** The M function, e.g. `Snowflake.Databases`. */
+  function: string
+  /** Its first arguments, as text where they could be read. */
+  args: string[]
+  /** It reads a file or folder on a computer, which Fabric refreshes only through a gateway. */
+  local: boolean
+  /** The app's supporting item it reads, by name: the lakehouse a Direct Lake model is over. */
+  item?: string
+}
+
+/** What a supporting model holds, at a glance. */
+export interface SupportingSummary {
+  tables: number
+  columns: number
+  measures: number
+  relationships: number
+  /** 'import' | 'directQuery' | 'directLake' | 'dual' | 'mixed'. */
+  storage?: string
+  sources: SupportingSource[]
+}
+
+/** One difference between the model in Fabric and its definition. */
+export interface SupportingChange {
+  op: 'added' | 'removed' | 'changed'
+  kind:
+    'model' | 'table' | 'column' | 'measure' | 'partition' | 'relationship' | 'expression' | 'role'
+  /** The table a column, measure or partition belongs to. */
+  table?: string
+  /** Its name; for a relationship, `From[Col] → To[Col]`. */
+  name: string
+  /** For a change: the properties that changed, such as `dataType` or `expression`. */
+  fields: string[]
+}
+
+/**
+ * A finding about a supporting model: advisory ones on a review card, such as
+ * `one-side-key`, `type-mismatch`, `no-partition`, `local-source` and
+ * `both-directions`.
+ */
+export interface SupportingCheck {
+  code: string
+  table?: string
+  column?: string
+  detail?: string
+}
+
+/** Something about a supporting item's folder that stops it from being applied. */
+export interface SupportingProblem {
+  code: string
+  file?: string
+  line?: number
+  table?: string
+  column?: string
+  detail?: string
+}
+
+/** A table a supporting lakehouse loads, on a review card. */
+export interface SupportingTableLoad {
+  name: string
+  /** The file or folder it loads from, from the app's root. */
+  source: string
+  format: 'csv' | 'parquet'
+  files: number
+  bytes: number
+  /** A CSV file's rows, when they were counted. */
+  rows?: number
+  /** A CSV file's columns, from its header. */
+  columns?: string[]
+  /** `load` makes a new table; `reload` replaces what it holds. */
+  change: 'load' | 'reload'
+  state: 'pending' | 'working' | 'done' | 'failed' | 'skipped'
+  /** While it's worked on. */
+  phase?: 'uploading' | 'loading'
+  error?: string
+}
+
+/** One item on a supporting items review card. */
+export interface SupportingReviewItem {
+  /** Its folder's logical id. */
+  key: string
+  name: string
+  type: string
+  /** Its folder from the app's root: `supporting-items/Sales.SemanticModel`. */
+  folder: string
+  change: 'create' | 'update' | 'refresh'
+  summary: SupportingSummary
+  /** For an update: what changes (at most 60). */
+  changes?: SupportingChange[]
+  /** How many more changes there are than `changes` lists. */
+  moreChanges?: number
+  /** For an update: the model in Fabric couldn't be read, so what changes isn't known. */
+  changesUnknown?: boolean
+  /** Someone changed the item in Fabric since Fabricator last applied it. */
+  drift?: boolean
+  /** Fabricator created it before, but it's gone from Fabric: it's created again. */
+  recreate?: boolean
+  checks?: SupportingCheck[]
+  /** For a refresh: the folder has changes that aren't in Fabric yet. */
+  unapplied?: boolean
+  state: 'pending' | 'working' | 'done' | 'failed' | 'skipped'
+  /** While a Direct Lake model reads its tables for the first time. */
+  phase?: 'refreshing'
+  /** A lakehouse's tables to load. */
+  tables?: SupportingTableLoad[]
+  /** A Direct Lake model: Fabricator refreshes it once it's applied, so it reads its tables. */
+  frames?: boolean
+  itemId?: string
+  /** When its work started (epoch ms). */
+  startedAt?: number
+  error?: string
+  /** What a failed refresh said. */
+  errors?: string[]
+  /** The refresh needs the data source's credentials, set in Fabric. */
+  needsCredentials?: boolean
+  /** Fabricator can't start the refresh with your sign-ins: refresh it in Fabric. */
+  refreshInFabric?: boolean
+  /** The item in Fabric. */
+  url?: string
+  /** Its settings in Fabric, where its data source credentials are set. */
+  settingsUrl?: string
+}
+
+/**
+ * A supporting items review card: what Fabricator will change in Fabric once
+ * you approve it, then how it went. Each change to it arrives whole.
+ */
+export interface SupportingReview {
+  /** The card's request id, answered with `chat.resolveSupportingReview`. */
+  id: string
+  /** The app it's for: its picker lists what the app's Fabric account can create items in. */
+  projectId?: string
+  kind: 'apply' | 'refresh'
+  state: 'pending' | 'working' | 'done' | 'failed' | 'declined' | 'interrupted'
+  /** What Copilot says it's for. */
+  reason?: string
+  /** The workspace the items are in or go to; none until one is picked. */
+  workspace?: SupportingWorkspace
+  /** The card asks for a workspace: the app has none yet. */
+  pickWorkspace?: boolean
+  /** The Fabric account Fabricator creates and changes the items as: the app's. */
+  account?: string
+  /** The Azure CLI account that uploads lakehouses' files, when it isn't `account`. */
+  uploadsAs?: string
+  /** Fabricator went ahead without asking: you allowed changes for the rest of the session. */
+  allowedInSession?: boolean
+  items: SupportingReviewItem[]
+  error?: string
+}
+
+/** Where a supporting item stands, from the app's files. */
+export type SupportingStatus = 'notCreated' | 'applied' | 'changed' | 'removed' | 'unreadable'
+
+/** One supporting item in Blueprint's Supporting items view. */
+export interface SupportingListedItem {
+  key?: string
+  /** Its folder in `supporting-items/`. */
+  folder: string
+  name: string
+  type: string
+  status?: SupportingStatus
+  itemId?: string
+  appliedAt?: string
+  summary?: SupportingSummary
+  /** Why its folder can't be applied as it is. */
+  problems?: SupportingProblem[]
+  /** A lakehouse's tables, as its folder lists them. */
+  tables?: SupportingListedTable[]
+  url?: string
+  settingsUrl?: string
+}
+
+/** A table of a supporting lakehouse, in Blueprint. */
+export interface SupportingListedTable {
+  name: string
+  /** The file or folder it loads from, from the app's root. */
+  source: string
+  bytes: number
+  rows?: number
+  /** When Fabricator last loaded it. */
+  loadedAt?: string
+  /** Its files, or how they're read, changed since it was loaded. */
+  changed: boolean
+}
+
+/** An app's supporting items. */
+export interface SupportingItemsView {
+  /** The experiment is on and the app isn't a team app. */
+  available: boolean
+  /** The app's chat has supporting items on. */
+  on: boolean
+  /** The workspace the items are in. */
+  workspace?: SupportingWorkspace
+  /** The workspace new items go to. */
+  target?: SupportingWorkspace
+  items: SupportingListedItem[]
+  /** `supporting-items/applied.json` can't be read. */
+  error?: string
+}
+
+/** What deleting an app's supporting items from Fabric did, as its project is removed. */
+export interface SupportingDeleteAll {
+  /** Every supporting item the app created is gone from Fabric. */
+  ok: boolean
+  /** The app's Fabric account has to sign in again. */
+  needsSignIn: boolean
+  /** The items Fabric didn't delete, and why. */
+  failures: { name: string; error: string }[]
+}
+
+/** What Fabric says about a supporting item the app created. */
+export interface SupportingFabricState {
+  key: string
+  /** It's in Fabric; absent when Fabric couldn't say. */
+  exists?: boolean
+  /** Someone changed it in Fabric since Fabricator last applied it. */
+  drift?: boolean
+  /** How its latest refresh went: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'notStarted'. */
+  refresh?: string
+  /** When its latest refresh ended, or started while it runs. */
+  refreshedAt?: string
+  /** A lakehouse's tables, as Fabric lists them. */
+  tables?: string[]
+  /** You have to sign in to Fabric again. */
+  needsSignIn: boolean
+  error?: string
 }
 
 /* ------------------------------------------------------------------ *
@@ -1646,7 +1936,8 @@ export interface StudioProject {
   team?: TeamBinding
   /**
    * The GitHub CLI account Fabricator created the project's GitHub repository
-   * as. Getting and pushing changes use that account, whichever account the
+   * as ({@link GithubAccount.id}: `login@host` on a GitHub Enterprise host).
+   * Getting and pushing changes use that account, whichever account the
    * GitHub CLI has active.
    */
   githubAccount?: string
@@ -1685,7 +1976,7 @@ export type ThemePreference = 'dark' | 'light' | 'system'
  * the source; the others are translations of it. Must match `i18n::LANGUAGES`
  * in Rust and the folders in `src/renderer/src/i18n/locales/`.
  */
-export type Language = 'en' | 'es' | 'de' | 'ja'
+export type Language = 'en' | 'es' | 'de' | 'ja' | 'pt-BR'
 
 /** A {@link Language}, or 'system' to follow the computer's language. */
 export type LanguagePreference = Language | 'system'
@@ -1730,7 +2021,8 @@ export interface AppSettings {
   mcpServers?: McpServer[]
   /**
    * What a new project's chat starts with (Settings → Chat defaults). Each
-   * project's chat keeps its own choice after that.
+   * project's chat keeps its own choice after that. Its time limit applies to
+   * every chat.
    */
   chatDefaults?: ChatDefaults
   /**
@@ -1748,7 +2040,13 @@ export interface AppSettings {
  */
 export const CUSTOM_INSTRUCTIONS_MAX = 8000
 
-/** The model and plugins a new project's chat starts with. */
+/**
+ * How many hours Copilot can work on one chat message unless Chat defaults
+ * says otherwise. Must match `DEFAULT_TURN_HOURS` in Rust.
+ */
+export const DEFAULT_TURN_HOURS = 5
+
+/** The model and plugins a new project's chat starts with, and how long any chat's messages can run. */
 export interface ChatDefaults {
   /** The model's id; absent is Auto. */
   model?: string
@@ -1762,6 +2060,12 @@ export interface ChatDefaults {
    * the MCP servers you still have.
    */
   plugins?: string[]
+  /**
+   * How many hours Copilot can work on one message before Fabricator stops it,
+   * from 1 to 24; absent is {@link DEFAULT_TURN_HOURS}. Unlike the rest, it
+   * applies to every chat, not only new projects'.
+   */
+  turnTimeoutHours?: number
 }
 
 /** Saved state of Your own API keys, by provider id. */
@@ -1803,6 +2107,23 @@ export interface ByokModelInfo {
   created: number
 }
 
+/**
+ * How Fabricator talks to an LLM gateway: the API it serves, the header its key
+ * goes in, and the models to offer when it doesn't list them.
+ */
+export interface ByokGatewayOptions {
+  /** An OpenAI-compatible Chat Completions API, or Anthropic's Messages API. */
+  api: 'openai' | 'anthropic'
+  /**
+   * The header the key goes in: "authorization" (as `Bearer <key>`),
+   * "x-api-key", "api-key" or another the gateway names. Unset: the API's usual
+   * one ("authorization" for OpenAI's, "x-api-key" for Anthropic's).
+   */
+  keyHeader?: string
+  /** Model ids to offer, for a gateway that doesn't list its models. */
+  models?: string[]
+}
+
 /** One provider in Accounts → Model providers. */
 export interface ByokProviderStatus {
   id: string
@@ -1815,10 +2136,11 @@ export interface ByokProviderStatus {
   keyPrefix: string
   /**
    * Where its API is: "fixed", "local" (a server the user runs, such as Ollama,
-   * at a default address they can change) or "custom" (any OpenAI-compatible
-   * server, at the address they give).
+   * at a default address they can change), "custom" (any OpenAI-compatible
+   * server, at the address they give) or "gateway" (an LLM gateway, at the
+   * address they give, with its key).
    */
-  endpoint: 'fixed' | 'local' | 'custom'
+  endpoint: 'fixed' | 'local' | 'custom' | 'gateway'
   /** Whether it takes an API key. */
   keyNeed: 'required' | 'optional' | 'unused'
   hasKey: boolean
@@ -1828,6 +2150,8 @@ export interface ByokProviderStatus {
   baseUrl?: string
   /** The address a "local" server has unless the user gives another. */
   defaultBaseUrl?: string
+  /** How a "gateway" provider is reached, as last saved. */
+  gateway?: ByokGatewayOptions
   models: ByokModelInfo[]
   /** Model ids shown in the model pickers. */
   enabled: string[]
@@ -1872,14 +2196,30 @@ export interface ExperimentFlags {
    * turned on there.
    */
   workIq?: boolean
+  /**
+   * Make tools with Copilot: MCP servers offers to make a tool from a
+   * description, which Copilot writes as an MCP server that runs on this
+   * computer, and to change, try, share and add shared ones. Tools already
+   * made stay among your MCP servers when it's off.
+   */
+  customTools?: boolean
+  /**
+   * Collect training data: each Build chat turn is recorded as it finishes,
+   * with your rating of it, so it can be exported as a dataset that
+   * fine-tunes a smaller model. Recordings stay on this computer until you
+   * export them; turning it off stops recording and keeps what's recorded.
+   */
+  trainingData?: boolean
 }
 
 /**
  * A chat plugin: an MCP server chat can use. Fabric IQ reads the Power BI
  * reports and semantic models you can open; Work IQ (an experiment) reads your
- * Microsoft 365 data; `mcp:<id>` is an MCP server you added.
+ * Microsoft 365 data; `mcp:<id>` is an MCP server you added. Supporting items
+ * (an experiment) aren't a server: they give chat the tools that create and
+ * change the Fabric items the app relies on, with your approval.
  */
-export type ChatPluginId = 'fabric-iq' | 'work-iq' | `mcp:${string}`
+export type ChatPluginId = 'fabric-iq' | 'work-iq' | 'supporting-items' | `mcp:${string}`
 
 /**
  * How Fabricator reaches an MCP server: a command it runs on this computer
@@ -1911,6 +2251,25 @@ export interface McpServer {
   readOnly: boolean
   /** When it was added (ISO 8601). */
   addedAt: string
+  /**
+   * Environment variables that get the API key you saved for one of your
+   * model providers, by name: the provider's id. Each is in `env` too.
+   */
+  providerKeys?: Record<string, string>
+  /** A tool you made with Copilot: Fabricator runs its code with Node.js. */
+  made?: MadeTool
+}
+
+/** What Fabricator keeps about a tool you made with Copilot, beside its code. */
+export interface MadeTool {
+  /** What it does, in one line Copilot wrote. */
+  summary: string
+  /** What you asked for when it was made, then each change, oldest first. */
+  requests?: string[]
+  /** When its code last changed (ISO 8601). */
+  updatedAt: string
+  /** Its summary before the last change, while that change can be undone. */
+  previousSummary?: string
 }
 
 /** An environment variable or header of a server being saved. */
@@ -1918,6 +2277,8 @@ export interface McpValueInput {
   name: string
   /** Its new value; leave it out to keep the saved one. */
   value?: string
+  /** An environment variable only: it gets the key you saved for this model provider. */
+  provider?: string
 }
 
 /**
@@ -1949,6 +2310,250 @@ export interface McpCheckResult {
   error?: string
   /** The tools it offers, once connected. */
   tools?: McpToolInfo[]
+}
+
+/**
+ * A tool to make with Copilot. A key without a value yet is one the tool
+ * reads, which you add once it's made.
+ */
+export interface ToolMakeInput {
+  /** Its name; empty lets Copilot name it. */
+  name: string
+  /** What the tool should do, in your words. */
+  request: string
+  /** The environment variables (keys) it gets. */
+  env?: McpValueInput[]
+  readOnly?: boolean
+}
+
+/** What Copilot is doing while it makes or changes a tool. */
+export type ToolMakerEvent =
+  /** Copilot started working, on this model when it's known. */
+  | { kind: 'started'; model?: string }
+  /** What Copilot says as it works: the end of what it's writing now. */
+  | { kind: 'saying'; text: string }
+  | { kind: 'reading'; url: string }
+  /** The tool's code as Copilot writes it, so far; then as it saved it. */
+  | { kind: 'writing'; code: string }
+  | { kind: 'checking' }
+  | { kind: 'works'; tools: string[] }
+  | { kind: 'failed'; error: string }
+  | { kind: 'retrying' }
+
+/** A tool Copilot made or changed. */
+export interface ToolMadeResult {
+  /** Every MCP server, with the tool. */
+  servers: McpServer[]
+  id: string
+  tools: McpToolInfo[]
+  /** What Copilot says about it. */
+  message: string
+  /** Environment variables its code reads that it doesn't get yet. */
+  missingKeys?: string[]
+}
+
+/** One tool of a tool you made, with what it takes. */
+export interface MadeToolSpec {
+  name: string
+  description: string
+  /** Its arguments: a JSON Schema of type "object". */
+  inputSchema: JsonSchema
+  readOnly: boolean
+}
+
+/** The parts of a JSON Schema a try's form reads. */
+export interface JsonSchema {
+  type?: string | string[]
+  title?: string
+  description?: string
+  properties?: Record<string, JsonSchema>
+  required?: string[]
+  enum?: unknown[]
+  default?: unknown
+  items?: JsonSchema
+}
+
+/** Something a tool returned when you tried it. */
+export type ToolTryContent = { type: 'text'; text: string } | { type: 'image'; url: string }
+
+/** A file a try saved or changed. */
+export interface ToolTryFile {
+  /** Its path in the try's folder, with `/`. */
+  path: string
+  size: number
+  /** A small picture's `data:` URL. */
+  image?: string
+}
+
+/** What trying one of a tool's tools did. */
+export interface ToolTryResult {
+  isError: boolean
+  content: ToolTryContent[]
+  files: ToolTryFile[]
+  /** The folder it ran in, standing in for an app's. */
+  folder: string
+  ms: number
+}
+
+/** A tool's code. */
+export interface ToolCode {
+  code: string
+  path: string
+  /** Its code before the last change, while that change can be undone. */
+  previous?: string
+}
+
+/** An environment variable a shared tool needs: a model provider's key, or a value of its own. */
+export interface SharedToolKey {
+  name: string
+  provider?: string
+}
+
+/** A shared tool, read from its file, to review before it's added. */
+export interface ToolImportPreview {
+  path: string
+  /** The file as reviewed: adding refuses a file that changed since. */
+  digest: string
+  /** Its name, unique among your servers. */
+  name: string
+  summary: string
+  requests: string[]
+  keys: SharedToolKey[]
+  readOnly: boolean
+  code: string
+}
+
+/** A shared tool to add, as you reviewed it. */
+export interface ToolImportInput {
+  path: string
+  /** The preview's digest of the file. */
+  digest: string
+  name: string
+  env?: McpValueInput[]
+  readOnly?: boolean
+}
+
+/** How you rated a recorded chat turn as a training example. */
+export type TrainingRating = 'good' | 'bad'
+
+/** What the Collect training data experiment has recorded (Settings → Training data). */
+export interface TrainingSummary {
+  /** Turns that can become examples. */
+  turns: number
+  /** Earlier turns kept only as the history later turns saw. */
+  contextTurns: number
+  /** Turns by the model that answered, most first (a turn on Auto counts for each model). */
+  models: TrainingModelStats[]
+  /** The recordings' size on disk, in bytes. */
+  bytes: number
+  /** The folder they're kept in. */
+  folder: string
+  /** When the last turn was recorded (ISO 8601). */
+  lastRecordedAt?: string
+}
+
+/** One model's recorded turns. */
+export interface TrainingModelStats {
+  model: string
+  turns: number
+  /** Turns that finished, with no error, stop or time-out. */
+  finished: number
+  good: number
+  bad: number
+  /** Tokens its turns read and wrote, as their usage reported them. */
+  tokens: number
+  /** It runs on a server you run (Ollama, an OpenAI-compatible server). */
+  local: boolean
+}
+
+/** The model a dataset is for. */
+export interface TrainingStudent {
+  id: string
+  name: string
+}
+
+/** Earlier messages from the chat in each example: none, the requests and replies, or all of it. */
+export type TrainingHistory = 'none' | 'brief' | 'full'
+
+/** What to put in an exported dataset. */
+export interface TrainingExportOptions {
+  /** The folder the dataset's own folder goes in. */
+  folder: string
+  /** The models whose turns become examples. */
+  teachers: string[]
+  student?: TrainingStudent
+  /** Only turns rated good; else every finished turn not rated bad. */
+  onlyGood: boolean
+  /** Include the teacher's reasoning summaries. */
+  reasoning: boolean
+  history: TrainingHistory
+  /** Mask secrets, email addresses and your home folder. */
+  mask: boolean
+  skipWorkIq: boolean
+  skipImages: boolean
+  /** The share of chats held out for evaluation, in percent (at most 50). */
+  evalPercent: number
+  /** The longest example, in estimated tokens; 0 is no limit. */
+  maxTokens: number
+}
+
+/** Why an export left turns out. */
+export type TrainingSkipReason =
+  | 'notTeacher'
+  | 'notFinished'
+  | 'ratedBad'
+  | 'notRatedGood'
+  | 'workIq'
+  | 'images'
+  | 'unreadable'
+  | 'noTools'
+  | 'studentTools'
+  | 'empty'
+  | 'tooLong'
+
+export interface TrainingSkip {
+  reason: TrainingSkipReason
+  count: number
+}
+
+/** What an export wrote. */
+export interface TrainingExportResult {
+  /** The dataset's folder. */
+  folder: string
+  train: number
+  eval: number
+  /** Estimated tokens across the examples. */
+  tokens: number
+  skipped: TrainingSkip[]
+  /** The student's tools were known, so examples calling others were left out. */
+  studentToolsChecked: boolean
+}
+
+/** How exporting a dataset is going. */
+export interface TrainingExportProgress {
+  /** Recorded turns looked at so far, of `total`. */
+  done: number
+  total: number
+}
+
+/** How adding earlier chats is going. */
+export interface TrainingBackfillProgress {
+  /** Saved sessions looked at so far, of `total`. */
+  scanned: number
+  total: number
+  /** Turns added so far. */
+  turns: number
+}
+
+/** What adding earlier chats did. */
+export interface TrainingBackfillResult {
+  /** Chats that had turns to add. */
+  chats: number
+  /** Turns added. */
+  turns: number
+  /** Turns that were already recorded. */
+  known: number
+  cancelled: boolean
 }
 
 export interface CreateProjectInput {
@@ -2527,12 +3132,14 @@ export interface FileContent {
   content?: string
   /** True when the file is binary and not shown. */
   binary?: boolean
-  /** True when the file exceeds the viewer size cap. */
+  /** True when the file exceeds the viewer size cap (larger for images). */
   tooLarge?: boolean
   /** Populated when the read failed. */
   error?: string
   /** True when the file doesn't exist (any longer), such as one deleted since it was opened. */
   missing?: boolean
+  /** An image, as a `data:` URL, for the viewer to show (an SVG has its text too). */
+  image?: string
 }
 
 /* ------------------------------------------------------------------ *
@@ -2611,6 +3218,8 @@ export type ChatSegment =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; id: string }
   | { kind: 'question'; id: string }
+  /** A supporting items review card, in `supportingReviews` by id, docked where it was raised. */
+  | { kind: 'supporting'; id: string }
   | { kind: 'interjection'; text: string; thumbs?: string[] }
   | { kind: 'reasoning'; id?: string; text: string; startedAt?: number; elapsedMs?: number }
 
@@ -2691,6 +3300,8 @@ export type ChatEvent =
       choices?: string[]
       allowFreeform: boolean
     }
+  /** A supporting items review card, whole; each change sends it again (keep the latest by `review.id`). */
+  | { type: 'supporting-review'; review: SupportingReview }
 
 /** Envelope so the renderer can route events to the right project's conversation. */
 export interface ChatEventEnvelope {
@@ -2706,6 +3317,12 @@ export interface ChatTurnResult {
   filesModified: string[]
   /** True when the agent ran a full `rayfin up` during the turn. */
   ranDeploy: boolean
+  /**
+   * Chat continues in a new message, which the app sends: `supporting-items`
+   * once the user turned supporting items on during the turn, so the new
+   * message's session has their tools.
+   */
+  continueWith?: 'supporting-items'
 }
 
 /** Result of a `chat.steer` call. */
@@ -3175,6 +3792,8 @@ export interface ChatMessage {
    * this assistant turn and answered via `chat_resolve_question`.
    */
   questions?: ChatPlanQuestion[]
+  /** The supporting items review cards this assistant turn showed, as they ended. */
+  supportingReviews?: SupportingReview[]
   /** The elements a (user) message picked in the preview with Touch Up, shown as chips. */
   picks?: ChatPickRef[]
   /** The Advisor findings a (user) message handed to Copilot, shown as a card in the transcript. */
@@ -3191,6 +3810,12 @@ export interface ChatMessage {
    * Resume.
    */
   prompt?: string
+  /**
+   * The id an assistant turn's events streamed under. Kept with a finished
+   * turn because Collect training data records the turn by it, so the turn can
+   * still be rated after a restart.
+   */
+  turnId?: string
 }
 
 /** An element a message picked in the preview, as its chip shows it. */
@@ -3861,6 +4486,8 @@ export const IpcChannels = {
   deleteProgress: 'delete:progress',
   zipProgress: 'zip:progress',
   exportOpened: 'export:opened',
+  trainingProgress: 'training:progress',
+  trainingExportProgress: 'training:export-progress',
   appsState: 'apps:state',
   appsLog: 'apps:log',
   appsProgress: 'apps:progress',
@@ -4011,16 +4638,20 @@ export interface RayfinStudioApi {
     status: () => Promise<GithubStatus>
     /** Launch an external terminal running `gh auth login --web` (browser flow). */
     login: () => Promise<ProcResult>
-    /** Every github.com account the GitHub CLI is signed in to, active first. */
+    /**
+     * Every account the GitHub CLI is signed in to, on github.com and on GitHub
+     * Enterprise (`<name>.ghe.com`) hosts: github.com's first, each host's active one first.
+     */
     accounts: () => Promise<GithubAccountsResult>
     /**
-     * Open a terminal to sign in to another account; poll {@link accounts}. The
-     * CLI's active account stays the same.
+     * Open a terminal to sign in to another account, on github.com or `host` (a
+     * GitHub Enterprise host such as `contoso.ghe.com`); poll {@link accounts}.
+     * The CLI's active account stays the same.
      */
-    addAccount: () => Promise<ProcResult>
-    /** Make `login` the CLI's active account (Clone from GitHub and the terminal use it). */
+    addAccount: (host?: string) => Promise<ProcResult>
+    /** Make an account ({@link GithubAccount.id}) the CLI's active one on its host (Clone from GitHub and the terminal use github.com's). */
     switchAccount: (login: string) => Promise<ProcResult>
-    /** Remove `login`'s sign-in from the GitHub CLI on this computer. */
+    /** Remove an account's ({@link GithubAccount.id}'s) sign-in from the GitHub CLI on this computer. */
     signOutAccount: (login: string) => Promise<ProcResult>
     /** List the signed-in user's repositories. */
     listRepos: () => Promise<GithubReposResult>
@@ -4049,7 +4680,11 @@ export interface RayfinStudioApi {
     listWorkspaces: () => Promise<FabricWorkspacesResult>
     /** List eligible (F-SKU / P-SKU) capacities the user can create a workspace on. */
     listCapacities: () => Promise<FabricCapacitiesResult>
-    /** Create + assign a new workspace to `capacityId`; region follows the capacity. */
+    /**
+     * Create + assign a new workspace to `capacityId`; region follows the
+     * capacity. An empty `capacityId` creates a Pro workspace when the
+     * project's Rayfin supports it.
+     */
     createWorkspace: (name: string, capacityId: string) => Promise<FabricCreateWorkspaceResult>
     /**
      * Delete the project's deployed app(s) from Fabric (the Fabric items behind
@@ -4227,6 +4862,12 @@ export interface RayfinStudioApi {
     thumbnails: (ids: string[]) => Promise<Record<string, string>>
     /** Rename a project (updates the display name and rayfin/rayfin.yml `name`). */
     rename: (id: string, name: string) => Promise<ProjectActionResult>
+    /**
+     * Point a recent project at a different folder. The folder must contain
+     * `rayfin/rayfin.yml`, and it must not already be another recent project.
+     * The project's id stays; only the stored path changes. Files are not moved.
+     */
+    relocate: (id: string, path: string) => Promise<ProjectActionResult>
     /** Set (or clear, when empty) the Fabric workspace a project deploys to. */
     setWorkspace: (
       id: string,
@@ -4582,6 +5223,30 @@ export interface RayfinStudioApi {
     ) => Promise<void>
     /** Answer a structured clarification raised by the Plan-mode `ask_user` tool. */
     resolveQuestion: (requestId: string, answer: string, wasFreeform: boolean) => Promise<void>
+    /**
+     * Answer a supporting items review card: approve it, with the workspace
+     * picked on it when it asks for one, or turn it down. Approving with
+     * `allowAll` also lets the chat change supporting items without asking for
+     * the rest of the session.
+     */
+    resolveSupportingReview: (
+      projectId: string,
+      requestId: string,
+      approve: boolean,
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
+    ) => Promise<void>
+    /**
+     * Whether a project's chat changes supporting items in Fabric without
+     * asking, for the rest of the session: until a new chat, or Fabricator closes.
+     */
+    supportingAllowed: (projectId: string) => Promise<boolean>
+    /**
+     * Let a project's chat change supporting items in Fabric without asking,
+     * for the rest of the session, or have it ask before each change again.
+     * Resolves to whether it's allowed now.
+     */
+    allowSupporting: (projectId: string, allowed: boolean) => Promise<boolean>
     /** Export a plan to a user-selected Markdown file. Null means the dialog was cancelled. */
     exportPlan: (suggestedName: string, content: string) => Promise<string | null>
     /** Load the persisted conversation history for a project. */
@@ -4629,6 +5294,25 @@ export interface RayfinStudioApi {
      * folders. Paths that don't exist are left out.
      */
     inspectPaths: (paths: string[]) => Promise<ChatPathInfo[]>
+  }
+
+  /** An app's supporting items, for Blueprint. */
+  supportingItems: {
+    /** What the app's `supporting-items/` defines, and where each item stands. */
+    list: (projectId: string) => Promise<SupportingItemsView>
+    /**
+     * The shared workspaces the app's Fabric account can create items in, for a
+     * review card's picker: the ones the user's apps are published to first.
+     */
+    workspaces: (projectId: string) => Promise<SupportingWorkspaceChoices>
+    /** The model an item's folder defines, for the semantic model diagram, without Fabric. */
+    schema: (projectId: string, folder: string) => Promise<SemanticSchemaResult>
+    /** What Fabric says about the items the app created. */
+    fabric: (projectId: string) => Promise<SupportingFabricState[]>
+    /** Delete an item the app created from Fabric, and with `removeFolder`, move its folder to the trash. */
+    remove: (projectId: string, key: string, removeFolder: boolean) => Promise<SupportingItemsView>
+    /** Delete every item the app created from Fabric, as its project is removed. */
+    removeAll: (projectId: string) => Promise<SupportingDeleteAll>
   }
 
   screenshot: {
@@ -4768,10 +5452,17 @@ export interface RayfinStudioApi {
     /** Check a key with the provider, then save it and the models it can use. */
     setKey: (provider: string, key: string) => Promise<ByokProviderStatus>
     /**
-     * Reach a server the user runs (Ollama, an OpenAI-compatible server) at
-     * `url`, with `key` when it wants one, then save it and the models it offers.
+     * Reach a server the user runs (Ollama, an OpenAI-compatible server) or an
+     * LLM gateway at `url`, with `key` when it wants one (for a gateway, the
+     * saved key when none is given) and, for a gateway, how to reach it, then
+     * save it and the models it offers.
      */
-    connect: (provider: string, url: string, key?: string) => Promise<ByokProviderStatus>
+    connect: (
+      provider: string,
+      url: string,
+      key?: string,
+      gateway?: ByokGatewayOptions
+    ) => Promise<ByokProviderStatus>
     /** Check the saved key (or server) again and update its models. */
     refresh: (provider: string) => Promise<ByokProviderStatus>
     /** Delete the saved key (or forget the server) and the provider's models. */
@@ -4794,6 +5485,77 @@ export interface RayfinStudioApi {
     remove: (id: string) => Promise<McpServer[]>
     /** Start or connect to a saved server on its own, and list its tools. */
     check: (id: string) => Promise<McpCheckResult>
+  }
+
+  /**
+   * Tools you make with Copilot (the Make tools with Copilot experiment):
+   * Copilot writes each as an MCP server that Fabricator runs with Node.js.
+   * Keys only ever go to the backend; a shared tool's file never holds one.
+   */
+  toolMaker: {
+    /**
+     * Have Copilot make a tool, reporting what it does through `onEvent`, and
+     * add it to your MCP servers once it starts. `runId` cancels it.
+     */
+    make: (
+      runId: string,
+      input: ToolMakeInput,
+      choice: AdvisorModelChoice,
+      onEvent: (event: ToolMakerEvent) => void
+    ) => Promise<ToolMadeResult>
+    /** Have Copilot change a tool it made, as `request` asks. */
+    change: (
+      runId: string,
+      id: string,
+      request: string,
+      choice: AdvisorModelChoice,
+      onEvent: (event: ToolMakerEvent) => void
+    ) => Promise<ToolMadeResult>
+    /** Stop making, changing or trying a tool. */
+    cancel: (runId: string) => Promise<boolean>
+    /** A tool's code, with its code before the last change. */
+    code: (id: string) => Promise<ToolCode>
+    /** Undo the last change Copilot made to a tool; resolves to every MCP server. */
+    undo: (id: string) => Promise<McpServer[]>
+    /** Show a tool's code file, or the folder its tries run in, in the file manager. */
+    reveal: (id: string, what: 'code' | 'try') => Promise<void>
+    /** A tool's tools, with what each takes. */
+    specs: (id: string) => Promise<MadeToolSpec[]>
+    /** Call one of a tool's tools with its keys, in its try folder. */
+    try: (
+      runId: string,
+      id: string,
+      tool: string,
+      args: Record<string, unknown>
+    ) => Promise<ToolTryResult>
+    /** Save a tool as a file to share; null when you close the dialog. */
+    export: (id: string) => Promise<string | null>
+    /** Pick a shared tool's file to review; null when you close the dialog. */
+    pickImport: () => Promise<ToolImportPreview | null>
+    /** Add a shared tool you reviewed, once it starts. */
+    import: (input: ToolImportInput) => Promise<ToolMadeResult>
+  }
+
+  /**
+   * Training data (the Collect training data experiment): Build chat turns
+   * recorded as they finish, to export as a dataset that fine-tunes a smaller
+   * model. Recordings stay on this computer until you export them.
+   */
+  training: {
+    summary: () => Promise<TrainingSummary>
+    /** The project's recorded turns: each turn id with its rating, '' for none. */
+    ratings: (projectId: string) => Promise<Record<string, TrainingRating | ''>>
+    /** Rate a recorded turn, or clear its rating. False when it wasn't recorded. */
+    rate: (projectId: string, turnId: string, rating: TrainingRating | null) => Promise<boolean>
+    /** Add the turns of your projects' earlier chats (progress on `onProgress`). */
+    backfill: () => Promise<TrainingBackfillResult>
+    cancelBackfill: () => Promise<void>
+    onProgress: (cb: (progress: TrainingBackfillProgress) => void) => () => void
+    /** Write a dataset into a new folder in `options.folder`, and reveal it (progress on `onExportProgress`). */
+    export: (options: TrainingExportOptions) => Promise<TrainingExportResult>
+    onExportProgress: (cb: (progress: TrainingExportProgress) => void) => () => void
+    deleteAll: () => Promise<void>
+    openFolder: () => Promise<void>
   }
 
   /**
@@ -5141,6 +5903,11 @@ export interface LocalFunctions {
   /** With `failed`: one compiler message each. */
   errors: string[]
   message: string | null
+  /**
+   * Why the functions' generated types (`src/types.ts` with `AppFunctionsSchema`, and
+   * `src/secrets.generated.ts`) couldn't be regenerated; `null` while they're current.
+   */
+  typesError: string | null
   time: string | null
 }
 
@@ -5178,6 +5945,8 @@ export type LocalProblemCode =
   | 'already-serving'
   | 'vite-failed'
   | 'functions-build-failed'
+  /** The functions' generated types couldn't be regenerated (`functions.typesError` says why). */
+  | 'functions-types-failed'
   | 'secret-missing'
   | 'anonymous-role'
   | 'connector-unsupported'

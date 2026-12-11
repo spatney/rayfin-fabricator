@@ -1,5 +1,10 @@
 import { useEffect, useId, useState, type JSX } from 'react'
-import type { ChatDefaults, ChatPluginId, ExperimentFlags } from '@shared/ipc'
+import {
+  DEFAULT_TURN_HOURS,
+  type ChatDefaults,
+  type ChatPluginId,
+  type ExperimentFlags
+} from '@shared/ipc'
 import { useTranslation } from '../i18n'
 import { useMcpServers } from '../mcpServers'
 import { useModalFocus } from '../modalFocus'
@@ -10,10 +15,14 @@ import { serverSummary } from './mcp/mcpConfig'
 import { ModelPicker } from './models/ModelPicker'
 import { Item, Section, ToggleRow } from './SettingsModal'
 
+/** The time limits for a message Chat defaults offers, in hours. */
+const TURN_HOURS = [1, 2, 3, 4, 5, 6, 8, 12, 24]
+
 /**
  * Chat defaults: the model and plugins a new project's chat starts with. Each
  * project's chat keeps its own choice after that. Saved as they change; only
- * the plugins chat offers now are shown.
+ * the plugins chat offers now are shown. Also how long Copilot can work on a
+ * message, in every chat.
  */
 export default function ChatDefaultsModal({
   defaults,
@@ -43,6 +52,11 @@ export default function ChatDefaultsModal({
   useEffect(() => setCurrent(JSON.parse(saved) as ChatDefaults), [saved])
   const servers = useMcpServers()
   const plugins = current.plugins ?? []
+  const hours = current.turnTimeoutHours ?? DEFAULT_TURN_HOURS
+  // A limit set elsewhere stays a choice.
+  const hourChoices = TURN_HOURS.includes(hours)
+    ? TURN_HOURS
+    : [...TURN_HOURS, hours].sort((a, b) => a - b)
 
   // The model picker keeps Escape while its menu is open.
   useEffect(() => {
@@ -59,7 +73,11 @@ export default function ChatDefaultsModal({
   }
 
   function pickModel(selection: ModelSelection): void {
-    save({ ...selectionArgs(selection), plugins: current.plugins })
+    save({
+      ...selectionArgs(selection),
+      plugins: current.plugins,
+      turnTimeoutHours: current.turnTimeoutHours
+    })
   }
 
   function toggle(plugin: ChatPluginId, on: boolean): void {
@@ -135,6 +153,22 @@ export default function ChatDefaultsModal({
                 )}
               </Item>
             )}
+          </Section>
+          <Section title={t('chatDefaults.messages')}>
+            <Item title={t('chatDefaults.timeLimit')} desc={t('chatDefaults.timeLimitHint')}>
+              <select
+                className="field-input set-select"
+                aria-label={t('chatDefaults.timeLimit')}
+                value={hours}
+                onChange={(e) => save({ ...current, turnTimeoutHours: Number(e.target.value) })}
+              >
+                {hourChoices.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {t('chatDefaults.hours', { count: choice })}
+                  </option>
+                ))}
+              </select>
+            </Item>
           </Section>
         </div>
 

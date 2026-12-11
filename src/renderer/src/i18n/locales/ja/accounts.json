@@ -158,6 +158,14 @@
     "name": "リポジトリ名",
     "invalidName": "リポジトリ名には、英字、数字、ハイフン、アンダースコア、ピリオドのみを使用してください。",
     "noName": "リポジトリの名前を入力してください。",
-    "taken": "その名前は既に使用されています。"
+    "taken": "その名前は既に使用されています。",
+    "useEnterprise": "GitHub Enterprise を使用"
+  },
+  "githubHost": {
+    "label": "サインイン先",
+    "hint": "github.com、または contoso.ghe.com のような会社の GitHub Enterprise ホスト。",
+    "invalid": "github.com、または contoso.ghe.com のように .ghe.com で終わる GitHub Enterprise ホストを入力してください。",
+    "signIn": "サインイン",
+    "cancel": "キャンセル"
   }
 }

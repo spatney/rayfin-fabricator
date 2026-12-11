@@ -12,6 +12,7 @@ enum Owner {
   Team,
   Secrets,
   Export,
+  Relocate,
 }
 
 impl Owner {
@@ -22,6 +23,7 @@ impl Owner {
       Owner::Team => t!("services.projectMutation.busyTeam"),
       Owner::Secrets => t!("services.projectMutation.busySecrets"),
       Owner::Export => t!("services.projectMutation.busyExport"),
+      Owner::Relocate => t!("services.projectMutation.busyRelocate"),
     }
   }
 }
@@ -91,6 +93,12 @@ impl ProjectMutations {
     self.acquire(project_id, Owner::Export)
   }
 
+  /// Lease the project while it's pointed at another folder, so no turn,
+  /// publish or export runs in the folder it's leaving.
+  pub fn relocate(&self, project_id: &str) -> Result<MutationGuard, String> {
+    self.acquire(project_id, Owner::Relocate)
+  }
+
   #[cfg(test)]
   pub fn busy(&self, project_id: &str) -> bool {
     self.inner.lock().unwrap().contains_key(project_id)
@@ -148,5 +156,21 @@ mod tests {
     let deploy = state.deploy("p").unwrap();
     assert!(state.secrets("p").err().unwrap().contains("is publishing"));
     drop(deploy);
+  }
+
+  #[test]
+  fn changing_the_folder_waits_for_turns_and_publishes_and_holds_them_off() {
+    let state = ProjectMutations::default();
+    let chat = state.chat("p").unwrap();
+    assert!(state.relocate("p").err().unwrap().contains("Copilot is still working"));
+    drop(chat);
+    let deploy = state.deploy("p").unwrap();
+    assert!(state.relocate("p").err().unwrap().contains("is publishing"));
+    drop(deploy);
+    let relocate = state.relocate("p").unwrap();
+    assert!(state.chat("p").err().unwrap().contains("changing this project's folder"));
+    assert!(state.export("p").is_err());
+    drop(relocate);
+    assert!(!state.busy("p"));
   }
 }

@@ -40,6 +40,8 @@ fn default_flags() -> ExperimentFlags {
     team_workspaces: Some(false),
     report_migration: Some(false),
     work_iq: Some(false),
+    custom_tools: Some(false),
+    training_data: Some(false),
   }
 }
 
@@ -193,6 +195,8 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   if let Some(v) = patch.team_workspaces { current.team_workspaces = Some(v); }
   if let Some(v) = patch.report_migration { current.report_migration = Some(v); }
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
+  if let Some(v) = patch.custom_tools { current.custom_tools = Some(v); }
+  if let Some(v) = patch.training_data { current.training_data = Some(v); }
 }
 
 /// Each provider's models and the ones shown in the model pickers.
@@ -237,6 +241,17 @@ pub fn report_migration_enabled() -> bool {
       .unwrap_or(false)
   })
 }
+
+/// True when the Make tools with Copilot experiment is on.
+pub fn custom_tools_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.custom_tools).unwrap_or(false))
+}
+
+/// True when the Collect training data experiment is on.
+pub fn training_data_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.training_data).unwrap_or(false))
+}
+
 
 /// The MCP servers the user added, in the order they were added.
 pub fn mcp_servers() -> Vec<McpServerEntry> {
@@ -532,12 +547,24 @@ mod tests {
     );
   }
 
+  #[test]
+  fn training_data_flag_merges_and_defaults_off() {
+    assert_eq!(default_settings().experiments.unwrap().training_data, Some(false));
+    let mut flags: Option<ExperimentFlags> =
+      Some(serde_json::from_value(serde_json::json!({"customTools":true})).unwrap());
+    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"trainingData":true})).unwrap());
+    assert_eq!(
+      serde_json::to_value(flags.unwrap()).unwrap(),
+      serde_json::json!({"customTools":true,"trainingData":true})
+    );
+  }
+
   /// Settings saved with flags for graduated or removed experiments still load,
   /// and the obsolete flags are gone once they're saved.
   #[test]
   fn obsolete_experiment_flags_still_load_and_are_dropped() {
     let flags: ExperimentFlags = serde_json::from_value(serde_json::json!({
-      "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"workIq":true
+      "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"supportingItems":true,"workIq":true
     })).unwrap();
     assert_eq!(serde_json::to_value(flags).unwrap(), serde_json::json!({"workIq":true}));
   }
@@ -617,6 +644,7 @@ mod tests {
           "byok":enabled,
           "localDevelopment":enabled,
           "fabricIq":enabled,
+          "proWorkspaces":enabled,
           "teamWorkspaces":true
         }
       })).unwrap();

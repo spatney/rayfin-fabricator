@@ -25,6 +25,7 @@ Fabricator creates this folder when it needs to save app-owned files.
 | `logs/` | Diagnostics JSONL files, exported diagnostics bundles, and crash or hang logs. | Yes, if you no longer need them for bug reports. |
 | `logs/local-backend/` | Each project's recent local backend output, in files named for the project's ID, up to about 2 MB per project. | Yes. Fabricator starts new files as your apps run. |
 | `fabric-accounts.json`, `fabric-accounts/` | The Fabric accounts you added after the first, each in its own Rayfin CLI config folder, and which one is in use. | Only to sign out of those accounts. Use **Accounts** instead; see [Manage your accounts](/docs/start/accounts). |
+| `training-data/` | The chat turns the **Collect training data** experiment recorded, compressed, with your ratings. See [Collect training data](/docs/build/training-data). | Yes, but you lose the recordings and ratings. Use **Delete all…** in **Training data** instead. |
 
 Diagnostics files older than the retention window are pruned at startup. An exported diagnostics bundle includes the last lines of each project's local backend output, when there is any, with secrets, email addresses and your home folder masked.
 
@@ -61,6 +62,10 @@ Apps you install from `.rayfin` files live in a folder that stays on this comput
 | macOS | `~/Library/Application Support/com.rayfin.fabricator/apps` |
 
 Each app's folder holds its code, its installed packages and its build, and its data in a `.rayfin-local` folder, as a project's does. Updating the app keeps its data. Removing the app from **Installed apps** on **Your projects** deletes its folder. The logs folder keeps each installed app's output in an `apps` folder. See [Share an app as a file](/docs/ship/app-files).
+
+## Supporting items
+
+An app with supporting items keeps their definitions in a `supporting-items` folder in its project folder: one folder per semantic model or lakehouse, and `applied.json`, where Fabricator records the Fabric item each one became. The folder is part of the project's code: git tracks it, and it goes to GitHub with the app. A lakehouse's data files, in its `data` folder, are the exception: they stay out of git and out of the app's versions, because the lakehouse holds the data once they're loaded. Publishing doesn't send it to Fabric. Don't edit `applied.json`: Fabricator writes it. See [Supporting items](/docs/build/supporting-items).
 
 ## Report migration material
 

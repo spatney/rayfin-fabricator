@@ -20,7 +20,7 @@ Everything here is a maintainer tool. It isn't part of the app or of CI.
 | `scrub.js` | Replaces personal details (names, emails, tenant, workspace and repo names, paths) in a page |
 | `capture-window.ps1` | Captures the app window, including the native preview webview a DevTools screenshot can't see |
 | `optimize.mjs` | Crops, resizes and converts a capture to WebP, and its light twin the same way (uses `sharp` from `website/node_modules`) |
-| `harness/` + `capture-harness.ps1` | Renders components with sample data (team overview, publish menu, deployment panel, account menu, Accounts, Create a team workspace dialog, Rayfin update popover, port-conflict dialog, plan card, Skills and Secrets views, setup, Help, Search, Blueprint, its Data model view with related entities and with loose access, its Data view of the sample app's local data, the local preview with the local backend's output (a stand-in without the app, left out of the default list: the docs capture is live), Point & Edit on the sample app (its dashboard in a frame over the preview, with the real in-page agent picking) and drawing on a screenshot of it, deploy screen, failed deploy, the chat's model picker, Accounts → Model providers, the chat's + menu, the chat's Plugins menu, the same menu with MCP servers, Add Fabric data, Fabric data chips in the composer, Settings and its Experiments, Chat defaults, MCP servers, Migrate a Power BI report, the Migration card) and captures each in both themes with headless Edge. Its local backend runs the sample app with made-up users, rows, secrets and output |
+| `harness/` + `capture-harness.ps1` | Renders components with sample data (team overview, publish menu, deployment panel, account menu, Accounts, Create a team workspace dialog, Rayfin update popover, port-conflict dialog, plan card, Skills and Secrets views, setup, Help, Search, Blueprint, its Data model view with related entities and with loose access, its Data view of the sample app's local data, the local preview with the local backend's output (a stand-in without the app, left out of the default list: the docs capture is live), Point & Edit on the sample app (its dashboard in a frame over the preview, with the real in-page agent picking) and drawing on a screenshot of it, deploy screen, failed deploy, the chat's model picker, Accounts → Model providers, the chat's + menu, the chat's Plugins menu, the same menu with MCP servers, Add Fabric data, Fabric data chips in the composer, Settings and its Experiments, Chat defaults, MCP servers, Migrate a Power BI report, the Migration card, New project creating its GitHub repository on a GitHub Enterprise host and adding an account there, left out of the default list) and captures each in both themes with headless Edge. Its local backend runs the sample app with made-up users, rows, secrets and output |
 
 ## Before you start
 
@@ -169,8 +169,8 @@ This copies `harness/` into the checkout's `src/renderer`, serves it with Vite o
 1437, captures each `?shot=` with headless Edge in both themes (`&theme=light` for the light
 one), then removes the copied files. Add a shot by adding a case to
 `harness/docs-harness.tsx`. `setup` and `help` are framed in a shorter window (760 and 680
-px high), `settings-experiments` in a taller one (1000 px) so the dialog fits all of
-Experiments;
+px high), `settings-experiments`, `training-data`, `chat-defaults` and `supporting-items` in a
+taller one (1000 px) so the whole dialog or view fits;
 the script picks that height for them unless you pass `-Height`.
 
 ## 4. Optimize and place
@@ -201,8 +201,8 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `model-picker` | harness | `0,355,720,545` |
 | `model-providers` | harness | `390,200,660,590` |
 | `add-menu` | harness | `0,630,520,270` |
-| `plugins` | harness | `0,430,520,470` |
-| `mcp-plugins` | harness | `0,320,520,580` |
+| `plugins` | harness | `0,329,520,571` |
+| `mcp-plugins` | harness | `0,217,520,683` |
 | `mcp-servers` | harness | `390,114,660,672` |
 | `connect-data` | harness | `300,140,840,620` |
 | `data-chips` | harness | `0,740,720,160` |
@@ -212,7 +212,10 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `advisor-finding` | live | `99,191,857,534` |
 | `settings` | harness | `410,40,620,820` |
 | `settings-experiments` | harness, taller window (picked by the script) | `410,40,620,920` |
-| `chat-defaults` | harness | `410,74,620,752` |
+| `training-data` | harness, taller window (picked by the script) | `410,40,620,920` |
+| `supporting-review` | harness | `346,240,748,420` |
+| `supporting-items` | harness | `0,0,1440,935` |
+| `chat-defaults` | harness, taller window (picked by the script) | `410,61,620,878` |
 | `custom-instructions` | harness | `410,187,620,526` |
 | `migrate-report` | harness | `340,12,760,716` |
 | `migration-card` | harness | `0,610,720,290` |

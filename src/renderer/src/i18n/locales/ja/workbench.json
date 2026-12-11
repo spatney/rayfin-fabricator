@@ -9,6 +9,8 @@
   },
   "remove": {
     "trashedAndAppDeleted": "フォルダーはシステムのごみ箱に移動され、公開済みのアプリは削除されました。",
+    "trashedAndSupportingDeleted": "フォルダーはシステムのごみ箱に移動され、補助アイテムは Fabric から削除されました。",
+    "trashedAndAllDeleted": "フォルダーはシステムのごみ箱に移動され、公開済みのアプリと補助アイテムは削除されました。",
     "trashed": "フォルダーはシステムのごみ箱に移動されました。そこから復元できます。",
     "removed": "{{name}} を削除しました",
     "failed": "{{name}} を削除できませんでした"
@@ -53,6 +55,9 @@
     "imported": "{{name}} をインポートしました",
     "renameFailed": "プロジェクトの名前を変更できませんでした。",
     "renameFailedRetry": "プロジェクトの名前を変更できませんでした。もう一度お試しください。",
+    "relocateFailed": "プロジェクトのフォルダーを更新できませんでした。",
+    "relocatePickFailed": "フォルダーの選択を開けませんでした。",
+    "relocateListStale": "フォルダーは更新されましたが、プロジェクトの一覧は更新されませんでした。",
     "gone": "そのプロジェクトはもう Fabricator にありません。"
   },
   "port": {
@@ -77,7 +82,8 @@
     "versionCheckFailedTitle": "バージョンの確認に失敗しました",
     "changesCheckFailed": "公開する変更があるかどうかを確認できませんでした。",
     "autoPublishCheckFailed": "{{error}} 変更を公開するには、[公開] を選択してください。",
-    "autoPublishFailedTitle": "自動で公開できませんでした"
+    "autoPublishFailedTitle": "自動で公開できませんでした",
+    "continueSupporting": "続行 ([補助アイテム] がオン)"
   },
   "rayfin": {
     "updateTo": "Rayfin を {{version}} に更新",

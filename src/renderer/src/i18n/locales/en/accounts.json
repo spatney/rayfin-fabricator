@@ -158,6 +158,14 @@
     "name": "Repository name",
     "invalidName": "Use only letters, numbers, hyphens, underscores and periods in the repository name.",
     "noName": "Enter a name for the repository.",
-    "taken": "That name is taken."
+    "taken": "That name is taken.",
+    "useEnterprise": "Use GitHub Enterprise"
+  },
+  "githubHost": {
+    "label": "Sign in to",
+    "hint": "github.com, or your company’s GitHub Enterprise host, such as contoso.ghe.com.",
+    "invalid": "Enter github.com or a GitHub Enterprise host that ends in .ghe.com, such as contoso.ghe.com.",
+    "signIn": "Sign in",
+    "cancel": "Cancel"
   }
 }

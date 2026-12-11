@@ -155,3 +155,27 @@
 .create-github .gh-repo {
   padding-left: 22px;
 }
+
+/* Where to sign in to another account: github.com or a GitHub Enterprise host. */
+.gh-host {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gh-host-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gh-host-row .field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gh-host-row .btn,
+.gh-host-row .link-btn {
+  flex: none;
+}

@@ -708,6 +708,18 @@ pub async fn preview_reset_site_data(app: AppHandle) -> AppResult<bool> {
   }
 }
 
+/// [`preview_reset_site_data`], only while the preview shows a page of the app
+/// at `app_url`: an app on this computer whose backend signed its sessions out.
+pub async fn reset_site_data_if_showing(app: &AppHandle, app_url: &str) -> bool {
+  let Some(wv) = app.get_webview(PREVIEW_LABEL) else { return false };
+  let shown = wv.url().ok().and_then(|url| loopback_origin(&url));
+  let wanted = Url::parse(app_url).ok().and_then(|url| loopback_origin(&url));
+  if shown.is_none() || shown != wanted {
+    return false;
+  }
+  preview_reset_site_data(app.clone()).await.unwrap_or(false)
+}
+
 /// The origin (`scheme://host:port`) of a page served from this computer: `http`
 /// or `https` on `localhost` or a loopback address. `None` for anything else, so
 /// [`preview_reset_site_data`] never clears a site on the web.

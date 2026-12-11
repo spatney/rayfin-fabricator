@@ -14,7 +14,7 @@ use regex::Regex;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::util::{annotate_project, is_rayfin_project, normalize, same_path};
-use crate::services::exec::{run, OnData, RunOptions, RunResult, Stream};
+use crate::services::exec::{run_npm, OnData, RunOptions, RunResult, Stream};
 use crate::services::rayfin_sdk::{self, Pinning};
 use crate::services::{emit, git, history, store, version_history};
 use crate::state::AppState;
@@ -490,8 +490,7 @@ async fn run_scaffolder(
 ) -> RunResult {
   let create_args = create_args(folder, request, release, skip_install);
   let arg_refs: Vec<&str> = create_args.iter().map(String::as_str).collect();
-  run(
-    "npm",
+  run_npm(
     &arg_refs,
     RunOptions {
       cwd: Some(root.to_path_buf()),
@@ -674,14 +673,25 @@ pub(crate) async fn ensure_functions_dependencies(project: &Path, on: Option<OnD
   let Some(functions) = rayfin_sdk::separate_functions_dir(project) else {
     return Ok(());
   };
-  if functions.join("node_modules").is_dir() {
+  let node_modules = functions.join("node_modules");
+  let cut_off = crate::services::exec::earlier_install_cut_off(&functions, on.as_ref()).await?;
+  if node_modules.is_dir() && !cut_off {
     return Ok(());
   }
   let lock = FUNCTIONS_INSTALL_LOCKS.lock().await.entry(functions.clone()).or_default().clone();
   let _guard = lock.lock().await;
   // Another request may have installed them while this one waited.
-  if functions.join("node_modules").is_dir() {
+  let cut_off = crate::services::exec::earlier_install_cut_off(&functions, on.as_ref()).await?;
+  if node_modules.is_dir() && !cut_off {
     return Ok(());
+  }
+  // An install that stopped part way can leave a package with a file cut
+  // short, which `npm install` keeps: start again from scratch.
+  if cut_off && node_modules.exists() {
+    let doomed = node_modules.clone();
+    if let Ok(Err(error)) = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(doomed)).await {
+      log::warn!("Couldn't remove {}: {error}", node_modules.display());
+    }
   }
   let folder = functions.strip_prefix(project).unwrap_or(&functions).to_string_lossy().replace('\\', "/");
   if let Some(on) = &on {
@@ -828,6 +838,77 @@ pub async fn rename_project(id: String, name: String) -> ProjectActionResult {
   }
   write_project_name(&project.path, &trimmed);
   store::mutate_project(&id, |p| p.name = trimmed.clone());
+  let updated = store::find_project(&id).unwrap_or(project);
+  ProjectActionResult {
+    ok: true,
+    error: None,
+    project: Some(annotate_project(updated)),
+  }
+}
+
+/// Where `path` can be stored as this project's folder.
+///
+/// `Ok(None)` means `path` is already this project's folder, so nothing is written.
+/// `Ok(Some(abs))` is the normalized folder to store. `Err` is shown in Manage
+/// project and the stored path is left as it is.
+fn relocation_path(
+  current_path: &str,
+  is_team: bool,
+  others: &[(String, String)],
+  path: &str,
+) -> Result<Option<String>, String> {
+  if is_team {
+    return Err(t!("commands.projects.teamFolder"));
+  }
+  let trimmed = path.trim();
+  if trimmed.is_empty() {
+    return Err(t!("commands.projects.chooseFolder"));
+  }
+  let abs = normalize(Path::new(trimmed));
+  if !abs.is_dir() {
+    return Err(t!("commands.projects.folderGone"));
+  }
+  let abs_str = abs.to_string_lossy().to_string();
+  if !is_rayfin_project(&abs_str) {
+    return Err(t!("commands.projects.notRayfinProject"));
+  }
+  if same_path(current_path, &abs_str) {
+    return Ok(None);
+  }
+  if let Some((name, _)) = others.iter().find(|(_, other)| same_path(other, &abs_str)) {
+    return Err(t!("commands.projects.alreadyRecent", name = name));
+  }
+  Ok(Some(abs_str))
+}
+
+/// Point a recent project at a different folder. The folder must be a Rayfin
+/// project, and it must not already be another recent project. The project's
+/// id, name and chat stay; only the stored path changes. Files are not moved.
+/// What Fabricator runs in the old folder stops first, and while the path
+/// changes no turn, publish or export can start.
+pub async fn relocate_project(app: &AppHandle, state: &AppState, id: String, path: String) -> ProjectActionResult {
+  let Some(project) = store::find_project(&id) else {
+    return err(t!("commands.shared.projectNotFound"));
+  };
+  let others: Vec<(String, String)> = store::get_state()
+    .projects
+    .into_iter()
+    .filter(|p| p.id != id)
+    .map(|p| (p.name, p.path))
+    .collect();
+  let next = match relocation_path(&project.path, project.team.is_some(), &others, &path) {
+    Ok(next) => next,
+    Err(message) => return err(message),
+  };
+  if let Some(abs) = next {
+    let _lease = match state.mutations.relocate(&id) {
+      Ok(lease) => lease,
+      Err(error) => return err(error),
+    };
+    release_project(app, state, &id).await;
+    crate::commands::skills::ensure_project_skills(&abs);
+    store::mutate_project(&id, |p| p.path = abs);
+  }
   let updated = store::find_project(&id).unwrap_or(project);
   ProjectActionResult {
     ok: true,
@@ -1194,5 +1275,92 @@ entries:
       assert!(!registry_lacks_rayfin(&failed(stderr)), "{stderr}");
       assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr)), "Failed.");
     }
+  }
+
+  /// A throwaway directory, removed when the test ends.
+  struct Scratch(PathBuf);
+
+  impl Scratch {
+    fn new() -> Self {
+      let dir = std::env::temp_dir().join(format!("fab-relocate-{}", uuid::Uuid::new_v4()));
+      std::fs::create_dir_all(&dir).unwrap();
+      Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+      &self.0
+    }
+  }
+
+  impl Drop for Scratch {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
+  fn rayfin_at(dir: &Path) {
+    let yml = dir.join("rayfin");
+    std::fs::create_dir_all(&yml).unwrap();
+    std::fs::write(yml.join("rayfin.yml"), "name: Lab\n").unwrap();
+  }
+
+  #[test]
+  fn relocation_accepts_a_rayfin_folder_and_rejects_anything_else() {
+    let root = Scratch::new();
+    let project = root.path().join("lab");
+    let plain = root.path().join("notes");
+    let gone = root.path().join("missing");
+    std::fs::create_dir_all(&plain).unwrap();
+    rayfin_at(&project);
+    let project_path = project.to_string_lossy().to_string();
+    let plain_path = plain.to_string_lossy().to_string();
+
+    let accepted = relocation_path("/old/lab", false, &[], &project_path).unwrap();
+    assert_eq!(accepted.as_deref(), Some(project_path.as_str()));
+
+    // The folder it already points at is a no-op, including a trailing separator.
+    assert_eq!(relocation_path(&project_path, false, &[], &project_path).unwrap(), None);
+    assert_eq!(relocation_path(&project_path, false, &[], &format!("{project_path}/")).unwrap(), None);
+
+    let not_rayfin = relocation_path("/old/lab", false, &[], &plain_path).unwrap_err();
+    assert_eq!(not_rayfin, "That folder is not a Rayfin project (no rayfin/rayfin.yml).");
+    assert!(relocation_path("/old/lab", false, &[], &gone.to_string_lossy())
+      .unwrap_err()
+      .contains("no longer exists"));
+    assert_eq!(relocation_path("/old/lab", false, &[], "  ").unwrap_err(), "Choose a project folder.");
+
+    let yaml_only = root.path().join("yaml-only");
+    std::fs::create_dir_all(yaml_only.join("rayfin")).unwrap();
+    std::fs::write(yaml_only.join("rayfin/rayfin.yaml"), "name: Lab\n").unwrap();
+    assert!(relocation_path("/old/lab", false, &[], &yaml_only.to_string_lossy())
+      .unwrap_err()
+      .contains("rayfin/rayfin.yml"));
+  }
+
+  #[test]
+  fn relocation_refuses_a_folder_another_recent_project_already_uses() {
+    let root = Scratch::new();
+    let taken = root.path().join("sales");
+    let free = root.path().join("sales-copy");
+    rayfin_at(&taken);
+    rayfin_at(&free);
+    let taken_path = taken.to_string_lossy().to_string();
+    let others = vec![("Sales".into(), taken_path.clone())];
+
+    let duplicate = relocation_path("/old/lab", false, &others, &format!("{taken_path}/")).unwrap_err();
+    assert_eq!(duplicate, "That folder is already in your recent projects as “Sales”.");
+
+    // A sibling whose name only shares a prefix is a different folder.
+    let moved = relocation_path("/old/lab", false, &others, &free.to_string_lossy()).unwrap();
+    assert_eq!(moved.as_deref(), Some(free.to_string_lossy().as_ref()));
+  }
+
+  #[test]
+  fn relocation_refuses_a_team_app() {
+    let root = Scratch::new();
+    let project = root.path().join("lab");
+    rayfin_at(&project);
+    let message = relocation_path("/team/lab", true, &[], &project.to_string_lossy()).unwrap_err();
+    assert_eq!(message, "A team app's folder comes from its workspace.");
   }
 }

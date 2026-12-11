@@ -9,6 +9,8 @@
   },
   "remove": {
     "trashedAndAppDeleted": "Der Ordner befindet sich im Papierkorb deines Systems, und die veröffentlichte App wurde gelöscht.",
+    "trashedAndSupportingDeleted": "Der Ordner befindet sich im Papierkorb deines Systems, und die unterstützenden Elemente wurden in Fabric gelöscht.",
+    "trashedAndAllDeleted": "Der Ordner befindet sich im Papierkorb deines Systems, und die veröffentlichte App und die unterstützenden Elemente wurden gelöscht.",
     "trashed": "Der Ordner befindet sich im Papierkorb deines Systems. Du kannst ihn von dort wiederherstellen.",
     "removed": "{{name}} wurde entfernt",
     "failed": "{{name}} konnte nicht entfernt werden"
@@ -53,6 +55,9 @@
     "imported": "{{name}} importiert",
     "renameFailed": "Das Projekt konnte nicht umbenannt werden.",
     "renameFailedRetry": "Das Projekt konnte nicht umbenannt werden. Bitte versuche es erneut.",
+    "relocateFailed": "Der Projektordner konnte nicht aktualisiert werden.",
+    "relocatePickFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",
+    "relocateListStale": "Der Ordner wurde aktualisiert, aber die Projektliste wurde nicht aktualisiert.",
     "gone": "Dieses Projekt ist nicht mehr in Fabricator."
   },
   "port": {
@@ -77,7 +82,8 @@
     "versionCheckFailedTitle": "Versionsprüfung fehlgeschlagen",
     "changesCheckFailed": "Es konnte nicht geprüft werden, ob es Änderungen zum Veröffentlichen gibt.",
     "autoPublishCheckFailed": "{{error}} Wähle „Veröffentlichen“ aus, um deine Änderungen zu veröffentlichen.",
-    "autoPublishFailedTitle": "Automatisches Veröffentlichen nicht möglich"
+    "autoPublishFailedTitle": "Automatisches Veröffentlichen nicht möglich",
+    "continueSupporting": "Weitermachen, jetzt mit „Unterstützende Elemente“"
   },
   "rayfin": {
     "updateTo": "Rayfin auf {{version}} aktualisieren",

@@ -9,6 +9,8 @@
   },
   "remove": {
     "trashedAndAppDeleted": "Its folder is in your system trash, and its published app is deleted.",
+    "trashedAndSupportingDeleted": "Its folder is in your system trash, and its supporting items are deleted from Fabric.",
+    "trashedAndAllDeleted": "Its folder is in your system trash, and its published app and supporting items are deleted.",
     "trashed": "Its folder is in your system trash. You can restore it from there.",
     "removed": "Removed {{name}}",
     "failed": "Couldn’t remove {{name}}"
@@ -53,6 +55,9 @@
     "imported": "Imported {{name}}",
     "renameFailed": "Could not rename the project.",
     "renameFailedRetry": "Could not rename the project. Please try again.",
+    "relocateFailed": "Could not update the project folder.",
+    "relocatePickFailed": "Could not open the folder picker.",
+    "relocateListStale": "The folder was updated, but the project list didn’t refresh.",
     "gone": "That project isn’t in Fabricator anymore."
   },
   "port": {
@@ -77,7 +82,8 @@
     "versionCheckFailedTitle": "Version check failed",
     "changesCheckFailed": "Could not check for changes to publish.",
     "autoPublishCheckFailed": "{{error}} Select Publish to publish your changes.",
-    "autoPublishFailedTitle": "Couldn’t publish automatically"
+    "autoPublishFailedTitle": "Couldn’t publish automatically",
+    "continueSupporting": "Continue, now that Supporting items are on"
   },
   "rayfin": {
     "updateTo": "Update Rayfin to {{version}}",

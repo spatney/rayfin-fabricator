@@ -28,6 +28,7 @@
 
   --ok: #3ddc84;
   --pending: #f5c451;
+  --on-pending: #2b2000;
   --danger: #ff6058;
 
   --radius-sm: 7px;
@@ -89,6 +90,7 @@
 
   --ok: #1a8a54;
   --pending: #a9750a;
+  --on-pending: #ffffff;
   --danger: #d93a30;
 
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.08);
@@ -1914,6 +1916,24 @@ code {
   background: color-mix(in srgb, var(--danger) 86%, #000);
 }
 
+/* Going ahead where it will likely fail, such as "Publish anyway": amber, a caution
+   rather than an error. */
+.btn--caution {
+  background: var(--pending);
+  border-color: transparent;
+  color: var(--on-pending);
+  font-weight: 600;
+}
+
+.btn--caution:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pending) 90%, #fff);
+}
+
+.btn--caution:active:not(:disabled) {
+  background: color-mix(in srgb, var(--pending) 86%, #000);
+}
+
 .btn--link {
   background: transparent;
   border-color: transparent;
@@ -2103,9 +2123,14 @@ code {
   margin-top: 16px;
   padding: 13px 15px;
   border: 1px solid var(--border);
-  border-left: 2px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--bg-elev);
+}
+
+.setup-problem-ico {
+  flex: none;
+  margin: 2px -6px 0 0;
+  color: var(--danger);
 }
 
 .setup-problem-main {
@@ -2144,7 +2169,6 @@ code {
   padding: 12px 15px;
   margin-top: 16px;
   border: 1px solid var(--border);
-  border-left: 2px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--bg-elev);
 }
@@ -3594,8 +3618,9 @@ code {
 .ws-app {
   margin-top: 4px;
 }
-/* Fabric turned down an app in this workspace, on its capacity or in its region:
-   a caution, not an error, so amber rather than red. */
+/* Fabric turned down an app in this workspace, on its capacity or in its region, or
+   it's a Pro workspace, which doesn't support some of what the app uses: a caution,
+   not an error, so amber rather than red. */
 .ws-target-conflict--refused .codicon {
   color: var(--pending);
 }
@@ -3620,6 +3645,41 @@ code {
 }
 .ws-refused-note .link-btn {
   font-size: inherit;
+}
+/* In the new workspace form, whose gap already spaces it. */
+.ws-create .ws-refused-note {
+  margin: 0 2px;
+}
+/* What the app uses that Pro workspaces don't support: one per line, its name in
+   bold after a small amber dot. */
+.ws-pro-limits {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ws-pro-limits li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.ws-pro-limits li::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pending);
+  transform: translateY(-2px);
+}
+.ws-pro-limits strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.ws-pro-limit-hint {
+  color: var(--text-dim);
 }
 /* A workspace row Fabric turned apps down for: a small amber dot and words. */
 .ws-item-flag {
@@ -4267,6 +4327,63 @@ code {
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+/* An image file, on the pane's background: fitted to it, or at its actual size,
+   which scrolls. A checkerboard shows through its transparent parts. Its auto
+   margins center it, and still let a larger image scroll from its corner. */
+.code-image {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.code-image-img {
+  --checker: color-mix(in srgb, var(--text) 8%, transparent);
+  display: block;
+  flex: none;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  background:
+    repeating-conic-gradient(var(--checker) 0 25%, transparent 0 50%) 0 0 / 16px 16px,
+    var(--bg-elev);
+  outline: 1px solid var(--border);
+  user-select: none;
+}
+
+.code-image-img--zoom-in {
+  cursor: zoom-in;
+}
+
+.code-image-img--zoom-out {
+  cursor: zoom-out;
+}
+
+/* A small picture enlarged keeps its pixels square and sharp. */
+.code-image-img--pixels {
+  image-rendering: pixelated;
+}
+
+.code-image--full .code-image-img {
+  max-width: none;
+  max-height: none;
+}
+
+.code-image-meta {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* With the path gone, the size is enough. */
+@container codehead (max-width: 340px) {
+  .code-image-meta {
+    display: none;
+  }
 }
 
 /* rayfin.yml "extra treatment": a tight, scannable guide to the config. */
@@ -8338,6 +8455,13 @@ button.deploy-trouble-ray:focus-visible {
   padding: 18px 20px 4px;
 }
 
+.project-manage-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .project-manage-summary {
   display: flex;
   align-items: center;
@@ -8355,12 +8479,21 @@ button.deploy-trouble-ray:focus-visible {
 .project-manage-summary-text {
   display: flex;
   min-width: 0;
+  flex: 1;
   flex-direction: column;
   gap: 3px;
 }
 
+.project-manage-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
 .project-manage-summary-text strong {
   overflow: hidden;
+  min-width: 0;
   color: var(--text);
   font-size: 15px;
   font-weight: 650;
@@ -8384,9 +8517,28 @@ button.deploy-trouble-ray:focus-visible {
 }
 
 .project-manage-path-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-manage-locate {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.project-manage-locate:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.project-manage-locate:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .project-manage-name {
@@ -10088,6 +10240,13 @@ button.deploy-trouble-ray:focus-visible {
 .set-card .btn {
   background: var(--set-raised);
 }
+/* Accent and danger buttons keep their own fill on the card. */
+.set-card .btn--primary {
+  background: var(--accent);
+}
+.set-card .btn--danger {
+  background: var(--danger);
+}
 .set-card .btn .codicon.set-ext {
   margin-right: -2px;
   font-size: 12px;
@@ -10134,6 +10293,44 @@ button.deploy-trouble-ray:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Training data: how adding earlier chats went, and what an export wrote. */
+.training-note,
+.training-result,
+.training-skipped {
+  display: block;
+  margin-top: 6px;
+}
+.training-result {
+  color: var(--text);
+}
+.training-skipped ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.training-skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-dim);
+}
+.training-count {
+  font-variant-numeric: tabular-nums;
+}
+.training-error {
+  margin: 0 0 12px;
+  color: var(--danger);
+}
+/* Why an export failed, under its button. */
+.training-export-error {
+  display: block;
+  color: var(--danger);
+}
+/* An export's progress, the width of its row under the button. */
+.training-progress {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 /* Custom instructions: room for a few lines of guidance, with its count. */
 .custom-instructions-text {
@@ -13275,9 +13472,9 @@ select.ws-input:disabled {
 /* ── Plan Mode card + review dialog (`.chat-plan-*`) ─────────────────────────
    Scoped namespace for the Plan-mode overhaul: the inline turn card
    (PlanCard), its clarifying-question sub-cards (PlanQuestionCard), and the
-   focused review/edit dialog (PlanReviewDialog). Flat surfaces, a restrained
-   accent border, and solid status colors instead of shadows/gradients match
-   the rest of the app's chat surface. */
+   focused review/edit dialog (PlanReviewDialog). Flat surfaces with neutral
+   borders match the rest of the app's chat surface: the header's icon and
+   phase badge say where the plan stands, not a colored edge. */
 .chat-plan-card {
   margin-top: 10px;
   padding: 13px 15px;
@@ -13285,24 +13482,8 @@ select.ws-input:disabled {
   flex-direction: column;
   gap: 10px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   background: var(--bg-elev-2);
-}
-
-.chat-plan-card--completed {
-  border-left-color: var(--ok);
-}
-
-.chat-plan-card--failed,
-.chat-plan-card--interruptedReview,
-.chat-plan-card--interruptedExecution {
-  border-left-color: var(--danger);
-}
-
-.chat-plan-card--clarifying,
-.chat-plan-card--revising {
-  border-left-color: var(--pending);
 }
 
 .chat-plan-card--busy {

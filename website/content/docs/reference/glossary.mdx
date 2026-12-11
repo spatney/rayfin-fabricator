@@ -29,7 +29,7 @@ A Power BI permission on a semantic model that lets someone query it. An app tha
 
 ## Capacity
 
-Fabric capacity is the compute capacity assigned to Fabric workspaces. To publish a Rayfin app, you need a workspace on a Fabric (F-SKU) or Power BI Premium (P-SKU) capacity. You don't need one to build an app: your apps run on this computer while you build them. Team workspace setup asks you to choose a capacity. See [Publish to Microsoft Fabric](/docs/ship/deploy) and [Team prerequisites](/docs/team/prerequisites).
+Fabric capacity is the compute capacity assigned to Fabric workspaces. You can publish to a workspace on a Fabric (F-SKU) or Power BI Premium (P-SKU) capacity. Compatible apps on Rayfin 2.1.0 or later can also publish to a [Pro workspace](/docs/ship/deploy#pro-workspaces) without a dedicated capacity. You don't need a capacity to build an app on this computer. [Team workspace setup](/docs/team/prerequisites) still requires one.
 
 ## Community example
 
@@ -142,6 +142,10 @@ A Fabric or Power BI model that describes tables, columns, measures, and relatio
 ## Skill
 
 Reusable instructions or tools that guide the Copilot agent for a specific kind of Rayfin work. See [Skills](/docs/build/skills).
+
+## Supporting item
+
+A Fabric item an app relies on that isn't part of the Rayfin app, such as a Power BI semantic model its pages read, or a lakehouse its data is staged in. Copilot defines it in the app's `supporting-items` folder, and Fabricator creates or changes it in Fabric only after you approve each change. Publishing the app doesn't change it. See [Supporting items](/docs/build/supporting-items).
 
 ## Team workspace
 

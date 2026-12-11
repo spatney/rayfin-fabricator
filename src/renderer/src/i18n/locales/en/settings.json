@@ -28,6 +28,11 @@
       "desc": "What Copilot follows in every app you build, such as “Use the system theme by default.”",
       "action": "Edit instructions"
     },
+    "trainingData": {
+      "title": "Training data",
+      "desc": "The chat turns recorded to fine-tune a smaller model. Add earlier chats, export a dataset, or delete them.",
+      "action": "Manage training data"
+    },
     "setup": {
       "title": "Setup",
       "desc": "Check the tools Fabricator needs and install missing ones, such as the GitHub CLI.",
@@ -90,6 +95,14 @@
     "workIq": {
       "title": "Work IQ",
       "desc": "Add Work IQ to chat's plugins. Turned on in a chat, it lets chat look up your Microsoft 365 email, meetings, files, Teams messages and people, with Microsoft's Work IQ, and use what it finds while it builds. Read-only. You sign in with your work account in your browser. Needs a Microsoft 365 Copilot license and your organization's approval."
+    },
+    "customTools": {
+      "title": "Make tools with Copilot",
+      "desc": "In MCP servers, describe a tool and Copilot writes it as an MCP server that runs on this computer, such as one that makes images with your OpenAI key. You can try it, change it, read its code and share it as a file."
+    },
+    "trainingData": {
+      "title": "Collect training data",
+      "desc": "Record each chat turn, with your rating of it, to export a dataset that fine-tunes a smaller model, such as Gemma 4, on the work of stronger ones. Recordings stay on this computer until you export them."
     }
   },
   "about": {

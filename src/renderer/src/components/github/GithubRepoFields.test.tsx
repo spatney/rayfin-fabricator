@@ -7,8 +7,8 @@ import GithubRepoFields, { NEW_GITHUB_REPO, type GithubRepoChoice } from './Gith
 const twoAccounts: GithubAccountsResult = {
   ghInstalled: true,
   accounts: [
-    { login: 'octo', active: true, signedIn: true },
-    { login: 'octo_contoso', active: false, signedIn: true }
+    { id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true },
+    { id: 'octo_contoso', login: 'octo_contoso', host: 'github.com', active: false, signedIn: true }
   ]
 }
 
@@ -112,6 +112,7 @@ describe('GithubRepoFields', () => {
     expect((await screen.findByRole('alert', {}, slow)).textContent).toBe(
       'github.com/octo/trip-logger already exists. Choose another name.'
     )
+    // Readiness reaches the parent an effect after the warning renders.
     await waitFor(() => expect(choice()).toBe('octo|octo|private|not ready'), slow)
 
     const name = screen.getByLabelText('Repository name')
@@ -147,7 +148,7 @@ describe('GithubRepoFields', () => {
 
     github.accounts.mockResolvedValue({
       ghInstalled: true,
-      accounts: [{ login: 'octo', active: true, signedIn: true }]
+      accounts: [{ id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true }]
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3000)
@@ -157,6 +158,86 @@ describe('GithubRepoFields', () => {
     })
     expect(choice()).toMatch(/^octo\|octo\|private/)
     expect(screen.queryByRole('button', { name: 'Waiting…' })).toBeNull()
+  })
+
+  it('creates on a GitHub Enterprise host as an account signed in there', async () => {
+    const github = installApi({
+      ghInstalled: true,
+      accounts: [
+        { id: 'octo', login: 'octo', host: 'github.com', active: true, signedIn: true },
+        {
+          id: 'octo-c@contoso.ghe.com',
+          login: 'octo-c',
+          host: 'contoso.ghe.com',
+          active: true,
+          signedIn: true
+        }
+      ]
+    })
+    github.owners.mockImplementation(async (account) => ({
+      ok: true,
+      owners:
+        account === 'octo-c@contoso.ghe.com'
+          ? [
+              { login: 'octo-c', isOrg: false },
+              { login: 'contoso-apps', isOrg: true, canCreate: true }
+            ]
+          : [{ login: 'octo', isOrg: false }]
+    }))
+    render(<Fields />)
+    // github.com's active account stays the default.
+    await waitFor(() => expect(choice()).toBe('octo|octo|private|ready'), slow)
+    const account = screen.getByLabelText('GitHub account')
+    expect(
+      [...(account as HTMLSelectElement).options].map((o) => [o.value, o.textContent])
+    ).toEqual([
+      ['octo', 'octo'],
+      ['octo-c@contoso.ghe.com', 'octo-c (contoso.ghe.com)']
+    ])
+
+    fireEvent.change(account, { target: { value: 'octo-c@contoso.ghe.com' } })
+    await waitFor(() => expect(choice()).toBe('octo-c@contoso.ghe.com|octo-c|private|ready'), slow)
+    expect(github.owners).toHaveBeenLastCalledWith('octo-c@contoso.ghe.com')
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'contoso-apps' } })
+    await waitFor(
+      () =>
+        expect(github.checkRepo).toHaveBeenCalledWith(
+          'octo-c@contoso.ghe.com',
+          'contoso-apps',
+          'trip-logger'
+        ),
+      slow
+    )
+    expect(screen.getByText('contoso.ghe.com/contoso-apps/trip-logger')).toBeTruthy()
+  })
+
+  it('adds an account on a GitHub Enterprise host', async () => {
+    const github = installApi()
+    render(<Fields />)
+    await waitFor(() => expect(choice()).toBe('octo|octo|private|ready'), slow)
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+    const host = screen.getByLabelText('Sign in to')
+    expect((host as HTMLInputElement).value).toBe('github.com')
+    const signIn = screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement
+
+    fireEvent.change(host, { target: { value: 'contoso.example.com' } })
+    expect(signIn.disabled).toBe(true)
+    expect(screen.getByRole('alert').textContent).toContain('.ghe.com')
+
+    fireEvent.change(host, { target: { value: 'https://Contoso.ghe.com/' } })
+    expect(signIn.disabled).toBe(false)
+    fireEvent.click(signIn)
+    await waitFor(() => expect(github.addAccount).toHaveBeenCalledWith('contoso.ghe.com'))
+    expect(await screen.findByRole('button', { name: 'Waiting…' })).toBeTruthy()
+  })
+
+  it('adds a github.com account from the same place', async () => {
+    const github = installApi()
+    render(<Fields />)
+    await waitFor(() => expect(choice()).toBe('octo|octo|private|ready'), slow)
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+    fireEvent.keyDown(screen.getByLabelText('Sign in to'), { key: 'Enter' })
+    await waitFor(() => expect(github.addAccount).toHaveBeenCalledWith(undefined))
   })
 
   it('offers setup when the GitHub CLI isn’t installed', async () => {

@@ -1,0 +1,132 @@
+---
+title: Collect training data
+description: "Record your chat turns, rate them, and export a dataset that fine-tunes a smaller model, such as Gemma 4, on the work of stronger models."
+---
+
+> [!WARNING]
+> Collecting training data is an experiment. Turn it on in **Settings → Experiments** with
+> **Collect training data**. It may change or be removed in a future update.
+
+Smaller models, such as Gemma 4 running in Ollama on your computer, can build apps in Fabricator,
+but they get more wrong than the models Copilot runs. **Collect training data** records the work
+stronger models do in your apps' chats, so you can export it as a dataset and fine-tune a smaller
+model on it. You rate turns as you go, and you choose which models' turns go in.
+
+Fabricator records and exports. The fine-tuning itself runs outside Fabricator, with tools such as
+Unsloth, and each export comes with a README that walks through it for Gemma 4.
+
+## Turn it on
+
+1. Open **Settings** from the account menu.
+2. Expand **Experiments**, and turn on **Collect training data**.
+
+![Settings with Experiments expanded: Team workspaces, Migrate Power BI reports, Work IQ, Make tools with Copilot and Collect training data are all off.](/screenshots/settings-experiments.webp)
+
+From then on, Fabricator records each turn of an app's chat when it finishes, whichever model ran
+it. Turning the experiment off stops recording. What's recorded stays until you delete it.
+
+## Rate turns
+
+While the experiment is on, a recorded turn shows **Good example** and **Bad example** next to its
+copy button. On older turns, hover over the turn to see them. A turn gets them a moment after it
+finishes, once it's recorded.
+
+- Select **Good example** for a turn you'd want a smaller model to learn from: it did what you asked,
+  the way you wanted.
+- Select **Bad example** to keep a turn out of every export.
+
+Select a rating again to clear it. An export takes every finished turn except the ones rated bad,
+or only the ones rated good.
+
+## See what's recorded
+
+Open **Settings**, and select **Manage training data**. Under **Recorded**, it lists each model that
+answered a recorded turn, with how many of its turns finished and how many you rated good and bad,
+and the space the recordings take on this computer.
+
+![Training data: under Recorded, Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.1 Sol and gemma4:latest, each with its turns, finished turns and ratings, then 46 MB on this computer, Open folder and Add earlier chats; under Export a dataset, Claude Opus 5.5 and Claude Sonnet 5.5 are on as teachers.](/screenshots/training-data.webp)
+
+## Add earlier chats
+
+Your apps' earlier chats can become training data too. Copilot saves each chat on this computer, and
+Fabricator can read the ones from your projects.
+
+1. Open **Settings**, and select **Manage training data**.
+2. Next to **Earlier chats**, select **Add earlier chats**.
+
+Fabricator looks through the chats Copilot saved and adds the turns of your projects' chats. Turns
+it already recorded stay as they are. Select **Stop** to stop early. Turns added this way have no
+rating, and their chats don't show **Good example** or **Bad example**. Copilot didn't save the
+tools their model was offered, so an export gives them the tools a recorded turn of the same model
+had, or the tools Copilot offers that model.
+
+## Export a dataset
+
+1. Open **Settings**, and select **Manage training data**.
+2. Under **Export a dataset**, choose what goes in:
+   - **Teachers**: the models whose turns become examples. The models of servers you run, such as
+     Ollama, are off at first.
+   - **Student**: the model you'll fine-tune, from the models on your own key or server. Examples
+     name it instead of the teacher, and leave out turns that call tools it isn't offered.
+   - **Examples**: **Finished turns, except ones rated bad**, or **Only turns rated good**.
+   - **Earlier messages**: what each example holds of its chat before the turn: **Requests and
+     replies**, **Everything**, or **None**. Fine-tuning reads it without learning from it.
+   - **Include reasoning**: the teacher's summaries of its reasoning, which Gemma 4 learns as its
+     thinking.
+   - **Mask secrets, emails and your home folder**, **Leave out turns that used Work IQ**, and
+     **Leave out turns with images**, which are all on at first.
+   - **Hold out for evaluation**: the share of chats that goes to `eval.jsonl` instead of
+     `train.jsonl`.
+   - **Longest example**: examples longer than this are left out.
+
+   Fabricator remembers these choices for your next export. A model recorded since then starts as
+   a teacher, unless it runs on a server you run.
+3. Select **Export…**, and choose a folder.
+
+Fabricator writes a new folder there, named like `fabricator-training-20261205-101500`, and opens
+it when it's done. While it works, a bar under **Export…** shows how many of the recorded turns it
+has gone through. You can close **Training data** meanwhile: the export goes on, and opening it
+again shows how far it's got. Then, under **Export a dataset**, it says how many examples it
+exported, and how many turns it left out and why.
+
+## What an export holds
+
+| File | What it holds |
+| --- | --- |
+| `train.jsonl` | The examples to train on, one per line. |
+| `eval.jsonl` | The examples held out for evaluation. All the turns of a chat are in the same file. |
+| `metadata.jsonl` | For each example, in the same order: its turn, app, models, outcome, rating and size. |
+| `stats.json` | What went in and what was left out. |
+| `README.md` | The same figures, and how to fine-tune Gemma 4 with the dataset and use the result in Fabricator. |
+
+Each example is one chat turn: your message and everything the model did for it, as chat messages
+in the format that Hugging Face chat templates, including Gemma 4's, and fine-tuning tools such as
+Unsloth read. See [How Fabricator works](/docs/reference/how-it-works#training-data) for the format.
+
+## Use a fine-tuned model
+
+The README in each export walks through it. It fine-tunes Gemma 4 with the script it includes, saves
+the result as a GGUF file, and creates a model in Ollama from it. Then, in Fabricator:
+
+1. Open **Settings**, and select **Manage model providers**.
+2. Refresh Ollama's models, and show your model.
+3. Pick it in a chat's model picker.
+
+See [Use your own models](/docs/build/your-own-api-keys). Keep **Collect training data** on while you
+try it: its turns are recorded too, so you can rate them and compare it with its teacher in
+**Training data**.
+
+## Privacy
+
+Recordings hold your prompts, your code, and what tools returned, including what Fabric IQ, Work IQ
+and MCP servers found. They stay on this computer until you export them, and Fabricator never sends
+them anywhere. See [Privacy](/docs/reference/privacy#training-data-stays-on-your-device).
+
+- Masking finds secrets, such as API keys and tokens, by their patterns, and masks email addresses.
+  It writes your home folder as a plain one, such as `C:\Users\user`. It can't promise to find every
+  secret, so read a dataset before you share it.
+- Model providers' terms can limit using a model's output to train another model. You're responsible
+  for following the terms of the models you use.
+
+To delete the recordings, open **Manage training data**, select **Delete all…** under **Delete
+recordings**, then select **Delete**. Datasets you exported stay where you put them.

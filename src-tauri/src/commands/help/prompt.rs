@@ -73,7 +73,10 @@ is the folder). Fix: in the preview, select **Install dependencies**. Fabricator
 with npm's messages in the output, and starts the app again. If that fails, npm's messages say \
 why, such as no network connection. When npm leaves `@microsoft/rayfin-core` inside the app's \
 packages, where the backend can't find it, as can happen after the app moves to another Rayfin \
-version, installing again changes nothing, so Fabricator also runs `npm dedupe`, which moves it up.\n\
+version, installing again changes nothing, so Fabricator also runs `npm dedupe`, which moves it up. \
+With `details.reinstall`, Vite couldn't load a package's compiled part (\"Cannot find native \
+binding\"), as when an install stopped part way, and **Install dependencies** installs every \
+package again from scratch.\n\
 - `schema-refused`: a change to the data model would delete local data, and `losses` lists \
 exactly what. Nothing is lost until the user decides. In the preview, **Review the change** opens \
 a dialog with that list and three choices: **Delete this data and apply** deletes only what's \
@@ -102,6 +105,12 @@ app runs, the previous data model stays in use until then.\n\
 - `functions-build-failed`: the app's functions didn't build, so calling them fails until a build \
 succeeds; the status lists the compiler errors. Fix: ask Copilot in the chat to fix them; the \
 functions build again by themselves.\n\
+- `functions-types-failed`: the local backend couldn't regenerate the functions' generated types \
+(`types.ts`, whose `AppFunctionsSchema` types the app's calls to its functions), so they may still \
+describe the functions as they were, and the app's type check or build can report them as stale; \
+`functions.typesError` says why, usually that the project's packages aren't installed or don't \
+match. Fix: ask Copilot in the chat to fix what it says; the types are generated again the next \
+time the functions change.\n\
 - `azure-sign-in`: the local backend couldn't get an Azure token, which functions that ask for \
 tokens, connectors and signing the app in as the user themselves need. Everything else works \
 without it. Fix: sign in to Azure (offer `open-accounts`).\n\

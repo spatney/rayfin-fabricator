@@ -21,7 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::services::{exec, fabric_auth, paths, store};
 use crate::services::exec::RunOptions;
-use crate::types::{DeployTargetCheck, FabricDeleteResult, FabricDeployment, FabricWorkspacesResult};
+use crate::types::{DeployTargetCheck, FabricDeleteResult, FabricDeployment, FabricWorkspace, FabricWorkspacesResult};
+use crate::types::{ProUnsupported, ProWorkspaces};
 use crate::types::{FabricCapacitiesResult, FabricCreateWorkspaceResult};
 use crate::types::{FabricShareResult, SemanticModelRef};
 use crate::types::FabricDirectoryResult;
@@ -472,7 +473,7 @@ async fn probe_once(project_dir: Option<&Path>) -> Result<(), ProbeFailure> {
 }
 
 /// List the signed-in user's Fabric workspaces, each annotated with its
-/// capacity SKU and whether that capacity is eligible to host a Rayfin app.
+/// capacity SKU and whether it can host the active project's Rayfin app.
 #[tauri::command]
 pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
@@ -484,6 +485,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
         workspaces: None,
         needs_login: None,
         error: Some(error),
+        pro_workspaces: None,
       }
     }
   };
@@ -496,6 +498,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
         workspaces: None,
         needs_login: None,
         error: Some(t!("commands.fabric.cantPrepareWorkspacesHelper", error = err)),
+        pro_workspaces: None,
       }
     }
   };
@@ -510,6 +513,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
       workspaces: None,
       needs_login: None,
       error: Some(t!("commands.shared.nodeMissing")),
+      pro_workspaces: None,
     };
   }
 
@@ -517,8 +521,10 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   match fabric_auth::parse_helper_output::<FabricWorkspacesResult>(&res) {
     Ok(mut parsed) => {
       if parsed.ok {
+        let pro = pro_readiness(project_dir.as_deref());
         if let Some(ws) = parsed.workspaces.as_mut() {
-          // Eligible (Fabric / Premium) workspaces first, then alphabetically.
+          mark_pro_workspaces(ws, pro.ready);
+          // Eligible workspaces first, then alphabetically.
           ws.sort_by(|a, b| {
             if a.eligible != b.eligible {
               if a.eligible {
@@ -533,6 +539,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
             }
           });
         }
+        parsed.pro_workspaces = Some(pro);
       }
       parsed
     }
@@ -543,9 +550,66 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
         workspaces: None,
         needs_login: Some(needs_login),
         error: Some(err),
+        pro_workspaces: None,
       }
     }
   }
+}
+
+/// Marks shared workspaces with no dedicated capacity as Pro. They're eligible when the app's
+/// Rayfin can publish to one (`ready`). My workspace (`Personal`) and Fabric's
+/// admin workspaces stay out, like workspaces on a capacity that can't host an app.
+fn mark_pro_workspaces(workspaces: &mut [FabricWorkspace], ready: bool) {
+  for workspace in workspaces.iter_mut() {
+    let shared = workspace.r#type.as_deref().is_none_or(|kind| kind.eq_ignore_ascii_case("Workspace"));
+    if workspace.capacity_kind == "none" && shared {
+      workspace.capacity_kind = "pro".into();
+      workspace.eligible = ready;
+    }
+  }
+}
+
+/// Whether the project in `dir` can publish to a Pro workspace: its Rayfin CLI
+/// is [`PRO_WORKSPACE_SINCE`](crate::commands::deploy::PRO_WORKSPACE_SINCE) or later.
+/// That release's alphas count, such as `2.1.0-alpha.2324`: they publish to one too.
+/// Also what it uses that Pro workspaces don't support ([`pro_unsupported`]).
+fn pro_readiness(dir: Option<&Path>) -> ProWorkspaces {
+  let since = crate::commands::deploy::PRO_WORKSPACE_SINCE;
+  let rayfin = dir.and_then(crate::commands::deploy::installed_cli_version);
+  ProWorkspaces {
+    ready: rayfin.as_ref().is_some_and(|v| (v.major, v.minor, v.patch) >= (since.major, since.minor, since.patch)),
+    needs: since.to_string(),
+    rayfin: rayfin.map(|version| version.to_string()),
+    unsupported: dir.map(pro_unsupported).unwrap_or_default(),
+  }
+}
+
+/// What the project in `dir` turns on in `rayfin/rayfin.yml` that Pro workspaces
+/// don't support, as `rayfin up` checks before publishing to one: storage,
+/// functions (dynamic claims run on them), and data on any dialect but an
+/// explicit `postgresql`, since Rayfin's default is MSSQL.
+fn pro_unsupported(dir: &Path) -> Vec<ProUnsupported> {
+  let rayfin = dir.join("rayfin");
+  let Ok(text) = std::fs::read_to_string(rayfin.join("rayfin.yml"))
+    .or_else(|_| std::fs::read_to_string(rayfin.join("rayfin.yaml")))
+  else {
+    return Vec::new();
+  };
+  let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+  let Ok(root) = serde_yaml::from_str::<serde_yaml::Value>(text) else { return Vec::new() };
+  let services = &root["services"];
+  let on = |service: &serde_yaml::Value| service["enabled"].as_bool() == Some(true);
+  let mut unsupported = Vec::new();
+  if on(&services["storage"]) {
+    unsupported.push(ProUnsupported::Storage);
+  }
+  if on(&services["functions"]) || on(&services["auth"]["dynamicClaims"]) {
+    unsupported.push(ProUnsupported::Functions);
+  }
+  if on(&services["data"]) && services["data"]["dialect"].as_str() != Some("postgresql") {
+    unsupported.push(ProUnsupported::Mssql);
+  }
+  unsupported
 }
 
 /// List dedicated capacities the signed-in user can create a workspace on
@@ -602,10 +666,19 @@ pub async fn fabric_capacities() -> FabricCapacitiesResult {
 }
 
 /// Create a new Fabric workspace and assign it to `capacity_id`. The region is
-/// inherited from the capacity. Returns the new workspace id on success.
+/// inherited from the capacity. Returns the new workspace id on success. An
+/// empty `capacity_id` creates a Pro workspace when the project's Rayfin supports it.
 #[tauri::command]
 pub async fn fabric_create_workspace(name: String, capacity_id: String) -> FabricCreateWorkspaceResult {
   let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
+  if capacity_id.trim().is_empty() && !pro_readiness(project_dir.as_deref()).ready {
+    return FabricCreateWorkspaceResult {
+      ok: false,
+      workspace_id: None,
+      needs_login: None,
+      error: Some(t!("commands.fabric.chooseCapacity")),
+    };
+  }
   let auth_path = match project_auth_module(project_dir.as_deref()).await {
     Ok(p) => p,
     Err(error) => {
@@ -1293,6 +1366,112 @@ mod tests {
     let ids: Vec<&str> = ws.iter().map(|w| w.id.as_str()).collect();
     // Eligible "beta" first, then non-eligible alphabetically (Alpha, Zeta).
     assert_eq!(ids, vec!["2", "3", "1"]);
+  }
+
+  /// Only shared workspaces with no capacity qualify as Pro.
+  #[test]
+  fn pro_workspaces_are_shared_ones_with_no_capacity() {
+    let ws = |id: &str, kind: Option<&str>, capacity_kind: &str, eligible: bool| FabricWorkspace {
+      id: id.into(),
+      display_name: id.into(),
+      r#type: kind.map(String::from),
+      capacity_id: None,
+      region: None,
+      sku: None,
+      capacity_name: None,
+      capacity_kind: capacity_kind.into(),
+      eligible,
+    };
+    let list = || {
+      vec![
+        ws("pro", Some("Workspace"), "none", false),
+        ws("untyped", None, "none", false),
+        ws("mine", Some("Personal"), "none", false),
+        ws("admin", Some("AdminWorkspace"), "none", false),
+        ws("ppu", Some("Workspace"), "other", false),
+        ws("fabric", Some("Workspace"), "fabric", true),
+      ]
+    };
+    let marked = |ready: bool| {
+      let mut list = list();
+      mark_pro_workspaces(&mut list, ready);
+      list.into_iter().map(|w| format!("{} {} {}", w.id, w.capacity_kind, w.eligible)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+      marked(true),
+      ["pro pro true", "untyped pro true", "mine none false", "admin none false", "ppu other false", "fabric fabric true"]
+    );
+    assert_eq!(
+      marked(false),
+      ["pro pro false", "untyped pro false", "mine none false", "admin none false", "ppu other false", "fabric fabric true"]
+    );
+  }
+
+  /// A Pro workspace needs Rayfin 2.1.0 or later, as the app's own CLI says.
+  /// 2.1.0's alphas publish to one too.
+  #[test]
+  fn publishing_to_a_pro_workspace_needs_rayfin_2_1() {
+    let dir = std::env::temp_dir().join(format!("fab-pro-ready-{}", std::process::id()));
+    let cli = dir.join("node_modules/@microsoft/rayfin-cli");
+    std::fs::create_dir_all(&cli).unwrap();
+    for (version, ready) in [
+      ("2.1.0", true),
+      ("2.1.0-alpha.2324", true),
+      ("2.2.0-alpha.12", true),
+      ("2.0.1", false),
+      ("2.0.1-alpha.3", false),
+    ] {
+      std::fs::write(cli.join("package.json"), format!(r#"{{"version":"{version}"}}"#)).unwrap();
+      let pro = pro_readiness(Some(&dir));
+      assert_eq!((pro.ready, pro.rayfin.as_deref()), (ready, Some(version)), "{version}");
+      assert_eq!(pro.needs, "2.1.0");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+      pro_readiness(Some(&dir)),
+      ProWorkspaces { ready: false, needs: "2.1.0".into(), rayfin: None, unsupported: Vec::new() }
+    );
+    assert!(!pro_readiness(None).ready, "no active project");
+  }
+
+  /// Pro workspaces don't support storage, functions or MSSQL data, which
+  /// `rayfin up` refuses there, so the picker warns about what the app turns on.
+  #[test]
+  fn lists_what_pro_workspaces_dont_support() {
+    use ProUnsupported::{Functions, Mssql, Storage};
+    let dir = std::env::temp_dir().join(format!("fab-pro-unsupported-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("rayfin")).unwrap();
+    for (yml, expected) in [
+      ("services:\n  data:\n    enabled: true\n    dialect: postgresql\n  storage:\n    enabled: false\n  functions:\n    enabled: false\n", vec![]),
+      ("services:\n  data:\n    enabled: true\n    dialect: \"mssql\"\n", vec![Mssql]),
+      ("services:\n  data:\n    enabled: true\n", vec![Mssql]),
+      ("services:\n  data:\n    enabled: false\n    dialect: mssql\n", vec![]),
+      ("\u{feff}services:\n  storage:\n    enabled: true\n    path: packages/storage\n", vec![Storage]),
+      ("services:\n  functions:\n    enabled: true\n", vec![Functions]),
+      ("services:\n  auth:\n    enabled: true\n    dynamicClaims:\n      enabled: true\n", vec![Functions]),
+      (
+        "services:\n  data:\n    enabled: true\n  storage:\n    enabled: true\n  functions:\n    enabled: true\n",
+        vec![Storage, Functions, Mssql],
+      ),
+      ("id: static-only\n", vec![]),
+      ("services: [", vec![]),
+    ] {
+      std::fs::write(dir.join("rayfin").join("rayfin.yml"), yml).unwrap();
+      assert_eq!(pro_unsupported(&dir), expected, "{yml:?}");
+    }
+    std::fs::remove_file(dir.join("rayfin").join("rayfin.yml")).unwrap();
+    std::fs::write(dir.join("rayfin").join("rayfin.yaml"), "services:\n  storage:\n    enabled: true\n").unwrap();
+    assert_eq!(pro_readiness(Some(&dir)).unsupported, [Storage], "rayfin.yaml");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(pro_unsupported(&dir).is_empty(), "no rayfin.yml");
+    let json = serde_json::to_value(ProWorkspaces {
+      ready: true,
+      needs: "2.1.0".into(),
+      rayfin: None,
+      unsupported: vec![Storage, Functions, Mssql],
+    })
+    .unwrap();
+    assert_eq!(json["unsupported"], serde_json::json!(["storage", "functions", "mssql"]));
   }
 
   #[test]

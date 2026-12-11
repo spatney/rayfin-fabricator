@@ -9,6 +9,8 @@
   },
   "remove": {
     "trashedAndAppDeleted": "Su carpeta está en la papelera del sistema y su aplicación publicada se eliminó.",
+    "trashedAndSupportingDeleted": "Su carpeta está en la papelera del sistema y sus elementos de apoyo se eliminaron de Fabric.",
+    "trashedAndAllDeleted": "Su carpeta está en la papelera del sistema, y su aplicación publicada y sus elementos de apoyo se eliminaron.",
     "trashed": "Su carpeta está en la papelera del sistema. Puedes restaurarla desde allí.",
     "removed": "Se quitó {{name}}",
     "failed": "No se pudo quitar {{name}}"
@@ -53,6 +55,9 @@
     "imported": "Se importó {{name}}",
     "renameFailed": "No se pudo cambiar el nombre del proyecto.",
     "renameFailedRetry": "No se pudo cambiar el nombre del proyecto. Inténtalo de nuevo.",
+    "relocateFailed": "No se pudo actualizar la carpeta del proyecto.",
+    "relocatePickFailed": "No se pudo abrir el selector de carpetas.",
+    "relocateListStale": "La carpeta se actualizó, pero la lista de proyectos no se actualizó.",
     "gone": "Ese proyecto ya no está en Fabricator."
   },
   "port": {
@@ -77,7 +82,8 @@
     "versionCheckFailedTitle": "Error al comprobar la versión",
     "changesCheckFailed": "No se pudo comprobar si hay cambios para publicar.",
     "autoPublishCheckFailed": "{{error}} Selecciona Publicar para publicar tus cambios.",
-    "autoPublishFailedTitle": "No se pudo publicar automáticamente"
+    "autoPublishFailedTitle": "No se pudo publicar automáticamente",
+    "continueSupporting": "Continuar, ahora con Elementos de apoyo activados"
   },
   "rayfin": {
     "updateTo": "Actualizar Rayfin a {{version}}",

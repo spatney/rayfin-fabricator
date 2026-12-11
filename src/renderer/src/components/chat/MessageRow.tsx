@@ -1,4 +1,5 @@
 import { memo, useCallback, useMemo, type JSX } from 'react'
+import type { SupportingReviewItem, SupportingWorkspace, TrainingRating } from '@shared/ipc'
 import { useTranslation } from '../../i18n'
 import { SentPicks, pickShotIndexes } from '../../pick/PickTray'
 import { AdvisorFixSummary } from '../advisor/AdvisorFixSummary'
@@ -121,12 +122,17 @@ export const MessageRow = memo(function MessageRow({
   onTryAgain,
   planBusy,
   questionBusy,
+  supportingBusyId = null,
   onChangePlanContent,
   onResolvePlan,
   onAnswerPlanQuestion,
+  onResolveSupporting,
+  onViewSupportingModel,
   onResumePlan,
   onExportPlan,
-  onOpenMention
+  onOpenMention,
+  trainingRating,
+  onRate
 }: {
   message: UIChatMessage
   projectName: string
@@ -143,6 +149,8 @@ export const MessageRow = memo(function MessageRow({
   onTryAgain: (id: string) => void
   planBusy: boolean
   questionBusy: boolean
+  /** The supporting items card of this turn whose answer is on its way. */
+  supportingBusyId?: string | null
   onChangePlanContent: (msgId: string, content: string) => void
   onResolvePlan: (msgId: string, action: string, feedback?: string) => void
   onAnswerPlanQuestion: (
@@ -151,6 +159,14 @@ export const MessageRow = memo(function MessageRow({
     answer: string,
     wasFreeform: boolean
   ) => void
+  onResolveSupporting?: (
+    msgId: string,
+    requestId: string,
+    approve: boolean,
+    workspace?: SupportingWorkspace,
+    allowAll?: boolean
+  ) => void
+  onViewSupportingModel?: (item: SupportingReviewItem) => void
   onResumePlan: (
     msgId: string,
     kind: 'review' | 'execute' | 'revise',
@@ -159,6 +175,12 @@ export const MessageRow = memo(function MessageRow({
   ) => void
   onExportPlan: (msgId: string, content: string) => Promise<void> | void
   onOpenMention?: (ref: string) => void
+  /**
+   * (Assistant turns Collect training data recorded) how the turn is rated as
+   * a training example, '' for not yet; absent when it wasn't recorded.
+   */
+  trainingRating?: TrainingRating | ''
+  onRate?: (turnId: string, rating: TrainingRating | null) => void
 }): JSX.Element {
   const { t } = useTranslation('chat')
   const answerQuestion = useCallback(
@@ -166,7 +188,19 @@ export const MessageRow = memo(function MessageRow({
       onAnswerPlanQuestion(m.id, requestId, answer, wasFreeform),
     [onAnswerPlanQuestion, m.id]
   )
+  const resolveSupporting = useCallback(
+    (requestId: string, approve: boolean, workspace?: SupportingWorkspace, allowAll?: boolean) =>
+      onResolveSupporting?.(m.id, requestId, approve, workspace, allowAll),
+    [onResolveSupporting, m.id]
+  )
   const tryAgain = useCallback(() => onTryAgain(m.id), [onTryAgain, m.id])
+  const turnId = m.turnId
+  const rate = useCallback(
+    (rating: TrainingRating | null) => {
+      if (turnId) onRate?.(turnId, rating)
+    },
+    [onRate, turnId]
+  )
   // Questions the feed already docks in place (via a `'question'` segment) are
   // rendered there; anything left over — legacy turns persisted before segment
   // anchoring — still falls back to a block at the end of the turn.
@@ -189,6 +223,9 @@ export const MessageRow = memo(function MessageRow({
           projectPath={projectPath}
           questionBusy={questionBusy}
           onAnswerQuestion={answerQuestion}
+          supportingBusyId={supportingBusyId}
+          onResolveSupporting={onResolveSupporting ? resolveSupporting : undefined}
+          onViewSupportingModel={onViewSupportingModel}
           onOpenFile={onOpenMention}
         />
         {m.plan && (
@@ -265,6 +302,8 @@ export const MessageRow = memo(function MessageRow({
             message={m}
             projectPath={projectPath}
             latest={latest}
+            rating={turnId ? trainingRating : undefined}
+            onRate={onRate ? rate : undefined}
             onOpenFile={onOpenMention}
             onTryAgain={canTryAgain ? tryAgain : undefined}
           />

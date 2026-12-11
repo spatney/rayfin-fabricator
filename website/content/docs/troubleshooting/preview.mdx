@@ -119,7 +119,7 @@ Fabricator runs your app on this computer with rayfin-local, the local backend t
 
 | The card says | What to do |
 | --- | --- |
-| "Your app’s packages aren’t installed" | Select **Install dependencies**. Fabricator installs the app's packages and starts it again. When npm left the Rayfin packages where your app can't load them, as can happen after the app moves to another Rayfin version, Fabricator also runs `npm dedupe` to move them. If npm can't install them, npm's messages in the output say why, such as no network connection. |
+| "Your app’s packages aren’t installed" | Select **Install dependencies**. Fabricator installs the app's packages and starts it again. When npm left the Rayfin packages where your app can't load them, as can happen after the app moves to another Rayfin version, Fabricator also runs `npm dedupe` to move them. When the message is Vite's "Cannot find native binding", an earlier install stopped part way and left a package's compiled part incomplete: Fabricator 1.63.1 and later install every package again from scratch. If npm can't install them, npm's messages in the output say why, such as no network connection. |
 | "This app is already running" | Another program runs this app on this computer, such as rayfin-local in a terminal. Select **Stop the other one**: Fabricator checks that it's rayfin-local, stops it and starts your app here. Or close the program that started it, then select **Try again**. |
 | "Node.js isn’t installed" or "Node.js needs an update" | Your app needs Node.js 20 or later. Select **Set up Node.js** to install or update it in setup, then select **Try again**. If your app still can't find it, restart Fabricator. |
 | "This change would delete local data" | A change to the data model is waiting for you. Select **Review the change**, and see [A data model change would delete local data](/docs/troubleshooting/preview#a-data-model-change-would-delete-local-data). |
@@ -146,6 +146,23 @@ As Copilot changes your app's data model, the local backend updates the app's da
 3. To decide later, select **Keep the current version**. When you're ready, select **Review the change** above the preview to open the dialog again.
 
 If the change still can't be applied, [Report a problem](/docs/troubleshooting/report-a-problem).
+
+## Your functions' types are out of date
+
+A check in your app, such as its type check or build, says "Generated AppFunctionsSchema is stale", or the app's **Output** says "could not regenerate the functions' generated types".
+
+Your app's pages call its functions with types generated from the functions' code, in the functions package's `types.ts`. When a function changes, the local backend generates them again with the project's own Rayfin CLI, as `rayfin dev` does. When it can't, the types still describe the functions as they were, and the **Output** says why, usually that the project's packages aren't installed or don't match.
+
+1. In the preview toolbar, select **Output**, and look for "could not regenerate the functions' generated types".
+2. If it's there, send this prompt:
+
+```prompt title="Generate my functions' types again"
+The local backend couldn't generate my functions' types again. Find out why from its status, fix it, and check that the functions' generated types match the functions.
+```
+
+3. If it isn't, select **Restart app** in **Output**: the local backend generates the types again when it starts.
+
+If the check still says the types are stale, [Report a problem](/docs/troubleshooting/report-a-problem).
 
 ## The preview uses your published app's backend
 
@@ -184,6 +201,8 @@ Data from a semantic model doesn't load in your app on this computer. Your app's
 
 On this computer, your app queries semantic models as you. When Power BI turns down your Azure sign-in, the local backend uses your Rayfin CLI sign-in instead. The Rayfin CLI can query Power BI for you only after you consent to it once, and signing in to Fabric doesn't ask for that. Usually, your access to the model is fine.
 
+If the message is "Power BI returned HTTP 401 with an empty body.", consent doesn't help: see [Power BI returns HTTP 401 with an empty body](/docs/troubleshooting/preview#power-bi-returns-http-401-with-an-empty-body).
+
 1. If a browser window opened asking you to sign in, or to let the Rayfin CLI access Power BI for you, finish signing in and accept. Then reload the preview.
 2. If no window opened, or you closed it, consent from a terminal:
    1. Open a terminal, such as PowerShell, in the app's project folder. New apps are in `RayfinProjects` in your home folder unless you changed it in **Settings → Workspace folder**.
@@ -204,6 +223,18 @@ On this computer, your app queries semantic models as you. When Power BI turns d
 4. If it still fails, check that your account can query the semantic model. You need Build permission on it, with an account in the model's tenant.
 
 If Power BI still turns down your sign-in, [Report a problem](/docs/troubleshooting/report-a-problem).
+
+## Power BI returns HTTP 401 with an empty body
+
+Copilot reports that `npx rayfin connector invoke` failed with "Power BI returned HTTP 401 with an empty body.", or, in Fabricator 1.59.0 or earlier, your app shows it on this computer and the data from a semantic model doesn't load. You have Read and Build permission on the model, and coworkers can query it.
+
+Power BI turns down queries sent through a semantic model's workspace from anyone who has no role in that workspace, even with Read and Build permission on the model. Consent to the Rayfin CLI, yours or a tenant administrator's, doesn't change that.
+
+1. Update Fabricator to the latest release. From Fabricator 1.59.1, your app on this computer queries the model directly, so its data loads. See [Updates](/docs/start/install#updates).
+2. Update the app to Rayfin 2.0. Apps on Rayfin 1.x send `npx rayfin connector invoke`, which Copilot uses to read query values, through the model's workspace; Rayfin 2.0 queries the model directly. Select the Rayfin version in the status bar, then **Update with Copilot**. See [Rayfin versions](/docs/ship/rayfin-versions#update-with-copilot).
+3. If you can't update the app yet, ask an admin of the model's workspace to give you a role in it.
+
+If it still fails, [Report a problem](/docs/troubleshooting/report-a-problem).
 
 ## Windows blocked rayfin-local
 

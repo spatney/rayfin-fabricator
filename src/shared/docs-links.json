@@ -16,6 +16,9 @@
     "plugins": "/docs/build/fabric-iq-and-work-iq",
     "chatUsage": "/docs/build/chat#see-what-a-chat-has-used",
     "mcpServers": "/docs/build/mcp-servers",
+    "makeTools": "/docs/build/make-tools",
+    "trainingData": "/docs/build/training-data",
+    "supportingItems": "/docs/build/supporting-items",
     "teamAdmins": "/docs/team/administrators",
     "install": "/docs/start/install"
   }

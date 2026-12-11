@@ -79,4 +79,43 @@ describe('TurnFooter', () => {
       'made the app follow the system’s setting'
     )
   })
+
+  it('rates a recorded turn as a training example, and clears it on a second click', () => {
+    const message: UIChatMessage = {
+      id: 'a1',
+      role: 'assistant',
+      text: 'Done.',
+      tools: [],
+      pending: false
+    }
+    const onRate = vi.fn()
+    const { rerender } = render(
+      <TurnFooter message={message} projectPath="C:\\apps\\todo" latest rating="" onRate={onRate} />
+    )
+    const good = screen.getByRole('button', { name: 'Good example' })
+    expect(good.getAttribute('aria-pressed')).toBe('false')
+    good.click()
+    expect(onRate).toHaveBeenLastCalledWith('good')
+
+    rerender(
+      <TurnFooter
+        message={message}
+        projectPath="C:\\apps\\todo"
+        latest
+        rating="good"
+        onRate={onRate}
+      />
+    )
+    expect(screen.getByRole('button', { name: 'Good example' }).getAttribute('aria-pressed')).toBe(
+      'true'
+    )
+    screen.getByRole('button', { name: 'Good example' }).click()
+    expect(onRate).toHaveBeenLastCalledWith(null)
+    screen.getByRole('button', { name: 'Bad example' }).click()
+    expect(onRate).toHaveBeenLastCalledWith('bad')
+
+    // A turn that wasn't recorded offers no rating.
+    rerender(<TurnFooter message={message} projectPath="C:\\apps\\todo" latest onRate={onRate} />)
+    expect(screen.queryByRole('button', { name: 'Good example' })).toBeNull()
+  })
 })

@@ -18,7 +18,7 @@ A new Fabricator project starts from the Universal App, the default template tha
 3. Check the folder hint. Fabricator turns the name into a folder name and checks whether that folder already exists where the project goes.
 4. If team workspaces are enabled, under **Where**, choose **Just me, on this computer** unless you are creating a team app. Its hint says "It runs on this computer. Publish it to a Fabric workspace whenever you’re ready." With a team workspace chosen, it says "It runs on this computer while you build it. Your team sees it once you publish it."
 5. Under **Location**, keep your projects folder, or put this project in another folder: type the folder's full path, select **Browse…**, or select one of the folders under **Recent**. If the folder doesn't exist yet, Fabricator says "This folder doesn’t exist yet." Select **Create folder** to create it.
-6. Optionally, select **Create a GitHub repository** to keep the app's versions on GitHub. Choose the **GitHub account** that creates it, the **Owner** (that account, or one of its organizations), and **Private** or **Public**. The repository is named after the project's folder, as shown under the fields, and Fabricator says so when GitHub already has one with that name. See [Put an app on GitHub](/docs/build/code-and-history#put-an-app-on-github).
+6. Optionally, select **Create a GitHub repository** to keep the app's versions on GitHub. Choose the **GitHub account** that creates it (a github.com account, or one on your company's GitHub Enterprise host, such as `contoso.ghe.com`), the **Owner** (that account, or one of its organizations), and **Private** or **Public**. The repository is named after the project's folder, as shown under the fields, and Fabricator says so when GitHub already has one with that name. See [Put an app on GitHub](/docs/build/code-and-history#put-an-app-on-github).
 7. Under **Rayfin version**, keep the newest version, such as **Rayfin 2.0 (recommended)**. If your npm registry doesn't have the newest Rayfin packages yet, for example because it's a company proxy that adds new packages later, choose an earlier version that Fabricator runs on this computer, such as **Rayfin 1.36**.
 8. Select **Create project**.
 
@@ -114,7 +114,7 @@ Each project shows:
 - **A picture of its app.** Fabricator draws it from the preview once the app's page has loaded, then again when it's more than half an hour old, and after each publish. Until there's one, the project shows its first letters on its own color, the same as in the app bar.
 - **Its folder**, or for a team app, its team workspace.
 - **How its publish stands**, as a small dot and a word: **Published 2 days ago**, **Changes not published** when the folder changed since the last publish, **Publish failed** (point at it to see why), **Publishing…** or **Not published**.
-- **Open now**, **Running locally** or **Missing** beside its name, when the project is open, its app runs on this computer, or its folder is gone.
+- **Open now**, **Running locally** or **Missing** beside its name, when the project is open, its app runs on this computer, or Fabricator can't find its folder.
 - **Its Rayfin version, with Update**, only when an update is out for it, such as `Rayfin 1.35.1 · Update`: Rayfin's latest release that Fabricator runs on this computer. Select **Update** to open the project and have Copilot update its Rayfin packages, as **Update with Copilot** does. Releases newer than Rayfin's latest, such as previews, are offered only in the status bar. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
 - **When you last opened it**, such as "Opened 3 hours ago", on the right.
 
@@ -131,7 +131,7 @@ While a project is open, you can switch to another one from the app bar.
 1. In the app bar, select the arrow beside the project name.
 2. Under **Recent projects**, select the project you want to open.
 
-The menu lists up to six of your most recently opened projects. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**.
+The menu lists up to six of your most recently opened projects. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**. To find it again, see [Point a project at its folder](/docs/build/projects#point-a-project-at-its-folder).
 
 To see every project, select the project name itself, or **All projects** in the menu. The project you had open keeps running behind **Your projects**, and the `Back to <project name>` button returns you to it.
 
@@ -154,6 +154,20 @@ Each recent project has a **Manage** button.
 3. Select **Save**.
 
 Renaming updates Fabricator's project list and the `name:` field in `rayfin/rayfin.yml`.
+
+### Point a project at its folder
+
+When you move or rename a project's folder outside Fabricator, **Your projects** marks the project **Missing**. Tell Fabricator where the folder is now, and the project keeps its chat and settings:
+
+1. Select **Manage** on the project card.
+2. Next to **Locate folder**, select **Locate**.
+3. Choose the folder the project is in now, the one with `rayfin/rayfin.yml` in it.
+
+**Missing** goes away. Fabricator doesn't move any files: it only changes where it looks for them.
+
+To point a project that isn't missing at another folder, such as a copy of it, select **Change folder location**, the pencil beside the folder path in **Manage project**. If the project is open, it closes, so that it opens again from the new folder. While Copilot is working on the project or it's publishing, its folder can't change: wait for it to finish, then try again.
+
+Fabricator turns down a folder that isn't a Rayfin project with "That folder is not a Rayfin project (no rayfin/rayfin.yml).", and a folder another recent project already uses with "That folder is already in your recent projects as “`<name>`”." A team app's folder comes from its team workspace, so **Manage project** doesn't offer these for a team app.
 
 ### Export a project
 
@@ -183,9 +197,10 @@ To make Fabricator forget a project without changing its files, published apps, 
 1. Select **Manage**.
 2. Next to **Remove project**, select **Review options**.
 3. **Local project folder** is always selected. If the project has a published app, **Published Fabric app** is selected too; clear it to keep the app.
-4. Select **Move folder to trash** or **Trash folder & delete app**.
+4. If Fabricator created [supporting items](/docs/build/supporting-items) for the app, such as a semantic model or a lakehouse, **Supporting items in Fabric** lists them. Select it to delete them too.
+5. Select **Move folder to trash**, **Trash folder & delete app**, or **Trash folder & delete in Fabric**.
 
-Moving the folder uses your system trash, so you can restore it there. An app that ran on this computer keeps its local data in the folder, so that goes to the trash too. If you also delete the published app, Fabricator removes it and its data from its Fabric workspace, and that can't be undone. The Fabric workspace itself is kept.
+Moving the folder uses your system trash, so you can restore it there. An app that ran on this computer keeps its local data in the folder, so that goes to the trash too. If you also delete the published app, Fabricator removes it and its data from its Fabric workspace, and that can't be undone. The Fabric workspace itself is kept. Supporting items stay in Fabric unless you select them, because reports and other apps may read them. Deleting a lakehouse deletes its files and tables too.
 
 The removal runs in the background, so you can keep working and remove other projects at the same time. If the project is open, it closes first. Until the removal finishes, the project's row on **Your projects** shows **Removing** and what's happening, such as how many files are moving to the trash. When it's done, the project leaves the list, and a notification says its folder is in your system trash.
 

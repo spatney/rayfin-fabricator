@@ -43,12 +43,17 @@ import type {
   SecretsState,
   SkillInfo,
   StudioProject,
+  SupportingFabricState,
+  SupportingItemsView,
+  SupportingReview,
   TeamEnvStatus,
   TeamOwnersResult,
   TeamReposResult,
   TeamResourceRequest,
   TeamSessionStatus,
   ToolStatus,
+  TrainingModelStats,
+  TrainingSummary,
   WorkspaceDataItem,
   WorkspaceModel
 } from '@shared/ipc'
@@ -57,6 +62,7 @@ import { ToastProvider } from './toast'
 import { applyTheme } from './theme'
 import { useLocalBackend } from './localBackend'
 import SetupScreen from './screens/SetupScreen'
+import CreateProjectScreen from './components/CreateProjectScreen'
 import { HelpView } from './components/help/HelpView'
 import TeamMapView from './components/team/map/TeamMapView'
 import { sampleMap, sampleResources, sampleRun, sampleWorkspace } from './components/team/map/fixtures'
@@ -84,7 +90,9 @@ import ConnectDataModal from './components/ConnectDataModal'
 import MigrateReportScreen from './components/migrate/MigrateReportScreen'
 import MigrationCard from './components/migrate/MigrationCard'
 import AppGalleryView from './components/gallery/AppGalleryView'
+import { SupportingReviewCard } from './components/supporting/SupportingReviewCard'
 import McpServersModal from './components/mcp/McpServersModal'
+import TrainingDataModal from './components/training/TrainingDataModal'
 import Spotlight from './components/spotlight/Spotlight'
 import { workbenchSearch } from './components/spotlight/workbenchSearch'
 import type { DataSource } from './fabricData'
@@ -101,6 +109,39 @@ import workbenchDark from '../../../website/public/screenshots/workbench.webp'
 import workbenchLight from '../../../website/public/screenshots/workbench.light.webp'
 
 const ok = <T,>(value: T) => (): Promise<T> => Promise.resolve(value)
+
+/** The sample user's GitHub CLI: signed in on github.com and on their company's GitHub
+ *  Enterprise host, contoso.ghe.com, where they can create repositories for two organizations. */
+const ENTERPRISE_ACCOUNT = 'avery-chen@contoso.ghe.com'
+const sampleEnterpriseGithub = {
+  accounts: ok({
+    ghInstalled: true,
+    accounts: [
+      { id: 'averychen', login: 'averychen', host: 'github.com', active: true, signedIn: true },
+      {
+        id: ENTERPRISE_ACCOUNT,
+        login: 'avery-chen',
+        host: 'contoso.ghe.com',
+        active: true,
+        signedIn: true
+      }
+    ]
+  }),
+  owners: (account?: string) =>
+    Promise.resolve({
+      ok: true,
+      owners:
+        account === ENTERPRISE_ACCOUNT
+          ? [
+              { login: 'avery-chen', isOrg: false },
+              { login: 'contoso-apps', isOrg: true, canCreate: true },
+              { login: 'contoso-finance', isOrg: true, canCreate: true }
+            ]
+          : [{ login: 'averychen', isOrg: false }]
+    }),
+  checkRepo: ok({ ok: true }),
+  addAccount: ok({ ok: true, exitCode: null })
+}
 
 /** The sample user's MCP servers: Microsoft Learn (read-only), a chart server, and a tracker that signs in. */
 const sampleMcpServers: McpServer[] = [
@@ -221,6 +262,34 @@ const sampleModels: CopilotModel[] = [
   keyModel('openai', 'OpenAI', 'gpt-6-astra', 'GPT-6 Astra', 'OpenAI')
 ]
 
+/** Gemma 4 in Ollama on the sample user's computer, as Ollama names it. */
+const ollamaGemma = keyModel('ollama', 'Ollama', 'gemma4:latest', 'gemma4:latest', 'Google')
+
+/** A model's turns in the sample recordings: how many, finished, rated good and rated bad. */
+const recorded = (
+  model: string,
+  [turns, finished, good, bad]: [number, number, number, number],
+  local = false
+): TrainingModelStats => ({ model, turns, finished, good, bad, tokens: turns * 170_000, local })
+
+/**
+ * What the sample user recorded with Collect training data: Copilot's models teaching, and
+ * Gemma 4 in Ollama, the model they fine-tune.
+ */
+const sampleTraining: TrainingSummary = {
+  turns: 412,
+  contextTurns: 37,
+  models: [
+    recorded('claude-opus-5.5', [236, 221, 58, 7]),
+    recorded('claude-sonnet-5.5', [104, 97, 21, 4]),
+    recorded('gpt-6.1-sol', [45, 41, 9, 2]),
+    recorded(ollamaGemma.id, [27, 19, 3, 6], true)
+  ],
+  bytes: 48_300_000,
+  folder: 'C:\\Users\\avery\\AppData\\Roaming\\Rayfin Fabricator\\training-data',
+  lastRecordedAt: new Date(Date.now() - 20 * 60_000).toISOString()
+}
+
 /** A model an Anthropic key can use, as Accounts lists it. */
 const anthropicModel = (id: string, name: string, recommended: boolean, created: number): ByokModelInfo => ({
   id,
@@ -303,6 +372,16 @@ const sampleByok: ByokStatus = {
       'https://openrouter.ai/settings/keys',
       'sk-or-'
     ),
+    {
+      ...keyProvider(
+        'gateway',
+        'LLM gateway',
+        'Models from your organization’s LLM gateway, such as LiteLLM, Portkey or Azure API Management, through an OpenAI- or Anthropic-compatible API',
+        '',
+        ''
+      ),
+      endpoint: 'gateway'
+    },
     {
       ...keyProvider(
         'ollama',
@@ -516,7 +595,14 @@ function localStatus(projectId: string): LocalStatus {
       time: started
     },
     schema: { result: 'unchanged', changes: [], losses: [], message: null, live: false, time: started },
-    functions: { state: 'ready', names: LOCAL_FUNCTIONS, errors: [], message: null, time: started },
+    functions: {
+      state: 'ready',
+      names: LOCAL_FUNCTIONS,
+      errors: [],
+      message: null,
+      typesError: null,
+      time: started
+    },
     vite: { state: 'ready', url: LOCAL_APP_URL, version: '7.1.3', message: null, time: started },
     config: null,
     warnings: [],
@@ -963,8 +1049,222 @@ const accessFiles: Record<string, string> = {
     .replace('entity, many, role, text', 'entity, many, text')
 }
 
+/* Supporting items: semantic models Copilot defined for the sample app, in Contoso Apps. */
+
+const TRENDS_MODEL = 'd1111111-1111-4111-8111-111111111111'
+const VENDORS_MODEL = 'd2222222-2222-4222-8222-222222222222'
+const TRENDS_KEY = 'd3333333-3333-4333-8333-333333333333'
+const VENDORS_KEY = 'd4444444-4444-4444-8444-444444444444'
+const FORECAST_KEY = 'd5555555-5555-4555-8555-555555555555'
+const EXPENSES_LAKE = 'd6666666-6666-4666-8666-666666666666'
+const EXPENSES_LAKE_KEY = 'd7777777-7777-4777-8777-777777777777'
+const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+const datasetUrl = (item: string): string =>
+  `https://app.powerbi.com/groups/${APPS_WS}/datasets/${item}/details`
+
+/** The sample app's supporting items: a lakehouse its expenses are staged in, a Direct Lake
+ *  model over it that the app reads, one with changes not applied yet, and one not created yet. */
+const sampleSupporting: SupportingItemsView = {
+  available: true,
+  on: true,
+  workspace: { id: APPS_WS, name: 'Contoso Apps' },
+  target: { id: APPS_WS, name: 'Contoso Apps' },
+  items: [
+    {
+      key: FORECAST_KEY,
+      folder: 'Budget forecast.SemanticModel',
+      name: 'Budget forecast',
+      type: 'SemanticModel',
+      status: 'notCreated',
+      summary: {
+        tables: 2,
+        columns: 11,
+        measures: 4,
+        relationships: 1,
+        storage: 'import',
+        sources: [
+          {
+            kind: 'SQL Server',
+            function: 'Sql.Database',
+            args: ['sql.contoso.com', 'Budgets'],
+            local: false
+          }
+        ]
+      }
+    },
+    {
+      key: EXPENSES_LAKE_KEY,
+      folder: 'Expenses.Lakehouse',
+      name: 'Expenses',
+      type: 'Lakehouse',
+      status: 'applied',
+      itemId: EXPENSES_LAKE,
+      appliedAt: hoursAgo(4),
+      summary: { tables: 2, columns: 0, measures: 0, relationships: 0, sources: [] },
+      tables: [
+        {
+          name: 'categories',
+          source: 'supporting-items/Expenses.Lakehouse/data/categories.csv',
+          bytes: 3_400,
+          rows: 42,
+          loadedAt: hoursAgo(4),
+          changed: false
+        },
+        {
+          name: 'expenses',
+          source: 'supporting-items/Expenses.Lakehouse/data/expenses.csv',
+          bytes: 1_860_000,
+          rows: 24_318,
+          loadedAt: hoursAgo(4),
+          changed: false
+        }
+      ],
+      url: `https://app.fabric.microsoft.com/groups/${APPS_WS}/lakehouses/${EXPENSES_LAKE}`
+    },
+    {
+      key: TRENDS_KEY,
+      folder: 'Expense trends.SemanticModel',
+      name: 'Expense trends',
+      type: 'SemanticModel',
+      status: 'applied',
+      itemId: TRENDS_MODEL,
+      appliedAt: hoursAgo(3),
+      summary: {
+        tables: 2,
+        columns: 14,
+        measures: 9,
+        relationships: 1,
+        storage: 'directLake',
+        sources: [
+          {
+            kind: 'Fabric Lakehouse',
+            function: 'AzureStorage.DataLake',
+            args: [`https://onelake.dfs.fabric.microsoft.com/${APPS_WS}/${EXPENSES_LAKE}`],
+            local: false,
+            item: 'Expenses'
+          }
+        ]
+      },
+      url: datasetUrl(TRENDS_MODEL)
+    },
+    {
+      key: VENDORS_KEY,
+      folder: 'Vendor spend.SemanticModel',
+      name: 'Vendor spend',
+      type: 'SemanticModel',
+      status: 'changed',
+      itemId: VENDORS_MODEL,
+      appliedAt: hoursAgo(50),
+      summary: {
+        tables: 3,
+        columns: 17,
+        measures: 5,
+        relationships: 2,
+        storage: 'import',
+        sources: [
+          {
+            kind: 'SQL Server',
+            function: 'Sql.Database',
+            args: ['sql.contoso.com', 'Purchasing'],
+            local: false
+          }
+        ]
+      },
+      url: datasetUrl(VENDORS_MODEL)
+    }
+  ]
+}
+
+/** What Fabric says about the three the app created: all there, the models refreshed. */
+const sampleSupportingFabric: SupportingFabricState[] = [
+  {
+    key: EXPENSES_LAKE_KEY,
+    exists: true,
+    tables: ['categories', 'expenses'],
+    needsSignIn: false
+  },
+  {
+    key: TRENDS_KEY,
+    exists: true,
+    drift: false,
+    refresh: 'succeeded',
+    refreshedAt: hoursAgo(2),
+    needsSignIn: false
+  },
+  {
+    key: VENDORS_KEY,
+    exists: true,
+    drift: false,
+    refresh: 'succeeded',
+    refreshedAt: hoursAgo(49),
+    needsSignIn: false
+  }
+]
+
+/** The card Fabricator shows before it creates the semantic model the docs' prompt asks for. */
+const sampleSupportingReview: SupportingReview = {
+  id: 'r1',
+  kind: 'apply',
+  state: 'pending',
+  reason: 'the monthly revenue dashboard',
+  workspace: { id: APPS_WS, name: 'Contoso Apps' },
+  account: 'avery.chen@contoso.com',
+  items: [
+    {
+      key: 'f1111111-1111-4111-8111-111111111111',
+      name: 'Sales',
+      type: 'SemanticModel',
+      folder: 'supporting-items/Sales.SemanticModel',
+      change: 'create',
+      summary: {
+        tables: 3,
+        columns: 21,
+        measures: 3,
+        relationships: 2,
+        storage: 'import',
+        sources: [
+          {
+            kind: 'Snowflake',
+            function: 'Snowflake.Databases',
+            args: ['contoso.snowflakecomputing.com', 'COMPUTE_WH'],
+            local: false
+          }
+        ]
+      },
+      checks: [
+        {
+          code: 'one-side-key',
+          table: 'Customers',
+          column: 'CustomerKey',
+          detail: 'Orders[CustomerKey]'
+        },
+        {
+          code: 'one-side-key',
+          table: 'Products',
+          column: 'ProductKey',
+          detail: 'Orders[ProductKey]'
+        }
+      ],
+      state: 'pending'
+    }
+  ]
+}
+
+/** The sample app with Expense trends, its supporting model, connected in fabric.yaml. */
+const supportingFiles: Record<string, string> = {
+  ...expensesFiles,
+  'fabric.yaml': `${expensesFiles['fabric.yaml']}      expenseTrends:
+        workspaceId: ${APPS_WS}
+        itemId: ${TRENDS_MODEL}
+`
+}
+
 /** The sample app's files a shot reads: the Universal App with related entities for the Data model shots. */
-const SHOT_FILES: Record<string, Record<string, string>> = { 'model-relations': relationsFiles, 'model-access': accessFiles }
+const SHOT_FILES: Record<string, Record<string, string>> = {
+  'model-relations': relationsFiles,
+  'model-access': accessFiles,
+  'supporting-items': supportingFiles
+}
 const projectFiles: Record<string, string> =
   SHOT_FILES[new URLSearchParams(location.search).get('shot') ?? ''] ?? expensesFiles
 
@@ -1328,7 +1628,8 @@ function installApi(): void {
     openExternal: ok(undefined),
     // The model pickers' lists: Copilot's models, then the ones on your own API keys.
     chat: {
-      listModels: ok(sampleModels),
+      // The training data shot's student, Gemma 4, runs in Ollama.
+      listModels: ok(SHOT === 'training-data' ? [...sampleModels, ollamaGemma] : sampleModels),
       // Auto's "Optimized for" choices come from Copilot, per account; the sample has none.
       autoTiers: ok(null)
     },
@@ -1340,10 +1641,24 @@ function installApi(): void {
       list: ok(sampleMcpServers),
       check: (id: string) => Promise.resolve(sampleMcpChecks[id] ?? { status: 'failed', error: 'Unknown server.' })
     },
-    // Accounts: the sample user's one account in each service.
-    github: {
-      accounts: ok({ ghInstalled: true, accounts: [{ login: 'averychen', active: true, signedIn: true }] })
-    },
+    // Accounts: the sample user's one account in each service. New project's GitHub
+    // repository shots add their account on the company's GitHub Enterprise host.
+    github: SHOT.startsWith('new-project-github')
+      ? sampleEnterpriseGithub
+      : {
+          accounts: ok({
+            ghInstalled: true,
+            accounts: [
+              {
+                id: 'averychen',
+                login: 'averychen',
+                host: 'github.com',
+                active: true,
+                signedIn: true
+              }
+            ]
+          })
+        },
     accounts: {
       fabric: ok({
         accounts: [{ id: 'a1', user: 'avery.chen@contoso.com', tenant: 'contoso.com', active: true, shared: true }],
@@ -1399,6 +1714,9 @@ function installApi(): void {
     projects: {
       // Settings shows where new projects go.
       state: ok({ workspaceRoot: 'C:\\Users\\avery\\RayfinProjects', activeProjectId: null, projects: [] }),
+      // New project: every name is free, and the Rayfin versions it offers.
+      checkName: ok({ ok: true }),
+      rayfinLines: ok(['2', '1']),
       files: {
         read: (_project: string, path: string) =>
           Promise.resolve(
@@ -1419,6 +1737,13 @@ function installApi(): void {
         { alias: 'spend', workspaceId: FINANCE_WS, itemId: SPEND_MODEL },
         { alias: 'budgets', workspaceId: FINANCE_WS, itemId: BUDGETS_MODEL }
       ])
+    },
+    // Supporting items: the sample app's in their view, none anywhere else.
+    supportingItems: {
+      list: ok(
+        SHOT === 'supporting-items' ? sampleSupporting : { available: false, on: false, items: [] }
+      ),
+      fabric: ok(SHOT === 'supporting-items' ? sampleSupportingFabric : [])
     },
     deploy: {
       // The sample app's one deployment, deployed a couple of hours ago.
@@ -1479,6 +1804,10 @@ function installApi(): void {
       cancel: ok(undefined),
       onEvent: () => () => {},
       ask: ok({ text: '', actions: [], citations: [], elapsedMs: 0 })
+    },
+    // Collect training data: what the sample user recorded.
+    training: {
+      summary: ok(sampleTraining)
     }
   }
   const fallback = (target: Record<string, unknown>): unknown =>
@@ -1805,6 +2134,8 @@ function ComposerPicker({
                   plugins={offeredPlugins({ workIq })}
                   servers={servers}
                   on={on}
+                  // Every app but a team app offers Supporting items.
+                  supportingItems
                   onToggle={(id, value) =>
                     setOn((ids) => (value ? [...ids, id] : ids.filter((i) => i !== id)))
                   }
@@ -2181,7 +2512,11 @@ function AccountMenuShot(): JSX.Element {
  * app, with `view="data"` its Data model view, or with `view="local-data"` its Data view of the
  * sample app's local data.
  */
-function Blueprint({ view = 'architecture' }: { view?: 'architecture' | 'data' | 'local-data' }): JSX.Element {
+function Blueprint({
+  view = 'architecture'
+}: {
+  view?: 'architecture' | 'data' | 'local-data' | 'supporting'
+}): JSX.Element {
   // Blueprint opens on the view last chosen for the project.
   localStorage.setItem(`rayfin.model.view.${expensesApp.id}`, view)
   return (
@@ -2634,6 +2969,79 @@ function TouchUpDrawShot(): JSX.Element {
   )
 }
 
+/** Choose `value` in the `<select>` labelled `label` once it offers it, as a person would. */
+function choose(label: string, value: string): Promise<void> {
+  return new Promise((resolve) => {
+    const id = window.setInterval(() => {
+      const select = [...document.querySelectorAll('label')].find((l) => l.textContent === label)
+        ?.control as HTMLSelectElement | null | undefined
+      if (!select || select.disabled || ![...select.options].some((o) => o.value === value)) return
+      window.clearInterval(id)
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
+        select,
+        value
+      )
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      resolve()
+    }, 100)
+  })
+}
+
+/** Wait for `selector`, then click it. */
+function clickWhen(selector: string): Promise<void> {
+  return new Promise((resolve) => {
+    const id = window.setInterval(() => {
+      const el = document.querySelector<HTMLElement>(selector)
+      if (!el || (el as HTMLButtonElement).disabled) return
+      window.clearInterval(id)
+      el.click()
+      resolve()
+    }, 100)
+  })
+}
+
+/** Type `text` into the input labelled `label`, the way TypeInto does. */
+function typeInto(label: string, text: string): void {
+  const input = [...document.querySelectorAll('label')].find((l) => l.textContent === label)
+    ?.control as HTMLInputElement | null | undefined
+  if (!input) return
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/**
+ * New project with **Create a GitHub repository** selected, made on the sample user's
+ * company GitHub Enterprise host: their contoso.ghe.com account and its contoso-apps
+ * organization. With `adding`, **Add account** is open on that host instead.
+ */
+function NewProjectGithubShot({ adding = false }: { adding?: boolean }): JSX.Element {
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      await clickWhen('.create-github-check input[type="checkbox"]')
+      await choose('GitHub account', ENTERPRISE_ACCOUNT)
+      if (!alive) return
+      await choose('Owner', 'contoso-apps')
+      if (!alive || !adding) return
+      const add = [...document.querySelectorAll<HTMLButtonElement>('.gh-repo-account .link-btn')][0]
+      add?.click()
+      window.setTimeout(() => {
+        typeInto('Sign in to', 'contoso.ghe.com')
+      }, 200)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [adding])
+  return (
+    <CreateProjectScreen
+      onCancel={noop}
+      initialName="Sales Tracker"
+      projectsFolder={String.raw`C:\Users\avery\RayfinProjects`}
+    />
+  )
+}
+
 function Shot({ id }: { id: string | null }): JSX.Element {
   switch (id) {
     case 'touch-up':
@@ -2782,6 +3190,34 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       return <AccountMenuShot />
     case 'blueprint':
       return <Blueprint />
+    case 'supporting-items':
+      return <Blueprint view="supporting" />
+    case 'supporting-review':
+      return (
+        <main
+          className="chat"
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 32
+          }}
+        >
+          <div style={{ width: 720, maxWidth: '100%' }}>
+            <div className="turn turn--assistant">
+              <div className="turn-main">
+                <SupportingReviewCard
+                  review={sampleSupportingReview}
+                  busy={false}
+                  onResolve={noop}
+                  onViewModel={noop}
+                />
+              </div>
+            </div>
+          </div>
+        </main>
+      )
     case 'model-relations':
     case 'model-access':
       return <Blueprint view="data" />
@@ -2793,6 +3229,10 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       )
     case 'accounts':
       return <AccountsShot />
+    case 'new-project-github':
+      return <NewProjectGithubShot />
+    case 'new-project-github-add':
+      return <NewProjectGithubShot adding />
     case 'model-providers':
       return <AccountsShot providers />
     case 'add-menu':
@@ -2849,6 +3289,13 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       return <SettingsShot />
     case 'settings-experiments':
       return <SettingsShot experiments />
+    case 'training-data':
+      // What the sample user recorded, with Copilot's models picked as teachers.
+      return (
+        <Unfocused>
+          <TrainingDataModal onClose={noop} />
+        </Unfocused>
+      )
     case 'chat-defaults':
       // The sample user's new apps start on Claude Opus 5.5 with Fabric IQ and Charts on.
       return (

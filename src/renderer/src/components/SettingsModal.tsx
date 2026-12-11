@@ -38,6 +38,8 @@ interface Props {
   onManageChatDefaults?: () => void
   /** Open Custom instructions: what Copilot follows in every app. */
   onManageCustomInstructions?: () => void
+  /** Open Training data (offered while Collect training data is on). */
+  onManageTrainingData?: () => void
   /** Leave for the setup screen to re-check tools and sign-ins. */
   onReviewSetup?: () => void
 }
@@ -247,6 +249,7 @@ export default function SettingsModal({
   onManageMcpServers,
   onManageChatDefaults,
   onManageCustomInstructions,
+  onManageTrainingData,
   onReviewSetup
 }: Props): JSX.Element {
   useSuppressPreview()
@@ -368,6 +371,13 @@ export default function SettingsModal({
                     onClick={onManageCustomInstructions}
                   >
                     {t('general.customInstructions.action')}
+                  </button>
+                </Item>
+              )}
+              {onManageTrainingData && settings.experiments?.trainingData && (
+                <Item title={t('general.trainingData.title')} desc={t('general.trainingData.desc')}>
+                  <button type="button" className="btn btn--sm" onClick={onManageTrainingData}>
+                    {t('general.trainingData.action')}
                   </button>
                 </Item>
               )}
@@ -498,6 +508,18 @@ export default function SettingsModal({
                       hint={t('experiments.workIq.desc')}
                       checked={Boolean(settings.experiments?.workIq)}
                       onChange={(v) => onChange({ experiments: { workIq: v } })}
+                    />
+                    <ToggleRow
+                      label={t('experiments.customTools.title')}
+                      hint={t('experiments.customTools.desc')}
+                      checked={Boolean(settings.experiments?.customTools)}
+                      onChange={(v) => onChange({ experiments: { customTools: v } })}
+                    />
+                    <ToggleRow
+                      label={t('experiments.trainingData.title')}
+                      hint={t('experiments.trainingData.desc')}
+                      checked={Boolean(settings.experiments?.trainingData)}
+                      onChange={(v) => onChange({ experiments: { trainingData: v } })}
                     />
                   </div>
                 )}

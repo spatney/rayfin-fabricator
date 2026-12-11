@@ -118,7 +118,8 @@
     "reconnecting": "Reconnecting to the Copilot session...",
     "continuing": "The model stopped before finishing. Asking it to continue…",
     "retrying": "Copilot hiccup — retrying ({{attempt}}/{{max}})…",
-    "timedOut": "Copilot timed out after two hours.",
+    "timedOut_one": "Copilot timed out after {{count}} hour. Change the time limit in Settings → Chat defaults.",
+    "timedOut_other": "Copilot timed out after {{count}} hours. Change the time limit in Settings → Chat defaults.",
     "endedUnexpectedly": "Copilot ended unexpectedly.",
     "turnFailed": "Turn failed.",
     "cantInterject": "Couldn't interject: {{error}}",
@@ -132,7 +133,9 @@
     "cantSavePlan": "Couldn't save the plan: {{error}}",
     "pickPathsTitle": "Choose files or folders for Copilot to read",
     "unknownPlugin": "Fabricator doesn't have the plugin {{plugin}}.",
-    "serverGone": "That MCP server isn't in Fabricator anymore."
+    "serverGone": "That MCP server isn't in Fabricator anymore.",
+    "supportingItemsTeam": "Supporting items aren't available in team apps.",
+    "noPendingReview": "This card isn't waiting for an answer anymore."
   },
   "chatTools": {
     "localCall": {
@@ -258,6 +261,7 @@
     "cantPrepareWorkspacesHelper": "Could not prepare the workspace lookup helper: {{error}}",
     "cantPrepareCapacitiesHelper": "Could not prepare the capacities lookup helper: {{error}}",
     "cantPrepareCreateHelper": "Could not prepare the create-workspace helper: {{error}}",
+    "chooseCapacity": "Choose a capacity for the new workspace.",
     "unrecordedApps": "Some of this project's published apps have no Fabric workspace or item ID recorded. Nothing was deleted.",
     "cantPrepareDeleteHelper": "Could not prepare the delete helper: {{error}}",
     "enterEmail": "Enter at least one email to share with.",
@@ -320,6 +324,7 @@
     "ghMissingSetup": "The GitHub CLI (gh) isn't installed. Install it from setup, then try again.",
     "cantOpenTerminal": "Couldn't open a terminal. Run `{{command}}` yourself, then come back.",
     "notAccountName": "{{login}} isn't a GitHub account name.",
+    "notGithubHost": "{{host}} isn't a GitHub host Fabricator can use. Enter github.com or your GitHub Enterprise host, such as contoso.ghe.com.",
     "cantSwitch": "Couldn't switch to {{login}}",
     "cantSignOut": "Couldn't sign out of {{login}}",
     "ghMissingPath": "The GitHub CLI (gh) is not installed or not on PATH.",
@@ -343,11 +348,11 @@
     "nameRule": "Use only letters, numbers, hyphens, underscores and periods in the repository name.",
     "notAccountOrOrg": "{{owner}} isn't a GitHub account or organization name.",
     "listOwners": "List where you can create repositories",
-    "taken": "github.com/{{name}} already exists. Choose another name.",
-    "adoptEmpty": "github.com/{{name}} is empty, so Fabricator puts the app in it.",
+    "taken": "{{name}} already exists. Choose another name.",
+    "adoptEmpty": "{{name}} is empty, so Fabricator puts the app in it.",
     "teamApp": "Team apps are already on GitHub, in their team workspace's repository.",
     "folderMissing": "The project's folder is missing.",
-    "pushFailed": "Fabricator created github.com/{{name}}, but couldn't push the app to it. {{message}}",
+    "pushFailed": "Fabricator created {{name}}, but couldn't push the app to it. {{message}}",
     "notTracked": "This project isn't tracked by git, so it has no versions to put on GitHub.",
     "partOfRepo": "This app is part of the git repository at {{path}}, so it can't have a GitHub repository of its own.",
     "hasRemote": "This project already has a remote repository.",
@@ -417,6 +422,9 @@
     "ready": "Project ready.",
     "folderGone": "That folder no longer exists.",
     "notRayfinProject": "That folder is not a Rayfin project (no rayfin/rayfin.yml).",
+    "chooseFolder": "Choose a project folder.",
+    "alreadyRecent": "That folder is already in your recent projects as “{{name}}”.",
+    "teamFolder": "A team app's folder comes from its workspace.",
     "noLongerRayfinProject": "That folder is no longer a Rayfin project (no rayfin/rayfin.yml).",
     "cantTrash": "Couldn't move the folder to trash: {{error}}",
     "trashHint": "Close any program using its files, such as an editor, a terminal or a dev server, and try again.",
@@ -543,5 +551,20 @@
   "transient": {
     "cantReach": "Couldn't reach the model.",
     "cantSend": "Couldn't send the request to the model."
+  },
+  "supportingItems": {
+    "noFolder": "supporting-items/{{folder}} isn't one of this app's supporting items.",
+    "notCreated": "Fabricator didn't create this item, so it can't delete it.",
+    "noWorkspace": "supporting-items/applied.json doesn't say which workspace the items are in.",
+    "signIn": "Sign in to Fabric again, with Refresh Fabric authentication in the account menu, then try again.",
+    "deleteFailed": "Fabric couldn't delete it: {{error}}",
+    "saveFailed": "It's deleted from Fabric, but Fabricator couldn't update supporting-items/applied.json: {{error}}",
+    "trashFailed": "It's deleted from Fabric, but its folder couldn't be moved to the trash: {{error}}",
+    "notAModel": "{{folder}} is a lakehouse, not a semantic model, so it has no model to show."
+  },
+  "toolMaker": {
+    "experimentOff": "Turn on Make tools with Copilot in Settings → Experiments first.",
+    "filter": "Fabricator tool",
+    "cantExport": "Couldn't save the file ({{error}})."
   }
 }

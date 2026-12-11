@@ -1,14 +1,22 @@
-import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent
+} from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatPluginId, McpServer } from '@shared/ipc'
 import { DATA_KINDS, type DataKind } from '@renderer/fabricData'
 import { moveMenuFocus } from '@renderer/menuFocus'
 import { menuLayout, type MenuLayout } from '@renderer/menuLayout'
-import { useSuppressPreview } from '@renderer/overlay'
+import { reachesPreview, useSuppressPreview } from '@renderer/overlay'
 import { useTranslation } from '../../i18n'
 import { Codicon, ImageIcon } from '../icons'
-import { serverSummary } from '../mcp/mcpConfig'
-import { mcpPluginId, type ChatPlugin } from './plugins'
+import { serverIcon, serverSummary } from '../mcp/mcpConfig'
+import { mcpPluginId, SUPPORTING_ITEMS_PLUGIN, type ChatPlugin } from './plugins'
 import fabricSvg from '../../assets/brands/fabric.svg'
 import '../models/modelPicker.css'
 
@@ -58,8 +66,14 @@ export function AddMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const flyRef = useRef<HTMLDivElement>(null)
-  // The list beside the menu can reach over the native preview.
-  useSuppressPreview(open && fly)
+  // The menu reaches over the native preview, which paints over it, with the list
+  // beside it, or from a chat column narrower than it. Measured, since the live
+  // preview is only stilled while it's covered.
+  const [overPreview, setOverPreview] = useState(false)
+  useLayoutEffect(() => {
+    setOverPreview(open && reachesPreview(popRef.current?.getBoundingClientRect()))
+  }, [open, fly, layout])
+  useSuppressPreview(overPreview)
 
   useEffect(() => {
     if (!open) return
@@ -257,16 +271,22 @@ export function AddMenu({
  * The composer's plugins, beside the "+" menu: services chat can look things up
  * with while it builds, such as Fabric IQ, and the MCP servers you added. Each
  * is off until turned on, and changes from the chat's next message; the trigger
- * names the ones that are on.
+ * names the ones that are on, or counts them when the composer has no room for
+ * their names beside the model's (useComposerFit).
  */
 export function PluginsMenu({
   plugins,
   servers,
   on,
+  supportingItems = false,
+  supportingAllowed = false,
+  onAllowSupporting,
   disabled = false,
   onToggle,
   onManageServers,
-  onLearnMore
+  onMakeTool,
+  onLearnMore,
+  compact = false
 }: {
   /** The plugins chat offers. */
   plugins: readonly ChatPlugin[]
@@ -274,12 +294,25 @@ export function PluginsMenu({
   servers: readonly McpServer[]
   /** The ids of the plugins on in this chat. */
   on: readonly string[]
+  /** Offer Supporting items: their experiment is on, and it isn't a team app. */
+  supportingItems?: boolean
+  /** Supporting items change Fabric without asking, for the rest of the session. */
+  supportingAllowed?: boolean
+  /** Let supporting items change Fabric without asking for the rest of the session, or ask again. */
+  onAllowSupporting?: (allowed: boolean) => void
   /** While the assistant is working: plugins change between messages. */
   disabled?: boolean
   onToggle: (plugin: ChatPluginId, on: boolean) => void
   /** Open the MCP servers dialog, adding a server when `add` is set. */
   onManageServers?: (add: boolean) => void
+  /** Open the MCP servers dialog on making a tool with Copilot. */
+  onMakeTool?: () => void
   onLearnMore?: () => void
+  /**
+   * Count the plugins that are on rather than name them: there's no room for their
+   * names beside the model's. An unseen copy of the names stays, to measure.
+   */
+  compact?: boolean
 }): JSX.Element {
   const { t } = useTranslation('chat')
   const [open, setOpen] = useState(false)
@@ -291,13 +324,17 @@ export function PluginsMenu({
   // Wider than the narrowest chat pane, so it can reach over the preview.
   useSuppressPreview(open)
 
+  const supportingOn = supportingItems && on.includes(SUPPORTING_ITEMS_PLUGIN)
+  const allowedAll = supportingOn && supportingAllowed
   const onNames = [
     ...plugins.filter((p) => on.includes(p.id)).map((p) => p.name),
+    ...(supportingOn ? [t('pluginsMenu.supportingItems')] : []),
     ...servers.filter((s) => on.includes(mcpPluginId(s.id))).map((s) => s.name)
   ]
   const names = onNames.join(', ')
   const enabled = onNames.length
   const titleId = useId()
+  const counted = compact && Boolean(names)
 
   useEffect(() => {
     if (!open) return
@@ -351,7 +388,7 @@ export function PluginsMenu({
       <button
         ref={triggerRef}
         type="button"
-        className={`${names ? 'composer-pill pl-pill' : 'composer-icon-btn'}${open ? ' is-open' : ''}`}
+        className={`${names ? `composer-pill pl-pill${counted ? ' pl-pill--compact' : ''}` : 'composer-icon-btn'}${open ? ' is-open' : ''}`}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         disabled={disabled}
         aria-haspopup="menu"
@@ -366,13 +403,19 @@ export function PluginsMenu({
         }
       >
         <Codicon name="plug" />
-        {names && <span className="composer-pill-label pl-pill-label">{names}</span>}
+        {names && !counted && <span className="composer-pill-label pl-pill-label">{names}</span>}
         {names && (
           <span className="pl-pill-count" aria-hidden="true">
             {enabled}
           </span>
         )}
       </button>
+      {counted && (
+        <span className="composer-pill pl-pill pl-pill-ghost" aria-hidden="true">
+          <Codicon name="plug" />
+          <span className="composer-pill-label pl-pill-label">{names}</span>
+        </span>
+      )}
       {open &&
         createPortal(
           <div
@@ -437,6 +480,63 @@ export function PluginsMenu({
                 )
               })}
 
+              {supportingItems && (
+                <>
+                  <div className="mp-sep" role="separator" />
+                  <div className="pl-section" aria-hidden="true">
+                    <span className="pl-section-title">{t('pluginsMenu.changesFabric')}</span>
+                    <span className="pl-section-note">
+                      <Codicon name={allowedAll ? 'unlock' : 'shield'} />
+                      {allowedAll ? t('pluginsMenu.allowedSession') : t('pluginsMenu.asksFirst')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={supportingOn}
+                    className="mp-item pl-item"
+                    onClick={() => onToggle(SUPPORTING_ITEMS_PLUGIN, !supportingOn)}
+                  >
+                    <span className="pl-logo pl-logo--tile" aria-hidden="true">
+                      <Codicon name="database" />
+                    </span>
+                    <span className="mp-item-text">
+                      <span className="mp-item-label">{t('pluginsMenu.supportingItems')}</span>
+                      <span className="mp-item-desc">{t('plugins.supportingItems')}</span>
+                    </span>
+                    <span
+                      className={`switch switch--sm${supportingOn ? ' switch--on' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <span className="switch-knob" />
+                    </span>
+                  </button>
+                  {supportingOn && onAllowSupporting && (
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={supportingAllowed}
+                      className="mp-item pl-item"
+                      onClick={() => onAllowSupporting(!supportingAllowed)}
+                    >
+                      <span className="pl-logo pl-logo--tile" aria-hidden="true">
+                        <Codicon name="unlock" />
+                      </span>
+                      <span className="mp-item-text">
+                        <span className="mp-item-label">{t('pluginsMenu.allowAll')}</span>
+                        <span className="mp-item-desc">{t('pluginsMenu.allowAllDesc')}</span>
+                      </span>
+                      <span
+                        className={`switch switch--sm${supportingAllowed ? ' switch--on' : ''}`}
+                        aria-hidden="true"
+                      >
+                        <span className="switch-knob" />
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+
               {(servers.length > 0 || onManageServers) && (
                 <>
                   <div className="mp-sep" role="separator" />
@@ -458,7 +558,7 @@ export function PluginsMenu({
                         onClick={() => onToggle(id, !isOn)}
                       >
                         <span className="pl-logo pl-logo--tile" aria-hidden="true">
-                          <Codicon name={s.transport === 'stdio' ? 'terminal' : 'globe'} />
+                          <Codicon name={serverIcon(s)} />
                         </span>
                         <span className="mp-item-text">
                           <span className="mp-item-label">
@@ -486,17 +586,37 @@ export function PluginsMenu({
                     <button
                       type="button"
                       role="menuitem"
-                      className="mp-item pl-manage"
+                      className="mp-item pl-item pl-manage"
                       onClick={() => {
                         closeMenu(false)
                         onManageServers(servers.length === 0)
                       }}
                     >
-                      <Codicon name={servers.length ? 'settings-gear' : 'add'} />
+                      <span
+                        className={`pl-logo pl-logo--tile${servers.length ? '' : ' pl-logo--add'}`}
+                        aria-hidden="true"
+                      >
+                        <Codicon name={servers.length ? 'settings-gear' : 'add'} />
+                      </span>
                       <span className="mp-item-label">
                         {servers.length ? t('pluginsMenu.manage') : t('pluginsMenu.addServer')}
                       </span>
-                      <Codicon name="chevron-right" className="pl-manage-caret" />
+                    </button>
+                  )}
+                  {onMakeTool && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mp-item pl-item pl-manage"
+                      onClick={() => {
+                        closeMenu(false)
+                        onMakeTool()
+                      }}
+                    >
+                      <span className="pl-logo pl-logo--tile" aria-hidden="true">
+                        <Codicon name="sparkle" />
+                      </span>
+                      <span className="mp-item-label">{t('pluginsMenu.makeTool')}</span>
                     </button>
                   )}
                 </>
@@ -505,22 +625,26 @@ export function PluginsMenu({
               <div className="mp-sep" role="separator" />
               <p className="pl-note">
                 <Codicon name="info" />
-                {t('pluginsMenu.note')}
+                <span>
+                  {t('pluginsMenu.note')}
+                  {onLearnMore && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pl-learn"
+                        onClick={() => {
+                          closeMenu(false)
+                          onLearnMore()
+                        }}
+                      >
+                        {t('pluginsMenu.learn')}
+                      </button>
+                    </>
+                  )}
+                </span>
               </p>
-              {onLearnMore && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="mp-item pl-learn"
-                  onClick={() => {
-                    closeMenu(false)
-                    onLearnMore()
-                  }}
-                >
-                  <Codicon name="book" />
-                  <span className="mp-item-label">{t('pluginsMenu.learn')}</span>
-                </button>
-              )}
             </div>
           </div>,
           document.body

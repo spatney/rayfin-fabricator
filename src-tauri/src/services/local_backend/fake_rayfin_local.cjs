@@ -5,7 +5,8 @@
 // a data model change it couldn't analyze, as live reload does, and keeps
 // running). Each start is counted in `<project>/starts` and its arguments saved
 // in `<project>/args-<start>.json`. With `<project>/seed-problems`, loading the
-// seed data is refused.
+// seed data is refused. Changes of identity and tokens asked for are listed in
+// `<project>/control.log`.
 'use strict'
 const fs = require('fs')
 const http = require('http')
@@ -141,10 +142,12 @@ function serve() {
       }
       if (route === 'GET /identity') return send(res, 200, identity)
       if (route === 'PUT /identity') {
+        fs.appendFileSync(path.join(project, 'control.log'), `${route} ${body.kind}\n`)
         identity = { kind: body.kind, user: body.kind === 'user' ? users.find((u) => u.username === body.user) || null : null }
         return send(res, 200, identity)
       }
       if (route === 'POST /token') {
+        fs.appendFileSync(path.join(project, 'control.log'), `${route} ${body.user || 'developer'}\n`)
         return send(res, 200, { accessToken: `access-${body.user || 'developer'}`, tokenType: 'Bearer', expiresIn: 3600, user: null })
       }
       if (route === 'GET /entities') return send(res, 200, { entities: [{ name: 'Note', rows: 2 }] })

@@ -45,7 +45,8 @@
     "writing": "Schreibt die Antwort",
     "working": "Arbeitet",
     "waitingDecision": "Wartet auf deine Entscheidung",
-    "waitingAnswer": "Wartet auf deine Antwort"
+    "waitingAnswer": "Wartet auf deine Antwort",
+    "waitingApproval": "Wartet auf deine Zustimmung"
   },
   "assistant": {
     "needsInput": "Fabricator braucht deine Eingabe",
@@ -144,7 +145,8 @@
   },
   "plugins": {
     "fabricIq": "Erkunde die Power BI-Berichte und semantischen Modelle, die du öffnen kannst.",
-    "workIq": "Finde deine E-Mails, Besprechungen, Dateien, Teams-Nachrichten und Personen in Microsoft 365."
+    "workIq": "Finde deine E-Mails, Besprechungen, Dateien, Teams-Nachrichten und Personen in Microsoft 365.",
+    "supportingItems": "Erstelle, ändere und aktualisiere die semantischen Modelle und Lakehouses, auf die diese App angewiesen ist."
   },
   "markup": {
     "pen": "Stift",
@@ -264,7 +266,14 @@
     "manage": "MCP-Server verwalten…",
     "addServer": "MCP-Server hinzufügen…",
     "note": "Der Chat verwendet sie nur, wenn eine Anfrage sie braucht.",
-    "learn": "Mehr über Plug-Ins erfahren"
+    "learn": "Mehr über Plug-Ins erfahren",
+    "changesFabric": "Ändert Fabric",
+    "asksFirst": "Fragt dich vorher",
+    "allowedSession": "In dieser Sitzung erlaubt",
+    "allowAll": "Alle Änderungen in dieser Sitzung erlauben",
+    "allowAllDesc": "Copilot ändert sie in Fabric, ohne dich zu fragen, bis du einen neuen Chat beginnst oder Fabricator schließt.",
+    "supportingItems": "Unterstützende Elemente",
+    "makeTool": "Tool mit Copilot erstellen…"
   },
   "turnFooter": {
     "changedFiles_one": "{{count}} Datei geändert",
@@ -283,6 +292,10 @@
     "followed_one": "Deine Anweisung <list/> befolgt",
     "followed_other": "Deine Anweisungen <list/> befolgt",
     "copyAnswer": "Antwort kopieren",
+    "rateGood": "Gutes Beispiel",
+    "rateGoodTitle": "Gutes Beispiel: kleinere Modelle mit diesem Durchgang trainieren",
+    "rateBad": "Schlechtes Beispiel",
+    "rateBadTitle": "Schlechtes Beispiel: diesen Durchgang aus den Trainingsdaten weglassen",
     "tryAgainTitle": "Deine letzte Nachricht für einen neuen Versuch erneut ausführen",
     "durationTitle": "Dauer"
   },

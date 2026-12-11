@@ -6,7 +6,7 @@ use tauri::State;
 
 use crate::services::byok::{self, catalog::CopilotTwin};
 use crate::state::AppState;
-use crate::types::{ByokProviderStatus, ByokStatus};
+use crate::types::{ByokGatewayOptions, ByokProviderStatus, ByokStatus};
 
 /// Copilot's catalog, to match each provider model with Copilot's own (its
 /// agent configuration and limits). Fine to go without when it can't be read.
@@ -32,17 +32,19 @@ pub async fn byok_set_key(state: State<'_, AppState>, provider: String, key: Str
   state.byok.set_key(&provider, &key, &twins).await
 }
 
-/// Reach a server the user runs (Ollama, an OpenAI-compatible server) at `url`,
-/// with `key` when it wants one, then save it and the models it offers.
+/// Reach a server the user runs (Ollama, an OpenAI-compatible server) or an
+/// LLM gateway at `url`, with `key` when it wants one and, for a gateway, how
+/// to reach it, then save it and the models it offers.
 #[tauri::command]
 pub async fn byok_connect(
   state: State<'_, AppState>,
   provider: String,
   url: String,
   key: Option<String>,
+  gateway: Option<ByokGatewayOptions>,
 ) -> Result<ByokProviderStatus, String> {
   let twins = twins(&state).await;
-  state.byok.connect(&provider, &url, key.as_deref(), &twins).await
+  state.byok.connect(&provider, &url, key.as_deref(), gateway, &twins).await
 }
 
 /// Check the saved key again and update its models.

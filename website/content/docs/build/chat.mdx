@@ -27,11 +27,12 @@ To have Copilot follow the same rules in every app, such as using the system the
 
 ## Turn on plugins
 
-Plugins let chat look things up in your organization's data, or use other services' tools, while it builds. Select **Plugins**, the plug button next to **+**, to turn them on or off. Each app's chat has its own: a new app's chat starts with the plugins in your [chat defaults](/docs/reference/settings#chat-defaults), or with none on. When a plugin is on, the button shows its name, or, in a narrow chat, how many are on.
+Plugins let chat look things up in your organization's data, or use other services' tools, while it builds. Select **Plugins**, the plug button next to **+**, to turn them on or off. Each app's chat has its own: a new app's chat starts with the plugins in your [chat defaults](/docs/reference/settings#chat-defaults), or with none on. When plugins are on, the button shows their names, or, when there isn't room for them beside the model's name, how many are on.
 
 - **Fabric IQ** looks up the Power BI reports and semantic models you can open.
 - **Work IQ** looks up your Microsoft 365 email, meetings, files, Teams messages and people. It's an experiment: it shows in **Plugins** once you turn on **Work IQ** in **Settings → Experiments**.
 - **MCP servers** you add, such as a documentation server or your issue tracker's, give chat their tools. See [Connect MCP servers](/docs/build/mcp-servers).
+- **Supporting items**, under **Changes Fabric**, let Copilot create, update and refresh the Power BI semantic models your app relies on, and the lakehouses their data is staged in, such as the CSV files you give it, in its Fabric workspace, after you approve each change on a card. To approve the rest of a session's changes at once, turn on **Allow all changes this session**. See [Supporting items](/docs/build/supporting-items).
 
 Chat uses a plugin only when a request needs it. Fabric IQ and Work IQ only read. When a request needs Fabric IQ while it's off, or while it needs you to sign in to Azure, chat asks you on a card, with **Turn on Fabric IQ** or **Sign in to Azure**. See [Research with Fabric IQ and Work IQ](/docs/build/fabric-iq-and-work-iq).
 
@@ -41,26 +42,26 @@ Open the model pill in the composer to choose the model Copilot uses.
 
 ![The model picker with Auto off, the model list open, Copilot's models with their makers' logos, and the models on the user's own Anthropic and OpenAI keys under Your models](/screenshots/model-picker.webp)
 
-**Copilot Fusion** is on to start, unless you chose another model in your [chat defaults](/docs/reference/settings#chat-defaults). With it on, Copilot picks the models for each request and how long they think. [Copilot Fusion](https://docs.github.com/en/copilot/concepts/models/copilot-fusion) is Copilot's Auto on accounts that have it; on others, the switch is named **Auto**. **Effort** under **Copilot Fusion** sets how much work Copilot puts into each request:
+**Auto** is on to start, unless you chose another model in your [chat defaults](/docs/reference/settings#chat-defaults). With it on, Copilot picks the models for each request and how long they think. On accounts that have [Copilot Fusion](https://docs.github.com/en/copilot/concepts/models/copilot-fusion), Copilot's Auto, the line under **Auto** says "Copilot Fusion picks the models for each request.", and **Effort** under it sets how much work Copilot puts into each request:
 
 - **Standard**, the default, uses one model for each request.
 - **High** and **Max** can bring in more capable models, or more than one model, such as one to review another's work, so a request can take longer and cost more.
 
 Copilot decides for each request from what you ask, so a short, simple request can go to one model even on **Max**. Under each answer, a line says what it chose: the level, how it ran the request and the models that worked on it, such as `Fusion Max · Single · GPT-6 Luna`. Hover over the line for Copilot's description of how it ran the request.
 
-The pill shows the level, such as `Copilot Fusion · High`, and **Learn more about Copilot Fusion**, under the levels, opens GitHub's page about it. When Copilot reviews a draft and revises it, chat shows only the final answer. On an account without Copilot Fusion, **Optimized for** under **Auto** lets you steer Copilot's choice, when Copilot offers it.
+The pill shows the level, such as `Auto · High`, and **Learn more about Copilot Fusion**, under the levels, opens GitHub's page about it. When Copilot reviews a draft and revises it, chat shows only the final answer. On an account without Copilot Fusion, **Optimized for** under **Auto** lets you steer Copilot's choice, when Copilot offers it.
 
-To choose for yourself, turn off **Copilot Fusion** (or **Auto**). The picker then shows:
+To choose for yourself, select the row under **Effort** that says how many models you can choose from, such as **Choose from 32 models**, beside the logos of some of their makers. Choosing a model turns off **Auto**, as the list says: "Choosing a model turns Auto off." Turning off the switch works too: the picker starts on Copilot's first model and opens the list. With a model chosen, the picker shows:
 
 - **Model**, which opens the list of models. Type in **Search models** to find one. The list starts with the models Copilot suggests, and **More models** shows the rest. **Fast** marks quick, low-cost models.
 - **Effort**, how long the model thinks before it answers, for models that offer a choice, such as **Low**, **Medium**, **High** or **Max**. The model's own default is marked **Default**. A model that has no default of its own starts at **Medium**, so it always thinks before it answers. Higher effort can think longer, so use it for harder changes.
 - **Context window**, for models that offer a long one: **Standard** or **Long**, with their sizes.
 
-The pill shows your choice, such as `Claude Opus 5.5 · High`. When you choose another model, Fabricator keeps the effort and context window if the new model offers them.
+The pill shows your choice, such as `Claude Opus 5.5 · High`. In a narrow chat, the composer keeps it in view: the **Plugins** button shows how many plugins are on instead of their names first. Only then does the model's name end in "…", and with no room at all, the pill shows only its maker's logo. When you choose another model, Fabricator keeps the effort and context window if the new model offers them.
 
 Each app's chat keeps its own choice. To start every new app's chat with your model, choose it in **Settings → Chat defaults**. See [Chat defaults](/docs/reference/settings#chat-defaults).
 
-Fabricator uses the GitHub Copilot account you signed in with. The models shown come from that account's available Copilot models. When you add models of your own, the list also has them under **Your models**: models on your own Anthropic, OpenAI, xAI, Google or OpenRouter key, from Ollama, or from another OpenAI-compatible server. Without a Copilot sign-in, the list has only your own models and there's no **Auto**. See [Use your own models](/docs/build/your-own-api-keys).
+Fabricator uses the GitHub Copilot account you signed in with. The models shown come from that account's available Copilot models. When you add models of your own, the list also has them under **Your models**: models on your own Anthropic, OpenAI, xAI, Google or OpenRouter key, from your organization's LLM gateway, from Ollama, or from another OpenAI-compatible server. Without a Copilot sign-in, the list has only your own models and there's no **Auto**. See [Use your own models](/docs/build/your-own-api-keys).
 
 ## What happens during a turn
 

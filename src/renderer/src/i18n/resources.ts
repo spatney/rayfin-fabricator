@@ -31,9 +31,11 @@ import settings from './locales/en/settings.json'
 import setup from './locales/en/setup.json'
 import skills from './locales/en/skills.json'
 import spotlight from './locales/en/spotlight.json'
+import supporting from './locales/en/supporting.json'
 import team from './locales/en/team.json'
 import teamMap from './locales/en/teamMap.json'
 import tools from './locales/en/tools.json'
+import training from './locales/en/training.json'
 import workbench from './locales/en/workbench.json'
 
 export const en = {
@@ -66,9 +68,11 @@ export const en = {
   setup,
   skills,
   spotlight,
+  supporting,
   team,
   teamMap,
   tools,
+  training,
   workbench
 }
 

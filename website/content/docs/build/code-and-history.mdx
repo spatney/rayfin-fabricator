@@ -1,6 +1,6 @@
 ---
 title: "Code and history"
-description: "Browse project files, open the folder in VS Code, inspect diffs, and restore earlier git snapshots from Fabricator's Code view."
+description: "Browse project files and preview images, open the folder in VS Code, inspect diffs, and restore earlier git snapshots from Fabricator's Code view."
 ---
 
 Use **Code** when you want to inspect the files behind your app or understand what changed over time. The current Code view is a viewer: it opens project files in a read-only Monaco editor and can open the project folder in VS Code for editing.
@@ -23,7 +23,17 @@ The file header can show:
 - The file size.
 - **Copy**, which copies the displayed file contents.
 
-If a file is binary, empty, missing or too large to preview, Fabricator shows that message instead of the editor.
+If a file is binary, empty, missing or too large to preview, Fabricator shows that message instead of the editor. Text files up to 1 MB open in the editor.
+
+### Preview images
+
+Images up to 20 MB, such as PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG files, open as pictures instead of code. Transparent parts show a checkerboard.
+
+- The header shows the image's size in pixels, such as `1600 × 1000 px`, and how large it's shown, such as `42%`.
+- A large image shrinks to fit the pane, and a small one, such as an icon, is enlarged to show its detail. Select **Actual size**, or select the image, to see it at 100%. Select **Fit**, or the image again, to go back.
+- An SVG file shows **Preview** and **Code**: select **Code** to read its source in the editor, with **Copy**.
+
+If Fabricator can't show an image, it says "Couldn’t show this image."
 
 ## Open files from chat or other views
 
@@ -58,13 +68,13 @@ For team apps, Fabricator saves changes through the team workflow instead of usi
 When the app's repository has no remote yet, the git item's panel says **Not on GitHub yet**. To create a GitHub repository for it:
 
 1. Next to **Not on GitHub yet**, select **Create…**.
-2. Choose the **GitHub account** to create the repository as. To use another one, select **Add account** and finish signing in in the terminal window that opens.
+2. Choose the **GitHub account** to create the repository as. Accounts on a GitHub Enterprise host show it after their name, such as `octo (contoso.ghe.com)`. To use another one, select **Add account**, keep `github.com` or enter your company's GitHub Enterprise host, such as `contoso.ghe.com`, select **Sign in**, and finish signing in in the terminal window that opens.
 3. Choose the **Owner**: that account, or one of its organizations.
 4. Choose **Private** or **Public**.
 5. Check the **Repository name**. It starts as the project's folder name, with characters GitHub doesn't take turned into hyphens.
 6. Select **Create repository**.
 
-Fabricator creates the repository, pushes the branch you're on with its versions, and says "The app’s versions are at `github.com/<owner>/<name>`." Uncommitted changes stay on this computer until you commit and push them. From then on, use **Push** and **Get latest** as with any remote. You can also create the repository when you create the app; see [Create a new project](/docs/build/projects#create-a-new-project).
+Fabricator creates the repository on the account's host, pushes the branch you're on with its versions, and says "The app’s versions are at `github.com/<owner>/<name>`" (or `<host>/<owner>/<name>` for a GitHub Enterprise account). Uncommitted changes stay on this computer until you commit and push them. From then on, use **Push** and **Get latest** as with any remote. You can also create the repository when you create the app; see [Create a new project](/docs/build/projects#create-a-new-project).
 
 Fabricator gets and pushes the app's changes as the account that created the repository, whichever account the GitHub CLI has active. If GitHub already has an empty repository with that name that the account can push to, Fabricator puts the app in it. If an organization doesn't let you create private repositories, Fabricator says so; choose **Public** or another owner. Creating a repository needs the GitHub CLI: when it isn't installed, select **Install from setup**, and when it isn't signed in, select **Sign in to GitHub**.
 

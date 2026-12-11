@@ -237,6 +237,38 @@ pub struct FabricWorkspacesResult {
   pub needs_login: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
+  /// On a successful listing, whether this app can publish to a Pro workspace.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub pro_workspaces: Option<ProWorkspaces>,
+}
+
+/// What publishing to a Pro workspace needs, and whether the app has it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProWorkspaces {
+  /// The app's Rayfin CLI is `needs` or later, so its Pro workspaces are eligible.
+  pub ready: bool,
+  /// The first Rayfin version that publishes to a Pro workspace.
+  pub needs: String,
+  /// The app's Rayfin CLI version, when it's installed.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub rayfin: Option<String>,
+  /// What the app uses that Pro workspaces don't support, so publishing it to
+  /// one will likely fail.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub unsupported: Vec<ProUnsupported>,
+}
+
+/// Something an app's `rayfin.yml` turns on that Pro workspaces don't support.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ProUnsupported {
+  /// `services.storage`.
+  Storage,
+  /// `services.functions`, or dynamic claims, which run on them.
+  Functions,
+  /// `services.data` on MSSQL: Pro workspaces need `dialect: postgresql`.
+  Mssql,
 }
 
 /// A dedicated capacity the signed-in user can create a workspace on.
@@ -812,6 +844,20 @@ pub struct ExperimentFlags {
   /// default); each chat still has the plugin off until it's turned on there.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub work_iq: Option<bool>,
+  /// Make tools with Copilot: the MCP servers dialog offers to make a tool
+  /// from a description, which Copilot writes as an MCP server that runs on
+  /// this computer (see `services::tool_maker`), to change one, try it, and
+  /// share it as a file. Opt-in (off by default); tools already made stay
+  /// among the user's MCP servers when it's off.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub custom_tools: Option<bool>,
+  /// Collect training data: each Build chat turn is recorded as it finishes,
+  /// from its Copilot session's events, with the user's rating, so it can be
+  /// exported as a dataset to fine-tune a smaller model (see
+  /// `services::training`). Opt-in (off by default); turning it off stops
+  /// recording and keeps what was recorded until the user deletes it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub training_data: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -852,7 +898,8 @@ pub struct AppSettings {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub mcp_servers: Vec<McpServerEntry>,
   /// What a new project's chat starts with (Settings → Chat defaults). Each
-  /// project's chat keeps its own choice after that.
+  /// project's chat keeps its own choice after that. Its time limit applies to
+  /// every chat.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat_defaults: Option<ChatDefaults>,
   /// The user's own instructions for every app (Settings → Custom
@@ -864,7 +911,8 @@ pub struct AppSettings {
 }
 
 /// The model and plugins a new project's chat starts with, saved as a chat
-/// keeps them (see `commands::chat::chat_defaults`).
+/// keeps them (see `commands::chat::chat_defaults`), and how long a message in
+/// any chat can run.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatDefaults {
@@ -881,6 +929,11 @@ pub struct ChatDefaults {
   /// user added. A new project gets only the ones chat offers it.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub plugins: Vec<String>,
+  /// How many hours Copilot can work on one message before Fabricator stops
+  /// it (see `commands::chat::turn_hours`); none is the default. Unlike the
+  /// rest, it applies to every chat, not only new projects'.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub turn_timeout_hours: Option<u32>,
 }
 
 /// How Fabricator reaches an MCP server: a command it runs on this computer,
@@ -928,6 +981,35 @@ pub struct McpServerEntry {
   /// When it was added (RFC 3339).
   #[serde(default)]
   pub added_at: String,
+  /// Environment variables that get the API key the user saved for one of
+  /// their model providers (Accounts → Model providers), by variable name:
+  /// the provider's id. Each is in `env` too; its value is read from the
+  /// provider's key whenever the server starts.
+  #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+  pub provider_keys: std::collections::BTreeMap<String, String>,
+  /// A tool the user made with Copilot: Fabricator keeps its code in its app
+  /// data and runs it with Node.js, rather than a command the user gave (see
+  /// `services::tool_maker`).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub made: Option<MadeTool>,
+}
+
+/// What Fabricator keeps about a tool the user made with Copilot, beside the
+/// code in its folder.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MadeTool {
+  /// What it does, in one line Copilot wrote: what lists show.
+  pub summary: String,
+  /// What the user asked for when it was made, then each change, oldest first.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub requests: Vec<String>,
+  /// When its code last changed (RFC 3339).
+  #[serde(default)]
+  pub updated_at: String,
+  /// Its summary before the last change, kept while that change can be undone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub previous_summary: Option<String>,
 }
 
 /// A server to add from the MCP servers dialog, or the new version of one
@@ -962,6 +1044,169 @@ pub struct McpValueInput {
   /// Its new value; none keeps the saved one.
   #[serde(default)]
   pub value: Option<String>,
+  /// An environment variable only: it gets the API key saved for this model
+  /// provider (its id), rather than a value of its own.
+  #[serde(default)]
+  pub provider: Option<String>,
+}
+
+/// A tool to make with Copilot: its name, what it should do, and the
+/// environment variables (keys) it gets. A key without a value yet is one the
+/// tool reads, which the user adds once it's made.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolMakeInput {
+  /// Its name; empty lets Copilot name it.
+  #[serde(default)]
+  pub name: String,
+  /// What the tool should do, in the user's words.
+  pub request: String,
+  #[serde(default)]
+  pub env: Vec<McpValueInput>,
+  #[serde(default)]
+  pub read_only: bool,
+}
+
+/// What Copilot is doing while it makes or changes a tool.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ToolMakerEvent {
+  /// Copilot started working, on this model when it's known.
+  Started {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+  },
+  /// What Copilot says as it works: the end of what it's writing now.
+  Saying { text: String },
+  /// It's reading a web page, such as an API's documentation.
+  Reading { url: String },
+  /// The tool's code as Copilot writes it, so far; then as it saved it.
+  Writing { code: String },
+  /// It saved the tool, and Fabricator is starting it.
+  Checking,
+  /// The tool started, and offers these tools.
+  Works { tools: Vec<String> },
+  /// The tool didn't start, and why: Copilot fixes it.
+  Failed { error: String },
+  /// Copilot gave up on its first try, and starts again from what went wrong.
+  Retrying,
+}
+
+/// A tool Copilot made or changed.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolMadeResult {
+  /// Every MCP server, with the tool.
+  pub servers: Vec<McpServerEntry>,
+  pub id: String,
+  /// The tools it offers.
+  pub tools: Vec<McpToolInfo>,
+  /// What Copilot says about it, in its own words.
+  pub message: String,
+  /// Environment variables its code reads that it doesn't get yet.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub missing_keys: Vec<String>,
+}
+
+/// One tool of a tool the user made, as a try needs it.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MadeToolSpec {
+  pub name: String,
+  #[serde(default)]
+  pub description: String,
+  /// Its arguments: a JSON Schema of type "object".
+  pub input_schema: serde_json::Value,
+  /// It only reads.
+  pub read_only: bool,
+}
+
+/// Something a tool returned when it was tried.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ToolTryContent {
+  Text { text: String },
+  /// An image, as a `data:` URL.
+  Image { url: String },
+}
+
+/// A file a try saved or changed in its folder.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolTryFile {
+  /// Its path in the folder, with `/`.
+  pub path: String,
+  pub size: u64,
+  /// A small image's picture, as a `data:` URL.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub image: Option<String>,
+}
+
+/// What trying one of a tool's tools did.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolTryResult {
+  /// The tool reported an error.
+  pub is_error: bool,
+  pub content: Vec<ToolTryContent>,
+  pub files: Vec<ToolTryFile>,
+  /// Where it ran: the folder that stands in for an app's.
+  pub folder: String,
+  /// How long it took.
+  pub ms: u64,
+}
+
+/// A tool's code, to read.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCode {
+  pub code: String,
+  /// The file it's in.
+  pub path: String,
+  /// Its code before the last change, while that change can be undone.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub previous: Option<String>,
+}
+
+/// An environment variable a shared tool needs: the API key of a model
+/// provider, or a value of its own. A shared tool never holds a value.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedToolKey {
+  pub name: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider: Option<String>,
+}
+
+/// A tool someone shared, read from its file before it's added.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolImportPreview {
+  /// The file, to add it from.
+  pub path: String,
+  /// The file's contents as reviewed (SHA-256), so what's added is what was read.
+  pub digest: String,
+  /// Its name, made unique among the user's servers.
+  pub name: String,
+  pub summary: String,
+  pub requests: Vec<String>,
+  pub keys: Vec<SharedToolKey>,
+  pub read_only: bool,
+  pub code: String,
+}
+
+/// A shared tool to add, as the user reviewed it.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolImportInput {
+  pub path: String,
+  /// The digest of the file the user reviewed (see `ToolImportPreview`).
+  pub digest: String,
+  pub name: String,
+  #[serde(default)]
+  pub env: Vec<McpValueInput>,
+  #[serde(default)]
+  pub read_only: bool,
 }
 
 /// What checking an MCP server found.
@@ -987,9 +1232,37 @@ pub struct McpToolInfo {
   pub description: Option<String>,
 }
 
+/// The API an LLM gateway serves its models through.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ByokGatewayApi {
+  /// An OpenAI-compatible Chat Completions API (LiteLLM, Portkey, most gateways).
+  #[default]
+  Openai,
+  /// Anthropic's Messages API (`/v1/messages`), for gateways in front of Claude.
+  Anthropic,
+}
+
+/// How Fabricator talks to an LLM gateway: the API it serves, the header its
+/// key goes in, and the models to offer when it doesn't list them.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ByokGatewayOptions {
+  #[serde(default)]
+  pub api: ByokGatewayApi,
+  /// The header the key goes in: `Authorization` (as `Bearer <key>`),
+  /// `x-api-key`, `api-key`, or another the gateway names. None: the API's
+  /// usual one (`Authorization` for OpenAI's, `x-api-key` for Anthropic's).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub key_header: Option<String>,
+  /// Model ids to offer, for a gateway that doesn't list its models.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub models: Vec<String>,
+}
+
 /// Persisted state of Your own API keys, by provider id
-/// (`"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`, `"ollama"`,
-/// `"custom"`). Keys are never stored here.
+/// (`"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`, `"gateway"`,
+/// `"ollama"`, `"custom"`). Keys are never stored here.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ByokSettings {
@@ -1012,8 +1285,12 @@ pub struct ByokProviderSettings {
   pub checked_at: Option<String>,
   /// Where a server people run is (Ollama, an OpenAI-compatible server): the
   /// base URL of its OpenAI-compatible API, e.g. `http://localhost:11434/v1`.
+  /// For an LLM gateway, the base URL of the API it serves.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub base_url: Option<String>,
+  /// How an LLM gateway is reached (the `"gateway"` provider only).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub gateway: Option<ByokGatewayOptions>,
 }
 
 /// A model a provider offers to the user's key, with what a Copilot session
@@ -1506,7 +1783,12 @@ pub struct GithubStatus {
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubAccount {
+  /// How Fabricator refers to it: `login` on github.com, `login@host` on a
+  /// GitHub Enterprise (`<name>.ghe.com`) host.
+  pub id: String,
   pub login: String,
+  /// `github.com`, or the GitHub Enterprise host it's signed in to.
+  pub host: String,
   /// The CLI's active account: Clone from GitHub and the terminal use it.
   pub active: bool,
   /// Its stored sign-in still works.
@@ -2860,6 +3142,9 @@ pub struct FileContent {
   /// The file doesn't exist (any longer), such as one deleted since it was opened.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub missing: Option<bool>,
+  /// An image, as a `data:` URL, for the viewer to show.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub image: Option<String>,
 }
 
 /* ----------------------------- chat ----------------------------- */
@@ -2948,6 +3233,9 @@ pub enum ChatSegment {
   Text { text: String },
   Tool { id: String },
   Question { id: String },
+  /// A supporting items review card, in `supportingReviews` by id, docked where
+  /// it was raised.
+  Supporting { id: String },
   /// A message the user injected mid-turn (conversation steering), shown inline
   /// in the assistant feed as a small "you interjected" bubble.
   Interjection {
@@ -3166,6 +3454,12 @@ pub enum ChatEvent {
     #[serde(rename = "allowFreeform")]
     allow_freeform: bool,
   },
+  /// A supporting items review card, whole (`supporting_items::review::Review`):
+  /// what Fabricator will change in Fabric once the user approves, and then how
+  /// it went. Each change sends the card again; the renderer keeps the latest,
+  /// by its `id`, and answers it via `chat_resolve_supporting_review`.
+  #[serde(rename = "supporting-review")]
+  SupportingReview { review: serde_json::Value },
 }
 
 #[derive(Serialize, Clone)]
@@ -3176,7 +3470,7 @@ pub struct ChatEventEnvelope {
   pub event: ChatEvent,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatTurnResult {
   pub ok: bool,
@@ -3184,6 +3478,11 @@ pub struct ChatTurnResult {
   pub error: Option<String>,
   pub files_modified: Vec<String>,
   pub ran_deploy: bool,
+  /// Chat continues in a new message, which the app sends: `supporting-items`
+  /// once the user turned supporting items on during the turn, so the new
+  /// message's session has their tools.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub continue_with: Option<String>,
 }
 
 /// How the signed-in account pays for Copilot's models.
@@ -3357,7 +3656,7 @@ pub struct AutoTierOption {
 #[serde(rename_all = "camelCase")]
 pub struct ByokModelMeta {
   /// Provider id: `"anthropic"`, `"openai"`, `"xai"`, `"google"`, `"openrouter"`,
-  /// `"ollama"` or `"custom"`.
+  /// `"gateway"`, `"ollama"` or `"custom"`.
   pub provider: String,
   /// Provider name, e.g. `"Anthropic"`.
   pub provider_name: String,
@@ -3385,8 +3684,9 @@ pub struct ByokProviderStatus {
   /// How keys start, for the input's placeholder (e.g. `"sk-ant-"`).
   pub key_prefix: String,
   /// Where its API is: `"fixed"`, `"local"` (a server people run, such as
-  /// Ollama, at a default address they can change) or `"custom"` (any
-  /// OpenAI-compatible server, at the address they give).
+  /// Ollama, at a default address they can change), `"custom"` (any
+  /// OpenAI-compatible server, at the address they give) or `"gateway"` (an
+  /// LLM gateway, at the address they give, with its key).
   pub endpoint: String,
   /// Whether it takes an API key: `"required"`, `"optional"` or `"unused"`.
   pub key_need: String,
@@ -3399,6 +3699,9 @@ pub struct ByokProviderStatus {
   /// The address a `"local"` server has unless people give another.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub default_base_url: Option<String>,
+  /// How a `"gateway"` provider is reached, as last saved.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub gateway: Option<ByokGatewayOptions>,
   pub models: Vec<ByokModelInfo>,
   /// Model ids shown in the model pickers.
   pub enabled: Vec<String>,
@@ -3459,6 +3762,11 @@ pub struct ChatMessage {
   /// when the renderer persists history.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub questions: Option<Vec<ChatPlanQuestion>>,
+  /// The supporting items review cards an assistant turn showed
+  /// (`SupportingReview[]`), as they ended. Opaque to Rust; must round-trip or
+  /// they're dropped when the renderer persists history.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub supporting_reviews: Option<serde_json::Value>,
   /// Wall-clock duration of an assistant turn, in ms.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub elapsed_ms: Option<f64>,
@@ -3498,6 +3806,10 @@ pub struct ChatMessage {
   /// What Copilot Fusion chose for an assistant turn, shown under it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub fusion: Option<ChatFusion>,
+  /// The id an assistant turn's events streamed under: what Collect training
+  /// data records the turn by, so the turn can still be rated after a restart.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub turn_id: Option<String>,
 }
 
 /// What Copilot Fusion chose for an assistant turn: the tier it ran at, how it
@@ -4430,6 +4742,7 @@ mod tests {
         live_request_id: Some("req-1".into()),
       }),
       questions: None,
+      supporting_reviews: None,
       elapsed_ms: None,
       created_at: None,
       picks: None,
@@ -4439,6 +4752,7 @@ mod tests {
       migration: None,
       prompt: None,
       fusion: None,
+      turn_id: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -4472,6 +4786,7 @@ mod tests {
         answer: Some("Dark".into()),
         was_freeform: Some(false),
       }]),
+      supporting_reviews: None,
       elapsed_ms: None,
       created_at: None,
       picks: None,
@@ -4481,6 +4796,7 @@ mod tests {
       migration: None,
       prompt: None,
       fusion: None,
+      turn_id: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -4877,6 +5193,9 @@ pub struct LocalFunctions {
   pub names: Vec<String>,
   pub errors: Vec<String>,
   pub message: Option<String>,
+  /// Why the functions' generated types (`src/types.ts` with `AppFunctionsSchema`, and
+  /// `src/secrets.generated.ts`) couldn't be regenerated; `None` while they're current.
+  pub types_error: Option<String>,
   pub time: Option<String>,
 }
 
@@ -5206,4 +5525,154 @@ impl std::fmt::Display for LocalCommandError {
       None => f.write_str(&self.message),
     }
   }
+}
+
+/* ----------------------------- training data ----------------------------- */
+
+/// What the Collect training data experiment has recorded (Settings → Training
+/// data).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingSummary {
+  /// Turns that can become examples.
+  pub turns: u32,
+  /// Earlier turns kept only as the history later turns saw.
+  pub context_turns: u32,
+  /// Turns by the model that answered, most first. A turn more than one model
+  /// answered (on Auto) counts for each.
+  pub models: Vec<TrainingModelStats>,
+  /// The recordings' size on disk.
+  pub bytes: u64,
+  /// The folder they're kept in.
+  pub folder: String,
+  /// When the last turn was recorded (RFC 3339).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub last_recorded_at: Option<String>,
+}
+
+/// One model's recorded turns.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingModelStats {
+  pub model: String,
+  pub turns: u32,
+  /// Turns that finished, with no error, stop or time-out.
+  pub finished: u32,
+  pub good: u32,
+  pub bad: u32,
+  /// Tokens its turns read and wrote, as their usage reported them.
+  pub tokens: u64,
+  /// It runs on a server the user runs (Ollama, an OpenAI-compatible server).
+  pub local: bool,
+}
+
+/// The model a dataset is for.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrainingStudent {
+  pub id: String,
+  pub name: String,
+}
+
+/// What to put in an exported dataset.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrainingExportOptions {
+  /// The folder the dataset's own folder goes in.
+  pub folder: String,
+  /// The models whose turns become examples.
+  pub teachers: Vec<String>,
+  /// The model being fine-tuned, when one is picked.
+  pub student: Option<TrainingStudent>,
+  /// Only turns rated good; else every finished turn not rated bad.
+  pub only_good: bool,
+  /// Include the teacher's reasoning summaries.
+  pub reasoning: bool,
+  /// Earlier messages from the chat: `none`, `brief` (requests and replies)
+  /// or `full`.
+  pub history: String,
+  /// Mask secrets, email addresses and the home folder.
+  pub mask: bool,
+  pub skip_work_iq: bool,
+  pub skip_images: bool,
+  /// The share of chats held out for evaluation, in percent (at most 50).
+  pub eval_percent: u32,
+  /// The longest example, in estimated tokens; 0 is no limit.
+  pub max_tokens: u64,
+}
+
+impl Default for TrainingExportOptions {
+  fn default() -> Self {
+    TrainingExportOptions {
+      folder: String::new(),
+      teachers: Vec::new(),
+      student: None,
+      only_good: false,
+      reasoning: true,
+      history: "brief".to_string(),
+      mask: true,
+      skip_work_iq: true,
+      skip_images: true,
+      eval_percent: 10,
+      max_tokens: 128_000,
+    }
+  }
+}
+
+/// Turns an export left out for one reason.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingSkip {
+  /// `notTeacher`, `notFinished`, `ratedBad`, `notRatedGood`, `workIq`,
+  /// `images`, `unreadable`, `noTools`, `studentTools`, `empty` or `tooLong`.
+  pub reason: String,
+  pub count: u32,
+}
+
+/// What an export wrote.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingExportResult {
+  /// The dataset's folder.
+  pub folder: String,
+  pub train: u32,
+  pub eval: u32,
+  /// Estimated tokens across the examples.
+  pub tokens: u64,
+  pub skipped: Vec<TrainingSkip>,
+  /// The student's tools were known, so examples calling others were left out.
+  pub student_tools_checked: bool,
+}
+
+/// How exporting a dataset is going.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingExportProgress {
+  /// Recorded turns looked at so far, of `total`.
+  pub done: u32,
+  pub total: u32,
+}
+
+/// How adding earlier chats is going.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingBackfillProgress {
+  /// Saved sessions looked at so far, of `total`.
+  pub scanned: u32,
+  pub total: u32,
+  /// Turns added so far.
+  pub turns: u32,
+}
+
+/// What adding earlier chats did.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingBackfillResult {
+  /// Chats that had turns to add.
+  pub chats: u32,
+  /// Turns added.
+  pub turns: u32,
+  /// Turns that were already recorded.
+  pub known: u32,
+  pub cancelled: bool,
 }

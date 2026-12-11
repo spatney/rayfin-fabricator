@@ -68,21 +68,91 @@ describe('AddMenu', () => {
 })
 
 describe('PluginsMenu', () => {
-  function renderPlugins(over: { on?: string[]; workIq?: boolean; disabled?: boolean } = {}) {
+  function renderPlugins(
+    over: {
+      on?: string[]
+      workIq?: boolean
+      disabled?: boolean
+      supportingItems?: boolean
+      supportingAllowed?: boolean
+    } = {}
+  ) {
     const onToggle = vi.fn()
     const onLearnMore = vi.fn()
+    const onAllowSupporting = vi.fn()
     render(
       <PluginsMenu
         plugins={offeredPlugins({ workIq: over.workIq })}
         servers={[]}
         on={over.on ?? []}
+        supportingItems={over.supportingItems}
+        supportingAllowed={over.supportingAllowed}
+        onAllowSupporting={onAllowSupporting}
         disabled={over.disabled}
         onToggle={onToggle}
         onLearnMore={onLearnMore}
       />
     )
-    return { onToggle, onLearnMore }
+    return { onToggle, onLearnMore, onAllowSupporting }
   }
+
+  it('allows supporting items’ changes for the rest of the session, while they’re on', () => {
+    renderPlugins({ supportingItems: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Allow all changes/ })).toBeNull()
+
+    cleanup()
+    const { onAllowSupporting } = renderPlugins({ supportingItems: true, on: ['supporting-items'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins: Supporting items' }))
+    const allow = screen.getByRole('menuitemcheckbox', { name: /Allow all changes this session/ })
+    expect(allow.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('Asks you first')).toBeTruthy()
+    fireEvent.click(allow)
+    expect(onAllowSupporting).toHaveBeenLastCalledWith(true)
+
+    cleanup()
+    const allowed = renderPlugins({
+      supportingItems: true,
+      on: ['supporting-items'],
+      supportingAllowed: true
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins: Supporting items' }))
+    expect(screen.getByText('Allowed this session')).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: /Allow all changes this session/ })
+    )
+    expect(allowed.onAllowSupporting).toHaveBeenLastCalledWith(false)
+  })
+
+  it('offers Supporting items on their own, as changing Fabric with approval, only while offered', () => {
+    const { onToggle } = renderPlugins({ supportingItems: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+    const supporting = screen.getByRole('menuitemcheckbox', { name: /Supporting items/ })
+    expect(supporting.getAttribute('aria-checked')).toBe('false')
+    // It shipped: no longer marked as an experiment.
+    expect(supporting.textContent).not.toContain('Experiment')
+    expect(screen.getByText('Changes Fabric')).toBeTruthy()
+    expect(screen.getByText('Asks you first')).toBeTruthy()
+    fireEvent.click(supporting)
+    expect(onToggle).toHaveBeenLastCalledWith('supporting-items', true)
+
+    // On, the pill names it beside the plugins that read.
+    cleanup()
+    renderPlugins({ supportingItems: true, on: ['fabric-iq', 'supporting-items'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins: Fabric IQ, Supporting items' }))
+    expect(
+      screen
+        .getByRole('menuitemcheckbox', { name: /Supporting items/ })
+        .getAttribute('aria-checked')
+    ).toBe('true')
+
+    // Not offered (a team app): neither shown nor named, even when on.
+    cleanup()
+    renderPlugins({ on: ['supporting-items'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Supporting items/ })).toBeNull()
+    expect(screen.queryByText('Changes Fabric')).toBeNull()
+  })
 
   it('offers Fabric IQ, off to start, and Work IQ only while its experiment is on', () => {
     const { onToggle } = renderPlugins()
@@ -125,6 +195,24 @@ describe('PluginsMenu', () => {
     renderPlugins({ on: ['fabric-iq'], disabled: true })
     const trigger = screen.getByRole('button', { name: 'Plugins: Fabric IQ' }) as HTMLButtonElement
     expect(trigger.disabled).toBe(true)
+  })
+
+  it('counts the plugins that are on when the composer has no room for their names', () => {
+    render(
+      <PluginsMenu
+        plugins={offeredPlugins({ workIq: true })}
+        servers={[]}
+        on={['fabric-iq', 'work-iq']}
+        onToggle={vi.fn()}
+        compact
+      />
+    )
+    const trigger = screen.getByRole('button', { name: 'Plugins: Fabric IQ, Work IQ' })
+    expect(trigger.textContent).toBe('2')
+    // An unseen copy of the names stays, to measure whether they fit again.
+    const ghost = document.querySelector('.pl-pill-ghost')
+    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost?.textContent).toBe('Fabric IQ, Work IQ')
   })
 
   describe('with your MCP servers', () => {
@@ -193,6 +281,25 @@ describe('PluginsMenu', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Add an MCP server…' }))
       expect(onManageServers).toHaveBeenLastCalledWith(true)
+      expect(screen.queryByRole('menuitem', { name: 'Make a tool with Copilot…' })).toBeNull()
+    })
+
+    it('offers making a tool with Copilot, with its experiment on', () => {
+      const onMakeTool = vi.fn()
+      render(
+        <PluginsMenu
+          plugins={offeredPlugins()}
+          servers={[]}
+          on={[]}
+          onToggle={vi.fn()}
+          onManageServers={vi.fn()}
+          onMakeTool={onMakeTool}
+        />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Make a tool with Copilot…' }))
+      expect(onMakeTool).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('menu')).toBeNull()
     })
   })
 })

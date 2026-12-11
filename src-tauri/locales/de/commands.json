@@ -118,7 +118,8 @@
     "reconnecting": "Verbindung zur Copilot-Sitzung wird wiederhergestellt...",
     "continuing": "Das Modell hat vor dem Abschluss angehalten. Es wird gebeten, fortzufahren…",
     "retrying": "Copilot hatte einen Aussetzer – neuer Versuch ({{attempt}}/{{max}})…",
-    "timedOut": "Bei Copilot ist nach zwei Stunden eine Zeitüberschreitung aufgetreten.",
+    "timedOut_one": "Bei Copilot ist nach {{count}} Stunde eine Zeitüberschreitung aufgetreten. Ändere das Zeitlimit unter „Einstellungen“ → „Chat-Standards“.",
+    "timedOut_other": "Bei Copilot ist nach {{count}} Stunden eine Zeitüberschreitung aufgetreten. Ändere das Zeitlimit unter „Einstellungen“ → „Chat-Standards“.",
     "endedUnexpectedly": "Copilot wurde unerwartet beendet.",
     "turnFailed": "Die Antwort ist fehlgeschlagen.",
     "cantInterject": "Einwurf nicht möglich: {{error}}",
@@ -132,7 +133,9 @@
     "cantSavePlan": "Der Plan konnte nicht gespeichert werden: {{error}}",
     "pickPathsTitle": "Dateien oder Ordner auswählen, die Copilot lesen soll",
     "unknownPlugin": "Fabricator hat das Plug-In {{plugin}} nicht.",
-    "serverGone": "Dieser MCP-Server ist nicht mehr in Fabricator."
+    "serverGone": "Dieser MCP-Server ist nicht mehr in Fabricator.",
+    "supportingItemsTeam": "Unterstützende Elemente sind in Team-Apps nicht verfügbar.",
+    "noPendingReview": "Diese Karte wartet nicht mehr auf eine Antwort."
   },
   "chatTools": {
     "localCall": {
@@ -258,6 +261,7 @@
     "cantPrepareWorkspacesHelper": "Das Hilfsskript für die Suche nach Arbeitsbereichen konnte nicht vorbereitet werden: {{error}}",
     "cantPrepareCapacitiesHelper": "Das Hilfsskript für die Suche nach Kapazitäten konnte nicht vorbereitet werden: {{error}}",
     "cantPrepareCreateHelper": "Das Hilfsskript zum Erstellen von Arbeitsbereichen konnte nicht vorbereitet werden: {{error}}",
+    "chooseCapacity": "Wähle eine Kapazität für den neuen Arbeitsbereich aus.",
     "unrecordedApps": "Für einige veröffentlichte Apps dieses Projekts sind kein Fabric-Arbeitsbereich oder keine Element-ID gespeichert. Es wurde nichts gelöscht.",
     "cantPrepareDeleteHelper": "Das Hilfsskript zum Löschen konnte nicht vorbereitet werden: {{error}}",
     "enterEmail": "Gib mindestens eine E-Mail-Adresse ein, mit der geteilt werden soll.",
@@ -320,6 +324,7 @@
     "ghMissingSetup": "Die GitHub CLI (gh) ist nicht installiert. Installiere sie über die Einrichtung und versuche es dann erneut.",
     "cantOpenTerminal": "Es konnte kein Terminal geöffnet werden. Führe `{{command}}` selbst aus und komm dann zurück.",
     "notAccountName": "{{login}} ist kein GitHub-Kontoname.",
+    "notGithubHost": "{{host}} ist kein GitHub-Host, den Fabricator verwenden kann. Gib github.com oder deinen GitHub Enterprise-Host ein, z. B. contoso.ghe.com.",
     "cantSwitch": "Der Wechsel zu {{login}} ist fehlgeschlagen",
     "cantSignOut": "{{login}} konnte nicht abgemeldet werden",
     "ghMissingPath": "Die GitHub CLI (gh) ist nicht installiert oder nicht im PATH.",
@@ -343,11 +348,11 @@
     "nameRule": "Verwende im Repository-Namen nur Buchstaben, Ziffern, Bindestriche, Unterstriche und Punkte.",
     "notAccountOrOrg": "{{owner}} ist kein Name eines GitHub-Kontos oder einer GitHub-Organisation.",
     "listOwners": "Auflisten, wo du Repositorys erstellen kannst",
-    "taken": "github.com/{{name}} existiert bereits. Wähle einen anderen Namen.",
-    "adoptEmpty": "github.com/{{name}} ist leer, daher legt Fabricator die App dort ab.",
+    "taken": "{{name}} existiert bereits. Wähle einen anderen Namen.",
+    "adoptEmpty": "{{name}} ist leer, daher legt Fabricator die App dort ab.",
     "teamApp": "Team-Apps sind bereits auf GitHub, im Repository ihres Team-Arbeitsbereichs.",
     "folderMissing": "Der Ordner des Projekts fehlt.",
-    "pushFailed": "Fabricator hat github.com/{{name}} erstellt, konnte die App aber nicht dorthin pushen. {{message}}",
+    "pushFailed": "Fabricator hat {{name}} erstellt, konnte die App aber nicht dorthin pushen. {{message}}",
     "notTracked": "Dieses Projekt wird nicht von git verfolgt und hat daher keine Versionen, die auf GitHub gestellt werden könnten.",
     "partOfRepo": "Diese App gehört zum git-Repository unter {{path}} und kann daher kein eigenes GitHub-Repository haben.",
     "hasRemote": "Dieses Projekt hat bereits ein Remote-Repository.",
@@ -417,6 +422,9 @@
     "ready": "Projekt bereit.",
     "folderGone": "Dieser Ordner existiert nicht mehr.",
     "notRayfinProject": "Dieser Ordner ist kein Rayfin-Projekt (keine rayfin/rayfin.yml).",
+    "chooseFolder": "Wähle einen Projektordner.",
+    "alreadyRecent": "Dieser Ordner ist bereits in deinen zuletzt verwendeten Projekten als „{{name}}“.",
+    "teamFolder": "Der Ordner einer Team-App kommt aus ihrem Arbeitsbereich.",
     "noLongerRayfinProject": "Dieser Ordner ist kein Rayfin-Projekt mehr (keine rayfin/rayfin.yml).",
     "cantTrash": "Der Ordner konnte nicht in den Papierkorb verschoben werden: {{error}}",
     "trashHint": "Schließe alle Programme, die seine Dateien verwenden, etwa einen Editor, ein Terminal oder einen Entwicklungsserver, und versuche es erneut.",
@@ -543,5 +551,20 @@
   "transient": {
     "cantReach": "Das Modell war nicht erreichbar.",
     "cantSend": "Die Anfrage konnte nicht an das Modell gesendet werden."
+  },
+  "supportingItems": {
+    "noFolder": "supporting-items/{{folder}} ist keines der unterstützenden Elemente dieser App.",
+    "notCreated": "Fabricator hat dieses Element nicht erstellt und kann es daher nicht löschen.",
+    "noWorkspace": "supporting-items/applied.json gibt nicht an, in welchem Arbeitsbereich sich die Elemente befinden.",
+    "signIn": "Melde dich erneut bei Fabric an (über „Fabric-Authentifizierung aktualisieren“ im Kontomenü) und versuche es dann erneut.",
+    "deleteFailed": "Fabric konnte es nicht löschen: {{error}}",
+    "saveFailed": "Es wurde aus Fabric gelöscht, aber Fabricator konnte supporting-items/applied.json nicht aktualisieren: {{error}}",
+    "trashFailed": "Es wurde aus Fabric gelöscht, aber sein Ordner konnte nicht in den Papierkorb verschoben werden: {{error}}",
+    "notAModel": "{{folder}} ist ein Lakehouse und kein semantisches Modell, daher gibt es kein Modell zum Anzeigen."
+  },
+  "toolMaker": {
+    "experimentOff": "Schalte zuerst „Tools mit Copilot erstellen“ unter „Einstellungen“ → „Experimente“ ein.",
+    "filter": "Fabricator-Tool",
+    "cantExport": "Die Datei konnte nicht gespeichert werden ({{error}})."
   }
 }

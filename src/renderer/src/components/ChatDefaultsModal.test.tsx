@@ -120,4 +120,25 @@ describe('ChatDefaultsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage MCP servers' }))
     expect(onManageMcpServers).toHaveBeenCalledTimes(1)
   })
+
+  it('saves the time limit for a message, which picking a model keeps', async () => {
+    const { onChange } = renderDefaults({ defaults: { plugins: ['fabric-iq'] } })
+    const limit = screen.getByRole('combobox', { name: 'Time limit' }) as HTMLSelectElement
+    expect(limit.value).toBe('5')
+    expect(limit.selectedOptions[0].textContent).toBe('5 hours')
+    fireEvent.change(limit, { target: { value: '12' } })
+    expect(onChange).toHaveBeenLastCalledWith({ plugins: ['fabric-iq'], turnTimeoutHours: 12 })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Default model:/ }))
+    const auto = (await screen.findByRole('menuitemcheckbox', {
+      name: /Auto/
+    })) as HTMLButtonElement
+    await waitFor(() => expect(auto.disabled).toBe(false))
+    fireEvent.click(auto)
+    expect(onChange).toHaveBeenLastCalledWith({
+      model: 'claude-sonnet-5.5',
+      plugins: ['fabric-iq'],
+      turnTimeoutHours: 12
+    })
+  })
 })

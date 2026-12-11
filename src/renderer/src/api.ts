@@ -20,6 +20,7 @@ import {
   type AppProgressEvent,
   type AppSettings,
   type AuthProvider,
+  type ByokGatewayOptions,
   type AdvisorEventEnvelope,
   type AdvisorFinding,
   type AdvisorRunRequest,
@@ -52,6 +53,7 @@ import {
   type GithubRepoRequest,
   type RayfinStudioApi,
   type SecurityEventEnvelope,
+  type SupportingWorkspace,
   type TeamCreateRequest,
   type TeamDiagnoseRequest,
   type TeamDiagnosisEnvelope,
@@ -61,6 +63,12 @@ import {
   type TerminalEvent,
   type TerminalSpawnRequest,
   type ToolId,
+  type ToolImportInput,
+  type ToolMakerEvent,
+  type TrainingBackfillProgress,
+  type TrainingExportOptions,
+  type TrainingExportProgress,
+  type TrainingRating,
   type UpdateProgress,
   type ZipProgressEvent
 } from '@shared/ipc'
@@ -211,7 +219,7 @@ export const api: RayfinStudioApi = {
     status: () => invoke('github_status'),
     login: () => invoke('github_login'),
     accounts: () => invoke('github_accounts'),
-    addAccount: () => invoke('github_add_account'),
+    addAccount: (host?: string) => invoke('github_add_account', { host }),
     switchAccount: (login: string) => invoke('github_switch_account', { login }),
     signOutAccount: (login: string) => invoke('github_sign_out_account', { login }),
     listRepos: () => invoke('github_list_repos'),
@@ -307,6 +315,7 @@ export const api: RayfinStudioApi = {
     saveThumbnail: (id: string, image: string) => invoke('projects_thumbnail_save', { id, image }),
     thumbnails: (ids: string[]) => invoke('projects_thumbnails', { ids }),
     rename: (id: string, name: string) => invoke('projects_rename', { id, name }),
+    relocate: (id: string, path: string) => invoke('projects_relocate', { id, path }),
     setWorkspace: (id: string, workspace?: string, workspaceName?: string) =>
       invoke('projects_set_workspace', { id, workspace, workspaceName }),
     setPreviewMode: (id: string, mode: string) => invoke('projects_set_preview_mode', { id, mode }),
@@ -443,6 +452,24 @@ export const api: RayfinStudioApi = {
     ) => invoke('chat_resolve_plan', { projectId, requestId, action, planContent, feedback }),
     resolveQuestion: (requestId: string, answer: string, wasFreeform: boolean) =>
       invoke('chat_resolve_question', { requestId, answer, wasFreeform }),
+    resolveSupportingReview: (
+      projectId: string,
+      requestId: string,
+      approve: boolean,
+      workspace?: SupportingWorkspace,
+      allowAll?: boolean
+    ) =>
+      invoke('chat_resolve_supporting_review', {
+        projectId,
+        requestId,
+        approve,
+        workspaceId: workspace?.id,
+        workspaceName: workspace?.name,
+        allowAll
+      }),
+    supportingAllowed: (projectId: string) => invoke('chat_supporting_allowed', { projectId }),
+    allowSupporting: (projectId: string, allowed: boolean) =>
+      invoke('chat_allow_supporting', { projectId, allowed }),
     exportPlan: (suggestedName: string, content: string) =>
       invoke('chat_export_plan', { suggestedName, content }),
     history: (projectId: string) => invoke('chat_history', { projectId }),
@@ -460,6 +487,17 @@ export const api: RayfinStudioApi = {
     cancelSuggest: (projectId: string) => invoke('chat_suggest_cancel', { projectId }),
     pickPaths: () => invoke('chat_pick_paths'),
     inspectPaths: (paths: string[]) => invoke('chat_inspect_paths', { paths })
+  },
+
+  supportingItems: {
+    list: (projectId: string) => invoke('supporting_items_list', { projectId }),
+    workspaces: (projectId: string) => invoke('supporting_items_workspaces', { projectId }),
+    schema: (projectId: string, folder: string) =>
+      invoke('supporting_items_schema', { projectId, folder }),
+    fabric: (projectId: string) => invoke('supporting_items_fabric', { projectId }),
+    remove: (projectId: string, key: string, removeFolder: boolean) =>
+      invoke('supporting_items_delete', { projectId, key, removeFolder }),
+    removeAll: (projectId: string) => invoke('supporting_items_delete_all', { projectId })
   },
 
   screenshot: {
@@ -508,8 +546,8 @@ export const api: RayfinStudioApi = {
   byok: {
     status: () => invoke('byok_status'),
     setKey: (provider: string, key: string) => invoke('byok_set_key', { provider, key }),
-    connect: (provider: string, url: string, key?: string) =>
-      invoke('byok_connect', { provider, url, key: key ?? null }),
+    connect: (provider: string, url: string, key?: string, gateway?: ByokGatewayOptions) =>
+      invoke('byok_connect', { provider, url, key: key ?? null, gateway: gateway ?? null }),
     refresh: (provider: string) => invoke('byok_refresh', { provider }),
     removeKey: (provider: string) => invoke('byok_remove_key', { provider }),
     setModels: (provider: string, models: string[]) => invoke('byok_set_models', { provider, models })
@@ -520,6 +558,56 @@ export const api: RayfinStudioApi = {
     save: (server: McpServerInput) => invoke('mcp_save', { server }),
     remove: (id: string) => invoke('mcp_remove', { id }),
     check: (id: string) => invoke('mcp_check', { id })
+  },
+
+  toolMaker: {
+    make: (runId, input, choice, onEvent) => {
+      // A channel of its own: the run's events arrive in order, and only here.
+      const events = new Channel<ToolMakerEvent>()
+      events.onmessage = onEvent
+      return invoke('tool_maker_make', {
+        runId,
+        input,
+        ...modelChoiceArgs(choice),
+        onEvent: events
+      })
+    },
+    change: (runId, id, request, choice, onEvent) => {
+      const events = new Channel<ToolMakerEvent>()
+      events.onmessage = onEvent
+      return invoke('tool_maker_change', {
+        runId,
+        id,
+        request,
+        ...modelChoiceArgs(choice),
+        onEvent: events
+      })
+    },
+    cancel: (runId: string) => invoke('tool_maker_cancel', { runId }),
+    code: (id: string) => invoke('tool_maker_code', { id }),
+    undo: (id: string) => invoke('tool_maker_undo', { id }),
+    reveal: (id: string, what: 'code' | 'try') => invoke('tool_maker_reveal', { id, what }),
+    specs: (id: string) => invoke('tool_maker_specs', { id }),
+    try: (runId: string, id: string, tool: string, args: Record<string, unknown>) =>
+      invoke('tool_maker_try', { runId, id, tool, args }),
+    export: (id: string) => invoke('tool_maker_export', { id }),
+    pickImport: () => invoke('tool_maker_pick_import'),
+    import: (input: ToolImportInput) => invoke('tool_maker_import', { input })
+  },
+
+  training: {
+    summary: () => invoke('training_summary'),
+    ratings: (projectId: string) => invoke('training_ratings', { projectId }),
+    rate: (projectId: string, turnId: string, rating: TrainingRating | null) =>
+      invoke('training_rate', { projectId, turnId, rating }),
+    backfill: () => invoke('training_backfill'),
+    cancelBackfill: () => invoke('training_backfill_cancel'),
+    onProgress: (cb) => subscribe<TrainingBackfillProgress>(IpcChannels.trainingProgress, cb),
+    export: (options: TrainingExportOptions) => invoke('training_export', { options }),
+    onExportProgress: (cb) =>
+      subscribe<TrainingExportProgress>(IpcChannels.trainingExportProgress, cb),
+    deleteAll: () => invoke('training_delete_all'),
+    openFolder: () => invoke('training_open_folder')
   },
 
   preview: {

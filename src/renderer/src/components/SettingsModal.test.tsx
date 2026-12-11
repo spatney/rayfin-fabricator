@@ -220,6 +220,44 @@ describe('SettingsModal Work IQ experiment', () => {
   })
 })
 
+describe('SettingsModal training data experiment', () => {
+  function checkbox(): HTMLInputElement {
+    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
+    const row = screen.getByText('Collect training data').closest('label')
+    if (!row) throw new Error('Collect training data label not found')
+    return row.querySelector('input[type="checkbox"]') as HTMLInputElement
+  }
+
+  it('is off by default and turns on through its own flag', async () => {
+    installApi()
+    const { onChange } = await renderModal()
+    const toggle = checkbox()
+    expect(toggle.checked).toBe(false)
+    fireEvent.click(toggle)
+    expect(onChange).toHaveBeenCalledWith({ experiments: { trainingData: true } })
+  })
+
+  it('reflects the persisted flag', async () => {
+    installApi()
+    await renderModal({ settings: { theme: 'system', experiments: { trainingData: true } } })
+    expect(checkbox().checked).toBe(true)
+  })
+
+  it('offers Training data in General only while it is on', async () => {
+    installApi()
+    const onManageTrainingData = vi.fn()
+    await renderModal({ onManageTrainingData })
+    expect(screen.queryByRole('button', { name: 'Manage training data' })).toBeNull()
+    cleanup()
+    await renderModal({
+      onManageTrainingData,
+      settings: { theme: 'system', experiments: { trainingData: true } }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Manage training data' }))
+    expect(onManageTrainingData).toHaveBeenCalledOnce()
+  })
+})
+
 describe('SettingsModal retired controls', () => {
   it.each([false, true])(
     'does not show retired controls with legacy flags set to %s',
@@ -239,6 +277,8 @@ describe('SettingsModal retired controls', () => {
           mcpServers: enabled,
           appExport: enabled,
           parallelUi: enabled,
+          supportingItems: enabled,
+          proWorkspaces: enabled,
           teamWorkspaces: true
         }
       }
@@ -258,16 +298,20 @@ describe('SettingsModal retired controls', () => {
         'Performance',
         'Ray',
         'Check for updates',
-        'Parallel UI builder'
+        'Parallel UI builder',
+        'Supporting items',
+        'Publish to Pro workspaces'
       ]) {
         expect(screen.queryByText(label)).toBeNull()
       }
       expect(screen.queryByRole('dialog', { name: 'Restart required' })).toBeNull()
-      expect(screen.queryByRole('checkbox', { name: /MCP servers/ })).toBeNull()
-      expect(screen.getAllByRole('checkbox')).toHaveLength(4)
+      expect(screen.queryByRole('checkbox', { name: /^MCP servers/ })).toBeNull()
+      expect(screen.getAllByRole('checkbox')).toHaveLength(6)
       expect(screen.getByText('Team workspaces')).toBeTruthy()
       expect(screen.getByText('Migrate Power BI reports')).toBeTruthy()
       expect(screen.getByText('Work IQ')).toBeTruthy()
+      expect(screen.getByText('Make tools with Copilot')).toBeTruthy()
+      expect(screen.getByText('Collect training data')).toBeTruthy()
       expect(screen.getByText('Full diagnostics')).toBeTruthy()
     }
   )

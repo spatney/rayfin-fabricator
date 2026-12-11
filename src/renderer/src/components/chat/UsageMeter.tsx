@@ -41,7 +41,8 @@ function readUsage(projectId: string): Promise<ChatUsage | null | undefined> {
 /** A model's maker's logo, else (on your own key or server) its provider's. */
 function Logo({ model: m }: { model: ChatModelUsage }): JSX.Element {
   const name = m.provider?.toLowerCase()
-  const provider = name === 'openai-compatible server' ? 'custom' : name
+  const provider =
+    name === 'openai-compatible server' ? 'custom' : name === 'llm gateway' ? 'gateway' : name
   return (
     <ModelLogo
       model={{

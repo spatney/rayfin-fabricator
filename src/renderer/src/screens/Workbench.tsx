@@ -27,6 +27,7 @@ import {
   type RayfinNewerRelease,
   type RayfinVersionInfo,
   type StudioProject,
+  type SupportingReview,
   type UnsupportedWorkspace
 } from '@shared/ipc'
 import CreateProjectScreen from '../components/CreateProjectScreen'
@@ -46,6 +47,7 @@ import SettingsModal from '../components/SettingsModal'
 import McpServersModal from '../components/mcp/McpServersModal'
 import ChatDefaultsModal from '../components/ChatDefaultsModal'
 import CustomInstructionsModal from '../components/CustomInstructionsModal'
+import TrainingDataModal from '../components/training/TrainingDataModal'
 import { applyUiScale, UI_SCALES } from '../theme'
 import ChatPanel, { type UIChatMessage, type OutboundPrompt } from '../components/ChatPanel'
 import { segmentsForStorage, segmentsFromStorage } from '../components/chat/storage'
@@ -107,7 +109,7 @@ import { useMigration, type MigrationControl } from '../migration/useMigration'
 import { writeCodeTab, type CodeTab } from '../components/codeTab'
 import { useToast } from '../toast'
 import { authErrorMessage } from '../authErrors'
-import { useProjectRemovals, withoutProject } from '../projectRemovals'
+import { useProjectRemovals, withoutProject, type RemovalChoice } from '../projectRemovals'
 import { reportIssue as runReportIssue } from './reportIssue'
 import { branchLabel } from './statusbar'
 import { openDocs } from '../docsLinks'
@@ -163,11 +165,26 @@ const LOCAL_RELOAD_SETTLE_MS = 500
 /** How often an app that falls back for its Rayfin version has that version read again:
  *  a terminal can update its packages, which nothing else notices. */
 const SDK_RECHECK_MS = 15_000
+/** What Copilot gets once the user turned supporting items on during a turn: the new
+ *  message's session has their tools and guidance, so chat carries on with the request. */
+const SUPPORTING_CONTINUE_PROMPT =
+  '[Fabricator: The user turned on Supporting items. Continue with their request: build the semantic model it needs with the supporting items tools, as their instructions say.]'
+/** How long after a turn settles chat continues it, as "Migrate the rest" waits between pages. */
+const CONTINUE_DELAY_MS = 400
 
 // Monaco is heavy (~7 MB); only load the code viewer when the Code tab is opened.
 const CodeViewer = lazy(() => import('../components/CodeViewer'))
 // xterm.js loads with the terminal the first time it's opened.
 const TerminalPanel = lazy(() => import('../components/terminal/TerminalPanel'))
+
+/** A supporting items card that can't go on once its turn is gone: one left
+ *  waiting or working shows as interrupted. */
+function settleSupporting(reviews: SupportingReview[] | undefined): SupportingReview[] | undefined {
+  if (!reviews?.some((r) => r.state === 'pending' || r.state === 'working')) return reviews
+  return reviews.map((r) =>
+    r.state === 'pending' || r.state === 'working' ? { ...r, state: 'interrupted' as const } : r
+  )
+}
 
 /** Hydrate a persisted message into a live (non-pending) UI message. */
 function toUi(m: ChatMessage): UIChatMessage {
@@ -180,12 +197,13 @@ function toUi(m: ChatMessage): UIChatMessage {
     questions: m.questions?.map((q) =>
       q.state === 'pending' ? { ...q, state: 'interrupted' } : q
     ),
+    supportingReviews: settleSupporting(m.supportingReviews),
     pending: false
   }
 }
 
-/** Strip transient fields (turnId, pending) before persisting to disk. A turn
- *  that's still pending at persist time was interrupted (the app closed mid-turn);
+/** Strip transient fields (pending) before persisting to disk. A turn that's
+ *  still pending at persist time was interrupted (the app closed mid-turn);
  *  mark it so the next launch can offer to resume it. An already-interrupted turn
  *  keeps the marker until it's resumed (which removes the message). */
 function toStored(messages: UIChatMessage[]): ChatMessage[] {
@@ -205,13 +223,15 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
       createdAt,
       plan,
       questions,
+      supportingReviews,
       picks,
       advisor,
       data,
       files,
       migration,
       prompt,
-      fusion
+      fusion,
+      turnId
     }) => {
       const cutOff = (role === 'assistant' && pending) || interrupted
       return {
@@ -241,6 +261,7 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         questions: cutOff
           ? questions?.map((q) => (q.state === 'pending' ? { ...q, state: 'interrupted' } : q))
           : questions,
+        supportingReviews: cutOff ? settleSupporting(supportingReviews) : supportingReviews,
         interrupted: cutOff ? true : undefined,
         picks,
         advisor,
@@ -248,7 +269,9 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         files,
         migration,
         prompt,
-        fusion
+        fusion,
+        // A finished assistant turn keeps its id: Collect training data rates it by it.
+        turnId: role === 'assistant' && !cutOff ? turnId : undefined
       }
     }
   )
@@ -347,7 +370,7 @@ export default function Workbench({
   const [refreshingAuth, setRefreshingAuth] = useState(false)
   const [showAccounts, setShowAccounts] = useState(false)
   /** The MCP servers dialog, opened on adding a server when `adding`. */
-  const [mcpDialog, setMcpDialog] = useState<{ adding: boolean } | null>(null)
+  const [mcpDialog, setMcpDialog] = useState<{ adding: boolean; making?: boolean } | null>(null)
   /** The attention bar was dismissed for these problems (it returns for new ones). */
   const [dismissedAttention, setDismissedAttention] = useState<string | null>(null)
   const [authRefreshTarget, setAuthRefreshTarget] = useState<{
@@ -365,6 +388,8 @@ export default function Workbench({
   const [showChatDefaults, setShowChatDefaults] = useState(false)
   /** Custom instructions, opened from Settings or Search. */
   const [showCustomInstructions, setShowCustomInstructions] = useState(false)
+  /** Training data (the Collect training data experiment), opened from Settings. */
+  const [showTrainingData, setShowTrainingData] = useState(false)
   /** The full-screen Help assistant, opened from the status bar or Ctrl/Cmd+J. */
   const [showHelp, setShowHelp] = useState(false)
   /** What Help was opened to ask, such as why a deploy failed. */
@@ -734,12 +759,17 @@ export default function Workbench({
         terminals ? window.api.terminal.killAll(project.id).catch(() => undefined) : undefined
       ])
     },
-    onRemoved: (project, next, appDeleted) => {
+    onRemoved: (project, next, appDeleted, supportingDeleted) => {
       const t = translator('workbench')
       setProjects((current) => (current ? withoutProject(current, project.id) : next))
-      toast.success(appDeleted ? t('remove.trashedAndAppDeleted') : t('remove.trashed'), {
-        title: t('remove.removed', { name: project.name })
-      })
+      const said = supportingDeleted
+        ? appDeleted
+          ? t('remove.trashedAndAllDeleted')
+          : t('remove.trashedAndSupportingDeleted')
+        : appDeleted
+          ? t('remove.trashedAndAppDeleted')
+          : t('remove.trashed')
+      toast.success(said, { title: t('remove.removed', { name: project.name }) })
     },
     onFailed: (project, error) =>
       toast.error(error, {
@@ -955,6 +985,7 @@ export default function Workbench({
   const closeGallery = useCallback((): void => setGallery(null), [])
 
   const openMcpServers = useCallback((adding = false): void => setMcpDialog({ adding }), [])
+  const openToolMaker = useCallback((): void => setMcpDialog({ adding: false, making: true }), [])
 
   // A live preview on a Fabric backend kept while turns don't publish ends when
   // you leave the app, as does one kept on screen through an after-turn
@@ -1703,6 +1734,8 @@ export default function Workbench({
 
   // A report migration follows every turn: its page turns end here, and the
   // next page waits until the after-turn work (and its deploy) has started.
+  // A turn in which the user turned supporting items on continues the same
+  // way, in a new message, whose session has their tools.
   const handleTurnComplete = useCallback(
     async (projectId: string, result: ChatTurnResult): Promise<void> => {
       migrationRef.current?.onTurnComplete(projectId, result.ok)
@@ -1710,9 +1743,20 @@ export default function Workbench({
         await afterTurn(projectId, result)
       } finally {
         migrationRef.current?.onTurnSettled(projectId)
+        if (result.ok && result.continueWith === 'supporting-items') {
+          window.setTimeout(() => {
+            if (!mountedRef.current) return
+            setChatOutbound({
+              id: `supporting-${Date.now()}`,
+              projectId,
+              display: t('turn.continueSupporting'),
+              prompt: SUPPORTING_CONTINUE_PROMPT
+            })
+          }, CONTINUE_DELAY_MS)
+        }
       }
     },
-    [afterTurn]
+    [afterTurn, t]
   )
 
   // Hydrate persisted chat history for the active project.
@@ -2204,9 +2248,9 @@ export default function Workbench({
    * Remove a project in the background, so you can keep working (and remove
    * others) meanwhile. An open project closes first: its files are going.
    */
-  async function removeProject(p: StudioProject, deleteApp: boolean): Promise<void> {
+  async function removeProject(p: StudioProject, choice: RemovalChoice): Promise<void> {
     await closeIfOpen(p.id)
-    removals.start(p, { deleteApp })
+    removals.start(p, choice)
   }
 
   /** Try a stopped removal again. Its project may have been opened since, so it closes first too. */
@@ -2222,6 +2266,45 @@ export default function Workbench({
     } catch {
       // Removing it closes it anyway.
     }
+  }
+
+  /**
+   * Point a recent project at a folder the user picks. Returns an error to show
+   * in Manage project, or null when the folder was saved or the picker was cancelled.
+   */
+  async function changeProjectFolder(p: StudioProject): Promise<string | null> {
+    let picked: string | null
+    try {
+      picked = await window.api.projects.pickFolder()
+    } catch (reason) {
+      return errorMessage(reason, t('project.relocatePickFailed'))
+    }
+    if (!picked) return null
+    let updated: StudioProject
+    try {
+      const result = await window.api.projects.relocate(p.id, picked)
+      if (!result.ok || !result.project) return result.error ?? t('project.relocateFailed')
+      updated = result.project
+    } catch (reason) {
+      return errorMessage(reason, t('project.relocateFailed'))
+    }
+    setManagingProject(updated)
+    if (updated.path !== p.path) {
+      // The core stopped what ran in the old folder. Its live preview stops too,
+      // and an open project closes, so it opens again from the new folder.
+      stopDevServer(p.id)
+      terminalStore.forget(p.id)
+      await closeIfOpen(p.id)
+    }
+    try {
+      const next = await window.api.projects.state()
+      setProjects(next)
+      const listed = next.projects.find((item) => item.id === updated.id)
+      if (listed) setManagingProject(listed)
+    } catch (reason) {
+      toast.error(errorMessage(reason, t('project.relocateListStale')))
+    }
+    return null
   }
 
   async function renameProject(p: StudioProject, name: string): Promise<string | null> {
@@ -3348,6 +3431,8 @@ export default function Workbench({
                       onSignedIn={onAuthChanged}
                       fabricUser={auth.rayfin.signedIn ? auth.rayfin.user : undefined}
                       teamManifest={activeTeamWorkspace?.manifest}
+                      onRefreshAuth={active.team ? undefined : () => openAuthRefresh(active)}
+                      onPluginsChanged={() => void refreshProjects()}
                     />
                   ) : viewMode === 'build' ? (
                     <div
@@ -3386,6 +3471,9 @@ export default function Workbench({
                             onManageKeys={openModelProviders}
                             experiments={settings?.experiments}
                             onManageMcpServers={openMcpServers}
+                            onMakeTool={
+                              settings?.experiments?.customTools ? openToolMaker : undefined
+                            }
                             outbound={chatOutbound?.projectId === active.id ? chatOutbound : null}
                             onOutboundConsumed={() => setChatOutbound(null)}
                             onAdvisorRerun={rerunAdvisorFix}
@@ -3820,6 +3908,10 @@ export default function Workbench({
             setShowSettings(false)
             setShowCustomInstructions(true)
           }}
+          onManageTrainingData={() => {
+            setShowSettings(false)
+            setShowTrainingData(true)
+          }}
           onReviewSetup={() => {
             setShowSettings(false)
             onReviewSetup()
@@ -3852,9 +3944,14 @@ export default function Workbench({
         />
       )}
 
+      {showTrainingData && <TrainingDataModal onClose={() => setShowTrainingData(false)} />}
+
       {mcpDialog && (
         <McpServersModal
           adding={mcpDialog.adding}
+          making={mcpDialog.making}
+          makeTools={Boolean(settings?.experiments?.customTools)}
+          chat={active ? { projectId: active.id, plugins: active.plugins ?? [] } : undefined}
           onClose={() => setMcpDialog(null)}
           onChanged={() => void refreshProjects()}
         />
@@ -3891,6 +3988,7 @@ export default function Workbench({
         <ManageProjectModal
           project={managingProject}
           onRename={renameProject}
+          onChangeFolder={changeProjectFolder}
           onRemoveFromList={(p) => void removeFromList(p)}
           onReviewRemoval={setConfirmDelete}
           onExport={exportProject}
@@ -3920,7 +4018,7 @@ export default function Workbench({
       {confirmDelete && (
         <DeleteProjectModal
           project={confirmDelete}
-          onConfirm={(p, choice) => void removeProject(p, choice.deleteApp)}
+          onConfirm={(p, choice) => void removeProject(p, choice)}
           onClose={() => setConfirmDelete(null)}
         />
       )}

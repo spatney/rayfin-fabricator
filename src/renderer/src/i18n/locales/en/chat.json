@@ -45,7 +45,8 @@
     "writing": "Writing the answer",
     "working": "Working",
     "waitingDecision": "Waiting for your decision",
-    "waitingAnswer": "Waiting for your answer"
+    "waitingAnswer": "Waiting for your answer",
+    "waitingApproval": "Waiting for your approval"
   },
   "assistant": {
     "needsInput": "Fabricator needs your input",
@@ -144,7 +145,8 @@
   },
   "plugins": {
     "fabricIq": "Explore the Power BI reports and semantic models you can open.",
-    "workIq": "Find your Microsoft 365 email, meetings, files, Teams messages and people."
+    "workIq": "Find your Microsoft 365 email, meetings, files, Teams messages and people.",
+    "supportingItems": "Create, update and refresh the semantic models and lakehouses this app relies on."
   },
   "markup": {
     "pen": "Pen",
@@ -264,7 +266,14 @@
     "manage": "Manage MCP servers…",
     "addServer": "Add an MCP server…",
     "note": "Chat uses these only when a request needs them.",
-    "learn": "Learn about plugins"
+    "learn": "Learn about plugins",
+    "changesFabric": "Changes Fabric",
+    "asksFirst": "Asks you first",
+    "allowedSession": "Allowed this session",
+    "allowAll": "Allow all changes this session",
+    "allowAllDesc": "Copilot changes them in Fabric without asking you, until you start a new chat or close Fabricator.",
+    "supportingItems": "Supporting items",
+    "makeTool": "Make a tool with Copilot…"
   },
   "turnFooter": {
     "changedFiles_one": "Changed {{count}} file",
@@ -283,6 +292,10 @@
     "followed_one": "Followed your instruction <list/>",
     "followed_other": "Followed your instructions <list/>",
     "copyAnswer": "Copy answer",
+    "rateGood": "Good example",
+    "rateGoodTitle": "Good example: train smaller models on this turn",
+    "rateBad": "Bad example",
+    "rateBadTitle": "Bad example: leave this turn out of training data",
     "tryAgainTitle": "Run your last message again for a fresh attempt",
     "durationTitle": "How long this took"
   },

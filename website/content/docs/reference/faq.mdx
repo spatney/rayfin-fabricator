@@ -15,7 +15,7 @@ The app uses your GitHub Copilot plan for chat, deep Advisor reviews, and design
 
 ## Which accounts do I need?
 
-You need a GitHub Copilot account for chat, or models of your own instead: from OpenRouter, Ollama on this computer, your own Anthropic, OpenAI, xAI or Google API key, or another OpenAI-compatible server. See [Use your own models](/docs/build/your-own-api-keys). To publish your apps, you also need a Microsoft account in a Fabric tenant with a workspace on an eligible Fabric or Power BI Premium capacity; your apps run on this computer while you build them, so you need it only when you publish. Signing in to the Azure CLI is optional; features that need it, such as sharing an app, ask for it. Team workspaces also use the GitHub CLI and Azure CLI. See [System requirements](/docs/reference/requirements) for the full list.
+You need a GitHub Copilot account for chat, or models of your own instead: from OpenRouter, Ollama on this computer, your own Anthropic, OpenAI, xAI or Google API key, your organization's LLM gateway, or another OpenAI-compatible server. See [Use your own models](/docs/build/your-own-api-keys). To publish your apps, you also need a Microsoft account with access to an [eligible Fabric workspace](/docs/reference/requirements#fabric-capacity); your apps run on this computer while you build them, so you need it only when you publish. Signing in to the Azure CLI is optional; features that need it, such as sharing an app, ask for it. Team workspaces also use the GitHub CLI and Azure CLI. See [System requirements](/docs/reference/requirements) for the full list.
 
 ## Can I build an app without Microsoft Fabric?
 
@@ -25,7 +25,9 @@ Yes. Your apps and their backend run on this computer while you build: a new app
 
 Fabricator supports GitHub Enterprise Cloud, including data-residency hosts, through the **GitHub host** field during Copilot sign-in. Enter a host such as `company.ghe.com` or `https://company.ghe.com` before signing in.
 
-GitHub Enterprise Server is not supported by this Copilot login flow.
+An app's own GitHub repository can be on your company's data-residency host too: add your account on that host in **Accounts**, then create the repository as that account. See [Use more than one GitHub account](/docs/start/accounts#use-more-than-one-github-account). **Clone from GitHub** and team workspaces use github.com.
+
+GitHub Enterprise Server is not supported by this Copilot login flow, or for an app's repository.
 
 ## Where is my code and data?
 

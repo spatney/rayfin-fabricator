@@ -118,7 +118,8 @@
     "reconnecting": "Volviendo a conectar con la sesión de Copilot...",
     "continuing": "El modelo se detuvo antes de terminar. Pidiéndole que continúe…",
     "retrying": "Copilot tuvo un problema; reintentando ({{attempt}}/{{max}})…",
-    "timedOut": "Copilot agotó el tiempo de espera después de dos horas.",
+    "timedOut_one": "Copilot agotó el tiempo de espera después de {{count}} hora. Cambia el límite de tiempo en Configuración → Valores predeterminados del chat.",
+    "timedOut_other": "Copilot agotó el tiempo de espera después de {{count}} horas. Cambia el límite de tiempo en Configuración → Valores predeterminados del chat.",
     "endedUnexpectedly": "Copilot terminó de forma inesperada.",
     "turnFailed": "No se pudo completar la respuesta.",
     "cantInterject": "No se pudo intervenir: {{error}}",
@@ -132,7 +133,9 @@
     "cantSavePlan": "No se pudo guardar el plan: {{error}}",
     "pickPathsTitle": "Elige archivos o carpetas para que Copilot los lea",
     "unknownPlugin": "Fabricator no tiene el complemento {{plugin}}.",
-    "serverGone": "Ese servidor MCP ya no está en Fabricator."
+    "serverGone": "Ese servidor MCP ya no está en Fabricator.",
+    "supportingItemsTeam": "Los elementos de apoyo no están disponibles en las aplicaciones de equipo.",
+    "noPendingReview": "Esta tarjeta ya no espera una respuesta."
   },
   "chatTools": {
     "localCall": {
@@ -258,6 +261,7 @@
     "cantPrepareWorkspacesHelper": "No se pudo preparar el script auxiliar de búsqueda de áreas de trabajo: {{error}}",
     "cantPrepareCapacitiesHelper": "No se pudo preparar el script auxiliar de búsqueda de capacidades: {{error}}",
     "cantPrepareCreateHelper": "No se pudo preparar el script auxiliar para crear áreas de trabajo: {{error}}",
+    "chooseCapacity": "Elige una capacidad para la nueva área de trabajo.",
     "unrecordedApps": "Algunas aplicaciones publicadas de este proyecto no tienen registrado un área de trabajo ni un id. de elemento de Fabric. No se eliminó nada.",
     "cantPrepareDeleteHelper": "No se pudo preparar el script auxiliar de eliminación: {{error}}",
     "enterEmail": "Escribe al menos un correo electrónico con el que compartir.",
@@ -320,6 +324,7 @@
     "ghMissingSetup": "La CLI de GitHub (gh) no está instalada. Instálala desde la configuración inicial y vuelve a intentarlo.",
     "cantOpenTerminal": "No se pudo abrir un terminal. Ejecuta `{{command}}` tú mismo y luego vuelve.",
     "notAccountName": "{{login}} no es un nombre de cuenta de GitHub.",
+    "notGithubHost": "{{host}} no es un host de GitHub que Fabricator pueda usar. Escribe github.com o tu host de GitHub Enterprise, como contoso.ghe.com.",
     "cantSwitch": "No se pudo cambiar a {{login}}",
     "cantSignOut": "No se pudo cerrar la sesión de {{login}}",
     "ghMissingPath": "La CLI de GitHub (gh) no está instalada o no está en el PATH.",
@@ -343,11 +348,11 @@
     "nameRule": "Usa solo letras, números, guiones, guiones bajos y puntos en el nombre del repositorio.",
     "notAccountOrOrg": "{{owner}} no es un nombre de cuenta ni de organización de GitHub.",
     "listOwners": "Enumerar dónde puedes crear repositorios",
-    "taken": "github.com/{{name}} ya existe. Elige otro nombre.",
-    "adoptEmpty": "github.com/{{name}} está vacío, así que Fabricator colocará la aplicación allí.",
+    "taken": "{{name}} ya existe. Elige otro nombre.",
+    "adoptEmpty": "{{name}} está vacío, así que Fabricator colocará la aplicación allí.",
     "teamApp": "Las aplicaciones de equipo ya están en GitHub, en el repositorio de su área de trabajo de equipo.",
     "folderMissing": "Falta la carpeta del proyecto.",
-    "pushFailed": "Fabricator creó github.com/{{name}}, pero no pudo enviar la aplicación allí. {{message}}",
+    "pushFailed": "Fabricator creó {{name}}, pero no pudo enviar la aplicación allí. {{message}}",
     "notTracked": "Este proyecto no tiene seguimiento de git, así que no tiene versiones que subir a GitHub.",
     "partOfRepo": "Esta aplicación forma parte del repositorio de git en {{path}}, así que no puede tener su propio repositorio de GitHub.",
     "hasRemote": "Este proyecto ya tiene un repositorio remoto.",
@@ -417,6 +422,9 @@
     "ready": "Proyecto listo.",
     "folderGone": "Esa carpeta ya no existe.",
     "notRayfinProject": "Esa carpeta no es un proyecto de Rayfin (no tiene rayfin/rayfin.yml).",
+    "chooseFolder": "Elige una carpeta de proyecto.",
+    "alreadyRecent": "Esa carpeta ya está en tus proyectos recientes como “{{name}}”.",
+    "teamFolder": "La carpeta de una aplicación de equipo viene de su área de trabajo.",
     "noLongerRayfinProject": "Esa carpeta ya no es un proyecto de Rayfin (no tiene rayfin/rayfin.yml).",
     "cantTrash": "No se pudo mover la carpeta a la papelera: {{error}}",
     "trashHint": "Cierra cualquier programa que use sus archivos, como un editor, un terminal o un servidor de desarrollo, y vuelve a intentarlo.",
@@ -543,5 +551,20 @@
   "transient": {
     "cantReach": "No se pudo conectar con el modelo.",
     "cantSend": "No se pudo enviar la solicitud al modelo."
+  },
+  "supportingItems": {
+    "noFolder": "supporting-items/{{folder}} no es uno de los elementos de apoyo de esta aplicación.",
+    "notCreated": "Fabricator no creó este elemento, así que no puede eliminarlo.",
+    "noWorkspace": "supporting-items/applied.json no indica en qué área de trabajo están los elementos.",
+    "signIn": "Vuelve a iniciar sesión en Fabric (con Actualizar la autenticación de Fabric en el menú de la cuenta) y vuelve a intentarlo.",
+    "deleteFailed": "Fabric no pudo eliminarlo: {{error}}",
+    "saveFailed": "Se eliminó de Fabric, pero Fabricator no pudo actualizar supporting-items/applied.json: {{error}}",
+    "trashFailed": "Se eliminó de Fabric, pero su carpeta no se pudo mover a la papelera: {{error}}",
+    "notAModel": "{{folder}} es un lakehouse, no un modelo semántico, así que no tiene un modelo que mostrar."
+  },
+  "toolMaker": {
+    "experimentOff": "Activa primero Crear herramientas con Copilot en Configuración → Experimentos.",
+    "filter": "Herramienta de Fabricator",
+    "cantExport": "No se pudo guardar el archivo ({{error}})."
   }
 }

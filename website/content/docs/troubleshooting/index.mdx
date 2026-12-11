@@ -56,9 +56,11 @@ Help often identifies the cause faster than working through the index below, bec
 | The preview says "Choose where to publish" | [The preview says Choose where to publish](/docs/troubleshooting/deploy#the-preview-says-choose-where-to-publish) |
 | The preview says "Your app couldn’t start on this computer", "Your app’s packages aren’t installed", "This app is already running", "Node.js needs an update" or "Your app keeps stopping" | [Your app doesn't start on this computer](/docs/troubleshooting/preview#your-app-doesnt-start-on-this-computer) |
 | A dialog says "This change would delete local data", or the preview says "A data model change is waiting." | [A data model change would delete local data](/docs/troubleshooting/preview#a-data-model-change-would-delete-local-data) |
+| A check says "Generated AppFunctionsSchema is stale", or the **Output** says the functions' generated types couldn't be regenerated | [Your functions' types are out of date](/docs/troubleshooting/preview#your-functions-types-are-out-of-date) |
 | A note says the preview uses your published app's backend | [The preview uses your published app's backend](/docs/troubleshooting/preview#the-preview-uses-your-published-apps-backend) |
 | A note says your app's Rayfin version is newer than Fabricator runs, so some things might not work | [The preview says some things might not work](/docs/troubleshooting/preview#the-preview-says-some-things-might-not-work) |
 | Semantic model data doesn't load on this computer, and the **Output** says Power BI turned down your sign-in | [Power BI turned down your sign-in](/docs/troubleshooting/preview#power-bi-turned-down-your-sign-in) |
+| Copilot or your app says "Power BI returned HTTP 401 with an empty body." | [Power BI returns HTTP 401 with an empty body](/docs/troubleshooting/preview#power-bi-returns-http-401-with-an-empty-body) |
 | Windows or your antivirus blocks rayfin-local, the local backend | [Windows blocked rayfin-local](/docs/troubleshooting/preview#windows-blocked-rayfin-local) |
 | You see "Couldn’t publish", or the publish control says "Failed" | [A deploy failed](/docs/troubleshooting/deploy#a-deploy-failed) |
 | Chat turns no longer publish your app | [Automatic redeploy stopped](/docs/troubleshooting/deploy#automatic-redeploy-stopped) |
@@ -69,6 +71,7 @@ Help often identifies the cause faster than working through the index below, bec
 | Rayfin CLI is missing or npm reports `ETARGET` | [Rayfin CLI or npm package resolution failed](/docs/troubleshooting/deploy#rayfin-cli-or-npm-package-resolution-failed) |
 | A new app's packages won't install: "Cannot read properties of null (reading 'edgesOut')" | [A new app's packages won't install](/docs/troubleshooting/deploy#a-new-apps-packages-wont-install) |
 | Creating a project fails with "If your npm registry doesn't have this Rayfin release yet" | [A new project can't get Rayfin packages from your npm registry](/docs/troubleshooting/deploy#a-new-project-cant-get-rayfin-packages-from-your-npm-registry) |
+| Creating a project or installing its packages fails with npm's `EALLOWREMOTE`: "Fetching packages of type "remote" have been disabled" | [npm refuses to download packages from your registry](/docs/troubleshooting/deploy#npm-refuses-to-download-packages-from-your-registry) |
 | Someone else cannot open the shared app | [Recipients can't open the shared app](/docs/troubleshooting/deploy#recipients-cant-open-the-shared-app) |
 | Migrating a Power BI report asks you to sign in to the Azure CLI | [Fabricator asks you to sign in to the Azure CLI](/docs/build/migrate-power-bi#fabricator-asks-you-to-sign-in-to-the-azure-cli) |
 | The Power BI report you want to migrate isn't listed | [The report isn't listed](/docs/build/migrate-power-bi#the-report-isnt-listed) |
@@ -77,6 +80,10 @@ Help often identifies the cause faster than working through the index below, bec
 | A migrated report has no page images | [The pages can't be exported](/docs/build/migrate-power-bi#the-pages-cant-be-exported) |
 | A page on the Migration card shows **Try again** | [A page needs another try](/docs/build/migrate-power-bi#a-page-needs-another-try) |
 | People you share a migrated app with don't see its data | [People you share the app with don't see its data](/docs/build/migrate-power-bi#people-you-share-the-app-with-dont-see-its-data) |
+| A supporting items card says "Not everything was applied" or "Stopped before it finished" | [A supporting item isn't applied](/docs/build/supporting-items#a-supporting-item-isnt-applied) |
+| A supporting items card says a model didn't refresh, such as "Sales didn't refresh" | [A refresh doesn't work](/docs/build/supporting-items#a-refresh-doesnt-work) |
+| Copilot says "Fabricator can't upload the lakehouse's files" | [Copilot can't upload your files](/docs/build/supporting-items#copilot-cant-upload-your-files) |
+| A supporting items card marks a table "Didn't load" | [A table didn't load](/docs/build/supporting-items#a-table-didnt-load) |
 | A team workspace step failed and its message doesn't explain why | [A team step failed and the message doesn't explain it](/docs/troubleshooting/team#a-team-step-failed-and-the-message-doesnt-explain-it) |
 | A team workspace setup step needs admin help | [Setup needs an administrator](/docs/troubleshooting/team#setup-needs-an-administrator) |
 | Team workspace setup can't create the GitHub repository in your organization | [Setup can't create the GitHub repository](/docs/troubleshooting/team#setup-cant-create-the-github-repository) |
