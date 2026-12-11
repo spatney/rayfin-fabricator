@@ -3,7 +3,13 @@
  * files with line lookup, balanced-argument scanning, import parsing, and small
  * readers for env files, JSON(C), YAML key lines, and semver.
  */
-import { LineIndex, maskComments, skipBalanced, skipString } from '../model/parseSchema'
+import {
+  LineIndex,
+  maskComments,
+  skipBalanced,
+  skipString,
+  splitTopLevel
+} from '../model/parseSchema'
 
 export interface SourceFile {
   path: string
@@ -84,6 +90,35 @@ export function statementAround(src: string, index: number, max = 800): string {
   const ceil = Math.min(src.length, index + max)
   while (end < ceil && src[end] !== ';') end++
   return src.slice(start, end)
+}
+
+/** A top-level property of an object literal: its key and its value's text (`''` for a shorthand). */
+export interface ObjectProperty {
+  key: string
+  value: string
+}
+
+/**
+ * The top-level properties of the object literal `text` starts with (after
+ * whitespace): `{ a: 1, b, 'c': f(x) }` gives `a`, `b` and `c` with their
+ * values' text. A spread is a `...` property with the spread value; computed
+ * keys are skipped. `null` when `text` doesn't start with an object literal.
+ */
+export function objectLiteralProperties(text: string): ObjectProperty[] | null {
+  const start = text.search(/\S/)
+  if (start < 0 || text[start] !== '{') return null
+  const end = skipBalanced(text, start, '{', '}')
+  const out: ObjectProperty[] = []
+  for (const part of splitTopLevel(text.slice(start + 1, end - 1))) {
+    if (part.startsWith('...')) {
+      out.push({ key: '...', value: part.slice(3).trim() })
+      continue
+    }
+    const m = /^(?:(['"])([^'"]*)\1|([A-Za-z_$][\w$]*))\s*(:|\(|$)/.exec(part)
+    if (!m) continue
+    out.push({ key: m[2] ?? m[3], value: m[4] === ':' ? part.slice(m[0].length).trim() : '' })
+  }
+  return out
 }
 
 export interface ImportSpecifier {

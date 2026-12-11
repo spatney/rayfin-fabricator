@@ -160,6 +160,9 @@
   "queries/select-nested-path": {
     "hit": "{{file}} selecciona {{path}}, que tiene más de un nivel de relación de profundidad."
   },
+  "queries/to-many-select-marker": {
+    "hit": "{{file}} selecciona {{path}} a través de la relación de uno a varios {{relation}}; escribe {{fixed}}."
+  },
   "queries/aggregate-with-row-methods": {
     "hit": "{{file}} combina {{aggregate}} con {{rowMethod}} en una misma consulta."
   },
@@ -175,7 +178,8 @@
   },
   "config/data-dialect": {
     "noDialect": "{{service}} está habilitado, pero no establece {{dialect}}.",
-    "wrongDialect": "{{setting}} es {{value}}; las aplicaciones de Fabric solo admiten {{mssql}}."
+    "wrongDialect": "{{setting}} es {{value}}; las aplicaciones de Fabric solo admiten {{mssql}}.",
+    "wrongDialectPro": "{{setting}} es {{value}}; las aplicaciones de Fabric usan {{mssql}}, o {{postgresql}} para publicar en un área de trabajo Pro."
   },
   "config/experimental-decorators": {
     "hit": "{{file}} establece {{option}}."
@@ -185,7 +189,7 @@
     "noLib": "{{file}} no establece {{lib}}, así que {{decorators}} no se incluye."
   },
   "config/swc-with-runtime-entities": {
-    "hit": "{{file}} importa {{module}} como valor, lo que incluye clases de entidad con decoradores en la compilación para el explorador. Este proyecto se compila con {{plugin}}, que no puede analizar esos decoradores."
+    "hit": "{{file}} importa {{module}} como valor, lo que incluye clases de entidad con decoradores en la compilación para el explorador. Este proyecto se compila con {{plugin}} sin los decoradores Stage 3 activados, así que no puede analizar esos decoradores."
   },
   "config/vite-target": {
     "hit": "{{file}} no tiene como destino ES2022 ni una versión posterior, pero el paquete incluye clases de entidad (por ejemplo, {{example}})."
@@ -215,6 +219,12 @@
   },
   "config/connectors-list-shape": {
     "hit": "{{key}} en rayfin.yml es un mapa con el nombre del conector como clave ({{names}}) en lugar de una lista de entradas {{entry}}."
+  },
+  "config/typescript-version": {
+    "hit": "El esquema se compila con TypeScript {{version}}, fuera de {{range}}."
+  },
+  "config/schema-module-scope": {
+    "hit": "{{tsconfig}} compila las entidades con la configuración de módulos NodeNext y {{manifest}} no establece {{type}}, así que se compilan como CommonJS."
   },
   "platform/cli-outdated": {
     "hit": "La CLI de Rayfin está en la versión {{installed}}; la más reciente es la {{latest}}."
@@ -248,7 +258,8 @@
   },
   "platform/removed-experimental-import": {
     "hit_one": "{{file}} importa {{names}} desde {{module}}, que ya no lo exporta; ahora está en {{homes}}.",
-    "hit_other": "{{file}} importa {{names}} desde {{module}}, que ya no los exporta; ahora están en {{homes}}."
+    "hit_other": "{{file}} importa {{names}} desde {{module}}, que ya no los exporta; ahora están en {{homes}}.",
+    "removed": "{{file}} importa desde {{module}}, que Rayfin 2.0 eliminó; importa en su lugar desde {{homes}}."
   },
   "platform/connector-app-auth": {
     "hit": "El conector {{connector}} de tipo {{type}} usa {{setting}}, que no se permite para este tipo de conector."
@@ -286,6 +297,44 @@
   },
   "platform/ai-files-missing": {
     "hit": "{{file}} no está instalado, así que los agentes de codificación no reciben indicaciones de Rayfin acordes con su versión."
+  },
+  "platform/removed-client-api": {
+    "construct": "{{file}} crea el cliente con {{call}}, que Rayfin 2.0 eliminó.",
+    "removedClass": "{{file}} usa {{name}}, que Rayfin 2.0 eliminó.",
+    "defaultImport": "{{file}} importa la exportación predeterminada de {{package}}, que Rayfin 2.0 eliminó.",
+    "options_one": "{{file}} pasa {{options}} a {{create}}, una opción que Rayfin 2.0 eliminó.",
+    "options_other": "{{file}} pasa {{options}} a {{create}}, opciones que Rayfin 2.0 eliminó."
+  },
+  "platform/schema-type-import": {
+    "hit_one": "{{file}} importa {{names}} desde {{client}}, que ya no lo exporta; ahora está en {{homes}}.",
+    "hit_other": "{{file}} importa {{names}} desde {{client}}, que ya no los exporta; ahora están en {{homes}}."
+  },
+  "platform/adapter-package-undeclared": {
+    "hit": "{{file}} importa {{package}}, que no está declarado en ningún package.json."
+  },
+  "platform/service-not-registered": {
+    "hit": "{{file}} usa {{service}}, pero ningún {{create}} lo registra en {{services}}."
+  },
+  "platform/storage-prefix-option": {
+    "hit": "{{file}} pasa a {{method}} la opción {{option}}, que se eliminó."
+  },
+  "platform/kusto-connector": {
+    "type": "El conector {{connector}} usa {{type}}, que en Rayfin 2.0 pasó a llamarse {{eventhouse}}.",
+    "package": "{{file}} declara {{package}}, que Rayfin 2.0 reemplazó por {{replacement}}."
+  },
+  "platform/functions-worker-version": {
+    "hit": "{{package}} está en la versión {{version}}, que no puede leer los metadatos de tiempo de ejecución que escribe la CLI de Rayfin {{cli}}."
+  },
+  "platform/functions-duplicate-name": {
+    "duplicate": "{{file}} vuelve a registrar {{name}}; el primer registro está en {{first}}.",
+    "case": "{{file}} registra {{name}}, que solo difiere en mayúsculas y minúsculas de {{other}}, registrado en {{first}}.",
+    "authClaims": "{{file}} registra otro proveedor {{call}}; el primero está en {{first}}."
+  },
+  "platform/dynamic-claims-local": {
+    "hit": "rayfin.yml declara {{setting}}, pero el back-end local todavía no ejecuta las notificaciones (claims) dinámicas, así que los usuarios que inician sesión en este dispositivo no las reciben."
+  },
+  "platform/functions-sql-local": {
+    "hit": "{{file}} ejecuta SQL sin procesar con {{call}}, que no está disponible en este dispositivo."
   },
   "performance/oversized-page": {
     "hit": "{{file}} solicita páginas de {{rows}} filas."

@@ -27,9 +27,54 @@ export function categoryById(id: string): AdvisorCategoryDef | undefined {
   return CATEGORY_INDEX.get(id as AdvisorCategoryId)
 }
 
-/** A rule applies when it has no conditions or any of them holds. */
-export function ruleApplies(rule: AdvisorRuleDef, conditions: ReadonlySet<AdvisorCondition>): boolean {
-  return !rule.appliesWhen?.length || rule.appliesWhen.some((c) => conditions.has(c))
+/** A version's core numbers (`2.1.0` of `2.1.0-alpha.3`). */
+function versionCore(text: string): [number, number, number] | null {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(text)
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+
+/**
+ * Whether `version` is in `range`: comparators such as `>=2.0.0-0 <2.1.0`, all
+ * of which must hold. Versions compare by their core, so a release's
+ * prereleases count as that release.
+ */
+export function inRayfinRange(range: string, version: string): boolean {
+  const v = versionCore(version)
+  if (!v) return true
+  return range
+    .trim()
+    .split(/\s+/)
+    .every((token) => {
+      const m = /^(>=|<=|>|<|=)?v?(\d+\.\d+\.\d+)/.exec(token)
+      if (!m) return true
+      const bound = versionCore(m[2]) as [number, number, number]
+      const c = v[0] - bound[0] || v[1] - bound[1] || v[2] - bound[2]
+      switch (m[1]) {
+        case '>=':
+          return c >= 0
+        case '>':
+          return c > 0
+        case '<':
+          return c < 0
+        case '<=':
+          return c <= 0
+        default:
+          return c === 0
+      }
+    })
+}
+
+/**
+ * A rule applies when it has no conditions or any of them holds, and the app's
+ * Rayfin release (`rayfin`; unknown counts as the rules' baseline) is in its range.
+ */
+export function ruleApplies(
+  rule: AdvisorRuleDef,
+  conditions: ReadonlySet<AdvisorCondition>,
+  rayfin?: string | null
+): boolean {
+  if (rule.appliesWhen?.length && !rule.appliesWhen.some((c) => conditions.has(c))) return false
+  return !rule.rayfin || inRayfinRange(rule.rayfin, rayfin || CATALOG.rayfinBaseline)
 }
 
 /** Categories used by reviews saved before the rule catalog existed. */

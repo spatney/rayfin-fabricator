@@ -45,6 +45,11 @@ export interface AdvisorRuleDef {
   engine: AdvisorEngine
   severity: AdvisorSeverity
   appliesWhen?: AdvisorCondition[]
+  /**
+   * The Rayfin releases the rule applies to, as comparators that must all hold,
+   * such as `>=2.0.0-0` or `<2.0.0`; absent for every release.
+   */
+  rayfin?: string
   /** Headline used when the rule fails. */
   title: string
   /** What the rule checks, phrased as the passing state ("Every entity …"). */
@@ -176,7 +181,12 @@ export interface AdvisorProjectFile {
   ignored?: boolean
 }
 
-/** An installed or declared `@microsoft/rayfin-*` package. */
+/**
+ * An installed or declared `@microsoft/rayfin-*` package, or a tool the quick
+ * checks compare with the app's Rayfin release: the TypeScript that compiles
+ * its schema (`typescript`) and the Functions worker
+ * (`@microsoft/fabric-user-data-functions`).
+ */
 export interface AdvisorPackage {
   name: string
   /** Version resolved in node_modules. */
@@ -218,6 +228,8 @@ export interface AdvisorFacts {
   services: string[]
   /** Which rule conditions hold for this project. */
   conditions: AdvisorCondition[]
+  /** The app's Rayfin release, which picks the rules for its version; absent when unknown. */
+  rayfin?: string
   entities: { name: string; file: string; access: string }[]
   versions: { name: string; installed?: string; latest?: string }[]
   /** Short description of the app's shape (e.g. "React + Vite, Fabric SSO"). */

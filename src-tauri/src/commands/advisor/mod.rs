@@ -752,7 +752,7 @@ pub(crate) fn incomplete_detail(text: &TextAcc, end: &DrainEnd, fallback: &str) 
 /// Run one deep review, streaming findings, rule results, and activity through
 /// `emit`. The caller sends the terminal `error`/`done` events.
 async fn review(run: &RunCtx<'_>, request: &AdvisorRunRequest, emit: Emit) -> AdvisorReport {
-  let rules = catalog::ai_rules_for(&request.facts.conditions);
+  let rules = catalog::ai_rules_for(&request.facts.conditions, request.facts.rayfin.as_deref());
   let log = SharedLog::default();
   let ctx = Arc::new(ReviewContext {
     emit: emit.clone(),
@@ -1206,7 +1206,7 @@ mod tests {
 
   #[test]
   fn finalize_marks_unreported_rules_and_early_stops() {
-    let rules = catalog::ai_rules_for(&["data".to_string()]);
+    let rules = catalog::ai_rules_for(&["data".to_string()], None);
     let mut log = tools::ReviewLog::default();
     log.findings.push(AdvisorFinding {
       id: "ai:queries/unpaginated-list:1".into(),

@@ -5,7 +5,7 @@ description: "Use the Advisor's grade, quick checks and read-only Copilot deep r
 
 The Advisor is a health dashboard for the current app. It combines automatic quick checks with an optional read-only Copilot review, then helps you fix and verify findings.
 
-![The Advisor with an A grade and two low issues, Copilot’s summary of the deep review, the open issues list, and checks by area.](/screenshots/advisor.webp)
+![The Advisor with its rules for Rayfin 2.1.0, a B grade with three medium and two low issues, Copilot’s summary of the deep review, the open issues list, and checks by area.](/screenshots/advisor.webp)
 
 ## Read the summary
 
@@ -41,6 +41,8 @@ Open an area to see its rules, status, and linked guidance from rayfin.ai or rel
 
 Quick checks run automatically when the project changes. They do not use Copilot. They inspect the project snapshot for deterministic issues such as missing permission decorators, outdated Rayfin packages, unsupported query methods, and configuration problems.
 
+Checks follow the Rayfin version your app is on. The rules are written for Rayfin 2.1, and checks for what Rayfin 2.0 removed or changed, such as clients built with `new RayfinClient()`, apply only to apps on Rayfin 2.0 or later. Apps on Rayfin 1.36 get the checks for that version instead.
+
 Use the refresh icon in the Advisor bar to re-run quick checks.
 
 ## Checks for apps that run on this computer
@@ -50,8 +52,10 @@ Fabricator runs your app on this computer, team apps included, so some quick che
 | Check | What it finds |
 | --- | --- |
 | **Local backend folder isn't git-ignored** | Git could commit the project's `.rayfin-local` folder, where the local backend keeps the app's local database, its signing keys and the local values of your secrets. It checks any project that has the folder. |
-| **Connector runs only on Fabric** | A connector of a type that doesn't run on this computer, such as a KQL database (Kusto) connector. Until the app is published, its calls fail in the preview. |
-| **Rayfin packages aren't pinned to a release Fabricator runs locally** | A `@microsoft/rayfin-*` package on a release older than the lines Fabricator runs, such as 1.36.x and 2.0.x, or declared with a range that lets the next install leave its line. A newer release that you chose isn't flagged: the preview says some things might not work as expected. |
+| **Connector runs only on Fabric** | A connector of a type that doesn't run on this computer, such as an Eventhouse (formerly Kusto) or Fabric IQ connector. Until the app is published, its calls fail in the preview. |
+| **Dynamic claims don't run on this computer** | An app on Rayfin 2.0 or later that declares dynamic auth claims. Users who sign in on this computer don't get them, so requests whose policies read them fail until the app is published. |
+| **Raw SQL in functions doesn't run on this computer** | A function that runs raw SQL with `ctx.sql`. Those calls fail in the preview until the app is published. |
+| **Rayfin packages aren't pinned to a release Fabricator runs locally** | A `@microsoft/rayfin-*` package on a release older than the lines Fabricator runs, such as 1.36.x, 2.0.x and 2.1.x, or declared with a range that lets the next install leave its line. A newer release that you chose isn't flagged: the preview says some things might not work as expected. |
 | **Anonymous data access may block publishing** | Entities that grant the `anonymous` role. Publishing fails unless your tenant admin has turned on anonymous data access for Fabric apps, even though they work in the local preview. |
 
 **Rayfin CLI is out of date** and **Rayfin SDK is out of date** count only the update Fabricator offers: Rayfin's latest release that it runs on this computer. See [Keep Rayfin up to date](/docs/ship/rayfin-versions) and [Develop on this computer](/docs/build/local-development).

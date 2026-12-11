@@ -361,6 +361,8 @@ export interface DeriveInput {
     ranAt?: string
     /** What the project uses; deep-review rules for anything else don't apply. */
     conditions?: readonly AdvisorCondition[]
+    /** The app's Rayfin release; deep-review rules for other releases don't apply. */
+    rayfin?: string | null
   } | null
   deep: NormalizedSnapshot | null
   /** A deep review in progress (its findings replace the saved review's). */
@@ -426,7 +428,7 @@ export function deriveAdvisor(input: DeriveInput): DerivedAdvisor {
   const conditions = quick?.conditions ? new Set(quick.conditions) : null
   for (const rule of RULES) {
     if (rule.engine !== 'ai' || rules.has(rule.id)) continue
-    if (conditions && !ruleApplies(rule, conditions)) {
+    if (conditions && !ruleApplies(rule, conditions, quick?.rayfin)) {
       rules.set(rule.id, { status: 'na', note: 'Doesn’t apply to this app.' })
     } else {
       rules.set(rule.id, { status: live ? 'running' : 'pending' })

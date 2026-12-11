@@ -256,6 +256,15 @@ describe('category summaries', () => {
     const reviewed = derive({ quick, deep: snap([]) })
     expect(reviewed.categories.find((c) => c.id === 'platform')!.pending).toBe(1)
   })
+
+  it('treats deep-review rules for other Rayfin releases as not applicable', () => {
+    const conditions = ['data'] as AdvisorCondition[]
+    const v136 = derive({ quick: { findings: [], results: [], conditions, rayfin: '1.36.2' } })
+    expect(v136.rules.get('queries/unselected-fields')!.status).toBe('na')
+    expect(v136.rules.get('queries/unpaginated-list')!.status).toBe('pending')
+    const v21 = derive({ quick: { findings: [], results: [], conditions, rayfin: '2.1.0' } })
+    expect(v21.rules.get('queries/unselected-fields')!.status).toBe('pending')
+  })
 })
 
 describe('checks and tally', () => {

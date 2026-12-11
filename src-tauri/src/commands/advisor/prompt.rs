@@ -82,6 +82,9 @@ pub fn review_prompt(req: &AdvisorRunRequest, rules: &[&RuleDef]) -> String {
   if !versions.is_empty() {
     let _ = writeln!(out, "- Rayfin packages: {}", versions.join("; "));
   }
+  if let Some(release) = facts.rayfin.as_deref().filter(|v| !v.trim().is_empty()) {
+    let _ = writeln!(out, "- The app's Rayfin release: {release}");
+  }
   let entities: Vec<String> = facts
     .entities
     .iter()
@@ -94,7 +97,7 @@ pub fn review_prompt(req: &AdvisorRunRequest, rules: &[&RuleDef]) -> String {
   );
   let _ = writeln!(
     out,
-    "- These rules were written against Rayfin {}. If the installed version differs, confirm behavior in the version-matched sources.\n",
+    "- These rules were written against Rayfin {}; the ones listed below are those for this app's release. Where the installed release behaves differently, confirm it in the version-matched sources.\n",
     CATALOG.rayfin_baseline
   );
 
@@ -251,6 +254,7 @@ mod tests {
       facts: AdvisorFacts {
         services: vec!["auth".into(), "data".into()],
         conditions: vec!["data".into(), "auth".into()],
+        rayfin: Some("2.1.0".into()),
         entities: vec![AdvisorFactEntity { name: "Todo".into(), file: "rayfin/data/Todo.ts".into(), access: "Row-scoped policy".into() }],
         versions: vec![],
         stack: Some("React + Vite".into()),
@@ -268,7 +272,7 @@ mod tests {
   #[test]
   fn review_prompt_asks_to_recheck_the_last_reviews_findings() {
     let mut req = request();
-    let rules = ai_rules_for(&req.facts.conditions);
+    let rules = ai_rules_for(&req.facts.conditions, req.facts.rayfin.as_deref());
     assert!(!review_prompt(&req, &rules).contains("re-check each one"));
     req.previous = vec![
       AdvisorQuickRef {
@@ -288,7 +292,7 @@ mod tests {
   #[test]
   fn review_prompt_lists_every_applicable_rule_and_the_quick_findings() {
     let req = request();
-    let rules = ai_rules_for(&req.facts.conditions);
+    let rules = ai_rules_for(&req.facts.conditions, req.facts.rayfin.as_deref());
     let prompt = review_prompt(&req, &rules);
     for rule in &rules {
       assert!(prompt.contains(&format!("`{}`", rule.id)), "missing {}", rule.id);
@@ -298,6 +302,7 @@ mod tests {
     assert!(prompt.contains(FINDING_TOOL) && prompt.contains(PROGRESS_TOOL) && prompt.contains(COMPLETE_TOOL));
     assert!(prompt.contains("READ-ONLY"));
     assert!(prompt.contains("rayfin-guide"));
+    assert!(prompt.contains("The app's Rayfin release: 2.1.0"));
   }
 
   #[test]
@@ -322,7 +327,7 @@ mod tests {
   #[test]
   fn every_prompt_says_how_apps_run() {
     let req = request();
-    let rules = ai_rules_for(&req.facts.conditions);
+    let rules = ai_rules_for(&req.facts.conditions, req.facts.rayfin.as_deref());
     let finding = AdvisorFinding { rule_id: "queries/unpaginated-list".into(), title: "t".into(), ..Default::default() };
     for prompt in [
       review_prompt(&req, &rules),

@@ -127,8 +127,98 @@ const INSTALLED: AdvisorPackage[] = [
   { name: '@microsoft/rayfin-lib', installed: '1.36.2' }
 ]
 
+/**
+ * `GOOD_PROJECT` on Rayfin 2.1, as the 2.1 templates write it: an ES module
+ * app that composes its client with `RayfinClient.create`, declares the
+ * adapter packages it uses, compiles its schema with TypeScript 6 and NodeNext,
+ * and turns on SWC's Stage 3 decorators. It passes every quick rule.
+ */
+export const GOOD_PROJECT_V2: Record<string, string> = {
+  ...GOOD_PROJECT,
+  'package.json': JSON.stringify(
+    {
+      type: 'module',
+      dependencies: {
+        '@microsoft/rayfin-auth': '~2.1.0',
+        '@microsoft/rayfin-auth-provider-fabric': '~2.1.0',
+        '@microsoft/rayfin-client': '~2.1.0',
+        '@microsoft/rayfin-core': '~2.1.0',
+        '@microsoft/rayfin-data': '~2.1.0',
+        '@microsoft/rayfin-lib': '~2.1.0',
+        react: '^19.0.0'
+      },
+      devDependencies: {
+        '@microsoft/rayfin-cli': '~2.1.0',
+        '@vitejs/plugin-react-swc': '^4.3.1',
+        typescript: '~6.0.2',
+        vite: '^8.0.16'
+      }
+    },
+    null,
+    2
+  ),
+  'rayfin/tsconfig.json': JSON.stringify(
+    {
+      extends: '../tsconfig.json',
+      compilerOptions: { composite: true, module: 'NodeNext', moduleResolution: 'NodeNext' }
+    },
+    null,
+    2
+  ),
+  'vite.config.ts': [
+    "import react from '@vitejs/plugin-react-swc'",
+    "import { defineConfig } from 'vite'",
+    '',
+    'export default defineConfig({',
+    '  plugins: [',
+    '    react({',
+    '      useAtYourOwnRisk_mutateSwcOptions({ jsc }) {',
+    '        if (!jsc?.parser) return',
+    '        jsc.parser.decorators = true',
+    "        jsc.transform = { ...jsc.transform, decoratorVersion: '2022-03' }",
+    '      }',
+    '    })',
+    '  ],',
+    "  build: { target: 'es2022' }",
+    '})',
+    ''
+  ].join('\n'),
+  'src/services/rayfinClient.ts': [
+    "import { browserSession } from '@microsoft/rayfin-auth';",
+    "import { ensureSignedInWithFabric } from '@microsoft/rayfin-auth-provider-fabric';",
+    "import { RayfinClient } from '@microsoft/rayfin-client';",
+    "import { dataService } from '@microsoft/rayfin-data';",
+    "import type { AppSchema } from '../../rayfin/data/schema';",
+    '',
+    'export const client = RayfinClient.create({',
+    "  baseUrl: '',",
+    "  publishableKey: '',",
+    '  auth: browserSession({ storage: true }),',
+    '  services: { data: dataService<AppSchema>() },',
+    '});',
+    'export { ensureSignedInWithFabric };',
+    ''
+  ].join('\n')
+}
+
+const INSTALLED_V2: AdvisorPackage[] = [
+  { name: '@microsoft/rayfin-auth', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  {
+    name: '@microsoft/rayfin-auth-provider-fabric',
+    installed: '2.1.0',
+    declared: '~2.1.0',
+    dev: false
+  },
+  { name: '@microsoft/rayfin-cli', installed: '2.1.0', declared: '~2.1.0', dev: true },
+  { name: '@microsoft/rayfin-client', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: '@microsoft/rayfin-core', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: '@microsoft/rayfin-data', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: '@microsoft/rayfin-lib', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: 'typescript', installed: '6.0.3', declared: '~6.0.2', dev: true }
+]
+
 /** The Rayfin releases the bundled local backend runs, as `rayfin-local.json` says. */
-export const LOCAL_SDK_RANGE = '>=1.36.0-0 <1.37.0 || >=2.0.0-0 <2.1.0'
+export const LOCAL_SDK_RANGE = '>=1.36.0-0 <1.37.0 || >=2.0.0-0 <2.1.0 || >=2.1.0-0 <2.2.0'
 
 export function versionInfo(installed = '1.36.2', latest = '1.36.2'): RayfinVersionInfo {
   const pkg = (name: string, kind: 'cli' | 'sdk'): RayfinPackageVersion => ({
@@ -185,7 +275,27 @@ export async function check(
   overrides: Record<string, string | null> = {},
   opts: FixtureOptions & { versions?: RayfinVersionInfo | null } = {}
 ) {
-  const snapshot = snapshotOf({ ...GOOD_PROJECT, ...overrides }, opts)
+  return checkProject(GOOD_PROJECT, overrides, opts)
+}
+
+/** Run the quick rules over `GOOD_PROJECT_V2`, a Rayfin 2.1 app, with `overrides` applied. */
+export async function checkV2(
+  overrides: Record<string, string | null> = {},
+  opts: FixtureOptions & { versions?: RayfinVersionInfo | null } = {}
+) {
+  return checkProject(GOOD_PROJECT_V2, overrides, {
+    packages: INSTALLED_V2,
+    versions: versionInfo('2.1.0', '2.1.0'),
+    ...opts
+  })
+}
+
+async function checkProject(
+  base: Record<string, string>,
+  overrides: Record<string, string | null>,
+  opts: FixtureOptions & { versions?: RayfinVersionInfo | null }
+) {
+  const snapshot = snapshotOf({ ...base, ...overrides }, opts)
   const ctx = await buildQuickContext(snapshot, opts.versions === undefined ? versionInfo() : opts.versions)
   const out = runQuickRules(ctx)
   return {

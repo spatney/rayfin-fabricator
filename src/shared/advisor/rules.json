@@ -1,6 +1,6 @@
 {
-  "catalogVersion": "2026-10-29",
-  "rayfinBaseline": "1.36.2",
+  "catalogVersion": "2026-12-10",
+  "rayfinBaseline": "2.1.0",
   "categories": [
     {
       "id": "access",
@@ -138,7 +138,7 @@
       "why": "`services.auth.fabric.enabled` turns on the backend flow, but the frontend needs `@microsoft/rayfin-auth-provider-fabric` to actually sign users in.",
       "fix": "Install `@microsoft/rayfin-auth-provider-fabric` at the same version as the rest of the Rayfin SDK and sign in with `ensureSignedInWithFabric`.",
       "docs": [
-        { "title": "Install the provider package", "url": "https://rayfin.ai/docs/auth/fabric-sso#install-the-provider-package" }
+        { "title": "Install the packages", "url": "https://rayfin.ai/docs/auth/fabric-sso#install-the-packages" }
       ]
     },
     {
@@ -280,12 +280,13 @@
       "severity": "high",
       "appliesWhen": ["data"],
       "title": "Policy uses an unsupported claim",
-      "summary": "Policies only compare `claims.sub`, `claims.email`, or `claims.role`",
-      "why": "The policy DSL supports only `sub`, `email`, and `role`. Other claims (tenant, organization, custom) don't compile or never match.",
-      "fix": "Store the value on the row (for example `organization_id`) and scope with `claims.sub` plus a membership check in application code.",
+      "summary": "Policies only compare `claims.sub`, `claims.email`, `claims.role`, or the app's dynamic claims",
+      "why": "The policy DSL supports only `sub`, `email`, and `role`, plus, since Rayfin 2.0, the claims an app's dynamic claims provider (`udf.authClaims`) returns when rayfin.yml declares `services.auth.dynamicClaims`. Other claims (tenant, organization, custom) don't compile or never match.",
+      "fix": "Store the value on the row (for example `organization_id`) and scope with `claims.sub` plus a membership check in application code. On Rayfin 2.x, you can instead declare `services.auth.dynamicClaims` and return the claim from a `udf.authClaims` provider.",
       "docs": [
         { "title": "Supported claims", "url": "https://rayfin.ai/docs/data/permissions#supported-claims" },
-        { "title": "Per-organization scoping", "url": "https://rayfin.ai/docs/data/permissions#per-organization-scoping" }
+        { "title": "Per-organization scoping", "url": "https://rayfin.ai/docs/data/permissions#per-organization-scoping" },
+        { "title": "Filter data with dynamic claims", "url": "https://rayfin.ai/docs/auth/dynamic-claims#filter-data-with-claims" }
       ]
     },
     {
@@ -699,9 +700,9 @@
       "summary": "Seed scripts only target entities that allow scripted writes",
       "why": "There is no supported way to script data into entities that require sign-in, so these seed scripts fail.",
       "fix": "For data while you build, put the rows in `rayfin/seed` instead: Fabricator loads them into the app's local data, with `$developer` or `$user:<email>` standing for each row's owner. On Fabric, create signed-in data through the running app: scripts can seed only `@anonymous()` entities, which most Fabric tenants refuse when you publish.",
-      "check": "If the project has seed scripts (for example scripts/seed*.ts that use RayfinServerClient), flag writes to entities whose relevant action is only granted to signed-in users. Seed data in rayfin/seed (JSON and CSV files) isn't a seed script: Fabricator loads it on this computer whatever the permissions, so don't flag it.",
+      "check": "If the project has seed scripts (for example scripts/seed*.ts that use RayfinServerClient, or, on Rayfin 2.x, RayfinClient.create with suppliedToken), flag writes to entities whose relevant action is only granted to signed-in users. Seed data in rayfin/seed (JSON and CSV files) isn't a seed script: Fabricator loads it on this computer whatever the permissions, so don't flag it.",
       "docs": [
-        { "title": "No supported path for authenticated entities", "url": "https://rayfin.ai/docs/data/seeding#no-supported-path-for-authenticated-entities" },
+        { "title": "Seeding authenticated entities", "url": "https://rayfin.ai/docs/data/seeding#seeding-authenticated-entities" },
         { "title": "Seed data (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/seed-data.md" }
       ]
     },
@@ -786,10 +787,26 @@
       "appliesWhen": ["data"],
       "title": "Select reaches more than one relationship deep",
       "summary": "Selects use at most one relationship level",
-      "why": "`.select()` supports one level of relationship dot-path (`'notebook.name'`), not two (`'notebook.owner.email'`).",
+      "why": "`.select()` supports one level of relationship dot-path (`'notebook.name'`, or `'notes[].title'` for a to-many relationship on Rayfin 2.x), not two (`'notebook.owner.email'`).",
       "fix": "Run a second query for the deeper data, or add a direct relationship on the entity that needs it.",
       "docs": [
-        { "title": "Nested queries beyond two levels", "url": "https://rayfin.ai/docs/reference/known-limitations#nested-queries-beyond-two-levels-arent-supported" }
+        { "title": "Selections support one relationship level", "url": "https://rayfin.ai/docs/reference/known-limitations#selections-support-one-relationship-level" }
+      ]
+    },
+    {
+      "id": "queries/to-many-select-marker",
+      "category": "queries",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["data"],
+      "rayfin": ">=2.0.0-0",
+      "title": "To-many selection is missing its `[]` marker",
+      "summary": "Selections through a `@many` relationship use the `[]` marker",
+      "why": "Since Rayfin 2.0, a path through a `@many` relationship needs the `[]` marker, such as `'notes[].title'`. The client checks paths before it sends the request, so a query that selects `'notes.title'` fails.",
+      "fix": "Add `[]` after the relationship's name, as in `.select(['id', 'notes[].title'])`. Paths through a `@one` relationship, such as `'notebook.name'`, stay as they are.",
+      "docs": [
+        { "title": "Select nested fields with dot-paths", "url": "https://rayfin.ai/docs/data/querying#select-nested-fields-with-dot-paths" },
+        { "title": "Removed or changed in 2.0", "url": "https://rayfin.ai/docs/reference/deprecations#removed-or-changed-in-20" }
       ]
     },
     {
@@ -858,11 +875,46 @@
       "appliesWhen": ["data"],
       "title": "Mutation doesn't follow the documented shape",
       "summary": "Mutations set relationships the documented way",
-      "why": "Setting a raw foreign-key column (`notebook_id`) in `create` / `update` isn't how relationships are written, and assigning arrays to `@many` fields does nothing.",
-      "fix": "Pass the related object instead — `notebook: { id: notebookId }` — and change a `@many` side by updating each child's `@one`.",
-      "check": "Review create, update and upsert calls against the installed rayfin-data types and the mutations guide. Flag raw {property}_id keys set where the entity declares a matching @one relationship, arrays written to @many properties, and update/delete calls targeting something other than the record id.",
+      "why": "Assigning arrays to `@many` fields does nothing, and setting a relationship both as an object and as its foreign key (`notebook_id`) sends conflicting values. Before Rayfin 2.0, a raw foreign-key column in `create` / `update` wasn't how relationships were written either.",
+      "fix": "Pass the related object — `notebook: { id: notebookId }` — or, on Rayfin 2.x, the declared foreign key (`notebook_id`), but not both; and change a `@many` side by updating each child's `@one`.",
+      "check": "Review create, update and upsert calls against the installed rayfin-data types and the mutations guide. On Rayfin 2.x, setting a foreign key the entity declares is fine, but flag calls that set both a @one relationship object and its {property}_id key; before 2.0, flag raw {property}_id keys set where the entity declares a matching @one relationship. Also flag arrays written to @many properties, and update/delete calls targeting something other than the record id.",
       "docs": [
-        { "title": "Setting @one() relationships", "url": "https://rayfin.ai/docs/data/mutations#setting-one-relationships-in-mutations" }
+        { "title": "Setting @one() relationships", "url": "https://rayfin.ai/docs/data/mutations#setting-one-relationships-in-mutations" },
+        { "title": "Rules for relationship values", "url": "https://rayfin.ai/docs/data/mutations#rules-for-relationship-values" }
+      ]
+    },
+    {
+      "id": "queries/unselected-fields",
+      "category": "queries",
+      "engine": "ai",
+      "severity": "medium",
+      "appliesWhen": ["data"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Code reads fields its query didn't select",
+      "summary": "Code reads only the fields its queries select",
+      "why": "Since Rayfin 2.0, results contain only the fields you select, and `findById`, `findMany` and `findFirst` without `.select()` return the primary key alone. Reading another field gives `undefined`, so the app shows empty values or makes wrong decisions. The type checker catches this unless the result is cast, typed `any`, or read from JavaScript.",
+      "fix": "Select every field the code reads, such as `client.data.Todo.select(['id', 'title', 'done']).where({ id: { eq: id } }).findFirst()`, and keep the result's inferred type instead of casting it.",
+      "check": "Find code that reads properties of client.data query results (findById, findMany, findFirst, execute, executePaginated) that the query didn't .select(); the shortcuts without .select() return only the primary key. Focus on results that are cast (as SomeEntity, as any), typed any, spread into state, or read in JavaScript files, where the type checker can't catch it. Don't flag selected fields, or the results of create and update, which return the primary key plus the fields sent.",
+      "docs": [
+        { "title": "Result types follow your selection", "url": "https://rayfin.ai/docs/data/querying#result-types-follow-your-selection" },
+        { "title": "Results contain only the fields you select", "url": "https://rayfin.ai/docs/reference/known-limitations#results-contain-only-the-fields-you-select" }
+      ]
+    },
+    {
+      "id": "queries/date-boolean-values",
+      "category": "queries",
+      "engine": "ai",
+      "severity": "medium",
+      "appliesWhen": ["data"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Dates or booleans from queries are used without converting them",
+      "summary": "Dates and booleans read from queries are converted before use",
+      "why": "Since Rayfin 2.0, the client no longer turns date- and boolean-looking strings into `Date` objects and booleans: a selected `@date()` field is typed `Date | string` and a `@boolean()` field `boolean | 'true' | 'false'`. Calling a `Date` method on a string throws, and the string `'false'` is truthy, so a switched-off flag can read as on.",
+      "fix": "Convert values where you read them: `value instanceof Date ? value : new Date(value)` for dates, and `value === true || value === 'true'` for booleans, for example in two small helpers.",
+      "check": "Find code that uses @date() or @boolean() fields from client.data results, row or aggregation, without converting them: Date methods (getTime, toISOString, toLocaleDateString, and so on) or date-library calls on the raw value, date comparisons or arithmetic, and boolean fields used directly in conditions, filters, sorting, or checkbox state. Don't flag values that go through new Date(...) or a conversion helper first.",
+      "docs": [
+        { "title": "Values you read back", "url": "https://rayfin.ai/docs/data/field-types#values-you-read-back" },
+        { "title": "Result types follow your selection", "url": "https://rayfin.ai/docs/data/querying#result-types-follow-your-selection" }
       ]
     },
     {
@@ -885,13 +937,14 @@
       "engine": "quick",
       "severity": "high",
       "appliesWhen": ["data"],
-      "title": "Data service needs `dialect: mssql`",
-      "summary": "The data service declares `dialect: mssql`",
-      "why": "With `services.data.enabled: true`, `dialect` is required and Fabric apps support only `mssql` — otherwise publishing fails with \"Dialect is required when Data module is enabled\".",
-      "fix": "Set `dialect: mssql` under `services.data`.",
+      "title": "Data service needs a supported `dialect`",
+      "summary": "The data service declares `dialect: mssql`, or `postgresql` on Rayfin 2.1 or later",
+      "why": "With `services.data.enabled: true`, `dialect` is required, or publishing fails with \"Dialect is required when Data module is enabled\". Fabric apps publish with `mssql`; since Rayfin 2.1, apps can also use `postgresql`, which Pro workspaces require.",
+      "fix": "Set `dialect: mssql` under `services.data`, or, on Rayfin 2.1 or later, `dialect: postgresql` for an app you publish to a Pro workspace.",
       "docs": [
         { "title": "dialect is required", "url": "https://rayfin.ai/docs/reference/known-limitations#dialect-is-required-when-the-data-module-is-enabled" },
-        { "title": "services.data", "url": "https://rayfin.ai/docs/reference/config/rayfin-yml#servicesdata" }
+        { "title": "services.data", "url": "https://rayfin.ai/docs/reference/config/rayfin-yml#servicesdata" },
+        { "title": "Pro workspaces", "url": "https://spatney.github.io/rayfin-fabricator/docs/ship/deploy#pro-workspaces" }
       ]
     },
     {
@@ -928,10 +981,11 @@
       "severity": "high",
       "appliesWhen": ["data"],
       "title": "Build plugin can't compile the entity classes the app imports",
-      "summary": "Frontend code that imports entity classes builds with a decorator-capable plugin",
-      "why": "`@vitejs/plugin-react-swc` can't parse standard decorators. Importing entity classes as values (not `import type`) pulls them into the browser build, which then fails with \"Expression expected\".",
-      "fix": "Import entities with `import type`, or switch to `@vitejs/plugin-react`.",
+      "summary": "Frontend code that imports entity classes builds with a plugin that compiles their decorators",
+      "why": "`@vitejs/plugin-react-swc` can't parse standard decorators unless they're turned on. Importing entity classes as values (not `import type`) pulls them into the browser build, which then fails with \"Expression expected\".",
+      "fix": "Turn on Stage 3 decorators in the SWC plugin, as the Rayfin 2.x templates do: in `vite.config.ts`, pass `react()` a `useAtYourOwnRisk_mutateSwcOptions` that sets `jsc.parser.decorators = true` and `jsc.transform.decoratorVersion = '2022-03'`. Or import entities with `import type`, or switch to `@vitejs/plugin-react`.",
       "docs": [
+        { "title": "Vite configuration", "url": "https://rayfin.ai/docs/start/project-structure#vite-configuration" },
         { "title": "The TC39 decorator requirement", "url": "https://rayfin.ai/docs/data/modeling#the-tc39-decorator-requirement" }
       ]
     },
@@ -1043,11 +1097,43 @@
       "severity": "low",
       "title": "Feature flag turns on a capability that no longer needs one",
       "summary": "`RAYFIN_FEATURE_FLAGS` lists only capabilities that still need a flag",
-      "why": "Functions and connectors are generally available since Rayfin 1.36, and Storage since Rayfin 2.0, so `functions` and `connectors` in `RAYFIN_FEATURE_FLAGS` do nothing, and neither does `storage` in an app on Rayfin 2.0 or newer.",
-      "fix": "Remove them from `RAYFIN_FEATURE_FLAGS`, and the variable itself if nothing is left.",
+      "why": "Functions and connectors are generally available since Rayfin 1.36, and Storage since Rayfin 2.0, so `functions` and `connectors` in `RAYFIN_FEATURE_FLAGS` do nothing, and neither does `storage` in an app on Rayfin 2.0 or newer. Dynamic auth claims don't use a flag either: since Rayfin 2.0, declaring `services.auth.dynamicClaims` in rayfin.yml turns them on, and the CLI stops when the flags list `dynamicclaims` without it.",
+      "fix": "Remove them from `RAYFIN_FEATURE_FLAGS`, and the variable itself if nothing is left. For dynamic claims, declare `services.auth.dynamicClaims` in rayfin.yml instead.",
       "docs": [
         { "title": "Upgrade to 1.36", "url": "https://rayfin.ai/docs/reference/changelog#upgrade-to-136" },
-        { "title": "Rayfin 2.0 release notes", "url": "https://rayfin.ai/docs/reference/changelog#rayfin-20" }
+        { "title": "Rayfin 2.0 release notes", "url": "https://rayfin.ai/docs/reference/changelog#rayfin-20" },
+        { "title": "Enable dynamic claims", "url": "https://rayfin.ai/docs/auth/dynamic-claims#enable-dynamic-claims" }
+      ]
+    },
+    {
+      "id": "config/typescript-version",
+      "category": "config",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["data"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Schema compiles with a TypeScript version Rayfin doesn't support",
+      "summary": "The package that holds the schema uses TypeScript `^5.7.2` or `^6.0.2`",
+      "why": "Since Rayfin 2.0, the CLI compiles the entities with the app's own TypeScript and supports only `^5.7.2 || ^6.0.2`. TypeScript 5.0 through 5.7.1, 6.0.0, 6.0.1, prereleases and 7.x are rejected, so schema compilation stops when you publish.",
+      "fix": "Install a supported compiler in the package that holds the schema, such as `npm install --save-dev \"typescript@~6.0.2\"` (the Rayfin 2.1 templates' version) or `\"typescript@^5.7.2\"`, and commit the manifest and lockfile.",
+      "docs": [
+        { "title": "Install a supported TypeScript version", "url": "https://rayfin.ai/docs/start/installation#install-a-supported-typescript-version" },
+        { "title": "Schema compilation needs TypeScript 5.7.2 or later", "url": "https://rayfin.ai/docs/reference/known-limitations#schema-compilation-needs-typescript-572-or-later" }
+      ]
+    },
+    {
+      "id": "config/schema-module-scope",
+      "category": "config",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["data"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Schema would compile as CommonJS",
+      "summary": "The schema compiles as an ES module",
+      "why": "`@microsoft/rayfin-core` is ESM-only. With NodeNext module settings, entities in a package whose package.json doesn't set `\"type\": \"module\"` compile as CommonJS, and since Rayfin 2.0 schema compilation stops with a message that names the file to create.",
+      "fix": "Create `rayfin/package.json` containing `{\"type\": \"module\"}`, as `rayfin init` does since Rayfin 2.0, or set `\"type\": \"module\"` in the app's package.json.",
+      "docs": [
+        { "title": "rayfin/package.json", "url": "https://rayfin.ai/docs/start/project-structure#rayfinpackagejson" }
       ]
     },
     {
@@ -1083,8 +1169,8 @@
       "severity": "high",
       "title": "Rayfin SDK packages are on different versions",
       "summary": "The Rayfin SDK family is installed at one version",
-      "why": "`rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-embed-host`, and `-local-dev` ship in lockstep; mixing versions is untested and can break at runtime.",
-      "fix": "Pin every Rayfin SDK package to the same release and reinstall. In apps Fabricator runs on this computer, that's the project's `~` range, such as `~1.36.0`.",
+      "why": "Every Rayfin SDK package — `rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-connectors`, `-telemetry`, `-embed-host`, and `-local-dev` — ships in lockstep; mixing versions is untested and can break at runtime.",
+      "fix": "Pin every Rayfin SDK package to the same release and reinstall. In apps Fabricator runs on this computer, that's the project's `~` range, such as `~2.1.0`.",
       "docs": [
         { "title": "SDK version notes", "url": "https://rayfin.ai/docs/reference/sdk#version-notes" }
       ]
@@ -1096,8 +1182,8 @@
       "severity": "medium",
       "title": "Rayfin packages aren't pinned to a release Fabricator runs locally",
       "summary": "Rayfin packages stay on a line of releases Fabricator runs on this computer",
-      "why": "Fabricator's local backend runs some lines of Rayfin releases, such as 1.36.x and 2.0.x, and new projects pin every `@microsoft/rayfin-*` package to one of them with a `~` range (`~2.0.0`). On an older release, parts of the app can misbehave on this computer, and a published app previews on its published backend instead. A `^` range, or a tag such as `latest`, lets the next install move the app to another release that nobody chose. A newer release that you choose still runs on this computer, and the preview says that some things might not work as expected.",
-      "fix": "Set every `@microsoft/rayfin-*` package in package.json to the `~` range of a line Fabricator runs, such as `~1.36.0` or `~2.0.0`, and run `npm install` so they all resolve to it.",
+      "why": "Fabricator's local backend runs some lines of Rayfin releases, such as 1.36.x, 2.0.x and 2.1.x, and new projects pin every `@microsoft/rayfin-*` package to one of them with a `~` range (`~2.1.0`). On an older release, parts of the app can misbehave on this computer, and a published app previews on its published backend instead. A `^` range, or a tag such as `latest`, lets the next install move the app to another release that nobody chose. A newer release that you choose still runs on this computer, and the preview says that some things might not work as expected.",
+      "fix": "Set every `@microsoft/rayfin-*` package in package.json to the `~` range of a line Fabricator runs, such as `~2.0.0` or `~2.1.0`, and run `npm install` so they all resolve to it.",
       "docs": [
         { "title": "SDK versions (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/differences.md#platform" },
         { "title": "SDK version notes", "url": "https://rayfin.ai/docs/reference/sdk#version-notes" }
@@ -1112,7 +1198,7 @@
       "title": "Connector package isn't pinned to the CLI's version",
       "summary": "Connector packages are pinned to the CLI's version or the project's `~` range",
       "why": "Connector packages ship in lockstep with the CLI, but their npm tags can lag behind. An unpinned install can pull an older connector that brings its own `rayfin-data`, leaving two Rayfin versions in one app.",
-      "fix": "Install the exact version `rayfin connector add` prints (normally the CLI's version), or the `~` range the project's other Rayfin packages use, such as `~1.36.0` — never a `^` range.",
+      "fix": "Install the exact version `rayfin connector add` prints (normally the CLI's version), or the `~` range the project's other Rayfin packages use, such as `~2.1.0` — never a `^` range.",
       "docs": [
         { "title": "Install connector packages at the pinned version", "url": "https://rayfin.ai/docs/reference/known-limitations#install-connector-packages-at-the-pinned-version" },
         { "title": "Install the pinned packages", "url": "https://rayfin.ai/docs/connectors/adding#install-the-pinned-packages" }
@@ -1139,10 +1225,10 @@
       "engine": "quick",
       "severity": "high",
       "appliesWhen": ["connectors"],
-      "title": "Semantic model or KQL connector uses application auth",
-      "summary": "Semantic model and KQL connectors use delegated auth",
-      "why": "`auth.type: application` isn't allowed for `fabric-semanticmodel` and `kusto` connectors, so publishing fails: `rayfin up` rejects the configuration.",
-      "fix": "Set `auth.type: delegated` for these connectors.",
+      "title": "Connector uses an auth type its connector type doesn't allow",
+      "summary": "Every connector uses an `auth.type` its type allows",
+      "why": "`rayfin up` rejects a connector whose `auth.type` its type doesn't allow, so publishing fails. Semantic model (`fabric-semanticmodel`) and Fabric IQ (`fabriciqmcp`) connectors allow only `delegated`, and Eventhouse (`eventhouse`) connectors, since Rayfin 2.0, only `application`. Before 2.0, KQL (`kusto`) connectors allowed only `delegated`.",
+      "fix": "Set the `auth.type` the connector type allows: `delegated` for `fabric-semanticmodel`, `fabriciqmcp` and `kusto`, and `application` for `eventhouse`.",
       "docs": [
         { "title": "Allowed auth values per connector type", "url": "https://rayfin.ai/docs/connectors/auth#use-an-allowed-value-for-the-connector-type" }
       ]
@@ -1155,11 +1241,11 @@
       "appliesWhen": ["connectors"],
       "title": "Connector runs only on Fabric",
       "summary": "Every connector runs in the local preview",
-      "why": "Fabricator runs the app on this computer, where semantic model and SQL connectors (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) run as you. Other types, such as `kusto`, run only on Fabric. Until the app is published, its calls to them fail in the preview. Once it's published, the preview uses the published app's backend instead of this computer's, so changes to the data model, functions and connectors show there only after you publish.",
+      "why": "Fabricator runs the app on this computer, where semantic model and SQL connectors (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) run as you. Other types, such as Eventhouse (`eventhouse`, `kusto` before Rayfin 2.0) and Fabric IQ (`fabriciqmcp`), run only on Fabric. Until the app is published, its calls to them fail in the preview. Once it's published, the preview uses the published app's backend instead of this computer's, so changes to the data model, functions and connectors show there only after you publish.",
       "fix": "Keep the connector if the app needs this data, and publish to try changes that use it. If the same data is also in a semantic model, warehouse or SQL database, a connector of that type runs in the local preview.",
       "docs": [
         { "title": "Differences from Fabric (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/differences.md" },
-        { "title": "KQL databases", "url": "https://rayfin.ai/docs/connectors/kusto" }
+        { "title": "Eventhouse", "url": "https://rayfin.ai/docs/connectors/eventhouse" }
       ]
     },
     {
@@ -1184,12 +1270,12 @@
       "appliesWhen": ["connectors"],
       "title": "Connector isn't wired consistently",
       "summary": "Connector names and runtimes match across rayfin.yml, schema, and client",
-      "why": "The connector key must be identical in rayfin.yml, the connector schema type, the client's `connectors` option, and — for semantic model and KQL connectors — the runtime map, or calls fail or return undecoded data.",
-      "fix": "Use one key everywhere, and pass the runtime map (`fabricSemanticModel()`, `kusto()`) as the client's second constructor argument.",
-      "check": "Cross-check connector names in rayfin.yml against the connector schema exports (for example AppConnectorsSchema), the ConnectorsRayfinClient connectors config, and the runtime map. Flag mismatches, and fabric-semanticmodel or kusto connectors without a runtime entry.",
+      "why": "The connector key must be identical in rayfin.yml, the connector schema type, the client's connector configs, and — for semantic model, Eventhouse and other Category B connectors — the runtime map, or calls fail or return undecoded data.",
+      "fix": "Use one key everywhere. On Rayfin 2.x, register `connectorsService({ configs, runtime })` on `RayfinClient.create`, with each Category B runtime (such as `fabricSemanticModel()` or `eventhouse()`) in `runtime`; before 2.0, pass the runtime map as `ConnectorsRayfinClient`'s second constructor argument.",
+      "check": "Cross-check connector names in rayfin.yml against the connector schema exports (for example AppConnectorsSchema), the client's connector configs (connectorsService({ configs, runtime }) on Rayfin 2.x, often in a generated src/lib/connectors.ts, or the ConnectorsRayfinClient connectors option before 2.0), and the runtime map. Flag mismatched keys (on Rayfin 2.x, two keys that differ only by case throw AMBIGUOUS_CONNECTOR), and fabric-semanticmodel, eventhouse or kusto connectors without a runtime entry.",
       "docs": [
         { "title": "Keep connector keys identical", "url": "https://rayfin.ai/docs/connectors/client-setup#keep-connector-keys-identical" },
-        { "title": "Pass runtimes in the second argument", "url": "https://rayfin.ai/docs/connectors/client-setup#pass-category-b-runtimes-in-the-second-argument" }
+        { "title": "Register connectorsService", "url": "https://rayfin.ai/docs/connectors/client-setup#register-connectorsservice" }
       ]
     },
     {
@@ -1242,6 +1328,7 @@
       "engine": "quick",
       "severity": "note",
       "appliesWhen": ["storage"],
+      "rayfin": "<2.0.0",
       "title": "App uses experimental Rayfin Storage",
       "summary": "Experimental Storage is noted for availability",
       "why": "Before Rayfin 2.0, Storage is experimental: it isn't available in every Fabric region or tenant, and `@microsoft/rayfin-storage` may change substantially between releases. It's generally available since Rayfin 2.0.",
@@ -1282,11 +1369,13 @@
       "category": "platform",
       "engine": "quick",
       "severity": "high",
-      "title": "Import from a removed experimental path",
-      "summary": "Decorators come from `@microsoft/rayfin-core` and connector helpers from `@microsoft/rayfin-connectors`",
-      "why": "Since Rayfin 1.36, `@microsoft/rayfin-core/experimental` keeps only the storage `blob` helpers. Entity and field decorators, `RayfinPrimaryKey`, `Source`, and `AutoGenerated` were removed from it, so these imports break the build.",
-      "fix": "Import decorators and `RayfinPrimaryKey` from `@microsoft/rayfin-core`, and `Source` and `AutoGenerated` from `@microsoft/rayfin-connectors`.",
+      "title": "Import from a removed Rayfin entry point",
+      "summary": "Imports use each Rayfin package's root or another documented entry point",
+      "why": "Rayfin 2.0 removed `@microsoft/rayfin-core/experimental`, `/decorators`, `/analysis` and `/schema`, `@microsoft/rayfin-client/experimental`, and deep `dist/` imports into any Rayfin package, so these imports break the build. Rayfin 1.36 had already moved entity and field decorators, `RayfinPrimaryKey`, `Source`, and `AutoGenerated` out of `@microsoft/rayfin-core/experimental`.",
+      "fix": "Import from each package's root: decorators, `RayfinPrimaryKey`, storage declarations (`blob`, `StorageObject`, `ContentTypes` and the size helpers) and claims types from `@microsoft/rayfin-core`, and `Source` and `AutoGenerated` from `@microsoft/rayfin-connectors`.",
       "docs": [
+        { "title": "Removed or changed in 2.0", "url": "https://rayfin.ai/docs/reference/deprecations#removed-or-changed-in-20" },
+        { "title": "Package entry points", "url": "https://rayfin.ai/docs/reference/sdk#package-entry-points" },
         { "title": "Deprecated or removed in 1.36", "url": "https://rayfin.ai/docs/reference/deprecations#deprecated-or-removed-in-136" }
       ]
     },
@@ -1296,12 +1385,13 @@
       "engine": "quick",
       "severity": "low",
       "appliesWhen": ["connectors"],
+      "rayfin": "<2.0.0",
       "title": "Connectors client comes from the old experimental entry",
       "summary": "`ConnectorsRayfinClient` is imported from `@microsoft/rayfin-client`",
       "why": "Since Rayfin 1.36 the connectors client is exported from the stable `@microsoft/rayfin-client` entry. The `/experimental` path still works for compatibility but is deprecated.",
       "fix": "Write `import { ConnectorsRayfinClient } from '@microsoft/rayfin-client'`.",
       "docs": [
-        { "title": "Import the connector client", "url": "https://rayfin.ai/docs/connectors/client-setup#import-the-connector-client" }
+        { "title": "Deprecated or removed in 1.36", "url": "https://rayfin.ai/docs/reference/deprecations#deprecated-or-removed-in-136" }
       ]
     },
     {
@@ -1313,9 +1403,10 @@
       "title": "Function uses a removed token audience",
       "summary": "Functions use only the `Sql`, `Storage`, `Fabric`, `AzureAI`, and `ADO` audiences",
       "why": "Rayfin 1.36 removed the `CosmosDB`, `KeyVault`, `EventGrid`, `Kusto`, and `WorkIQ` audiences, so code that references them no longer compiles.",
-      "fix": "Use one of the five remaining audiences, or store a key with `rayfin secret set` and read it as `ctx.Secrets.<NAME>`.",
+      "fix": "Use one of the five built-in audiences; on Rayfin 2.x, declare your own API's audience instead (its application ID, or an `https://` or `api://` resource URI) and read its token from `ctx.Tokens`. For a key-based service, store the key with `rayfin secret set` and read it as `ctx.Secrets.<NAME>`.",
       "docs": [
-        { "title": "Five audiences only", "url": "https://rayfin.ai/docs/reference/known-limitations#five-audiences-only" }
+        { "title": "Five built-in audiences", "url": "https://rayfin.ai/docs/reference/known-limitations#five-built-in-audiences" },
+        { "title": "Call your own Entra-protected API", "url": "https://rayfin.ai/docs/functions/connections#call-your-own-entra-protected-api" }
       ]
     },
     {
@@ -1348,6 +1439,157 @@
       ]
     },
     {
+      "id": "platform/removed-client-api",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "rayfin": ">=2.0.0-0",
+      "title": "Client is built with an API Rayfin 2.0 removed",
+      "summary": "The client is created with `RayfinClient.create`",
+      "why": "Rayfin 2.0 composes the client with `RayfinClient.create`, an auth adapter and the services the app registers. `new RayfinClient()`, the package's default export, `ConnectorsRayfinClient`, `ExtendableRayfinClient`, `RayfinServerClient`, and the client options `useProxy`, `authStorage`, `persistSession`, `autoRefreshToken`, `multiTabSync`, `accessToken`, `getAccessToken`, `onRefreshNeeded` and `onAuthExhausted` are gone with no compatibility shims, so this code doesn't compile or run.",
+      "fix": "Create the client with `RayfinClient.create({ baseUrl, publishableKey, auth: browserSession(), services: { data: dataService<AppSchema>() } })`: session options go in `browserSession({ storage, persistSession, autoRefreshToken, multiTabSync })`, Node.js code passes `auth: suppliedToken({ accessToken })`, and `baseUrl: ''` replaces `useProxy`.",
+      "docs": [
+        { "title": "Migrate from 1.x", "url": "https://rayfin.ai/docs/reference/sdk/rayfin-client#migrate-from-1x" },
+        { "title": "Removed or changed in 2.0", "url": "https://rayfin.ai/docs/reference/deprecations#removed-or-changed-in-20" }
+      ]
+    },
+    {
+      "id": "platform/schema-type-import",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "rayfin": ">=2.0.0-0",
+      "title": "Schema types are imported from `@microsoft/rayfin-client`",
+      "summary": "Schema and connector types come from the packages that own them",
+      "why": "Since Rayfin 2.0, `@microsoft/rayfin-client` no longer re-exports `EntitySchema`, `TypedDataClients`, `FunctionsSchema` or the connector types, so these imports break the build.",
+      "fix": "Import `EntitySchema` and `TypedDataClients` from `@microsoft/rayfin-data`, `FunctionsSchema` from `@microsoft/rayfin-functions`, and connector types such as `ConnectorsSchema` and `ConnectorConfig` from `@microsoft/rayfin-connectors`.",
+      "docs": [
+        { "title": "Register services", "url": "https://rayfin.ai/docs/reference/sdk/rayfin-client#register-services" },
+        { "title": "Removed or changed in 2.0", "url": "https://rayfin.ai/docs/reference/deprecations#removed-or-changed-in-20" }
+      ]
+    },
+    {
+      "id": "platform/adapter-package-undeclared",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "rayfin": ">=2.0.0-0",
+      "title": "Rayfin package is imported but not declared",
+      "summary": "Every Rayfin package the app imports is declared in a package.json",
+      "why": "Since Rayfin 2.0, `@microsoft/rayfin-client` depends only on `@microsoft/rayfin-lib`, so it no longer installs auth, data, Functions, connector or Storage support for the app. An import of a package that no package.json declares resolves only while another package happens to bring it in, and the build breaks when that changes.",
+      "fix": "Add each imported `@microsoft/rayfin-*` package to the package.json of the package that imports it (the frontend's, the functions', or the root's) at the project's Rayfin version, such as `~2.1.0`, and run `npm install`.",
+      "docs": [
+        { "title": "Install the packages your client uses", "url": "https://rayfin.ai/docs/start/installation#install-the-packages-your-client-uses" }
+      ]
+    },
+    {
+      "id": "platform/service-not-registered",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "rayfin": ">=2.0.0-0",
+      "title": "App uses a client service it never registers",
+      "summary": "Every client service the app uses is registered on `RayfinClient.create`",
+      "why": "Since Rayfin 2.0, `client.data`, `client.functions`, `client.connectors` and `client.storage` exist only when the app registers their service in `RayfinClient.create`'s `services`, so code that uses one the app never registered fails at runtime.",
+      "fix": "Register the service in `services`: `data: dataService<AppSchema>()`, `functions: functionsService<AppFunctionsSchema>()`, `connectors: connectorsService({ configs, runtime })`, or `storage: storageService<AppStorageSchema>()`.",
+      "docs": [
+        { "title": "Register services", "url": "https://rayfin.ai/docs/reference/sdk/rayfin-client#register-services" }
+      ]
+    },
+    {
+      "id": "platform/storage-prefix-option",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["storage"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Storage call uses the removed `prefix` option",
+      "summary": "Storage calls pass complete object paths",
+      "why": "Since Rayfin 2.0, Storage operations take complete object paths, and `upload`, `download`, `list` and `delete` no longer have a `prefix` option, so these calls don't compile, or address the wrong objects.",
+      "fix": "Put the directory in the path instead, such as `upload('users/42/avatar.png', data)`; `list()` takes the directory path as its first argument.",
+      "docs": [
+        { "title": "Use object paths", "url": "https://rayfin.ai/docs/storage/files#use-object-paths" },
+        { "title": "Removed or changed in 2.0", "url": "https://rayfin.ai/docs/reference/deprecations#removed-or-changed-in-20" }
+      ]
+    },
+    {
+      "id": "platform/kusto-connector",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["connectors"],
+      "rayfin": ">=2.0.0-0",
+      "title": "App uses the Kusto connector Rayfin 2.0 replaced",
+      "summary": "KQL data comes through an Eventhouse connector",
+      "why": "Rayfin 2.0 renamed the Kusto connector Eventhouse, with no compatibility shim: `type: kusto`, `@microsoft/rayfin-connector-kusto` and `kusto()` no longer work. Eventhouse connectors run as the app (`auth.type: application`) and call queries saved in `additionalPayload` by `queryId` instead of sending raw KQL.",
+      "fix": "Migrate the connector: change `type: kusto` to `type: eventhouse` with `auth.type: application`, save the app's queries in `additionalPayload`, replace `@microsoft/rayfin-connector-kusto` with `@microsoft/rayfin-connector-eventhouse`, register `eventhouse()` as its runtime, and call the saved queries by `queryId`. Rayfin doesn't add new Eventhouse connectors yet, so migrate the one you have.",
+      "docs": [
+        { "title": "Migrate a 1.36 Kusto connector", "url": "https://rayfin.ai/docs/connectors/eventhouse#migrate-a-136-kusto-connector" },
+        { "title": "What changed from Kusto", "url": "https://rayfin.ai/docs/connectors/eventhouse#know-what-changed-from-kusto" }
+      ]
+    },
+    {
+      "id": "platform/functions-worker-version",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["functions"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Functions worker is older than Rayfin 2.0",
+      "summary": "The Functions worker can read the runtime metadata the Rayfin CLI writes",
+      "why": "The Rayfin 2.x CLI writes runtime metadata (schema 3.0) that `@microsoft/fabric-user-data-functions` workers before 2.0 can't read, so the CLI stops before it generates the functions' types or publishes them.",
+      "fix": "In the functions package, install the worker at the CLI's version, such as `npm install @microsoft/fabric-user-data-functions@2.1.0`, and keep it there.",
+      "docs": [
+        { "title": "Match the worker package to the CLI", "url": "https://rayfin.ai/docs/functions#match-the-worker-package-to-the-cli" }
+      ]
+    },
+    {
+      "id": "platform/functions-duplicate-name",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "high",
+      "appliesWhen": ["functions"],
+      "title": "Two functions are registered under the same name",
+      "summary": "Every function is registered under a name of its own",
+      "why": "Each name passed to `udf.func()` must be unique across the functions' source files, and an app can register only one `udf.authClaims()` provider. Since Rayfin 2.1, duplicates stop publishing and type generation, and names that differ only by case, such as `listUsers` and `ListUsers`, conflict as routes when the functions run on this computer.",
+      "fix": "Rename or remove the duplicate registrations so every function's name is unique, ignoring case, and keep a single `udf.authClaims()`.",
+      "docs": [
+        { "title": "Register handlers with udf.func", "url": "https://rayfin.ai/docs/functions/writing-functions#register-handlers-with-udffunc" }
+      ]
+    },
+    {
+      "id": "platform/dynamic-claims-local",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "note",
+      "appliesWhen": ["auth"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Dynamic claims don't run on this computer",
+      "summary": "Sign-in gives users the same claims on this computer as when published",
+      "why": "Fabricator runs the app on this computer with a local backend that doesn't run dynamic auth claims (`udf.authClaims`) yet. Users who sign in there don't get the claims the provider returns, so requests whose policies read those claims fail. Once the app is published, the claims work as declared.",
+      "fix": "Publish the app to try what depends on dynamic claims, and keep the policies that use them as they are.",
+      "docs": [
+        { "title": "Differences from Fabric (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/differences.md" },
+        { "title": "Dynamic auth claims", "url": "https://rayfin.ai/docs/auth/dynamic-claims" }
+      ]
+    },
+    {
+      "id": "platform/functions-sql-local",
+      "category": "platform",
+      "engine": "quick",
+      "severity": "note",
+      "appliesWhen": ["functions"],
+      "rayfin": ">=2.0.0-0",
+      "title": "Raw SQL in functions doesn't run on this computer",
+      "summary": "The app's functions work the same on this computer as when published",
+      "why": "Fabricator runs the app's functions on this computer, where `ctx.sql` (raw SQL against the app's database, an experimental Rayfin 2.0 feature) isn't available, so those calls fail until the app is published.",
+      "fix": "Use `ctx.getDataClient()` for entity reads and writes where it can do the job, so the function runs here too; keep `ctx.sql` for what needs raw SQL, and try those functions after you publish.",
+      "docs": [
+        { "title": "Raw SQL isn't available when running locally", "url": "https://rayfin.ai/docs/functions/raw-sql#raw-sql-access-is-not-available-when-running-locally" },
+        { "title": "Differences from Fabric (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/differences.md" }
+      ]
+    },
+    {
       "id": "platform/latest-guidance",
       "category": "platform",
       "engine": "ai",
@@ -1356,7 +1598,7 @@
       "summary": "The app follows the latest published Rayfin rules and known limitations",
       "why": "Rayfin's rules for coding agents, known limitations, and deprecations change between releases, and the app may rely on behavior that is no longer recommended.",
       "fix": "Follow the linked guidance for your installed Rayfin version.",
-      "check": "Fetch https://rayfin.ai/docs/reference/agent-rules.md, https://rayfin.ai/docs/reference/known-limitations.md and https://rayfin.ai/docs/reference/deprecations.md with web_fetch, and note each page's sdk_version. Report concrete violations in this app that no other listed rule covers, quoting the guidance and citing the page URL (with its #anchor) in docsUrl. If the pages can't be fetched, report this rule as skipped.",
+      "check": "Fetch https://rayfin.ai/docs/reference/agent-rules.md, https://rayfin.ai/docs/reference/known-limitations.md and https://rayfin.ai/docs/reference/deprecations.md with web_fetch, and note each page's sdk_version. Where the app's Rayfin release differs from a page's sdk_version, check the same topic in the version-matched guide in node_modules/@microsoft/rayfin-guide/assets/docs and follow it instead. Report concrete violations in this app that no other listed rule covers, quoting the guidance and citing the page URL (with its #anchor) in docsUrl. If the pages can't be fetched, report this rule as skipped.",
       "docs": [
         { "title": "Rules for coding agents", "url": "https://rayfin.ai/docs/reference/agent-rules" },
         { "title": "Known limitations", "url": "https://rayfin.ai/docs/reference/known-limitations" },
@@ -1386,8 +1628,8 @@
       "title": "Rayfin client is created repeatedly",
       "summary": "One `RayfinClient` is created and reused",
       "why": "Constructing a client inside components or per call repeats setup and can lose shared session state.",
-      "fix": "Create the client once in a module (such as `src/services/rayfinClient.ts`) and import it everywhere.",
-      "check": "Flag new RayfinClient(...) or new ConnectorsRayfinClient(...) inside React components, hook bodies without memoization, or functions called per request or per render.",
+      "fix": "Create the client once in a module (such as `src/lib/rayfin-client.ts`) and import it everywhere.",
+      "check": "Flag RayfinClient.create(...) (Rayfin 2.x), new RayfinClient(...) or new ConnectorsRayfinClient(...) (before 2.0) inside React components, hook bodies without memoization, or functions called per request or per render.",
       "docs": [
         { "title": "Set up the client", "url": "https://rayfin.ai/docs/data#set-up-the-client" }
       ]

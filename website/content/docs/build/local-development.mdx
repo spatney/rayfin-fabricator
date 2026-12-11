@@ -38,8 +38,10 @@ Each Fabricator window runs at most two apps at once: the one you have open and 
 
 A few things don't run on this computer:
 
-- **KQL database (Kusto) connectors.** Until the app is published, its calls to them fail in the preview.
-- **Rayfin releases older than the lines Fabricator runs**, such as 1.36.x and 2.0.x. An app on an older release can misbehave here. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
+- **Eventhouse (formerly KQL database or Kusto) and Fabric IQ connectors.** Until the app is published, its calls to them fail in the preview.
+- **Rayfin releases older than the lines Fabricator runs**, such as 1.36.x, 2.0.x and 2.1.x. An app on an older release can misbehave here. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
+
+Two Rayfin 2.x features don't run here either, and the preview doesn't switch to the published backend for them: users who sign in on this computer don't get an app's dynamic auth claims, so requests whose policies read them fail, and functions' raw SQL (`ctx.sql`) fails. The [Advisor](/docs/ship/advisor#checks-for-apps-that-run-on-this-computer) notes both. Try them once the app is published.
 
 An app on a newer Rayfin release runs on this computer anyway, and a note above the preview says "This app uses Rayfin `<version>`, which is newer than the Rayfin versions Fabricator runs on this computer, so some things might not work as expected." If a published app on a newer release can't start here, its preview uses the published app's backend instead. See [The preview says some things might not work](/docs/troubleshooting/preview#the-preview-says-some-things-might-not-work).
 

@@ -3,15 +3,19 @@ import type { QuickContext } from '../context'
 import type { QuickHit, QuickRuleImpl } from '../quick'
 import { say } from '../quick'
 import {
+  compareSemver,
   firstLine,
   importsOf,
   importsValues,
+  isPrerelease,
   jsonKeyLine,
   lineOf,
   matchAll,
   parseJsonc,
   resolveRelative,
+  semverCore,
   yamlKeyLine,
+  type SemverCore,
   type SourceFile
 } from '../source'
 import { code, onRayfin } from './util'
@@ -22,6 +26,24 @@ const TSCONFIG = /^(rayfin\/)?tsconfig[^/]*\.json$/
 const VITE_CONFIG = /^vite\.config\.(ts|mts|js|mjs|cjs)$/
 /** Local env files the CLI and frameworks read (root and `rayfin/`). */
 const ENV_FILE = /^(rayfin\/)?\.env(\.[^/]+)?$/
+const TEST_FILE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/i
+/** The SWC plugin's parser set to read decorators… */
+const SWC_DECORATORS = /\bdecorators\s*[:=]\s*true\b/
+/** …as TC39 Stage 3 ones. */
+const SWC_STAGE3 = /\bdecoratorVersion\s*[:=]\s*['"]2022-03['"]/
+const TYPESCRIPT = 'typescript'
+/** The TypeScript versions Rayfin 2.x compiles schemas with. */
+const SUPPORTED_TYPESCRIPT = '^5.7.2 || ^6.0.2'
+
+/** Whether Rayfin 2.x compiles schemas with this TypeScript (`^5.7.2 || ^6.0.2`, no prereleases). */
+function supportedTypeScript(version: string): boolean {
+  if (isPrerelease(version)) return false
+  const v = semverCore(version)
+  if (!v) return true
+  const within = (lo: SemverCore, hi: SemverCore) =>
+    compareSemver(v, lo) >= 0 && compareSemver(v, hi) < 0
+  return within([5, 7, 2], [6, 0, 0]) || within([6, 0, 2], [7, 0, 0])
+}
 
 function viteConfig(ctx: QuickContext): SourceFile | undefined {
   return ctx.sources((p) => VITE_CONFIG.test(relativeTo(p, ctx.layout.frontendRoot) ?? ''))[0]
@@ -86,6 +108,30 @@ function effectiveLib(ctx: QuickContext, path: string): { lib: string[] | undefi
   return null
 }
 
+/**
+ * A tsconfig's effective `compilerOptions[key]`, following `extends` within
+ * the project: `undefined` when no file sets it, `null` when that can't be
+ * told (it extends a file the snapshot doesn't have, such as a package's).
+ */
+function effectiveOption(ctx: QuickContext, path: string, key: string): unknown {
+  let current: string | undefined = path
+  for (let depth = 0; current && depth < 6; depth++) {
+    const src = ctx.file(current)
+    if (!src) return null
+    const json = parseJsonc(src.text) as Obj | null
+    if (!json) return null
+    const value = compilerOptions(json)?.[key]
+    if (value !== undefined) return value
+    const ext = json.extends
+    if (ext === undefined) return undefined
+    if (typeof ext !== 'string') return null
+    const resolved = resolveRelative(current, ext)
+    if (!resolved) return null
+    current = resolved.endsWith('.json') ? resolved : `${resolved}.json`
+  }
+  return null
+}
+
 export const configRules: QuickRuleImpl[] = [
   {
     id: 'config/missing-service-blocks',
@@ -111,6 +157,9 @@ export const configRules: QuickRuleImpl[] = [
       if (!ctx.yml || !ctx.enabled('data')) return []
       const dialect = ctx.service('data')?.dialect
       if (dialect === 'mssql') return []
+      // Since Rayfin 2.1, apps can use PostgreSQL, which Pro workspaces require.
+      const pro = onRayfin(ctx, [2, 1, 0])
+      if (pro && dialect === 'postgresql') return []
       return [
         {
           file: ctx.yml.path,
@@ -124,11 +173,15 @@ export const configRules: QuickRuleImpl[] = [
                   service: code('services.data'),
                   dialect: code('dialect')
                 })
-              : w.t('config/data-dialect.wrongDialect', {
-                  setting: code('services.data.dialect'),
-                  value: code(String(dialect)),
-                  mssql: code('mssql')
-                })
+              : w.t(
+                  pro ? 'config/data-dialect.wrongDialectPro' : 'config/data-dialect.wrongDialect',
+                  {
+                    setting: code('services.data.dialect'),
+                    value: code(String(dialect)),
+                    mssql: code('mssql'),
+                    postgresql: code('postgresql')
+                  }
+                )
           )
         }
       ]
@@ -192,6 +245,8 @@ export const configRules: QuickRuleImpl[] = [
     run: (ctx) => {
       const vite = viteConfig(ctx)
       if (!vite || !/plugin-react-swc/.test(vite.masked)) return []
+      // Stage 3 decorators turned on, as the Rayfin 2.x templates do, compile the entities.
+      if (SWC_DECORATORS.test(vite.masked) && SWC_STAGE3.test(vite.masked)) return []
       return runtimeEntityImports(ctx).map(({ from, ...where }) => ({
         ...where,
         ...say((w) =>
@@ -381,11 +436,22 @@ export const configRules: QuickRuleImpl[] = [
     id: 'config/stale-feature-flags',
     run: (ctx) => {
       const hits: QuickHit[] = []
-      // Functions and connectors need no flag since Rayfin 1.36, and storage since 2.0.
-      const unflagged = new Set(['functions', 'connectors', ...(onRayfin(ctx, [2, 0, 0]) ? ['storage'] : [])])
+      // Functions and connectors need no flag since Rayfin 1.36, and storage
+      // since 2.0, when `services.auth.dynamicClaims` replaced any dynamic claims flag.
+      const v2 = onRayfin(ctx, [2, 0, 0])
+      const unflagged = new Set([
+        'functions',
+        'connectors',
+        ...(v2 ? ['storage', 'dynamicclaims'] : [])
+      ])
       const files = ctx.sources(
         (p) =>
-          ENV_FILE.test(p) || p === 'package.json' || p.startsWith('.github/workflows/') || p.startsWith('scripts/')
+          (ENV_FILE.test(p) ||
+            p === 'package.json' ||
+            p.startsWith('.github/workflows/') ||
+            p.startsWith('scripts/')) &&
+          // Tests set flags to exercise how they're read, as the Rayfin templates' own do.
+          !TEST_FILE.test(p)
       )
       for (const src of files) {
         for (const m of matchAll(/RAYFIN_FEATURE_FLAGS\s*[=:]\s*["']?([A-Za-z0-9_,\- ]+)/, src.masked)) {
@@ -433,6 +499,65 @@ export const configRules: QuickRuleImpl[] = [
               key: code('connectors:'),
               names: w.join(names.map(code)),
               entry: code('- name:')
+            })
+          )
+        }
+      ]
+    }
+  },
+  {
+    id: 'config/typescript-version',
+    run: (ctx) => {
+      const ts = ctx.packages.find((p) => p.name === TYPESCRIPT)
+      if (!ts?.installed) return ts?.declared ? 'skipped' : 'na'
+      if (supportedTypeScript(ts.installed)) return []
+      const version = ts.installed
+      // The manifest that declares it: the data package's, else the root's.
+      const manifest = [
+        ctx.layout.dataRoot ? `${ctx.layout.dataRoot}/package.json` : '',
+        'package.json'
+      ].find((p) => p && jsonKeyLine(ctx.file(p)?.text ?? '', TYPESCRIPT) !== undefined)
+      return [
+        {
+          file: manifest,
+          line: manifest ? jsonKeyLine(ctx.file(manifest)?.text ?? '', TYPESCRIPT) : undefined,
+          label: `typescript ${version}`,
+          ...say((w) =>
+            w.t('config/typescript-version.hit', { version, range: code(SUPPORTED_TYPESCRIPT) })
+          )
+        }
+      ]
+    }
+  },
+  {
+    id: 'config/schema-module-scope',
+    run: (ctx) => {
+      // A data package, as in the Universal App, is its own ES module package.
+      if (ctx.layout.dataRoot) return 'na'
+      const tsconfig = 'rayfin/tsconfig.json'
+      if (!ctx.file(tsconfig)) return []
+      const nodeNext = ['module', 'moduleResolution'].some((key) => {
+        const value = effectiveOption(ctx, tsconfig, key)
+        return typeof value === 'string' && /^node(16|next)$/i.test(value)
+      })
+      if (!nodeNext) return []
+      // The package.json nearest the entities decides how they compile.
+      const manifest = ['rayfin/data/package.json', 'rayfin/package.json', 'package.json'].find(
+        (p) => Boolean(ctx.file(p))
+      )
+      if (!manifest) return []
+      const text = ctx.file(manifest)?.text ?? ''
+      if ((parseJsonc(text) as Obj | null)?.type === 'module') return []
+      return [
+        {
+          file: manifest,
+          line: jsonKeyLine(text, 'type') ?? 1,
+          label: manifest,
+          ...say((w) =>
+            w.t('config/schema-module-scope.hit', {
+              tsconfig: code(tsconfig),
+              manifest: code(manifest),
+              type: code('"type": "module"')
             })
           )
         }

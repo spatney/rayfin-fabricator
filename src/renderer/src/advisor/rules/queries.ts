@@ -3,7 +3,21 @@ import { say } from '../quick'
 import { lineOf, matchAll, methodCalls, statementAround, stringLiterals } from '../source'
 import { code, regexHits } from './util'
 
-const DOT_PATH = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/
+/** A relationship path: `'notebook.name'`, or with Rayfin 2.0's to-many marker, `'notes[].title'`. */
+const DOT_PATH = /^[A-Za-z_$][\w$]*(\[\])?(\.[A-Za-z_$][\w$]*(\[\])?)+$/
+/** The client's data API and the entity a query chain starts from (`client.data.Notebook`). */
+const DATA_ENTITY = /\.data\.([A-Za-z_$][\w$]*)/g
+/** Where a new statement starts, in code written with or without semicolons. */
+const NEW_STATEMENT = /;|\n\s*(?:const|let|var|function|return|export|import)\b/
+
+/** The entity the query chain holding a call at `index` starts from (`client.data.Notebook…`). */
+function queriedEntity(src: string, index: number): string | undefined {
+  const before = src.slice(Math.max(0, index - 600), index)
+  let found: RegExpExecArray | undefined
+  for (const m of matchAll(DATA_ENTITY, before)) found = m
+  if (!found || NEW_STATEMENT.test(before.slice(found.index + found[0].length))) return undefined
+  return found[1]
+}
 
 export const queryRules: QuickRuleImpl[] = [
   {
@@ -94,6 +108,49 @@ export const queryRules: QuickRuleImpl[] = [
                 w.t('queries/select-nested-path.hit', {
                   file: code(src.path),
                   path: code(`'${lit.value}'`)
+                })
+              )
+            })
+          }
+        }
+      }
+      return hits
+    }
+  },
+  {
+    id: 'queries/to-many-select-marker',
+    run: (ctx) => {
+      // Each entity's `@many` relationships, by the names the client reaches the entity by.
+      const toMany = new Map<string, Set<string>>()
+      for (const e of ctx.model.entities) {
+        const many = new Set(e.fields.filter((f) => f.relationKind === 'many').map((f) => f.name))
+        if (many.size === 0) continue
+        toMany.set(e.name, many)
+        if (e.customName) toMany.set(e.customName, many)
+      }
+      if (toMany.size === 0) return []
+      const hits: QuickHit[] = []
+      for (const src of ctx.frontend) {
+        for (const call of methodCalls(src.masked, 'select')) {
+          const entity = queriedEntity(src.masked, call.index)
+          const many = entity ? toMany.get(entity) : undefined
+          if (!many) continue
+          for (const lit of stringLiterals(call.args)) {
+            if (!DOT_PATH.test(lit.value)) continue
+            const [first, ...rest] = lit.value.split('.')
+            if (!many.has(first)) continue
+            const fixed = [`${first}[]`, ...rest].join('.')
+            const line = lineOf(src, call.argsStart + lit.index)
+            hits.push({
+              file: src.path,
+              line,
+              label: `${src.path}:${line}`,
+              ...say((w) =>
+                w.t('queries/to-many-select-marker.hit', {
+                  file: code(src.path),
+                  path: code(`'${lit.value}'`),
+                  relation: code(first),
+                  fixed: code(`'${fixed}'`)
                 })
               )
             })

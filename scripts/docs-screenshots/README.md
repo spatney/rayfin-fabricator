@@ -209,7 +209,7 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `design` | live, of Design mode, which Point & Edit (then called Touch Up) replaced: no longer in the app, kept for the intro video | `720,40,720,860` |
 | `touch-up`, `touch-up-chips` | harness, both from the `touch-up` capture | `601,0,809,805` and `0,700,600,200` |
 | `touch-up-draw` | harness | none |
-| `advisor-finding` | live | `99,191,857,534` |
+| `advisor-finding` | live | `99,191,857,554` |
 | `settings` | harness | `410,40,620,820` |
 | `settings-experiments` | harness, taller window (picked by the script) | `410,40,620,920` |
 | `training-data` | harness, taller window (picked by the script) | `410,40,620,920` |

@@ -7,16 +7,23 @@ import { compareSemver, lineOf, matchAll, semverCore, type SemverCore, type Sour
 export const CODE_FILE = /\.(tsx?|jsx?|mts|cts|mjs|cjs)$/i
 
 /**
- * False when the project's installed Rayfin (core, else CLI) predates `min`, so
- * checks for what that release changed don't flag code that's correct for an
- * older one. Unknown versions count as current.
+ * False when the app's Rayfin release ({@link QuickContext.rayfin}) predates
+ * `min`, so checks for what that release changed don't flag code that's correct
+ * for an older one. Unknown versions count as current.
  */
 export function onRayfin(ctx: QuickContext, min: SemverCore): boolean {
-  const installed =
-    ctx.packages.find((p) => p.name === '@microsoft/rayfin-core')?.installed ??
-    ctx.packages.find((p) => p.name === '@microsoft/rayfin-cli')?.installed
-  const core = semverCore(installed)
+  const core = semverCore(ctx.rayfin)
   return !core || compareSemver(core, min) >= 0
+}
+
+/**
+ * rayfin.yml declares `services.auth.dynamicClaims` (Rayfin 2.0's switch for
+ * claims a `udf.authClaims` provider returns) and doesn't turn them off.
+ */
+export function dynamicClaimsDeclared(ctx: QuickContext): boolean {
+  const claims = ctx.service('auth')?.dynamicClaims
+  if (claims === undefined || claims === null || claims === false) return false
+  return !(typeof claims === 'object' && (claims as Record<string, unknown>).enabled === false)
 }
 
 /** `access`, `owner`, … as inline code for messages. */

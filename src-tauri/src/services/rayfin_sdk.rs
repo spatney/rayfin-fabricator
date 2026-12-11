@@ -3,11 +3,11 @@
 //!
 //! Every project, team apps included, runs on the bundled rayfin-local backend,
 //! which runs the lines of Rayfin SDK releases in `sdk.supported` of the repo's
-//! `rayfin-local.json`, such as 1.36.x and 2.0.x. A new project scaffolds with
+//! `rayfin-local.json`, such as 1.36.x, 2.0.x and 2.1.x. A new project scaffolds with
 //! the newest stable release of one of them, `sdk.newProjects`, unless New
 //! project picks an older one (for npm registries that don't have the newest
 //! Rayfin packages yet), and pins its `@microsoft/rayfin-*` packages to that
-//! minor (`~2.0.0`): the templates' caret ranges would otherwise pull a newer
+//! minor (`~2.1.0`): the templates' caret ranges would otherwise pull a newer
 //! minor. Updates go to the newest release rayfin-local runs that isn't newer
 //! than Rayfin's latest, and a newer one is offered too, with a warning (see
 //! [`update_targets`]).

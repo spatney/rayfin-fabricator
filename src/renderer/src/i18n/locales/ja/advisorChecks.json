@@ -153,6 +153,9 @@
   "queries/select-nested-path": {
     "hit": "{{file}} は {{path}} を選択していますが、このパスはリレーションシップを 2 階層以上たどっています。"
   },
+  "queries/to-many-select-marker": {
+    "hit": "{{file}} は一対多のリレーションシップ {{relation}} を通じて {{path}} を選択しています。{{fixed}} と記述してください。"
+  },
   "queries/aggregate-with-row-methods": {
     "hit": "{{file}} は 1 つのクエリで {{aggregate}} と {{rowMethod}} を組み合わせています。"
   },
@@ -168,7 +171,8 @@
   },
   "config/data-dialect": {
     "noDialect": "{{service}} は有効になっていますが、{{dialect}} が設定されていません。",
-    "wrongDialect": "{{setting}} が {{value}} になっています。Fabric アプリでサポートされているのは {{mssql}} だけです。"
+    "wrongDialect": "{{setting}} が {{value}} になっています。Fabric アプリでサポートされているのは {{mssql}} だけです。",
+    "wrongDialectPro": "{{setting}} が {{value}} になっています。Fabric アプリでは {{mssql}} を使い、Pro ワークスペースに公開する場合は {{postgresql}} を使います。"
   },
   "config/experimental-decorators": {
     "hit": "{{file}} で {{option}} が設定されています。"
@@ -178,7 +182,7 @@
     "noLib": "{{file}} で {{lib}} が設定されていないため、{{decorators}} が含まれていません。"
   },
   "config/swc-with-runtime-entities": {
-    "hit": "{{file}} は {{module}} を値としてインポートしているため、デコレーター付きのエンティティ クラスがブラウザー向けのビルドにバンドルされます。このプロジェクトは {{plugin}} でビルドしていますが、これらのデコレーターを解析できません。"
+    "hit": "{{file}} は {{module}} を値としてインポートしているため、デコレーター付きのエンティティ クラスがブラウザー向けのビルドにバンドルされます。このプロジェクトは Stage 3 デコレーターを有効にせずに {{plugin}} でビルドしているため、これらのデコレーターを解析できません。"
   },
   "config/vite-target": {
     "hit": "{{file}} のターゲットが ES2022 以降になっていませんが、バンドルにはエンティティ クラスが含まれています (例: {{example}})。"
@@ -207,6 +211,12 @@
   },
   "config/connectors-list-shape": {
     "hit": "rayfin.yml の {{key}} は、{{entry}} エントリのリストではなく、コネクタ名をキーとするマップ ({{names}}) になっています。"
+  },
+  "config/typescript-version": {
+    "hit": "スキーマは TypeScript {{version}} でコンパイルされていますが、これは {{range}} の範囲外です。"
+  },
+  "config/schema-module-scope": {
+    "hit": "{{tsconfig}} は NodeNext のモジュール設定でエンティティをコンパイルしていますが、{{manifest}} で {{type}} が設定されていないため、エンティティは CommonJS としてコンパイルされます。"
   },
   "platform/cli-outdated": {
     "hit": "Rayfin CLI は {{installed}} です。最新のリリースは {{latest}} です。"
@@ -239,7 +249,8 @@
     "hit": "{{file}} は {{name}} を {{package}} ではなく {{experimental}} からインポートしています。"
   },
   "platform/removed-experimental-import": {
-    "hit_other": "{{file}} は {{names}} を {{module}} からインポートしていますが、このモジュールからはもうエクスポートされていません。現在は {{homes}} にあります。"
+    "hit_other": "{{file}} は {{names}} を {{module}} からインポートしていますが、このモジュールからはもうエクスポートされていません。現在は {{homes}} にあります。",
+    "removed": "{{file}} は {{module}} からインポートしていますが、これは Rayfin 2.0 で削除されました。代わりに {{homes}} からインポートしてください。"
   },
   "platform/connector-app-auth": {
     "hit": "{{type}} コネクタ {{connector}} は {{setting}} を使用していますが、この種類のコネクタでは許可されていません。"
@@ -277,6 +288,42 @@
   },
   "platform/ai-files-missing": {
     "hit": "{{file}} がインストールされていないため、コーディング エージェントはバージョンに合った Rayfin のガイダンスを得られません。"
+  },
+  "platform/removed-client-api": {
+    "construct": "{{file}} は {{call}} でクライアントを作成していますが、これは Rayfin 2.0 で削除されました。",
+    "removedClass": "{{file}} は {{name}} を使用していますが、これは Rayfin 2.0 で削除されました。",
+    "defaultImport": "{{file}} は {{package}} の既定のエクスポートをインポートしていますが、これは Rayfin 2.0 で削除されました。",
+    "options_other": "{{file}} は、Rayfin 2.0 で削除されたオプション {{options}} を {{create}} に渡しています。"
+  },
+  "platform/schema-type-import": {
+    "hit_other": "{{file}} は {{names}} を {{client}} からインポートしていますが、このパッケージからはもうエクスポートされていません。現在は {{homes}} にあります。"
+  },
+  "platform/adapter-package-undeclared": {
+    "hit": "{{file}} は {{package}} をインポートしていますが、どの package.json でも宣言されていません。"
+  },
+  "platform/service-not-registered": {
+    "hit": "{{file}} は {{service}} を使用していますが、どの {{create}} でも {{services}} に登録されていません。"
+  },
+  "platform/storage-prefix-option": {
+    "hit": "{{file}} は削除された {{option}} オプションを {{method}} に渡しています。"
+  },
+  "platform/kusto-connector": {
+    "type": "コネクタ {{connector}} は {{type}} を使用していますが、これは Rayfin 2.0 で {{eventhouse}} に名前が変わりました。",
+    "package": "{{file}} は {{package}} を宣言していますが、これは Rayfin 2.0 で {{replacement}} に置き換えられました。"
+  },
+  "platform/functions-worker-version": {
+    "hit": "{{package}} は {{version}} ですが、このバージョンでは Rayfin {{cli}} の CLI が書き込むランタイム メタデータを読み取れません。"
+  },
+  "platform/functions-duplicate-name": {
+    "duplicate": "{{file}} は {{name}} を再度登録しています。最初の登録は {{first}} にあります。",
+    "case": "{{file}} は {{name}} を登録していますが、これは {{first}} で登録されている {{other}} と大文字と小文字だけが異なります。",
+    "authClaims": "{{file}} は別の {{call}} プロバイダーを登録しています。最初のプロバイダーは {{first}} にあります。"
+  },
+  "platform/dynamic-claims-local": {
+    "hit": "rayfin.yml で {{setting}} が宣言されていますが、ローカル バックエンドはまだ動的クレームを実行しないため、このコンピューターでサインインしたユーザーにはクレームが付与されません。"
+  },
+  "platform/functions-sql-local": {
+    "hit": "{{file}} は {{call}} で生の SQL を実行していますが、これはこのコンピューターでは使用できません。"
   },
   "performance/oversized-page": {
     "hit": "{{file}} は {{rows}} 行のページを要求しています。"

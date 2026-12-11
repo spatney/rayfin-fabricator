@@ -4231,6 +4231,9 @@ pub struct AdvisorFacts {
   pub services: Vec<String>,
   #[serde(default)]
   pub conditions: Vec<String>,
+  /// The app's Rayfin release, which picks the rules for its version.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub rayfin: Option<String>,
   #[serde(default)]
   pub entities: Vec<AdvisorFactEntity>,
   #[serde(default)]
@@ -4318,7 +4321,9 @@ pub struct AdvisorProjectFile {
   pub ignored: Option<bool>,
 }
 
-/// An installed or declared `@microsoft/rayfin-*` package.
+/// An installed or declared `@microsoft/rayfin-*` package, or a tool the
+/// quick checks compare with the app's Rayfin release: the TypeScript that
+/// compiles its schema and the Functions worker.
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AdvisorPackage {

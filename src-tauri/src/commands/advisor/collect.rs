@@ -240,6 +240,47 @@ fn rayfin_packages(root: &Path) -> Vec<AdvisorPackage> {
   by_name.into_values().collect()
 }
 
+/// Tools some quick checks compare with the app's Rayfin release, and the
+/// folder each is resolved from: the TypeScript that compiles the schema, and
+/// the Functions worker, which must read the runtime metadata the CLI writes.
+fn tool_packages(root: &Path, layout: &ProjectLayout) -> Vec<AdvisorPackage> {
+  [("typescript", layout.data_dir.as_str()), ("@microsoft/fabric-user-data-functions", layout.functions_root.as_str())]
+    .into_iter()
+    .filter_map(|(name, from)| tool_package(root, from, name))
+    .collect()
+}
+
+/// A package as npm resolves it for the project-relative folder `from`: the
+/// version installed in the nearest `node_modules` from there up to the root,
+/// and the range the nearest package.json that declares it gives.
+fn tool_package(root: &Path, from: &str, name: &str) -> Option<AdvisorPackage> {
+  let mut package = AdvisorPackage { name: name.to_string(), ..Default::default() };
+  let mut dir = from.trim_matches('/');
+  loop {
+    let base = dir.split('/').filter(|s| !s.is_empty()).fold(root.to_path_buf(), |path, part| path.join(part));
+    if package.installed.is_none() {
+      let manifest = name.split('/').fold(base.join("node_modules"), |path, part| path.join(part)).join("package.json");
+      package.installed = read_package_json(&manifest).and_then(|p| p.version);
+    }
+    if package.declared.is_none() {
+      if let Some(pkg) = read_package_json(&base.join("package.json")) {
+        if let Some(spec) = pkg.dependencies.get(name) {
+          package.declared = Some(spec.clone());
+          package.dev = Some(false);
+        } else if let Some(spec) = pkg.dev_dependencies.get(name) {
+          package.declared = Some(spec.clone());
+          package.dev = Some(true);
+        }
+      }
+    }
+    if dir.is_empty() {
+      break;
+    }
+    dir = dir.rfind('/').map_or("", |i| &dir[..i]);
+  }
+  (package.installed.is_some() || package.declared.is_some()).then_some(package)
+}
+
 /// Build the quick-check snapshot for the project at `root`. The bundled local
 /// backend runs every app, so the snapshot carries the Rayfin releases it runs
 /// and the local-only checks apply.
@@ -285,7 +326,7 @@ fn collect_blocking(root: &Path, ignores: &Ignores, is_git_repo: bool) -> Adviso
     contents,
     truncated: truncated.then_some(true),
     is_git_repo,
-    packages: rayfin_packages(root),
+    packages: rayfin_packages(root).into_iter().chain(tool_packages(root, &layout)).collect(),
     local_sdk_range: None,
   }
 }
@@ -373,6 +414,33 @@ mod tests {
     ] {
       assert!(!wants_contents(path, &layout), "{path} should not be collected");
     }
+  }
+
+  #[test]
+  fn collect_reads_the_schemas_typescript_and_the_functions_worker_where_npm_resolves_them() {
+    let dir = std::env::temp_dir().join(format!("advisor-tools-{}", uuid::Uuid::new_v4()));
+    let write = |rel: &str, body: &str| {
+      let p = dir.join(rel);
+      std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+      std::fs::write(p, body).unwrap();
+    };
+    write("rayfin/rayfin.yml", "services:\n  data:\n    path: packages/data\n  functions:\n    path: packages/functions\n");
+    write("package.json", r#"{"devDependencies":{"typescript":"~5.9.3"}}"#);
+    write("node_modules/typescript/package.json", r#"{"version":"6.0.3"}"#);
+    write("packages/data/package.json", r#"{"devDependencies":{"typescript":"~6.0.2"}}"#);
+    write("packages/functions/package.json", r#"{"dependencies":{"@microsoft/fabric-user-data-functions":"1.36.2"}}"#);
+    write("packages/functions/node_modules/@microsoft/fabric-user-data-functions/package.json", r#"{"version":"1.36.2"}"#);
+
+    let snap = collect_blocking(&dir, &Ignores::default(), false);
+    let pkg = |name: &str| snap.packages.iter().find(|p| p.name == name).cloned();
+    let ts = pkg("typescript").expect("the schema's TypeScript is reported");
+    assert_eq!(ts.installed.as_deref(), Some("6.0.3"), "hoisted to the root");
+    assert_eq!(ts.declared.as_deref(), Some("~6.0.2"), "the data package's own range wins over the root's");
+    assert_eq!(ts.dev, Some(true));
+    let worker = pkg("@microsoft/fabric-user-data-functions").expect("the functions' worker is reported");
+    assert_eq!((worker.installed.as_deref(), worker.declared.as_deref()), (Some("1.36.2"), Some("1.36.2")));
+    assert_eq!(worker.dev, Some(false));
+    let _ = std::fs::remove_dir_all(&dir);
   }
 
   #[test]

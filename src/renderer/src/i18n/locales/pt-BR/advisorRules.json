@@ -80,9 +80,9 @@
     },
     "policy/unsupported-claim": {
       "title": "A política usa uma declaração (claim) sem suporte",
-      "summary": "As políticas só comparam `claims.sub`, `claims.email` ou `claims.role`",
-      "why": "A DSL de políticas só dá suporte a `sub`, `email` e `role`. Outras declarações (de locatário, de organização ou personalizadas) não compilam ou nunca correspondem.",
-      "fix": "Armazene o valor na linha (por exemplo, `organization_id`) e restrinja o acesso com `claims.sub` mais uma verificação de associação no código do aplicativo."
+      "summary": "As políticas só comparam `claims.sub`, `claims.email`, `claims.role` ou as declarações (claims) dinâmicas do aplicativo",
+      "why": "A DSL de políticas só dá suporte a `sub`, `email` e `role` e, desde o Rayfin 2.0, às declarações (claims) que o provedor de declarações dinâmicas do aplicativo (`udf.authClaims`) retorna quando o rayfin.yml declara `services.auth.dynamicClaims`. Outras declarações (de locatário, de organização ou personalizadas) não compilam ou nunca correspondem.",
+      "fix": "Armazene o valor na linha (por exemplo, `organization_id`) e restrinja o acesso com `claims.sub` mais uma verificação de associação no código do aplicativo. No Rayfin 2.x, você pode, em vez disso, declarar `services.auth.dynamicClaims` e retornar a declaração (claim) de um provedor `udf.authClaims`."
     },
     "policy/blob-without-permission": {
       "title": "A pasta de armazenamento não tem decorador de permissão",
@@ -291,8 +291,14 @@
     "queries/select-nested-path": {
       "title": "A seleção vai além de um nível de relação",
       "summary": "As seleções usam no máximo um nível de relação",
-      "why": "`.select()` dá suporte a um nível de caminho com pontos de relação (`'notebook.name'`), não a dois (`'notebook.owner.email'`).",
+      "why": "`.select()` dá suporte a um nível de caminho com pontos de relação (`'notebook.name'` ou, para uma relação um para muitos no Rayfin 2.x, `'notes[].title'`), não a dois (`'notebook.owner.email'`).",
       "fix": "Execute uma segunda consulta para os dados mais profundos ou adicione uma relação direta na entidade que precisa deles."
+    },
+    "queries/to-many-select-marker": {
+      "title": "A seleção por uma relação um para muitos está sem o marcador `[]`",
+      "summary": "As seleções por uma relação `@many` usam o marcador `[]`",
+      "why": "Desde o Rayfin 2.0, um caminho que passa por uma relação `@many` precisa do marcador `[]`, como em `'notes[].title'`. O cliente verifica os caminhos antes de enviar a solicitação, então uma consulta que seleciona `'notes.title'` falha.",
+      "fix": "Adicione `[]` depois do nome da relação, como em `.select(['id', 'notes[].title'])`. Os caminhos que passam por uma relação `@one`, como `'notebook.name'`, continuam como estão."
     },
     "queries/aggregate-with-row-methods": {
       "title": "A agregação está combinada com a seleção de linhas",
@@ -321,8 +327,20 @@
     "queries/mutation-shape": {
       "title": "A mutação não segue o formato documentado",
       "summary": "As mutações definem as relações da forma documentada",
-      "why": "Definir diretamente uma coluna de chave estrangeira (`notebook_id`) em `create` / `update` não é a forma de gravar relações, e atribuir matrizes a campos `@many` não tem efeito.",
-      "fix": "Passe o objeto relacionado — `notebook: { id: notebookId }` — e altere um lado `@many` atualizando o `@one` de cada filho."
+      "why": "Atribuir matrizes a campos `@many` não tem efeito, e definir uma relação ao mesmo tempo como objeto e pela chave estrangeira dela (`notebook_id`) envia valores conflitantes. Antes do Rayfin 2.0, definir diretamente uma coluna de chave estrangeira em `create` / `update` também não era a forma de gravar relações.",
+      "fix": "Passe o objeto relacionado — `notebook: { id: notebookId }` — ou, no Rayfin 2.x, a chave estrangeira declarada (`notebook_id`), mas não os dois; e altere um lado `@many` atualizando o `@one` de cada filho."
+    },
+    "queries/unselected-fields": {
+      "title": "O código lê campos que a consulta não selecionou",
+      "summary": "O código só lê os campos que as consultas dele selecionam",
+      "why": "Desde o Rayfin 2.0, os resultados contêm apenas os campos que você seleciona, e `findById`, `findMany` e `findFirst` sem `.select()` retornam só a chave primária. Ler outro campo resulta em `undefined`, então o aplicativo mostra valores vazios ou toma decisões erradas. O verificador de tipos detecta isso, a menos que o resultado passe por uma conversão de tipo (cast), seja tipado como `any` ou seja lido em JavaScript.",
+      "fix": "Selecione todos os campos que o código lê, como em `client.data.Todo.select(['id', 'title', 'done']).where({ id: { eq: id } }).findFirst()`, e mantenha o tipo inferido do resultado em vez de convertê-lo."
+    },
+    "queries/date-boolean-values": {
+      "title": "Datas ou booleanos vindos de consultas são usados sem conversão",
+      "summary": "As datas e os booleanos lidos de consultas são convertidos antes do uso",
+      "why": "Desde o Rayfin 2.0, o cliente não converte mais cadeias de caracteres que parecem datas ou booleanos em objetos `Date` e booleanos: um campo `@date()` selecionado tem o tipo `Date | string`, e um campo `@boolean()`, o tipo `boolean | 'true' | 'false'`. Chamar um método de `Date` em uma cadeia de caracteres gera uma exceção, e a cadeia `'false'` é avaliada como verdadeira, então um sinalizador desativado pode ser lido como ativado.",
+      "fix": "Converta os valores onde você os lê: `value instanceof Date ? value : new Date(value)` para datas e `value === true || value === 'true'` para booleanos — por exemplo, em duas pequenas funções auxiliares."
     },
     "config/missing-service-blocks": {
       "title": "O rayfin.yml não declara autenticação e dados",
@@ -331,10 +349,10 @@
       "fix": "Adicione os dois blocos — por exemplo, `data: { enabled: false }` quando o aplicativo não armazena dados."
     },
     "config/data-dialect": {
-      "title": "O serviço de dados precisa de `dialect: mssql`",
-      "summary": "O serviço de dados declara `dialect: mssql`",
-      "why": "Com `services.data.enabled: true`, `dialect` é obrigatório e os aplicativos do Fabric só dão suporte a `mssql` — caso contrário, a publicação falha com “Dialect is required when Data module is enabled”.",
-      "fix": "Defina `dialect: mssql` em `services.data`."
+      "title": "O serviço de dados precisa de um `dialect` com suporte",
+      "summary": "O serviço de dados declara `dialect: mssql` ou, no Rayfin 2.1 ou posterior, `postgresql`",
+      "why": "Com `services.data.enabled: true`, `dialect` é obrigatório; caso contrário, a publicação falha com “Dialect is required when Data module is enabled”. Os aplicativos do Fabric são publicados com `mssql`; desde o Rayfin 2.1, os aplicativos também podem usar `postgresql`, que os workspaces Pro exigem.",
+      "fix": "Defina `dialect: mssql` em `services.data` ou, no Rayfin 2.1 ou posterior, `dialect: postgresql` para um aplicativo que você publica em um workspace Pro."
     },
     "config/experimental-decorators": {
       "title": "Os decoradores legados estão habilitados no tsconfig",
@@ -350,9 +368,9 @@
     },
     "config/swc-with-runtime-entities": {
       "title": "O plug-in de build não consegue compilar as classes de entidade que o aplicativo importa",
-      "summary": "O código do front-end que importa classes de entidade é compilado com um plug-in que dá suporte a decoradores",
-      "why": "`@vitejs/plugin-react-swc` não consegue analisar decoradores padrão. Importar classes de entidade como valores (e não com `import type`) as coloca no build do navegador, que então falha com “Expression expected”.",
-      "fix": "Importe as entidades com `import type` ou mude para `@vitejs/plugin-react`."
+      "summary": "O build do código do front-end que importa classes de entidade usa um plug-in que compila os decoradores delas",
+      "why": "`@vitejs/plugin-react-swc` não consegue analisar decoradores padrão, a menos que eles estejam ativados. Importar classes de entidade como valores (e não com `import type`) as coloca no build do navegador, que então falha com “Expression expected”.",
+      "fix": "Ative os decoradores Stage 3 no plug-in do SWC, como fazem os modelos do Rayfin 2.x: em `vite.config.ts`, passe para `react()` um `useAtYourOwnRisk_mutateSwcOptions` que defina `jsc.parser.decorators = true` e `jsc.transform.decoratorVersion = '2022-03'`. Ou importe as entidades com `import type`, ou mude para `@vitejs/plugin-react`."
     },
     "config/vite-target": {
       "title": "O destino do Vite é antigo demais para as classes de entidade que ele empacota",
@@ -399,8 +417,20 @@
     "config/stale-feature-flags": {
       "title": "Um sinalizador de recurso ativa uma funcionalidade que não precisa mais dele",
       "summary": "`RAYFIN_FEATURE_FLAGS` lista apenas funcionalidades que ainda precisam de um sinalizador",
-      "why": "O Functions e os conectores estão em disponibilidade geral desde o Rayfin 1.36, e o Storage desde o Rayfin 2.0, então `functions` e `connectors` em `RAYFIN_FEATURE_FLAGS` não têm efeito, e `storage` também não, em um aplicativo no Rayfin 2.0 ou posterior.",
-      "fix": "Remova-os de `RAYFIN_FEATURE_FLAGS` e, se não sobrar nada, remova a própria variável."
+      "why": "O Functions e os conectores estão em disponibilidade geral desde o Rayfin 1.36, e o Storage desde o Rayfin 2.0, então `functions` e `connectors` em `RAYFIN_FEATURE_FLAGS` não têm efeito, e `storage` também não, em um aplicativo no Rayfin 2.0 ou posterior. As declarações (claims) de autenticação dinâmicas também não usam sinalizador: desde o Rayfin 2.0, declarar `services.auth.dynamicClaims` no rayfin.yml as ativa, e a CLI para quando os sinalizadores listam `dynamicclaims` sem essa declaração.",
+      "fix": "Remova-os de `RAYFIN_FEATURE_FLAGS` e, se não sobrar nada, remova a própria variável. Para declarações (claims) dinâmicas, declare `services.auth.dynamicClaims` no rayfin.yml em vez disso."
+    },
+    "config/typescript-version": {
+      "title": "O esquema é compilado com uma versão do TypeScript sem suporte no Rayfin",
+      "summary": "O pacote que contém o esquema usa o TypeScript `^5.7.2` ou `^6.0.2`",
+      "why": "Desde o Rayfin 2.0, a CLI compila as entidades com o TypeScript do próprio aplicativo e só dá suporte a `^5.7.2 || ^6.0.2`. As versões do TypeScript da 5.0 à 5.7.1, a 6.0.0, a 6.0.1, as versões de pré-lançamento e a 7.x são recusadas, então a compilação do esquema para quando você publica.",
+      "fix": "Instale um compilador com suporte no pacote que contém o esquema, por exemplo com `npm install --save-dev \"typescript@~6.0.2\"` (a versão dos modelos do Rayfin 2.1) ou `\"typescript@^5.7.2\"`, e faça commit do manifesto e do arquivo de bloqueio."
+    },
+    "config/schema-module-scope": {
+      "title": "O esquema seria compilado como CommonJS",
+      "summary": "O esquema é compilado como módulo ES",
+      "why": "`@microsoft/rayfin-core` é somente ESM. Com as configurações de módulo NodeNext, as entidades de um pacote cujo package.json não define `\"type\": \"module\"` são compiladas como CommonJS e, desde o Rayfin 2.0, a compilação do esquema para com uma mensagem que indica o arquivo a ser criado.",
+      "fix": "Crie `rayfin/package.json` contendo `{\"type\": \"module\"}`, como o `rayfin init` faz desde o Rayfin 2.0, ou defina `\"type\": \"module\"` no package.json do aplicativo."
     },
     "platform/cli-outdated": {
       "title": "A CLI do Rayfin está desatualizada",
@@ -417,20 +447,20 @@
     "platform/sdk-lockstep": {
       "title": "Os pacotes do SDK do Rayfin estão em versões diferentes",
       "summary": "A família de pacotes do SDK do Rayfin está instalada em uma única versão",
-      "why": "`rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-embed-host` e `-local-dev` são lançados sempre juntos, na mesma versão; misturar versões não é testado e pode causar falhas em tempo de execução.",
-      "fix": "Fixe todos os pacotes do SDK do Rayfin na mesma versão e reinstale-os. Em aplicativos que o Fabricator executa neste computador, esse é o intervalo `~` do projeto, como `~1.36.0`."
+      "why": "Todos os pacotes do SDK do Rayfin — `rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-connectors`, `-telemetry`, `-embed-host` e `-local-dev` — são lançados sempre juntos, na mesma versão; misturar versões não é testado e pode causar falhas em tempo de execução.",
+      "fix": "Fixe todos os pacotes do SDK do Rayfin na mesma versão e reinstale-os. Em aplicativos que o Fabricator executa neste computador, esse é o intervalo `~` do projeto, como `~2.1.0`."
     },
     "platform/sdk-local-range": {
       "title": "Os pacotes do Rayfin não estão fixados em uma versão que o Fabricator executa localmente",
       "summary": "Os pacotes do Rayfin ficam em uma linha de versões que o Fabricator executa neste computador",
-      "why": "O back-end local do Fabricator executa algumas linhas de versões do Rayfin, como 1.36.x e 2.0.x, e os projetos novos fixam todos os pacotes `@microsoft/rayfin-*` em uma delas com um intervalo `~` (`~2.0.0`). Em uma versão mais antiga, partes do aplicativo podem não funcionar bem neste computador, e a visualização de um aplicativo publicado usa o back-end publicado dele em vez deste computador. Um intervalo `^`, ou uma tag como `latest`, permite que a próxima instalação leve o aplicativo para outra versão que ninguém escolheu. Uma versão mais nova escolhida por você continua sendo executada neste computador, e a visualização avisa que algumas coisas podem não funcionar como esperado.",
-      "fix": "Defina todos os pacotes `@microsoft/rayfin-*` no package.json com o intervalo `~` de uma linha que o Fabricator executa, como `~1.36.0` ou `~2.0.0`, e execute `npm install` para que todos sejam resolvidos para ela."
+      "why": "O back-end local do Fabricator executa algumas linhas de versões do Rayfin, como 1.36.x, 2.0.x e 2.1.x, e os projetos novos fixam todos os pacotes `@microsoft/rayfin-*` em uma delas com um intervalo `~` (`~2.1.0`). Em uma versão mais antiga, partes do aplicativo podem não funcionar bem neste computador, e a visualização de um aplicativo publicado usa o back-end publicado dele em vez deste computador. Um intervalo `^`, ou uma tag como `latest`, permite que a próxima instalação leve o aplicativo para outra versão que ninguém escolheu. Uma versão mais nova escolhida por você continua sendo executada neste computador, e a visualização avisa que algumas coisas podem não funcionar como esperado.",
+      "fix": "Defina todos os pacotes `@microsoft/rayfin-*` no package.json com o intervalo `~` de uma linha que o Fabricator executa, como `~2.0.0` ou `~2.1.0`, e execute `npm install` para que todos sejam resolvidos para ela."
     },
     "platform/connector-version": {
       "title": "O pacote do conector não está fixado na versão da CLI",
       "summary": "Os pacotes de conectores estão fixados na versão da CLI ou no intervalo `~` do projeto",
       "why": "Os pacotes de conectores são lançados junto com a CLI, na mesma versão, mas as tags do npm deles podem ficar para trás. Uma instalação sem versão fixa pode trazer um conector mais antigo com o próprio `rayfin-data`, deixando duas versões do Rayfin em um mesmo aplicativo.",
-      "fix": "Instale a versão exata que `rayfin connector add` mostra (normalmente a versão da CLI) ou o intervalo `~` que os outros pacotes do Rayfin do projeto usam, como `~1.36.0` — nunca um intervalo `^`."
+      "fix": "Instale a versão exata que `rayfin connector add` mostra (normalmente a versão da CLI) ou o intervalo `~` que os outros pacotes do Rayfin do projeto usam, como `~2.1.0` — nunca um intervalo `^`."
     },
     "platform/connector-schema-value-import": {
       "title": "O esquema do conector empacota classes de entidade com decoradores",
@@ -439,15 +469,15 @@
       "fix": "Em `rayfin/connectors/<name>/schema.ts`, liste os campos escalares de cada entidade como uma matriz de cadeias de caracteres em `connectorConfig.entities` e use `import type` / `export type` para as classes. Mantenha o formato de classe apenas quando o aplicativo selecionar caminhos de relação como `orderItems.quantity`, e verifique se a página publicada carrega."
     },
     "platform/connector-app-auth": {
-      "title": "Um conector de modelo semântico ou KQL usa autenticação de aplicativo",
-      "summary": "Os conectores de modelo semântico e KQL usam autenticação delegada",
-      "why": "`auth.type: application` não é permitido nos conectores `fabric-semanticmodel` e `kusto`, então a publicação falha: `rayfin up` rejeita a configuração.",
-      "fix": "Defina `auth.type: delegated` nesses conectores."
+      "title": "O conector usa um tipo de autenticação que o tipo dele não permite",
+      "summary": "Todo conector usa um `auth.type` que o tipo dele permite",
+      "why": "`rayfin up` rejeita um conector cujo tipo não permite o `auth.type` dele, então a publicação falha. Os conectores de modelo semântico (`fabric-semanticmodel`) e do Fabric IQ (`fabriciqmcp`) só permitem `delegated`, e os conectores do Eventhouse (`eventhouse`), desde o Rayfin 2.0, só `application`. Antes da 2.0, os conectores KQL (`kusto`) só permitiam `delegated`.",
+      "fix": "Defina o `auth.type` que o tipo de conector permite: `delegated` para `fabric-semanticmodel`, `fabriciqmcp` e `kusto`, e `application` para `eventhouse`."
     },
     "platform/connector-fabric-only": {
       "title": "O conector só é executado no Fabric",
       "summary": "Todos os conectores são executados na visualização local",
-      "why": "O Fabricator executa o aplicativo neste computador, onde os conectores de modelo semântico e SQL (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) são executados com a sua identidade. Outros tipos, como `kusto`, só são executados no Fabric. Até o aplicativo ser publicado, as chamadas dele a esses conectores falham na visualização. Depois que ele é publicado, a visualização usa o back-end do aplicativo publicado em vez do back-end deste computador, então as alterações no modelo de dados, nas funções e nos conectores só aparecem ali depois que você publica.",
+      "why": "O Fabricator executa o aplicativo neste computador, onde os conectores de modelo semântico e SQL (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) são executados com a sua identidade. Outros tipos, como Eventhouse (`eventhouse`, ou `kusto` antes do Rayfin 2.0) e Fabric IQ (`fabriciqmcp`), só são executados no Fabric. Até o aplicativo ser publicado, as chamadas dele a esses conectores falham na visualização. Depois que ele é publicado, a visualização usa o back-end do aplicativo publicado em vez do back-end deste computador, então as alterações no modelo de dados, nas funções e nos conectores só aparecem ali depois que você publica.",
       "fix": "Mantenha o conector se o aplicativo precisar desses dados e publique para testar as alterações que o usam. Se os mesmos dados também estiverem em um modelo semântico, em um Warehouse ou em um banco de dados SQL, um conector desse tipo é executado na visualização local."
     },
     "platform/connector-orphaned-dir": {
@@ -459,8 +489,8 @@
     "platform/connector-wiring": {
       "title": "O conector não está configurado de forma consistente",
       "summary": "Os nomes e os runtimes dos conectores são iguais no rayfin.yml, no esquema e no cliente",
-      "why": "A chave do conector precisa ser idêntica no rayfin.yml, no tipo de esquema do conector, na opção `connectors` do cliente e — para conectores de modelo semântico e KQL — no mapa de runtimes; caso contrário, as chamadas falham ou retornam dados não decodificados.",
-      "fix": "Use a mesma chave em todos os lugares e passe o mapa de runtimes (`fabricSemanticModel()`, `kusto()`) como segundo argumento do construtor do cliente."
+      "why": "A chave do conector precisa ser idêntica no rayfin.yml, no tipo de esquema do conector, nas configurações de conectores do cliente e — para conectores de modelo semântico, do Eventhouse e outros conectores da Categoria B — no mapa de runtimes; caso contrário, as chamadas falham ou retornam dados não decodificados.",
+      "fix": "Use a mesma chave em todos os lugares. No Rayfin 2.x, registre `connectorsService({ configs, runtime })` em `RayfinClient.create`, com cada runtime da Categoria B (como `fabricSemanticModel()` ou `eventhouse()`) em `runtime`; antes da 2.0, passe o mapa de runtimes como segundo argumento do construtor de `ConnectorsRayfinClient`."
     },
     "platform/functions-context-import": {
       "title": "`RayfinContext` é importado do pacote errado",
@@ -499,10 +529,10 @@
       "fix": "Execute `npx rayfin init ai-files install`."
     },
     "platform/removed-experimental-import": {
-      "title": "Importação de um caminho experimental removido",
-      "summary": "Os decoradores vêm de `@microsoft/rayfin-core` e os auxiliares de conectores, de `@microsoft/rayfin-connectors`",
-      "why": "Desde o Rayfin 1.36, `@microsoft/rayfin-core/experimental` mantém apenas os auxiliares `blob` de armazenamento. Os decoradores de entidade e de campo, `RayfinPrimaryKey`, `Source` e `AutoGenerated` foram removidos dele, então essas importações quebram o build.",
-      "fix": "Importe os decoradores e `RayfinPrimaryKey` de `@microsoft/rayfin-core`, e `Source` e `AutoGenerated` de `@microsoft/rayfin-connectors`."
+      "title": "Importação de um ponto de entrada do Rayfin removido",
+      "summary": "As importações usam a raiz de cada pacote do Rayfin ou outro ponto de entrada documentado",
+      "why": "O Rayfin 2.0 removeu `@microsoft/rayfin-core/experimental`, `/decorators`, `/analysis` e `/schema`, `@microsoft/rayfin-client/experimental` e as importações profundas de `dist/` em qualquer pacote do Rayfin, então essas importações quebram o build. O Rayfin 1.36 já tinha tirado de `@microsoft/rayfin-core/experimental` os decoradores de entidade e de campo, `RayfinPrimaryKey`, `Source` e `AutoGenerated`.",
+      "fix": "Importe da raiz de cada pacote: os decoradores, `RayfinPrimaryKey`, as declarações de armazenamento (`blob`, `StorageObject`, `ContentTypes` e os auxiliares de tamanho) e os tipos de declarações (claims) de `@microsoft/rayfin-core`, e `Source` e `AutoGenerated` de `@microsoft/rayfin-connectors`."
     },
     "platform/connector-client-experimental-import": {
       "title": "O cliente de conectores vem do antigo ponto de entrada experimental",
@@ -514,7 +544,7 @@
       "title": "A função usa um público de token removido",
       "summary": "As funções usam apenas os públicos `Sql`, `Storage`, `Fabric`, `AzureAI` e `ADO`",
       "why": "O Rayfin 1.36 removeu os públicos `CosmosDB`, `KeyVault`, `EventGrid`, `Kusto` e `WorkIQ`, então o código que faz referência a eles não compila mais.",
-      "fix": "Use um dos cinco públicos restantes ou armazene uma chave com `rayfin secret set` e leia-a como `ctx.Secrets.<NAME>`."
+      "fix": "Use um dos cinco públicos internos; no Rayfin 2.x, declare em vez disso o público da sua própria API (a ID do aplicativo dela ou um URI de recurso `https://` ou `api://`) e leia o token dela em `ctx.Tokens`. Para um serviço baseado em chave, armazene a chave com `rayfin secret set` e leia-a como `ctx.Secrets.<NAME>`."
     },
     "platform/functions-legacy-context-api": {
       "title": "A função usa `ctx.getToken()` ou `ctx.getSecret()`, que estão obsoletos",
@@ -527,6 +557,66 @@
       "summary": "A disponibilidade do Functions no workspace de destino é sinalizada",
       "why": "O Functions está em disponibilidade geral desde o Rayfin 1.36, mas não em todas as regiões nem em todos os locatários do Fabric.",
       "fix": "Antes de depender de funções, confirme se a publicação com Functions funciona no workspace de destino (elas também são executadas na visualização local) e mantenha o acesso a dados em `client.data` quando uma função não for necessária."
+    },
+    "platform/removed-client-api": {
+      "title": "O cliente é criado com uma API que o Rayfin 2.0 removeu",
+      "summary": "O cliente é criado com `RayfinClient.create`",
+      "why": "O Rayfin 2.0 monta o cliente com `RayfinClient.create`, um adaptador de autenticação e os serviços que o aplicativo registra. `new RayfinClient()`, a exportação padrão do pacote, `ConnectorsRayfinClient`, `ExtendableRayfinClient`, `RayfinServerClient` e as opções de cliente `useProxy`, `authStorage`, `persistSession`, `autoRefreshToken`, `multiTabSync`, `accessToken`, `getAccessToken`, `onRefreshNeeded` e `onAuthExhausted` deixaram de existir, sem nenhuma camada de compatibilidade, então esse código não compila nem é executado.",
+      "fix": "Crie o cliente com `RayfinClient.create({ baseUrl, publishableKey, auth: browserSession(), services: { data: dataService<AppSchema>() } })`: as opções de sessão vão em `browserSession({ storage, persistSession, autoRefreshToken, multiTabSync })`, o código Node.js passa `auth: suppliedToken({ accessToken })` e `baseUrl: ''` substitui `useProxy`."
+    },
+    "platform/schema-type-import": {
+      "title": "Os tipos de esquema são importados de `@microsoft/rayfin-client`",
+      "summary": "Os tipos de esquema e de conectores vêm dos pacotes a que pertencem",
+      "why": "Desde o Rayfin 2.0, `@microsoft/rayfin-client` não reexporta mais `EntitySchema`, `TypedDataClients`, `FunctionsSchema` nem os tipos de conectores, então essas importações quebram o build.",
+      "fix": "Importe `EntitySchema` e `TypedDataClients` de `@microsoft/rayfin-data`, `FunctionsSchema` de `@microsoft/rayfin-functions` e os tipos de conectores, como `ConnectorsSchema` e `ConnectorConfig`, de `@microsoft/rayfin-connectors`."
+    },
+    "platform/adapter-package-undeclared": {
+      "title": "Um pacote do Rayfin é importado, mas não está declarado",
+      "summary": "Todo pacote do Rayfin que o aplicativo importa está declarado em um package.json",
+      "why": "Desde o Rayfin 2.0, `@microsoft/rayfin-client` só depende de `@microsoft/rayfin-lib`, então ele não instala mais para o aplicativo o suporte a autenticação, dados, Functions, conectores ou Storage. A importação de um pacote que nenhum package.json declara só é resolvida enquanto outro pacote por acaso o traz junto, e o build quebra quando isso muda.",
+      "fix": "Adicione cada pacote `@microsoft/rayfin-*` importado ao package.json do pacote que o importa (o do front-end, o das funções ou o da raiz) na versão do Rayfin do projeto, como `~2.1.0`, e execute `npm install`."
+    },
+    "platform/service-not-registered": {
+      "title": "O aplicativo usa um serviço do cliente que nunca registra",
+      "summary": "Todo serviço do cliente que o aplicativo usa está registrado em `RayfinClient.create`",
+      "why": "Desde o Rayfin 2.0, `client.data`, `client.functions`, `client.connectors` e `client.storage` só existem quando o aplicativo registra o serviço correspondente em `services` de `RayfinClient.create`, então o código que usa um serviço que o aplicativo nunca registrou falha em tempo de execução.",
+      "fix": "Registre o serviço em `services`: `data: dataService<AppSchema>()`, `functions: functionsService<AppFunctionsSchema>()`, `connectors: connectorsService({ configs, runtime })` ou `storage: storageService<AppStorageSchema>()`."
+    },
+    "platform/storage-prefix-option": {
+      "title": "Uma chamada do Storage usa a opção `prefix`, que foi removida",
+      "summary": "As chamadas do Storage passam caminhos de objeto completos",
+      "why": "Desde o Rayfin 2.0, as operações do Storage recebem caminhos de objeto completos, e `upload`, `download`, `list` e `delete` não têm mais a opção `prefix`, então essas chamadas não compilam ou apontam para os objetos errados.",
+      "fix": "Coloque o diretório no próprio caminho, como em `upload('users/42/avatar.png', data)`; `list()` recebe o caminho do diretório como primeiro argumento."
+    },
+    "platform/kusto-connector": {
+      "title": "O aplicativo usa o conector do Kusto que o Rayfin 2.0 substituiu",
+      "summary": "Os dados KQL chegam por um conector do Eventhouse",
+      "why": "O Rayfin 2.0 renomeou o conector do Kusto para Eventhouse, sem nenhuma camada de compatibilidade: `type: kusto`, `@microsoft/rayfin-connector-kusto` e `kusto()` não funcionam mais. Os conectores do Eventhouse são executados como o aplicativo (`auth.type: application`) e chamam pelo `queryId` consultas salvas em `additionalPayload`, em vez de enviar KQL bruto.",
+      "fix": "Migre o conector: troque `type: kusto` por `type: eventhouse` com `auth.type: application`, salve as consultas do aplicativo em `additionalPayload`, substitua `@microsoft/rayfin-connector-kusto` por `@microsoft/rayfin-connector-eventhouse`, registre `eventhouse()` como o runtime dele e chame as consultas salvas pelo `queryId`. O Rayfin ainda não adiciona novos conectores do Eventhouse, então migre o que você já tem."
+    },
+    "platform/functions-worker-version": {
+      "title": "O worker do Functions é anterior ao Rayfin 2.0",
+      "summary": "O worker do Functions consegue ler os metadados de runtime que a CLI do Rayfin grava",
+      "why": "A CLI do Rayfin 2.x grava metadados de runtime (esquema 3.0) que os workers de `@microsoft/fabric-user-data-functions` anteriores à 2.0 não conseguem ler, então a CLI para antes de gerar os tipos das funções ou de publicá-las.",
+      "fix": "No pacote das funções, instale o worker na versão da CLI, por exemplo com `npm install @microsoft/fabric-user-data-functions@2.1.0`, e mantenha-o nessa versão."
+    },
+    "platform/functions-duplicate-name": {
+      "title": "Duas funções estão registradas com o mesmo nome",
+      "summary": "Cada função está registrada com um nome próprio",
+      "why": "Cada nome passado para `udf.func()` precisa ser único em todos os arquivos de código-fonte das funções, e um aplicativo só pode registrar um provedor `udf.authClaims()`. Desde o Rayfin 2.1, nomes duplicados interrompem a publicação e a geração de tipos, e nomes que diferem só em maiúsculas e minúsculas, como `listUsers` e `ListUsers`, entram em conflito como rotas quando as funções são executadas neste computador.",
+      "fix": "Renomeie ou remova os registros duplicados para que o nome de cada função seja único, sem diferenciar maiúsculas de minúsculas, e mantenha um único `udf.authClaims()`."
+    },
+    "platform/dynamic-claims-local": {
+      "title": "As declarações (claims) dinâmicas não são executadas neste computador",
+      "summary": "Ao entrar, os usuários recebem neste computador as mesmas declarações (claims) que no aplicativo publicado",
+      "why": "O Fabricator executa o aplicativo neste computador com um back-end local que ainda não executa declarações (claims) de autenticação dinâmicas (`udf.authClaims`). Os usuários que entram ali não recebem as declarações que o provedor retorna, então as solicitações cujas políticas leem essas declarações falham. Depois que o aplicativo é publicado, as declarações funcionam como configurado.",
+      "fix": "Publique o aplicativo para testar o que depende das declarações (claims) dinâmicas e mantenha como estão as políticas que as usam."
+    },
+    "platform/functions-sql-local": {
+      "title": "O SQL bruto nas funções não é executado neste computador",
+      "summary": "As funções do aplicativo se comportam neste computador da mesma forma que no aplicativo publicado",
+      "why": "O Fabricator executa as funções do aplicativo neste computador, onde `ctx.sql` (SQL bruto no banco de dados do aplicativo, um recurso experimental do Rayfin 2.0) não está disponível, então essas chamadas falham até o aplicativo ser publicado.",
+      "fix": "Use `ctx.getDataClient()` para leituras e gravações de entidades quando ele der conta do trabalho, para que a função também seja executada aqui; mantenha `ctx.sql` para o que precisa de SQL bruto e teste essas funções depois de publicar."
     },
     "platform/latest-guidance": {
       "title": "Conflita com as orientações atuais do Rayfin",
@@ -544,7 +634,7 @@
       "title": "O cliente do Rayfin é criado repetidamente",
       "summary": "Um único `RayfinClient` é criado e reutilizado",
       "why": "Criar um cliente dentro de componentes ou a cada chamada repete a configuração inicial e pode perder o estado de sessão compartilhado.",
-      "fix": "Crie o cliente uma única vez em um módulo (como `src/services/rayfinClient.ts`) e importe-o em todos os lugares."
+      "fix": "Crie o cliente uma única vez em um módulo (como `src/lib/rayfin-client.ts`) e importe-o em todos os lugares."
     },
     "performance/oversized-page": {
       "title": "O tamanho da página é muito maior do que a tela precisa",

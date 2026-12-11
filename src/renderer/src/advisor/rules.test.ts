@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AI_RULES, CATEGORIES, QUICK_RULES, RULES } from '@shared/advisor/catalog'
+import {
+  AI_RULES,
+  CATEGORIES,
+  QUICK_RULES,
+  RULES,
+  inRayfinRange,
+  ruleApplies,
+  ruleById
+} from '@shared/advisor/catalog'
 import { setLanguage } from '../i18n'
-import { localSdkOf, matchesWorkspace } from './context'
+import { appRayfin, localSdkOf, matchesWorkspace } from './context'
 import { QUICK_IMPLS } from './rules'
-import { npmRangeSpan } from './source'
-import { GOOD_PROJECT, check, versionInfo } from './testFixtures'
+import { npmRangeSpan, objectLiteralProperties } from './source'
+import { GOOD_PROJECT, GOOD_PROJECT_V2, check, checkV2, versionInfo } from './testFixtures'
 
 const TODO = GOOD_PROJECT['rayfin/data/Todo.ts']
 const YML = GOOD_PROJECT['rayfin/rayfin.yml']
@@ -649,7 +657,7 @@ describe('platform rules', () => {
     const both = outside.finding('platform/sdk-local-range')!
     expect(both.severity).toBe('medium')
     expect(both.detail).toBe(
-      "These Rayfin packages aren't pinned to the Rayfin releases Fabricator runs on this computer (1.36.x and 2.0.x): rayfin-client ~1.35.0, rayfin-core latest. Pin them to `~1.36.0`, and reinstall."
+      "These Rayfin packages aren't pinned to the Rayfin releases Fabricator runs on this computer (1.36.x, 2.0.x and 2.1.x): rayfin-client ~1.35.0, rayfin-core latest. Pin them to `~1.36.0`, and reinstall."
     )
 
     // Installed outside the line, though declared right: reinstall.
@@ -708,13 +716,36 @@ describe('platform rules', () => {
       )
     expect((await app('~2.0.0', '2.0.0')).status('platform/sdk-local-range')).toBe('pass')
     expect((await app('2.0.0', '2.0.0')).status('platform/sdk-local-range')).toBe('pass')
+    expect((await app('~2.1.0', '2.1.0')).status('platform/sdk-local-range')).toBe('pass')
     // A caret range on 2.0 can move past it, so it's pinned to 2.0.
     const caret = (await app('^2.0.0', '2.0.0')).finding('platform/sdk-local-range')!
     expect(caret.severity).toBe('low')
     expect(caret.detail).toContain('Pin them to `~2.0.0`')
+    // One package's pin keeps the line the app is on, though the range also allows 2.1.
+    const one = await check(
+      {
+        'package.json': JSON.stringify({
+          ...pkg,
+          dependencies: {
+            ...rayfinAt(pkg.dependencies, '~2.0.0'),
+            '@microsoft/rayfin-core': '^2.0.0'
+          },
+          devDependencies: rayfinAt(pkg.devDependencies, '~2.0.0')
+        })
+      },
+      {
+        packages: [
+          { name: '@microsoft/rayfin-cli', installed: '2.0.0', declared: '~2.0.0' },
+          { name: '@microsoft/rayfin-core', installed: '2.0.0', declared: '^2.0.0' }
+        ]
+      }
+    )
+    expect(one.finding('platform/sdk-local-range')!.detail).toBe(
+      '`@microsoft/rayfin-core` is declared as `^2.0.0`, so the next install can move it past Rayfin 2.0.x, to a release Fabricator may not run on this computer. Pin it to `~2.0.0`.'
+    )
     // A newer release than the local backend runs, chosen on purpose, runs with
     // the preview's warning: nothing to pin back.
-    expect((await app('~2.1.0', '2.1.0')).status('platform/sdk-local-range')).toBe('pass')
+    expect((await app('~2.2.0', '2.2.0')).status('platform/sdk-local-range')).toBe('pass')
     expect(
       (await app('~1.37.0-alpha', '1.37.0-alpha.2159')).status('platform/sdk-local-range')
     ).toBe('pass')
@@ -722,6 +753,40 @@ describe('platform rules', () => {
     expect((await app('~1.35.0', '1.35.1')).finding('platform/sdk-local-range')!.severity).toBe(
       'medium'
     )
+    expect((await app('~1.35.0', '1.35.1')).finding('platform/sdk-local-range')!.detail).toContain(
+      'Pin them to `~1.36.0`'
+    )
+    // An app on a newer release, or one whose release nothing says, is pinned to the newest line.
+    const newer = await check(
+      {
+        'package.json': JSON.stringify({
+          ...pkg,
+          dependencies: {
+            ...rayfinAt(pkg.dependencies, '~2.2.0'),
+            '@microsoft/rayfin-client': '>=1.36.0'
+          },
+          devDependencies: rayfinAt(pkg.devDependencies, '~2.2.0')
+        })
+      },
+      {
+        packages: [
+          { name: '@microsoft/rayfin-cli', installed: '2.2.0', declared: '~2.2.0' },
+          { name: '@microsoft/rayfin-core', installed: '2.2.0', declared: '~2.2.0' }
+        ]
+      }
+    )
+    expect(newer.finding('platform/sdk-local-range')!.detail).toContain('Pin it to `~2.1.0`')
+    const unknown = await check(
+      {
+        'package.json': JSON.stringify({
+          ...pkg,
+          dependencies: rayfinAt(pkg.dependencies, '*'),
+          devDependencies: rayfinAt(pkg.devDependencies, '*')
+        })
+      },
+      { packages: [] }
+    )
+    expect(unknown.finding('platform/sdk-local-range')!.detail).toContain('Pin them to `~2.1.0`')
   })
 
   it('accepts `~` pins for connector packages but not caret ranges', async () => {
@@ -855,6 +920,349 @@ describe('platform rules', () => {
       '.agents/skills/rayfin/SKILL.md': null
     })
     expect(out.ids).toEqual(expect.arrayContaining(['platform/deprecated-fabric-callback', 'platform/ai-files-missing']))
+  })
+})
+
+describe('Rayfin versions', () => {
+  it('reads the app release from its installed core, else its CLI, else what it declares', () => {
+    expect(appRayfin([{ name: '@microsoft/rayfin-core', installed: '2.0.1' }])).toBe('2.0.1')
+    expect(appRayfin([{ name: '@microsoft/rayfin-cli', installed: '2.1.0-alpha.2324' }])).toBe(
+      '2.1.0-alpha.2324'
+    )
+    expect(appRayfin([{ name: '@microsoft/rayfin-core', declared: '~1.36.0' }])).toBe('1.36.0')
+    expect(appRayfin([{ name: '@microsoft/rayfin-core', declared: 'latest' }])).toBeNull()
+  })
+
+  it('applies a rule only to the releases its range names, and unknown ones as the baseline', () => {
+    expect(
+      inRayfinRange('>=2.0.0-0', '2.1.0-alpha.1') && !inRayfinRange('>=2.0.0-0', '1.36.2')
+    ).toBe(true)
+    expect(inRayfinRange('<2.0.0', '1.36.2') && !inRayfinRange('<2.0.0', '2.0.0-beta.1')).toBe(true)
+    const v2 = ruleById('queries/unselected-fields')!
+    const data = new Set(['data'] as const)
+    expect(ruleApplies(v2, data, '2.0.0')).toBe(true)
+    expect(ruleApplies(v2, data, '1.36.2')).toBe(false)
+    expect(ruleApplies(v2, data, null)).toBe(true)
+    expect(ruleApplies(v2, new Set(), '2.1.0')).toBe(false)
+    expect(
+      ruleApplies(ruleById('platform/experimental-services')!, new Set(['storage'] as const), null)
+    ).toBe(false)
+  })
+
+  it('reads an object literal’s top-level keys', () => {
+    expect(
+      objectLiteralProperties(
+        "{ ...config, auth: browserSession({ storage: true }), 'x-y': 1, services }"
+      )
+    ).toEqual([
+      { key: '...', value: 'config' },
+      { key: 'auth', value: 'browserSession({ storage: true })' },
+      { key: 'x-y', value: '1' },
+      { key: 'services', value: '' }
+    ])
+    expect(objectLiteralProperties('config')).toBeNull()
+  })
+})
+
+describe('Rayfin 2.x rules', () => {
+  const V2_YML = GOOD_PROJECT_V2['rayfin/rayfin.yml']
+  const CLIENT = GOOD_PROJECT_V2['src/services/rayfinClient.ts']
+  const withService = (block: string) =>
+    V2_YML.replace('  staticHosting:', `${block}  staticHosting:`)
+
+  it('report nothing on a healthy Rayfin 2.1 app, and stay out of a 1.36 one', async () => {
+    const out = await checkV2()
+    expect(out.findings).toEqual([])
+    expect(out.results.filter((r) => r.status === 'skipped')).toEqual([])
+    expect(out.ctx.rayfin).toBe('2.1.0')
+    const v136 = await check()
+    for (const id of [
+      'platform/removed-client-api',
+      'queries/to-many-select-marker',
+      'config/typescript-version'
+    ]) {
+      expect(v136.status(id), id).toBe('na')
+    }
+  })
+
+  it('flag a client built with what 2.0 removed', async () => {
+    const out = await checkV2({
+      'src/services/rayfinClient.ts': [
+        "import RayfinClient, { ConnectorsRayfinClient } from '@microsoft/rayfin-client';",
+        "export const a = new RayfinClient({ baseUrl: '', publishableKey: '' });",
+        "export const b = new ConnectorsRayfinClient({ baseUrl: '' }, {});",
+        ''
+      ].join('\n'),
+      'src/services/other.ts': [
+        "import { RayfinClient } from '@microsoft/rayfin-client';",
+        "import { browserSession } from '@microsoft/rayfin-auth';",
+        "export const c = RayfinClient.create({ baseUrl: '', useProxy: true, auth: browserSession({ persistSession: true }) });",
+        ''
+      ].join('\n')
+    })
+    const removed = out.finding('platform/removed-client-api')!
+    // The default import and `ConnectorsRayfinClient` (line 1), `new RayfinClient` (2), and `useProxy`.
+    expect(removed.detail).toMatch(/^Found in 4 places/)
+    expect(removed.locations).toHaveLength(3)
+    const constructed = await checkV2({
+      'src/services/rayfinClient.ts':
+        "import { RayfinClient } from '@microsoft/rayfin-client';\nexport const a = new RayfinClient({ baseUrl: '' });\n"
+    })
+    expect(constructed.finding('platform/removed-client-api')!.detail).toContain(
+      'creates the client with `new RayfinClient()`, which Rayfin 2.0 removed'
+    )
+    const options = await checkV2({
+      'src/services/rayfinClient.ts': CLIENT.replace(
+        "  baseUrl: '',",
+        "  baseUrl: '',\n  useProxy: true,"
+      )
+    })
+    expect(options.finding('platform/removed-client-api')!.detail).toContain(
+      'passes `useProxy` to `RayfinClient.create()`'
+    )
+    expect(options.finding('platform/removed-client-api')!.detail).not.toContain('persistSession')
+  })
+
+  it('flag schema types and packages the 2.x client no longer brings', async () => {
+    const out = await checkV2({
+      'src/services/types.ts':
+        "import type { EntitySchema, FunctionsSchema } from '@microsoft/rayfin-client';\nexport type A = [EntitySchema, FunctionsSchema];\n",
+      'src/services/files.ts':
+        "import { storageService } from '@microsoft/rayfin-storage';\nexport { storageService };\n"
+    })
+    const types = out.finding('platform/schema-type-import')!
+    expect(types.detail).toContain('`@microsoft/rayfin-data` and `@microsoft/rayfin-functions`')
+    expect(out.finding('platform/adapter-package-undeclared')!.detail).toContain(
+      '`@microsoft/rayfin-storage`'
+    )
+  })
+
+  it('flag a service the app uses but never registers', async () => {
+    const unregistered = await checkV2({
+      'src/services/rayfinClient.ts': CLIENT.replace(
+        '  services: { data: dataService<AppSchema>() },\n',
+        ''
+      )
+    })
+    expect(unregistered.finding('platform/service-not-registered')!.detail).toContain(
+      '`client.data`'
+    )
+    // A `services` object built elsewhere can't be read: nothing is flagged.
+    const built = await checkV2({
+      'src/services/rayfinClient.ts': CLIENT.replace(
+        'services: { data: dataService<AppSchema>() }',
+        'services: makeServices()'
+      )
+    })
+    expect(built.status('platform/service-not-registered')).toBe('pass')
+  })
+
+  it('flag the removed Storage prefix option and Kusto connectors', async () => {
+    const out = await checkV2({
+      'rayfin/rayfin.yml': withService('  storage:\n    enabled: true\n').concat(
+        'connectors:\n  - name: logs\n    type: kusto\n    auth:\n      type: delegated\n'
+      ),
+      'src/services/files.ts':
+        "import { client } from './rayfinClient';\nexport const files = () => client.storage['docs'].list({ prefix: 'reports/' });\n"
+    })
+    expect(out.finding('platform/storage-prefix-option')!.detail).toContain('`prefix`')
+    expect(out.finding('platform/kusto-connector')!.detail).toContain('`type: eventhouse`')
+    expect(out.ids).not.toContain('platform/connector-app-auth')
+  })
+
+  it('check each connector type’s allowed auth by release', async () => {
+    const connectors = (type: string, auth: string) =>
+      `connectors:\n  - name: c1\n    type: ${type}\n    auth:\n      type: ${auth}\n`
+    const eventhouse = await checkV2({
+      'rayfin/rayfin.yml': V2_YML + connectors('eventhouse', 'delegated')
+    })
+    expect(eventhouse.finding('platform/connector-app-auth')!.detail).toContain(
+      '`auth.type: delegated`'
+    )
+    const allowed = await checkV2({
+      'rayfin/rayfin.yml': V2_YML + connectors('eventhouse', 'application')
+    })
+    expect(allowed.ids).not.toContain('platform/connector-app-auth')
+    const iq = await checkV2({
+      'rayfin/rayfin.yml': V2_YML + connectors('fabriciqmcp', 'application')
+    })
+    expect(iq.ids).toContain('platform/connector-app-auth')
+    const kusto136 = await check({
+      'rayfin/rayfin.yml': GOOD_PROJECT['rayfin/rayfin.yml'] + connectors('kusto', 'application')
+    })
+    expect(kusto136.ids).toContain('platform/connector-app-auth')
+  })
+
+  it('flag removed entry points and deep dist imports', async () => {
+    const out = await checkV2({
+      'rayfin/data/Doc.ts':
+        "import { blob } from '@microsoft/rayfin-core/experimental';\nexport const x = blob;\n",
+      'src/services/deep.ts':
+        "import { ApiClient } from '@microsoft/rayfin-lib/dist/ApiClient.js';\nexport { ApiClient };\n"
+    })
+    const removed = out.finding('platform/removed-experimental-import')!
+    expect(removed.locations).toHaveLength(1)
+    const core = await checkV2({
+      'rayfin/data/Doc.ts':
+        "import { blob } from '@microsoft/rayfin-core/experimental';\nexport const x = blob;\n"
+    })
+    expect(core.finding('platform/removed-experimental-import')!.detail).toContain(
+      'imports from `@microsoft/rayfin-core/experimental`, which Rayfin 2.0 removed; import from `@microsoft/rayfin-core` instead'
+    )
+  })
+
+  it('check the schema’s TypeScript and module scope', async () => {
+    const old = await checkV2(
+      {},
+      {
+        packages: [
+          { name: '@microsoft/rayfin-core', installed: '2.1.0', declared: '~2.1.0' },
+          { name: 'typescript', installed: '5.6.3', declared: '~5.6.0', dev: true }
+        ]
+      }
+    )
+    expect(old.finding('config/typescript-version')!.detail).toContain(
+      'TypeScript 5.6.3, outside `^5.7.2 || ^6.0.2`'
+    )
+    const commonJs = await checkV2({
+      'package.json': GOOD_PROJECT_V2['package.json'].replace('"type": "module",', '')
+    })
+    expect(commonJs.finding('config/schema-module-scope')!.file).toBe('package.json')
+    const boundary = await checkV2({
+      'package.json': GOOD_PROJECT_V2['package.json'].replace('"type": "module",', ''),
+      'rayfin/package.json': '{ "type": "module" }\n'
+    })
+    expect(boundary.ids).not.toContain('config/schema-module-scope')
+  })
+
+  it('flag a to-many selection without its [] marker', async () => {
+    const notebook = [
+      "import { entity, authenticated, uuid, text, many } from '@microsoft/rayfin-core';",
+      "import { Todo } from './Todo.js';",
+      '',
+      '@entity()',
+      "@authenticated('read')",
+      'export class Notebook {',
+      '  @uuid() id!: string;',
+      '  @text({ max: 50 }) name!: string;',
+      '  @many(() => Todo) todos?: Todo[];',
+      '}',
+      ''
+    ].join('\n')
+    const files = {
+      'rayfin/data/Notebook.ts': notebook,
+      'rayfin/data/schema.ts':
+        "import { Todo } from './Todo.js';\nimport { Notebook } from './Notebook.js';\n\nexport type AppSchema = {\n  Todo: Todo;\n  Notebook: Notebook;\n};\n\nexport const schema = [Todo, Notebook];\n"
+    }
+    const out = await checkV2({
+      ...files,
+      'src/services/notebooks.ts':
+        "import { client } from './rayfinClient';\nexport const list = () => client.data.Notebook.select(['id', 'todos.title']).first(20).executePaginated();\n"
+    })
+    expect(out.finding('queries/to-many-select-marker')!.detail).toContain(
+      "write `'todos[].title'`"
+    )
+    const marked = await checkV2({
+      ...files,
+      'src/services/notebooks.ts':
+        "import { client } from './rayfinClient';\nexport const list = () => client.data.Notebook.select(['id', 'todos[].title']).first(20).executePaginated();\n"
+    })
+    expect(marked.ids).not.toContain('queries/to-many-select-marker')
+  })
+
+  it('check functions: the worker, duplicate names, and what runs only on Fabric', async () => {
+    const yml = withService('  functions:\n    enabled: true\n    auth:\n      type: application\n')
+    const app = [
+      "import { udf } from '@microsoft/fabric-user-data-functions';",
+      "udf.func('listUsers', async () => [])",
+      "udf.func('ListUsers', async () => [])",
+      "udf.func('listUsers', async () => [])",
+      'export const q = async (ctx) => ctx.sql.query(`select 1`)',
+      ''
+    ].join('\n')
+    const worker = (installed: string) => ({
+      packages: [
+        { name: '@microsoft/rayfin-core', installed: '2.1.0', declared: '~2.1.0' },
+        { name: '@microsoft/rayfin-cli', installed: '2.1.0', declared: '~2.1.0' },
+        { name: '@microsoft/fabric-user-data-functions', installed, declared: installed }
+      ]
+    })
+    const out = await checkV2(
+      { 'rayfin/rayfin.yml': yml, 'rayfin/functions/src/function_app.ts': app },
+      worker('1.36.2')
+    )
+    expect(out.finding('platform/functions-worker-version')!.detail).toContain(
+      'the Rayfin 2.1.0 CLI writes'
+    )
+    const dupes = out.finding('platform/functions-duplicate-name')!
+    expect(dupes.severity).toBe('high')
+    expect(dupes.locations).toHaveLength(1)
+    expect(out.finding('platform/functions-sql-local')!.severity).toBe('note')
+    const current = await checkV2(
+      { 'rayfin/rayfin.yml': yml, 'rayfin/functions/src/function_app.ts': app },
+      worker('2.0.0')
+    )
+    expect(current.ids).not.toContain('platform/functions-worker-version')
+    // An auth claims provider's context reads secrets with `getSecret()`; a function's doesn't.
+    const provider = [
+      "import { udf } from '@microsoft/fabric-user-data-functions';",
+      "udf.authClaims(async (ctx) => ({ plan: await lookup(ctx.getSecret('ENTITLEMENTS_KEY')) }))",
+      "udf.func('getKey', async (ctx) => ctx.getSecret('API_KEY'))",
+      ''
+    ].join('\n')
+    const claims = await checkV2(
+      { 'rayfin/rayfin.yml': yml, 'rayfin/functions/src/function_app.ts': provider },
+      worker('2.1.0')
+    )
+    const legacy = claims.finding('platform/functions-legacy-context-api')!
+    expect(legacy.line).toBe(3)
+    expect(legacy.locations).toHaveLength(0)
+  })
+
+  it('accept dynamic claims in policies, and note they don’t run on this computer', async () => {
+    const yml = V2_YML.replace(
+      '    allowedRedirectUris:',
+      '    dynamicClaims:\n      enabled: true\n    allowedRedirectUris:'
+    )
+    const todo = GOOD_PROJECT_V2['rayfin/data/Todo.ts'].replace(
+      'claims.sub.eq(item.user_id)',
+      'claims.accountId.eq(item.user_id)'
+    )
+    const out = await checkV2({ 'rayfin/rayfin.yml': yml, 'rayfin/data/Todo.ts': todo })
+    expect(out.ids).not.toContain('policy/unsupported-claim')
+    expect(out.finding('platform/dynamic-claims-local')!.severity).toBe('note')
+    const undeclared = await checkV2({ 'rayfin/data/Todo.ts': todo })
+    expect(undeclared.ids).toContain('policy/unsupported-claim')
+    const flags = await checkV2({ 'rayfin/.env.local': 'RAYFIN_FEATURE_FLAGS=dynamicclaims\n' })
+    expect(flags.finding('config/stale-feature-flags')!.detail).toContain('`dynamicclaims`')
+    // The Universal App's own tests read flags, as `scripts/scaffold.test.mjs` does.
+    const templateTest = await checkV2({
+      'scripts/scaffold.test.mjs':
+        "readFeatureFlags({ RAYFIN_FEATURE_FLAGS: ' Schema-SQLite , storage,,  ' }, dir)\n"
+    })
+    expect(templateTest.ids).not.toContain('config/stale-feature-flags')
+  })
+
+  it('accept PostgreSQL from 2.1 and SWC with Stage 3 decorators', async () => {
+    const postgres = V2_YML.replace('dialect: mssql', 'dialect: postgresql')
+    expect((await checkV2({ 'rayfin/rayfin.yml': postgres })).ids).not.toContain(
+      'config/data-dialect'
+    )
+    const on20 = await checkV2(
+      { 'rayfin/rayfin.yml': postgres },
+      { packages: [{ name: '@microsoft/rayfin-core', installed: '2.0.0', declared: '~2.0.0' }] }
+    )
+    expect(on20.ids).toContain('config/data-dialect')
+    const entities =
+      "import { Todo } from '../../rayfin/data/Todo';\nexport const fields = Object.keys(new Todo());\n"
+    expect((await checkV2({ 'src/services/form.ts': entities })).ids).not.toContain(
+      'config/swc-with-runtime-entities'
+    )
+    const plain = await checkV2({
+      'src/services/form.ts': entities,
+      'vite.config.ts': GOOD_PROJECT['vite.config.ts']
+    })
+    expect(plain.ids).toContain('config/swc-with-runtime-entities')
   })
 })
 

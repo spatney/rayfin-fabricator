@@ -21,6 +21,7 @@ import {
 import {
   compareSemver,
   npmRangeSpan,
+  semverCore,
   sourceFile,
   type SourceFile,
   type VersionSpan
@@ -93,6 +94,8 @@ export interface QuickContext {
   hasDependency(name: string): boolean
   model: DataModel
   conditions: Set<AdvisorCondition>
+  /** The app's Rayfin release ({@link appRayfin}); `null` when nothing says. */
+  rayfin: string | null
   versions: RayfinVersionInfo | null
   packages: AdvisorPackage[]
   /**
@@ -102,6 +105,25 @@ export interface QuickContext {
   runsLocally: boolean
   /** The Rayfin releases that local backend runs; `null` when it doesn't run the app or the range is unreadable. */
   localSdk: LocalSdk | null
+}
+
+/**
+ * The app's Rayfin release: its installed `@microsoft/rayfin-core`, else its
+ * CLI; when neither is installed, the lowest release their declared ranges
+ * allow. `null` when none of them says.
+ */
+export function appRayfin(packages: readonly AdvisorPackage[]): string | null {
+  const names = ['@microsoft/rayfin-core', '@microsoft/rayfin-cli']
+  for (const name of names) {
+    const installed = packages.find((p) => p.name === name)?.installed?.trim()
+    if (installed && semverCore(installed)) return installed
+  }
+  for (const name of names) {
+    const declared = packages.find((p) => p.name === name)?.declared
+    const span = declared ? npmRangeSpan(declared) : null
+    if (span && span.lo.some((n) => n > 0)) return span.lo.join('.')
+  }
+  return null
 }
 
 /**
@@ -304,6 +326,7 @@ export async function buildQuickContext(
     hasDependency,
     model,
     conditions,
+    rayfin: appRayfin(snapshot.packages),
     versions,
     packages: snapshot.packages,
     runsLocally: Boolean(snapshot.localSdkRange),

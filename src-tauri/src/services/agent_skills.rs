@@ -209,8 +209,8 @@ with an optional field or a default value.
 - Here, functions' `ctx.Tokens` and connectors use the user's own Azure sign-in. Published,
   functions and connectors with `auth.type: application` run as the app's identity, which needs
   its own access to each resource.
-- Connectors that `fabricator_local_status` lists with `supported: false`, such as Kusto ones, run
-  only on Microsoft Fabric, so you can't call them here.
+- Connectors that `fabricator_local_status` lists with `supported: false`, such as Eventhouse
+  (formerly Kusto) ones, run only on Microsoft Fabric, so you can't call them here.
 
 ## Secrets
 When a function needs a secret, declare it in `rayfin/rayfin.yml` under `secrets:` with only its
@@ -221,11 +221,11 @@ secret's value in chat, and never write one into a file.
 
 ## Rayfin package versions
 This project keeps every `@microsoft/rayfin-*` package on the same `~X.Y.0` range, such as
-`~2.0.0`, in every `package.json`, so an install never moves it to another release. Install a new
-one on that range, such as `npm install @microsoft/rayfin-<name>@~2.0.0` with the project's own
+`~2.1.0`, in every `package.json`, so an install never moves it to another release. Install a new
+one on that range, such as `npm install @microsoft/rayfin-<name>@~2.1.0` with the project's own
 version; an exact version in the range, such as the one `rayfin connector add` prints, is fine too.
 Never install one without a version: npm would add Rayfin's latest release with a caret range, such
-as `^2.0.0`, whatever release the project is on. If that happens, set it back to the project's `~`
+as `^2.1.0`, whatever release the project is on. If that happens, set it back to the project's `~`
 range.
 
 Don't change the project's Rayfin version on your own. When the user asks for another one, move
@@ -823,9 +823,9 @@ anyone who has no role in the model's workspace, even with Read and Build on the
 doesn't change that, so don't ask the user or an administrator to consent. Read the values with
 `FabricIQ-ExecuteQuery` instead, with the model's item id as `artifactId` (call
 `fabricator_connect_fabric_iq` if its tools aren't listed). Then tell the user that
-`connector invoke` can query the model once the app is on Rayfin 2.0, which they get by selecting
-Rayfin in the status bar and choosing **Update with Copilot**, or once they have a role in the
-model's workspace.
+`connector invoke` can query the model once the app is on Rayfin 2.0 or later, which they get by
+selecting Rayfin in the status bar and choosing **Update with Copilot**, or once they have a role in
+the model's workspace.
 "#;
 
 /// The connect-semantic-model skill of a set.
@@ -1789,8 +1789,8 @@ mod tests {
       "remote-only",
       "`features.storage.folders`",
       // The packages stay on one `~` range, and change only when the user asks.
-      "`~2.0.0`",
-      "`npm install @microsoft/rayfin-<name>@~2.0.0`",
+      "`~2.1.0`",
+      "`npm install @microsoft/rayfin-<name>@~2.1.0`",
       "Don't change the project's Rayfin version on your own",
       "Don't refuse a release",
       "might be unstable",

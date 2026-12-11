@@ -3,7 +3,7 @@ import { isUnder } from '../../model/projectLayout'
 import type { QuickHit, QuickRuleImpl } from '../quick'
 import { listLabels, say } from '../quick'
 import { lineOf, matchAll } from '../source'
-import { actionsLabel, code, grantsOf, grantsWrite } from './util'
+import { actionsLabel, code, dynamicClaimsDeclared, grantsOf, grantsWrite, onRayfin } from './util'
 
 /** Field names that record which signed-in user owns a row. */
 const OWNER_FIELD = /^(user_?id|owner_?id|created_?by|author_?id|creator_?id)$/i
@@ -100,6 +100,8 @@ export const policyRules: QuickRuleImpl[] = [
   {
     id: 'policy/unsupported-claim',
     run: (ctx) => {
+      // Since Rayfin 2.0, policies can also compare the claims a dynamic claims provider returns.
+      if (onRayfin(ctx, [2, 0, 0]) && dynamicClaimsDeclared(ctx)) return []
       const hits: QuickHit[] = []
       for (const e of ctx.model.entities) {
         for (const g of grantsOf(e)) {

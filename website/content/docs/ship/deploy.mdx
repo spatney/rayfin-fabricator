@@ -45,7 +45,7 @@ Fabric apps aren't available in every Fabric region yet. If Fabric turns the app
 
 ### Pro workspaces
 
-A Pro workspace is a shared workspace without a dedicated Fabric or Power BI Premium capacity. To publish there, select a workspace marked **Pro**. Your app needs Rayfin 2.1.0 or later, including 2.1.0's alpha releases. If it uses an earlier version, the picker lists Pro workspaces under **Not eligible** and tells you to [update the app's Rayfin version](/docs/ship/rayfin-versions). **My workspace** isn't a Pro workspace.
+A Pro workspace is a shared workspace without a dedicated Fabric or Power BI Premium capacity. To publish there, select a workspace marked **Pro**. Your app needs Rayfin 2.1.0 or later, including 2.1.0's alpha releases; new projects start on Rayfin 2.1. If it uses an earlier version, the picker lists Pro workspaces under **Not eligible** and tells you to [update the app's Rayfin version](/docs/ship/rayfin-versions). **My workspace** isn't a Pro workspace.
 
 Pro workspaces don't support file storage or functions, and an app's data there must use PostgreSQL rather than MSSQL, Rayfin's default. When you choose a Pro workspace for an app that uses any of these, the picker says "Pro workspaces don’t support what this app uses, so publishing to one will likely fail:" and lists which of them the app uses: File storage, Functions or MSSQL data, which adds "Pro workspaces need PostgreSQL". **Publish** then reads **Publish anyway**: select it to publish there anyway. **+ New workspace** shows the same warning when you choose **No capacity (Pro workspace)**.
 

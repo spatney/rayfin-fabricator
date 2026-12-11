@@ -20,6 +20,8 @@ export interface QuickCheckResult {
   findings: AdvisorFinding[]
   results: AdvisorRuleResult[]
   conditions: AdvisorCondition[]
+  /** The app's Rayfin release, which picks the rules for its version; `null` when unknown. */
+  rayfin: string | null
   facts: AdvisorFacts
   /** Every project file path the snapshot listed (for linking file mentions). */
   files: string[]
@@ -33,7 +35,7 @@ export function runQuickRules(ctx: QuickContext): { findings: AdvisorFinding[]; 
   const findings: AdvisorFinding[] = []
   const results: AdvisorRuleResult[] = []
   for (const rule of QUICK_RULES) {
-    if (!ruleApplies(rule, ctx.conditions)) {
+    if (!ruleApplies(rule, ctx.conditions, ctx.rayfin)) {
       results.push({ ruleId: rule.id, status: 'na' })
       continue
     }
@@ -83,8 +85,11 @@ export function buildFacts(ctx: QuickContext): AdvisorFacts {
     .filter(([, v]) => (v as { enabled?: unknown } | null)?.enabled === true)
     .map(([k]) => k)
   const latest = new Map((ctx.versions?.packages ?? []).map((p) => [p.name, p.latest ?? undefined]))
+  // Rayfin's packages and the Functions worker; the schema's TypeScript isn't one.
   const names = new Set([
-    ...ctx.packages.filter((p) => p.declared).map((p) => p.name),
+    ...ctx.packages
+      .filter((p) => p.declared && p.name.startsWith('@microsoft/'))
+      .map((p) => p.name),
     ...(ctx.versions?.packages ?? []).map((p) => p.name)
   ])
   const versions = [...names].sort().map((name) => ({
@@ -95,6 +100,7 @@ export function buildFacts(ctx: QuickContext): AdvisorFacts {
   return {
     services,
     conditions: [...ctx.conditions],
+    rayfin: ctx.rayfin ?? undefined,
     entities: ctx.model.entities.map((e) => ({ name: e.name, file: e.file, access: e.access.label })),
     versions,
     stack: stackOf(ctx) || undefined
@@ -113,6 +119,7 @@ export async function runQuickChecks(
     findings,
     results,
     conditions: [...ctx.conditions],
+    rayfin: ctx.rayfin,
     facts: buildFacts(ctx),
     files: snapshot.files.map((f) => f.path),
     ranAt: new Date().toISOString(),
