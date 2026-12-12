@@ -439,7 +439,7 @@ udf.func('posts', async () => fetch('https://oauth.reddit.com/r/all'), [])`
     ).toBe('true')
   })
 
-  it('offers to add Fabric data when the app reaches nothing outside, and has no Fabric connections view', async () => {
+  it('offers to add data or AI when the app reaches nothing outside, and has no Fabric connections view', async () => {
     installApi({ 'rayfin/rayfin.yml': SIMPLE_YML, 'rayfin/data/schema.ts': SCHEMA })
     const { onSendToChat, onConnectData } = renderTab({
       project: makeProject('p2', { name: 'Team Notes' })
@@ -447,7 +447,7 @@ udf.func('posts', async () => fetch('https://oauth.reddit.com/r/all'), [])`
     await screen.findByText('No outside data yet')
     expect(screen.queryByText('Signs in as')).toBeNull()
     expect(screen.queryByRole('tab', { name: /Fabric connections/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Add Fabric data…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add data or AI…' }))
     // The data picker, not a prompt for Copilot.
     expect(onConnectData).toHaveBeenCalledOnce()
     expect(onSendToChat).not.toHaveBeenCalled()

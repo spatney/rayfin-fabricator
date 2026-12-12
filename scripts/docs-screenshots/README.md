@@ -200,12 +200,12 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `chat-diff` | live | `0,40,720,860` |
 | `model-picker` | harness | `0,355,720,545` |
 | `model-providers` | harness | `390,200,660,590` |
-| `add-menu` | harness | `0,630,520,270` |
+| `add-menu` | harness | `0,605,520,295` |
 | `plugins` | harness | `0,329,520,571` |
 | `mcp-plugins` | harness | `0,217,520,683` |
 | `mcp-servers` | harness | `390,114,660,672` |
-| `connect-data` | harness | `300,140,840,620` |
-| `data-chips` | harness | `0,740,720,160` |
+| `connect-data`, `ai-models`, `ai-model-access` | harness | `190,91,1060,718` |
+| `data-chips` | harness | `0,728,720,172` |
 | `design` | live, of Design mode, which Point & Edit (then called Touch Up) replaced: no longer in the app, kept for the intro video | `720,40,720,860` |
 | `touch-up`, `touch-up-chips` | harness, both from the `touch-up` capture | `601,0,809,805` and `0,700,600,200` |
 | `touch-up-draw` | harness | none |

@@ -107,7 +107,7 @@
   },
   "azure": {
     "title": "Entrar no Azure",
-    "note": "Opcional. Permite compartilhar aplicativos, adicionar dados do Fabric e migrar relatórios do Power BI. Você também pode entrar depois.",
+    "note": "Opcional. Permite compartilhar aplicativos, adicionar dados do Fabric e modelos de IA, e migrar relatórios do Power BI. Você também pode entrar depois.",
     "optional": "Opcional",
     "subtitle": "Acesse seus recursos do Azure",
     "installCliFirst": "Instale a Azure CLI primeiro"

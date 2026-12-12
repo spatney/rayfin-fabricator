@@ -1,0 +1,1100 @@
+/* Add data and AI: one dialog, two tabs. Fabric data lists workspaces, then
+   their items; AI models is a catalog of models, grouped by what they do,
+   with the selected model's details beside it. Flat, like Fabricator's other
+   dialogs: solid surfaces, neutral 1px borders, state as small words.
+   Component CSS loads before main.css, so rules that change main.css's pieces
+   carry an extra class. */
+
+.modal.cn-modal {
+  max-width: 1040px;
+}
+
+/* ── Tabs and what each one is for ───────────────────────────────────── */
+
+.cn-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px 0;
+}
+
+.seg.cn-tabs {
+  flex: none;
+  margin: 0;
+}
+
+.cn-tabs .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cn-tab-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.cn-tabs .codicon[class*='codicon-'] {
+  font-size: 14px;
+}
+
+.cn-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.modal-sub.cn-lead {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.cn-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cn-panel[hidden] {
+  display: none;
+}
+
+.share-banner.cn-banner {
+  margin: 12px 20px 0;
+}
+
+/* ── The panes ───────────────────────────────────────────────────────── */
+
+.cn-body {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  height: min(520px, calc(62vh / var(--ui-scale, 1)));
+  padding: 14px 20px 16px;
+  overflow: hidden;
+}
+
+.cn-body--models {
+  grid-template-columns: minmax(0, 1fr) 372px;
+}
+
+.cn-body--single {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cn-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cn-pane--side,
+.cn-pane--catalog {
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+}
+
+.cn-pane--list {
+  padding-left: 16px;
+}
+
+.cn-pane--details {
+  padding-left: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Lists scroll with their scrollbar (11px) in the 16px or more beside them,
+   a pane's padding or the dialog's, so it clears the rows, and the rows line
+   up with what's above them. */
+.cn-list,
+.cn-items,
+.cn-pane--details {
+  margin-right: -15px;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+/* ── Search, lists, headings ─────────────────────────────────────────── */
+
+.cn-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  background: var(--bg-elev-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.cn-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.cn-search .codicon[class*='codicon-'] {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.cn-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.cn-list,
+.cn-items {
+  min-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  margin-left: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.cn-heading {
+  flex: none;
+  padding: 8px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.cn-list .cn-heading:first-child,
+.cn-items .cn-heading:first-child {
+  padding-top: 2px;
+}
+
+/* A workspace or a resource: its icon on the name's line, and what it is
+   below, from the row's edge. */
+.cn-option {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.cn-option:hover,
+.cn-option:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.cn-option[aria-selected='true'],
+.cn-option[aria-selected='true']:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.cn-option[aria-selected='true'] .cn-option-name {
+  font-weight: 600;
+}
+
+.cn-option .codicon[class*='codicon-'] {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.cn-option-name,
+.cn-option-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-option-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cn-option-sub {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.cn-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.cn-tag--app {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.cn-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 999px;
+}
+
+/* ── Filter chips ────────────────────────────────────────────────────── */
+
+.cn-kinds {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cn-kind {
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cn-kind:hover {
+  color: var(--text);
+}
+
+.cn-kind[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--bg-elev-2);
+  border-color: color-mix(in srgb, var(--text) 35%, var(--border));
+}
+
+/* ── Item rows: checkbox and icon on the name's line, more below ────── */
+
+.cn-item {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.cn-item:hover,
+.cn-item--focus {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.cn-item--on,
+.cn-item--on:hover,
+.cn-item--on.cn-item--focus {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The model the details are about. */
+.cn-body--models .cn-item--focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.cn-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  min-height: 36px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cn-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.cn-row > .codicon[class*='codicon-'] {
+  font-size: 15px;
+  color: var(--text-dim);
+}
+
+.cn-row .brand-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.cn-row-name,
+.cn-row-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-row-name {
+  color: var(--text);
+}
+
+.cn-row-sub {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.cn-row-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.cn-item--done .cn-row {
+  cursor: default;
+}
+
+.cn-item--done .cn-row-name {
+  color: var(--text-dim);
+}
+
+.cn-done {
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.cn-badge {
+  flex: none;
+  padding: 0 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--text-dim);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+/* A picked semantic model's uses, under it. */
+.cn-uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.cn-use {
+  height: 22px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cn-use:hover {
+  color: var(--text);
+}
+
+.cn-use[aria-pressed='true'] {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elev));
+}
+
+/* What Copilot adds for the item under the pointer, and who it runs as. */
+.cn-detail {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: auto 0 0;
+  padding: 9px 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  background: var(--bg-elev-2);
+  border-radius: 8px;
+}
+
+.cn-detail .codicon[class*='codicon-'] {
+  flex: none;
+  margin-top: 1px;
+  font-size: 13px;
+}
+
+/* ── Loading, empty, errors ──────────────────────────────────────────── */
+
+.cn-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.cn-state--bad {
+  justify-content: space-between;
+  color: var(--danger);
+}
+
+.cn-state--center {
+  flex: 1;
+  justify-content: center;
+  text-align: center;
+}
+
+.cn-state--more {
+  flex: none;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.cn-skel {
+  flex: none;
+  height: 36px;
+  margin: 1px 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  animation: cnPulse 1.4s ease-in-out infinite;
+}
+
+.cn-skel--line {
+  height: 18px;
+  width: 70%;
+}
+
+.cn-skel--tool {
+  width: 200px;
+  height: 30px;
+  margin: 0;
+}
+
+.cn-skel:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.cn-skel:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+@keyframes cnPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* No list to show: why, and what to do. */
+.cn-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  padding: 24px 28px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.cn-empty p {
+  margin: 0;
+}
+
+.cn-empty .codicon[class*='codicon-'].cn-empty-ico {
+  font-size: 22px;
+  color: var(--text-dim);
+}
+
+.cn-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* ── AI models: the catalog's tools, resource picker, account ────────── */
+
+.cn-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cn-search.cn-search--grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.cn-scope-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.cn-scope {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-elev-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.cn-scope:hover,
+.cn-scope[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--text) 18%, var(--border));
+}
+
+.cn-scope .codicon[class*='codicon-'] {
+  flex: none;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.cn-scope .codicon[class*='codicon-'].cn-scope-caret {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.cn-scope-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The resources to pick from, over the catalog. */
+.cn-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  max-height: min(380px, calc(62vh / var(--ui-scale, 1) - 64px));
+  padding: 6px;
+  background: var(--bg-elev-3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  animation: cnPop 0.12s ease both;
+}
+
+.cn-pop .cn-search {
+  margin-right: 7px;
+}
+
+.cn-pop .cn-list {
+  margin-right: -4px;
+  padding-right: 0;
+}
+
+@keyframes cnPop {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.cn-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+}
+
+.cn-account > .codicon[class*='codicon-'] {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.cn-account > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cn-icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.cn-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cn-icon-btn .codicon[class*='codicon-'] {
+  font-size: 14px;
+}
+
+/* ── AI models: the selected model ───────────────────────────────────── */
+
+.cn-md {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 6px;
+}
+
+.cn-md-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cn-md-head .brand-logo {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.cn-md-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.cn-md-name {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cn-md-model {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.cn-md-model > span {
+  white-space: nowrap;
+}
+
+.cn-md-model > span + span::before {
+  content: '·';
+  margin-right: 6px;
+}
+
+.cn-md-head .btn {
+  flex: none;
+  gap: 5px;
+}
+
+.cn-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cn-section-title {
+  margin: 0;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* A fieldset's legend sits outside its flex layout. */
+fieldset.cn-section > legend {
+  margin-bottom: 8px;
+}
+
+/* Whether the app can call the model: one line when it can. */
+.cn-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: -6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-dim);
+}
+
+.cn-status .codicon[class*='codicon-'] {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.cn-status .btn-spin {
+  margin-top: 2.5px;
+}
+
+.cn-status--ok {
+  color: var(--text);
+}
+
+.cn-status--ok .codicon[class*='codicon-'] {
+  color: var(--ok);
+}
+
+.cn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.cn-card--warn {
+  border-color: color-mix(in srgb, var(--pending) 50%, var(--border));
+}
+
+.cn-card-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.cn-card-line .codicon[class*='codicon-'] {
+  flex: none;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.cn-card--warn .cn-card-line > .codicon[class*='codicon-'] {
+  color: var(--pending);
+}
+
+.cn-card-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.cn-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.cn-card-actions .btn--link {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Try it: a small composer, and the answer under it. */
+.cn-try-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 11px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.cn-try-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.cn-try-box textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 132px;
+  padding: 3px 0;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+
+.cn-try-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    filter 0.12s ease;
+}
+
+.cn-try-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.cn-try-send:disabled:not(.is-running) {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.cn-try-send.is-running {
+  cursor: default;
+}
+
+.cn-try-send svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cn-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-elev-2);
+  border-radius: 12px;
+}
+
+.cn-answer-stats {
+  align-self: flex-end;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text-faint);
+}
+
+.cn-answer--bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+
+.cn-answer--wait {
+  gap: 8px;
+  padding: 13px 11px;
+}
+
+.cn-skel.cn-skel--text {
+  width: 92%;
+  height: 9px;
+  margin: 0;
+  border-radius: 5px;
+}
+
+.cn-skel.cn-skel--text.cn-skel--short {
+  width: 58%;
+}
+
+/* How the app calls the model: a segmented choice, and what it means. */
+.seg.cn-auth-seg {
+  display: flex;
+  margin: 0;
+}
+
+.cn-auth-seg .seg-btn {
+  position: relative;
+  flex: 1;
+  text-align: center;
+}
+
+.cn-auth-seg .seg-btn:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cn-auth-seg .seg-btn.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cn-auth-why {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.cn-auth-why--off {
+  color: var(--text-faint);
+}
+
+/* Where it's deployed. */
+.cn-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.cn-facts dt {
+  color: var(--text-faint);
+}
+
+.cn-facts dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.cn-endpoint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.cn-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* ── Footer: help, what's picked, actions ────────────────────────────── */
+
+.modal-footer.cn-footer {
+  align-items: center;
+}
+
+.btn.cn-help {
+  flex: none;
+  display: inline-flex;
+  align-self: center;
+}
+
+.cn-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-skel,
+  .cn-pop {
+    animation: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .cn-body--models {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .cn-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}

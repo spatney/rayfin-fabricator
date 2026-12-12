@@ -19,6 +19,9 @@ import type {
   FabricCapacitiesResult,
   FabricWorkspace,
   FileNode,
+  FoundryAccess,
+  FoundryDeployment,
+  FoundryResource,
   GalleryApp,
   GalleryStatus,
   LocalColumn,
@@ -86,7 +89,7 @@ import { ModelPicker } from './components/models/ModelPicker'
 import { AddMenu, PluginsMenu } from './components/chat/ComposerMenus'
 import { offeredPlugins } from './components/chat/plugins'
 import { DataTray } from './components/chat/DataTray'
-import ConnectDataModal from './components/ConnectDataModal'
+import ConnectDialog from './components/connect/ConnectDialog'
 import MigrateReportScreen from './components/migrate/MigrateReportScreen'
 import MigrationCard from './components/migrate/MigrationCard'
 import AppGalleryView from './components/gallery/AppGalleryView'
@@ -96,6 +99,7 @@ import TrainingDataModal from './components/training/TrainingDataModal'
 import Spotlight from './components/spotlight/Spotlight'
 import { workbenchSearch } from './components/spotlight/workbenchSearch'
 import type { DataSource } from './fabricData'
+import type { ModelSource } from './foundryModels'
 import type { ModelSelection } from './modelSelection'
 import { PickTray } from './pick/PickTray'
 import { readFabricatorTheme } from './pick/hostTheme'
@@ -1302,16 +1306,26 @@ const workspaceModels: Record<string, WorkspaceModel[]> = {
   ]
 }
 
-/** What Add Fabric data finds in each workspace, by name (the Finance warehouse and both
- *  semantic models are already connected to the sample app). */
+/** What Add data and AI finds in each workspace, by id (the Finance warehouse and Spend
+ *  analysis are already connected to the sample app). */
 const workspaceData: Record<string, WorkspaceDataItem[]> = {
   [FINANCE_WS]: [
-    { id: BUDGETS_MODEL, name: 'Budgets 2026', type: 'SemanticModel' },
     { id: FINANCE_WAREHOUSE, name: 'Finance warehouse', type: 'Warehouse' },
     { id: 'a1111111-1111-4111-8111-111111111111', name: 'Ledger', type: 'SQLDatabase' },
     { id: 'a2222222-2222-4222-8222-222222222222', name: 'Raw transactions', type: 'Lakehouse' },
     { id: SPEND_MODEL, name: 'Spend analysis', type: 'SemanticModel' },
-    { id: 'a3333333-3333-4333-8333-333333333333', name: 'Vendor payments', type: 'Lakehouse' }
+    {
+      id: 'a5555555-5555-4555-8555-555555555555',
+      name: 'Travel spend',
+      type: 'SemanticModel',
+      description: 'Trips and travel costs by team'
+    },
+    {
+      id: 'a6666666-6666-4666-8666-666666666666',
+      name: 'Ask Finance',
+      type: 'DataAgent',
+      description: 'Answers questions about spend and budgets'
+    }
   ],
   [APPS_WS]: [{ id: 'a4444444-4444-4444-8444-444444444444', name: 'Contoso Expenses', type: 'SQLDatabase' }]
 }
@@ -1324,10 +1338,146 @@ const dataWorkspaces: FabricWorkspace[] = [
   { id: 'b3333333-3333-4333-8333-333333333333', displayName: 'Sales insights', type: 'Workspace', sku: 'F64', region: 'West US 2', capacityKind: 'fabric', eligible: true }
 ]
 
-/** What the connect-data shot picks, as chips in the composer waiting for the next message. */
+/** What the data-chips shot waits to send: data from the connect-data shot, and two AI models. */
+const financeItem = (name: string): WorkspaceDataItem =>
+  workspaceData[FINANCE_WS].find((item) => item.name === name) as WorkspaceDataItem
 const pickedData: DataSource[] = [
-  { workspaceId: FINANCE_WS, workspaceName: 'Finance analytics', item: workspaceData[FINANCE_WS][2] },
-  { workspaceId: FINANCE_WS, workspaceName: 'Finance analytics', item: workspaceData[FINANCE_WS][3] }
+  {
+    workspaceId: FINANCE_WS,
+    workspaceName: 'Finance analytics',
+    item: financeItem('Travel spend'),
+    uses: ['dax', 'questions']
+  },
+  {
+    workspaceId: FINANCE_WS,
+    workspaceName: 'Finance analytics',
+    item: financeItem('Raw transactions')
+  }
+]
+
+/* AI models: the sample user's Microsoft Foundry resources, found with their Azure CLI sign-in. */
+
+const FOUNDRY_SUB = 'e1111111-1111-4111-8111-111111111111'
+const foundryResource = (
+  name: string,
+  kind: string,
+  location: string,
+  yours: boolean,
+  keysAllowed: boolean
+): FoundryResource => ({
+  id: `/subscriptions/${FOUNDRY_SUB}/resourceGroups/contoso-ai/providers/Microsoft.CognitiveServices/accounts/${name}`,
+  name,
+  kind,
+  location,
+  subscriptionId: FOUNDRY_SUB,
+  resourceGroup: 'contoso-ai',
+  endpoint: `https://${name}.openai.azure.com/`,
+  keysAllowed,
+  yours
+})
+const foundryResources: FoundryResource[] = [
+  foundryResource('contoso-ai', 'AIServices', 'eastus2', true, false),
+  foundryResource('contoso-openai', 'OpenAI', 'swedencentral', true, true),
+  foundryResource('fabrikam-research', 'AIServices', 'westus3', false, false)
+]
+const foundryDeployment = (
+  name: string,
+  format: string,
+  capabilities: string[],
+  tokensPerMinute: number,
+  version: string,
+  model = name
+): FoundryDeployment => ({
+  name,
+  model,
+  version,
+  format,
+  sku: 'GlobalStandard',
+  tokensPerMinute,
+  capabilities,
+  state: 'Succeeded'
+})
+const foundryDeployments: Record<string, FoundryDeployment[]> = {
+  [foundryResources[0].id]: [
+    foundryDeployment(
+      'gpt-5.4-mini',
+      'OpenAI',
+      ['chatCompletion', 'responses'],
+      1_000_000,
+      '2026-03-17'
+    ),
+    foundryDeployment('gpt-5.4', 'OpenAI', ['chatCompletion', 'responses'], 500_000, '2026-03-05'),
+    foundryDeployment(
+      'Llama-4-Maverick',
+      'Meta',
+      ['chatCompletion'],
+      150_000,
+      '1',
+      'Llama-4-Maverick-17B-128E-Instruct-FP8'
+    ),
+    foundryDeployment('text-embedding-3-small', 'OpenAI', ['embeddings'], 350_000, '1')
+  ],
+  [foundryResources[1].id]: [
+    foundryDeployment(
+      'gpt-4.1-mini',
+      'OpenAI',
+      ['chatCompletion', 'responses'],
+      250_000,
+      '2025-04-14'
+    ),
+    foundryDeployment('whisper', 'OpenAI', ['audio'], 3_000, '001')
+  ],
+  [foundryResources[2].id]: [
+    foundryDeployment(
+      'gpt-6-luna',
+      'OpenAI',
+      ['chatCompletion', 'responses'],
+      250_000,
+      '2026-09-22'
+    )
+  ]
+}
+/** The sample user can call contoso-ai's models; contoso-openai needs a role they can give themselves, or its key. */
+const foundryAccess = (id: string): FoundryAccess =>
+  id === foundryResources[0].id
+    ? {
+        ok: true,
+        needsLogin: false,
+        canCall: true,
+        canGrant: true,
+        canUseKey: false,
+        role: 'Foundry User'
+      }
+    : id === foundryResources[1].id
+      ? {
+          ok: true,
+          needsLogin: false,
+          canCall: false,
+          canGrant: true,
+          canUseKey: true,
+          role: 'Cognitive Services OpenAI User'
+        }
+      : {
+          ok: true,
+          needsLogin: false,
+          canCall: false,
+          canGrant: false,
+          canUseKey: false,
+          role: 'Foundry User'
+        }
+
+/** What the data-chips shot's models are: one called with Microsoft Entra ID, one with its resource's key. */
+const pickedModels: ModelSource[] = [
+  {
+    resource: foundryResources[0],
+    deployment: foundryDeployments[foundryResources[0].id][0],
+    auth: 'entra'
+  },
+  {
+    resource: foundryResources[1],
+    deployment: foundryDeployments[foundryResources[1].id][0],
+    auth: 'key'
+  }
 ]
 
 /* Migrate a Power BI report: the sample user's Power BI workspaces and the Sales performance report. */
@@ -1738,6 +1888,30 @@ function installApi(): void {
         { alias: 'budgets', workspaceId: FINANCE_WS, itemId: BUDGETS_MODEL }
       ])
     },
+    // AI models: the sample user's Microsoft Foundry resources and their models.
+    foundry: {
+      resources: () =>
+        Promise.resolve({
+          ok: true,
+          azInstalled: true,
+          needsLogin: false,
+          user: 'avery.chen@contoso.com',
+          tenant: 'contoso.com',
+          resources: foundryResources,
+          readAt: Date.now()
+        }),
+      deployments: (id: string) =>
+        Promise.resolve({ ok: true, needsLogin: false, deployments: foundryDeployments[id] ?? [] }),
+      access: (id: string) => Promise.resolve(foundryAccess(id)),
+      grant: ok({ ok: true, needsLogin: false, already: false }),
+      tryModel: ok({
+        ok: true,
+        text: 'Hello! I’m GPT-5.4 mini, a fast, compact OpenAI model, running in Microsoft Foundry.',
+        ms: 1240,
+        promptTokens: 18,
+        completionTokens: 22
+      })
+    },
     // Supporting items: the sample app's in their view, none anywhere else.
     supportingItems: {
       list: ok(
@@ -2073,12 +2247,21 @@ function Steps({ clicks, children }: { clicks: string[]; children: ReactNode }):
   useEffect(() => {
     const selectors = key.split('|')
     const timers = selectors.map((selector, i) =>
-      window.setTimeout(() => {
-        document.querySelector<HTMLElement>(selector)?.click()
-        if (i === selectors.length - 1) {
-          window.setTimeout(() => (document.activeElement as HTMLElement | null)?.blur(), 250)
-        }
-      }, 300 + i * 400)
+      window.setTimeout(
+        () => {
+          const [css, text] = selector.split('::')
+          const target = text
+            ? [...document.querySelectorAll<HTMLElement>(css)].find((el) =>
+                el.textContent?.includes(text)
+              )
+            : document.querySelector<HTMLElement>(css)
+          target?.click()
+          if (i === selectors.length - 1) {
+            window.setTimeout(() => (document.activeElement as HTMLElement | null)?.blur(), 250)
+          }
+        },
+        300 + i * 400
+      )
     )
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [key])
@@ -2092,6 +2275,7 @@ function Steps({ clicks, children }: { clicks: string[]; children: ReactNode }):
 function ComposerPicker({
   value,
   data,
+  models,
   banner,
   plugins = [],
   workIq = false,
@@ -2100,6 +2284,7 @@ function ComposerPicker({
 }: {
   value: ModelSelection
   data?: DataSource[]
+  models?: ModelSource[]
   banner?: ReactNode
   plugins?: string[]
   workIq?: boolean
@@ -2114,22 +2299,38 @@ function ComposerPicker({
         <div className="composer">
           {banner}
           <div className="composer-box">
-            {data && <DataTray sources={data} onOpen={noop} onRemove={noop} />}
+            {data && (
+              <DataTray
+                sources={data}
+                models={models}
+                onOpen={noop}
+                onRemove={noop}
+                onRemoveModel={noop}
+              />
+            )}
             <div className="composer-input-sizer" data-replicated-value="">
               <textarea
                 className="composer-input"
                 rows={1}
                 placeholder={
-                  data
-                    ? 'Say what to build with this data, or just press Enter to connect it'
-                    : `Message Fabricator about ${project}…`
+                  data && models?.length
+                    ? 'Say what to build with these, or just press Enter to add them'
+                    : data
+                      ? 'Say what to build with this data, or just press Enter to connect it'
+                      : `Message Fabricator about ${project}…`
                 }
                 readOnly
               />
             </div>
             <div className="composer-actions">
               <div className="composer-left">
-                <AddMenu attaching={false} onImage={noop} onConnectData={noop} onBrowse={noop} />
+                <AddMenu
+                  attaching={false}
+                  onImage={noop}
+                  onConnectData={noop}
+                  onConnectModels={noop}
+                  onBrowse={noop}
+                />
                 <PluginsMenu
                   plugins={offeredPlugins({ workIq })}
                   servers={servers}
@@ -2154,9 +2355,10 @@ function ComposerPicker({
 }
 
 /**
- * Add Fabric data: the sample app deploys to Contoso Apps and connected data from Finance
- * analytics an hour ago, so both are recent. The shot opens Finance analytics, where the app
- * already connects three items, and picks a SQL database and a lakehouse.
+ * Add data and AI on Fabric data: the sample app deploys to Contoso Apps and connected data
+ * from Finance analytics an hour ago, so both are recent. The shot opens Finance analytics,
+ * where the app already connects a warehouse and a semantic model, and picks a semantic model
+ * for DAX queries and questions, a lakehouse and a data agent.
  */
 function ConnectDataShot(): JSX.Element {
   useState(() => {
@@ -2166,12 +2368,38 @@ function ConnectDataShot(): JSX.Element {
     return null
   })
   return (
-    <Steps clicks={['.cd-ws-list button:nth-of-type(1)', '.cd-items li:nth-child(3) input', '.cd-items li:nth-child(4) input']}>
-      <ConnectDataModal
+    <Steps
+      clicks={[
+        '.cn-option::Finance analytics',
+        '.cn-row::Travel spend',
+        '.cn-use::Questions',
+        '.cn-row::Raw transactions',
+        '.cn-row::Ask Finance'
+      ]}
+    >
+      <ConnectDialog
         project={expensesApp}
         appWorkspaces={[{ workspace: APPS_WS, at: Date.now() - 2 * 3_600_000 }]}
         onClose={noop}
         onAdd={noop}
+      />
+    </Steps>
+  )
+}
+
+/**
+ * Add data and AI on AI models: the sample user's models. `access` selects a model they can't
+ * call yet; otherwise the shot picks gpt-5.4-mini and tries it.
+ */
+function AiModelsShot({ access = false }: { access?: boolean }): JSX.Element {
+  return (
+    <Steps clicks={access ? ['.cn-item::gpt-4.1-mini'] : ['.cn-row::gpt-5.4-mini', '.cn-try-send']}>
+      <ConnectDialog
+        project={expensesApp}
+        tab="models"
+        onClose={noop}
+        onAdd={noop}
+        onOpenAccounts={noop}
       />
     </Steps>
   )
@@ -2827,7 +3055,13 @@ function TouchUpShot(): JSX.Element {
             </div>
             <div className="composer-actions">
               <div className="composer-left">
-                <AddMenu attaching={false} onImage={noop} onConnectData={noop} onBrowse={noop} />
+                <AddMenu
+                  attaching={false}
+                  onImage={noop}
+                  onConnectData={noop}
+                  onConnectModels={noop}
+                  onBrowse={noop}
+                />
                 <ModelPicker
                   value={selection}
                   disabled={false}
@@ -3254,6 +3488,10 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       )
     case 'connect-data':
       return <ConnectDataShot />
+    case 'ai-models':
+      return <AiModelsShot />
+    case 'ai-model-access':
+      return <AiModelsShot access />
     case 'mcp-plugins':
       // Charts is on in the sample app's chat, beside Fabric IQ.
       return (
@@ -3283,6 +3521,7 @@ function Shot({ id }: { id: string | null }): JSX.Element {
         <ComposerPicker
           value={{ model: 'claude-opus-5.5', effort: 'high', autoTier: '', contextTier: '' }}
           data={pickedData}
+          models={pickedModels}
         />
       )
     case 'settings':

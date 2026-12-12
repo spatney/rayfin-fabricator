@@ -27,6 +27,8 @@ mod azure;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use azure::current as current_azure_account;
+
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

@@ -554,5 +554,22 @@
     "busy": "O Fabricator já está adicionando chats anteriores.",
     "exportBusy": "O Fabricator já está exportando um conjunto de dados.",
     "openFailed": "O Fabricator não conseguiu abrir a pasta dos dados de treinamento ({{error}})."
+  },
+  "foundry": {
+    "missing": "A CLI do Azure não está instalada. Instale-a para encontrar seus modelos de IA.",
+    "signIn": "Entre no Azure para encontrar seus modelos de IA.",
+    "azure": "O Azure respondeu {{status}}: {{message}}",
+    "keysOff": "Este recurso não aceita chaves de API.",
+    "network": "Não foi possível acessar o Azure: {{error}}",
+    "unreadable": "O Azure enviou uma resposta que o Fabricator não conseguiu ler.",
+    "badResource": "Esse não é um recurso do Microsoft Foundry. Atualize a lista e tente novamente.",
+    "noEndpoint": "Este recurso não tem um ponto de extremidade que o Fabricator possa chamar.",
+    "noPrincipal": "Não foi possível saber com qual conta a CLI do Azure está conectada. Entre no Azure novamente e tente de novo.",
+    "noKey": "O Azure não retornou uma chave para este recurso.",
+    "badDeployment": "Esse não é o nome de uma implantação de modelo.",
+    "badPrompt": "Digite uma mensagem de até {{max}} caracteres.",
+    "secretDescription": "Chave de API do recurso do Microsoft Foundry {{name}}",
+    "keyNotSaved": "Não foi possível salvar a chave neste computador: {{error}}",
+    "notFromFoundry": "O Fabricator não criou este segredo a partir de um recurso do Microsoft Foundry, então não pode definir o valor dele."
   }
 }

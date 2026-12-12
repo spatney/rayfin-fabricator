@@ -174,8 +174,8 @@
     "hardenChat": "{{name}} のアクセスを強化"
   },
   "connect": {
-    "title": "Fabric データを追加",
-    "subtitle": "開くことができる任意のワークスペースからデータを選択します。選択したデータはメッセージに追加され、送信すると Copilot がそれぞれを Rayfin コネクタとしてこのアプリに接続します。",
+    "title": "データと AI を追加",
+    "subtitle": "開くことができる任意のワークスペースから、データとデータ エージェントを選択します。メッセージを送信すると、Copilot がそれぞれをアプリに追加します。",
     "signInBanner": "ワークスペースとそのデータを表示するには、Fabric にサインインしてください。",
     "signInRetry": "サインインして再試行",
     "azureFinish": "ブラウザーで Azure へのサインインを完了してください。",
@@ -191,14 +191,13 @@
       "thisApp": "このアプリ"
     },
     "picked_other": "{{count}} 件を選択済み",
-    "pickedAcross_other": "複数のワークスペースで {{count}} 件を選択済み",
     "data": {
       "choose": "データを表示するワークスペースを選択してください。",
       "kinds": "データの種類",
       "all": "すべて",
       "search": "{{workspace}} を検索",
       "loading": "{{workspace}} を読み込んでいます…",
-      "empty": "{{workspace}} には、セマンティック モデル、ウェアハウス、SQL データベース、レイクハウスがありません。",
+      "empty": "{{workspace}} には、セマンティック モデル、ウェアハウス、SQL データベース、レイクハウス、データ エージェントがありません。",
       "noMatch": "「{{query}}」に一致するものはありません。",
       "none": "{{workspace}} にはデータがありません。",
       "label": "{{workspace}} のデータ",
@@ -207,17 +206,170 @@
         "semanticmodel": "{{workspace}} にはセマンティック モデルがありません。",
         "warehouse": "{{workspace}} にはウェアハウスがありません。",
         "sqldatabase": "{{workspace}} には SQL データベースがありません。",
-        "lakehouse": "{{workspace}} にはレイクハウスがありません。"
+        "lakehouse": "{{workspace}} にはレイクハウスがありません。",
+        "dataagent": "{{workspace}} にはデータ エージェントがありません。"
+      },
+      "useFor": "{{name}} の用途",
+      "useForLabel": "用途",
+      "useDax": "DAX クエリ",
+      "useQuestions": "質問 (Fabric IQ)",
+      "useQuestionsTitle": "Fabric IQ コネクタを使って、アプリ内でこのモデルについて自然な言葉で質問できるようにします",
+      "adds": {
+        "connector": "Copilot が Rayfin コネクタでアプリに接続します。",
+        "both": "Copilot が DAX クエリ用の Rayfin コネクタで接続し、質問用に Fabric IQ コネクタも追加します。",
+        "fabricIq": "Copilot が、このモデルについての質問に答える Fabric IQ コネクタを追加します。",
+        "function": "Copilot が、これを呼び出す関数を追加します。"
+      },
+      "runsAs": {
+        "user": "アプリを使う各ユーザーとして実行されるため、各ユーザーには Fabric で見られるものが表示されます。",
+        "app": "アプリとして実行されるため、全員に同じデータが表示されます。",
+        "agent": "アプリとして実行されるため、アプリにエージェントへのアクセス権が必要です。呼び出せるのは公開済みのエージェントだけです。"
+      },
+      "can": {
+        "semanticmodel": "DAX または質問",
+        "warehouse": "読み取り/書き込み",
+        "sqldatabase": "読み取り/書き込み",
+        "lakehouse": "読み取り専用",
+        "dataagent": "質問する"
       }
     },
-    "pickHint": "1 つ以上のワークスペースからデータを選択してください。",
-    "add": "チャットに追加",
+    "pickHint": "メッセージに追加する Fabric データまたは AI モデルを選択してください。",
+    "add": "メッセージに追加",
     "errors": {
       "workspaces": "ワークスペースを一覧表示できませんでした。",
       "workspacesRetry": "ワークスペースを一覧表示できませんでした。もう一度お試しください。",
       "data": "このワークスペースのデータを一覧表示できませんでした。",
       "dataRetry": "このワークスペースのデータを一覧表示できませんでした。もう一度お試しください。",
       "signIn": "Fabric へのサインインが完了しませんでした。もう一度お試しください。"
-    }
+    },
+    "tabs": "追加するもの",
+    "tab": {
+      "data": "Fabric データ",
+      "models": "AI モデル"
+    },
+    "models": {
+      "subtitle": "Microsoft Foundry にデプロイされたモデルを選択します。メッセージを送信すると、Copilot がそれぞれを呼び出す関数を追加します。",
+      "loading": "AI モデルを探しています…",
+      "error": "AI モデルを一覧表示できませんでした。",
+      "azMissing": "使用できる AI モデルを探すには、Azure CLI をインストールしてください。",
+      "signIn": "使用できる AI モデルを探すには、Azure にサインインしてください。",
+      "none": "{{user}} から見える Microsoft Foundry リソースがありません。Microsoft Foundry でモデルをデプロイしてから、更新してください。",
+      "openFoundry": "Microsoft Foundry を開く",
+      "switchAccount": "Azure アカウントを切り替える",
+      "openAccounts": "アカウントを開く",
+      "search": "リソースを検索",
+      "resources": "Foundry リソース",
+      "yours": "自分のリソース",
+      "allYours": "自分のすべてのリソース",
+      "resourceCount_other": "{{count}} 個のリソース",
+      "others": "表示できるその他のリソース",
+      "all": "表示できるリソース",
+      "noMatch": "“{{query}}” に一致するリソースはありません。",
+      "choose": "モデルを表示するリソースを選択してください。",
+      "kind": {
+        "foundry": "Foundry",
+        "openai": "Azure OpenAI"
+      },
+      "inApp": "このアプリで使用中",
+      "keyBadge": "キー",
+      "uses": "モデルの用途",
+      "use": {
+        "all": "すべて",
+        "chat": "チャット",
+        "embeddings": "埋め込み",
+        "images": "画像",
+        "audio": "音声",
+        "other": "その他"
+      },
+      "noneOfUse": {
+        "all": "ここにはモデルがありません。",
+        "chat": "ここにはチャット モデルがありません。",
+        "embeddings": "ここには埋め込みモデルがありません。",
+        "images": "ここには画像モデルがありません。",
+        "audio": "ここには音声モデルがありません。",
+        "other": "ここにはその他のモデルがありません。"
+      },
+      "searchModels": "モデルを検索",
+      "modelsLoading": "モデルを読み込んでいます…",
+      "deploymentsNone": "{{resource}} にはデプロイされたモデルがありません。",
+      "deploymentsError": "{{resource}} のモデルを一覧表示できませんでした: {{error}}",
+      "noModelMatch": "“{{query}}” に一致するモデルはありません。",
+      "label": "{{resource}} のモデル",
+      "tpm": "{{tokens}} トークン/分",
+      "pick": "このモデルを選択",
+      "details": {
+        "label": "モデルの詳細",
+        "empty": "モデルを選択すると、アプリからの呼び出し方を確認したり、試したりできます。",
+        "resource": "リソース",
+        "endpoint": "エンドポイント",
+        "copyEndpoint": "エンドポイントをコピー",
+        "limit": "レート制限",
+        "billing": "呼び出しは、リソースの Azure サブスクリプションに課金されます。",
+        "version": "バージョン",
+        "title": "デプロイ"
+      },
+      "access": {
+        "checking": "アクセス権を確認しています…",
+        "error": "アクセス権を確認できませんでした: {{error}}",
+        "ok": "このモデルを呼び出せます。",
+        "missing": "お使いの Azure アカウントは、まだこのモデルを呼び出せません。{{resource}} に対する {{role}} ロールが必要です。",
+        "grant": "自分にアクセス権を付与",
+        "grantConfirm": "{{user}} に {{resource}} の {{role}} ロールを付与しますか? Azure でこのリソースを使用できるユーザーが変わります。",
+        "grantYes": "アクセス権を付与",
+        "granting": "アクセス権を付与しています…",
+        "granted": "アクセス権を付与しました。有効になるまで数分かかる場合があります。",
+        "already": "このロールはすでに付与されています。有効になるまで数分かかる場合があります。",
+        "grantFailed": "アクセス権を付与できませんでした。",
+        "ask": "管理者への依頼をコピー",
+        "request": "Microsoft Entra ID でモデルを呼び出せるように、Microsoft Foundry リソース {{resource}} ({{id}}) に対する {{role}} ロールを {{user}} に付与してください。",
+        "useKey": "代わりに API キーを使用",
+        "you": "あなたのアカウント",
+        "key": "アプリはリソースの API キーでモデルを呼び出すため、ロールは不要です。"
+      },
+      "tenant": "このモデルは、Fabric アカウントとは別の Microsoft Entra テナントにあります。そのため、公開後のアプリはアプリ自身としてモデルを呼び出せません。API キーを使用するか、[アカウント] で Azure CLI を Fabric のテナントに切り替えてください。",
+      "auth": {
+        "label": "アプリからの呼び出し方",
+        "entra": "Microsoft Entra ID",
+        "key": "API キー",
+        "keyHint": "送信時に、Fabricator がリソースのキーをアプリのシークレットとして保存します。",
+        "keysOff": "このリソースは API キーを受け付けません。",
+        "noKeyAccess": "お使いのアカウントでは、このリソースのキーを読み取れません。",
+        "entraWhy": "推奨: 保存するキーはありません。このコンピューターでは、アプリはあなたとしてモデルを呼び出します。公開後は Fabric でのアプリの所有者として呼び出すため、所有者に {{role}} ロールが必要です。",
+        "entraWhyTeam": "推奨: 保存するキーはありません。このコンピューターでは、アプリはあなたとしてモデルを呼び出します。公開後はチーム ワークスペースの ID として呼び出すため、その ID に {{role}} ロールが必要です。"
+      },
+      "try": {
+        "title": "試す",
+        "label": "モデルに送信するメッセージ",
+        "default": "あいさつして、あなたがどのモデルかを 1 文で教えてください。",
+        "defaultEmbeddings": "いろはにほへと ちりぬるを",
+        "send": "送信",
+        "sending": "送信しています…",
+        "stats": "{{seconds}} 秒 · {{tokens}} トークン",
+        "statsTime": "{{seconds}} 秒",
+        "vector_other": "{{count}} 個の数値からなるベクトルです。",
+        "empty": "モデルからテキストのない応答が返されました。",
+        "notChat": "[試す] は、チャット モデルと埋め込みモデルで使用できます。",
+        "problem": {
+          "access": "お使いのアカウントでは、このモデルを呼び出せません。",
+          "signIn": "モデルを試すには、Azure にサインインしてください。",
+          "notFound": "このモデルはデプロイされなくなりました。一覧を更新してください。",
+          "rateLimited": "モデルが混み合っています。数秒後にもう一度お試しください。",
+          "rateLimitedIn_other": "モデルが混み合っています。{{count}} 秒後にもう一度お試しください。",
+          "filtered": "リソースのコンテンツ フィルターによって応答がブロックされました。",
+          "keysOff": "このリソースは API キーを受け付けません。",
+          "other": "モデルから応答がありませんでした: {{error}}"
+        }
+      },
+      "installAz": "Azure CLI をインストール",
+      "refreshAll": "一覧を更新",
+      "labelYours": "自分のリソースのモデル",
+      "scope": "モデルを表示するリソースを選択",
+      "noneAccount": "お使いの Azure アカウントから見える Microsoft Foundry リソースがありません。Microsoft Foundry でモデルをデプロイしてから、更新してください。",
+      "deploymentsNoneYours": "自分のリソースには、デプロイされたモデルがありません。",
+      "tenantNoKey": "このモデルは、Fabric アカウントとは別の Microsoft Entra テナントにあります。そのため、公開後のアプリはアプリ自身としてモデルを呼び出せません。[アカウント] で Azure CLI を Fabric のテナントに切り替えてください。",
+      "loadingMore": "ほかのモデルを読み込んでいます…"
+    },
+    "help": "データと AI のヘルプ",
+    "pickedNames_other": "{{count}} 件を選択: {{names}}"
   }
 }

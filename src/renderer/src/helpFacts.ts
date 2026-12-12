@@ -150,7 +150,7 @@ export function accountFacts(auth: AuthStatus | null): string[] {
     facts.push('The Azure account is still being checked.')
   } else {
     facts.push(
-      'Not signed in to Azure. That is optional: apps build and run on this computer without it, and sharing an app, adding Fabric data, migrating Power BI reports and connectors ask for it when they are used.'
+      'Not signed in to Azure. That is optional: apps build and run on this computer without it, and sharing an app, adding Fabric data, finding AI models in Microsoft Foundry, migrating Power BI reports and connectors ask for it when they are used.'
     )
   }
 

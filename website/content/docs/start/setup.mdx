@@ -58,7 +58,7 @@ Choose **Show details** to see the original message, or **Ask Help** to have the
 
 ## Step 3: Sign in to Azure
 
-This step is marked **Optional**, and doesn't stop you entering Fabricator. It says "Optional. Lets you share apps, add Fabric data and migrate Power BI reports. You can also sign in later." If you skip it, those features ask you to sign in when you use them, for example with a **Sign in to Azure** button. Team workspaces need an Azure sign-in too. Apps that run on this computer also reach Azure and Fabric data with your Azure sign-in.
+This step is marked **Optional**, and doesn't stop you entering Fabricator. It says "Optional. Lets you share apps, add Fabric data and AI models, and migrate Power BI reports. You can also sign in later." If you skip it, those features ask you to sign in when you use them, for example with a **Sign in to Azure** button. Team workspaces need an Azure sign-in too. Apps that run on this computer also reach Azure and Fabric data with your Azure sign-in.
 
 1. If the Azure CLI isn't installed, choose **Install** in this step. Where Fabricator can't install it for you, the step shows **Get it**, which opens the Azure CLI's install page.
 2. Choose **Sign in**, then complete `az login` in the browser.
@@ -68,7 +68,7 @@ If the sign-in fails, setup says why, but you can still enter Fabricator.
 ## What each account is for
 
 - GitHub Copilot writes code, edits files, answers chat prompts, and powers **Help**. It's the only account setup requires, unless you use models of your own instead.
-- The Azure CLI, when you sign in to it, finds people to share with, connects Fabric data, reads the Power BI reports you migrate, and sets up team workspaces. Apps that run on this computer read Fabric data with it too.
+- The Azure CLI, when you sign in to it, finds people to share with, connects Fabric data, finds AI models in Microsoft Foundry, reads the Power BI reports you migrate, and sets up team workspaces. Apps that run on this computer read Fabric data and call AI models with it too.
 - Fabric sign-in is separate. Fabricator asks you to **Sign in to Fabric** when it needs the project's Rayfin CLI to list workspaces, publish, share, or refresh Fabric credentials. Your apps run on this computer without it, so that's usually when you first publish an app. Until you have a project, **Sign in to Fabric** is unavailable.
 
 You can see and change all of these later, including adding more Fabric and Azure CLI accounts. See [Manage your accounts](/docs/start/accounts).

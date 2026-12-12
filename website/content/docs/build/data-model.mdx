@@ -29,7 +29,7 @@ A source that's one of the app's supporting items is marked **Supporting**: Fabr
 
 Use **Search the app and its connections** to highlight matching pieces and sources. The toolbar also has **Open the app** and **Open in Fabric** once the app is published, plus zoom and fit-to-view.
 
-If the app connects to nothing outside, the view says **No outside data yet** and offers **Add Fabric data…**. It opens **Add Fabric data** in the chat: what you pick waits in the composer, and Copilot connects it when you send your message. If `rayfin/rayfin.yml` can't be read, it says "Couldn’t draw the app" and offers **Open rayfin.yml**.
+If the app connects to nothing outside, the view says **No outside data yet** and offers **Add data or AI…**. It opens [Add data and AI](/docs/build/add-data-and-ai) in the chat: what you pick waits in the composer, and Copilot adds it when you send your message. If `rayfin/rayfin.yml` can't be read, it says "Couldn’t draw the app" and offers **Open rayfin.yml**.
 
 ## Which identity a connection uses
 
@@ -255,34 +255,10 @@ These actions stage a prompt in the Build chat composer. Learn how Copilot turns
 
 Your app can read data that's already in Microsoft Fabric through Rayfin connectors: semantic
 models, warehouses, SQL databases, and lakehouses, which apps read through their SQL analytics
-endpoint and can't change. You pick the data; Copilot connects it.
-
-1. In the Build chat composer, select **+** (**Add images, files or data**), then
-   **Fabric data**.
-2. Choose a kind of data, such as **Warehouse**, or **Browse all Fabric data…**.
-3. In **Add Fabric data**, choose a workspace. **Recent** lists the workspaces your apps
-   are published to and the ones you connected data from, newest first. Below it are all
-   the other workspaces you can open.
-4. Tick the data you want. You can pick from several workspaces before you add it.
-5. Select **Add to chat**. The data waits in the message box as chips, one for each item,
-   showing its name and workspace.
-6. Say what to build with it, such as "Chart spending by category", or just press **Enter**
-   to connect it. Fabricator tells Copilot how to connect the data when you send, so you
-   don't have to.
-
-![Add Fabric data: recent workspaces first, the Finance analytics workspace open with its semantic models, warehouse, SQL database and lakehouses, three already connected and two picked](/screenshots/connect-data.webp)
-
-![The message box with two Fabric data chips, Ledger and Raw transactions from Finance analytics, above the placeholder "Say what to build with this data, or just press Enter to connect it"](/screenshots/data-chips.webp)
-
-To change the data before you send, select a chip to reopen **Add Fabric data**, or select
-its **×** to remove it. The chips stay on your message in the chat, so you can see what
-each request connected.
-
-Copilot adds each one with `rayfin connector add` and wires it into the app. Data the app
-already connects to is marked **Connected**. The dialog starts in the workspace this app
-is published to, when it has one, but the app doesn't need to be published to connect data.
-While your app runs on this computer, it reads the data you connect with your
-Azure sign-in. See
+endpoint and can't change. It can also call Fabric data agents. You pick the data in
+[Add data and AI](/docs/build/add-data-and-ai), and Copilot connects it when you send your
+message. Data the app already connects to is marked **Connected** there. While your app runs on
+this computer, it reads the data you connect with your Azure sign-in. See
 [Who the app runs as](/docs/build/local-development#who-the-app-runs-as).
 
 Fabricator doesn't offer KQL databases: Rayfin can't add new KQL database connectors, which Rayfin 2.0 renamed Eventhouse connectors.
@@ -290,12 +266,7 @@ Learn more in the [Rayfin connectors docs](https://rayfin.ai/docs/connectors).
 
 ## Sign in and retry
 
-Listing your workspaces and their data uses Fabric authentication. If Fabricator can't list
-them silently, the dialog says: "Sign in to Fabric to see your workspaces and their data."
-Select **Sign in & retry**.
-
-When the Azure CLI isn't signed in, the dialog says "Your app reads Fabric data with your
-Azure sign-in while you build it." and offers **Sign in to Azure**.
+To sign in while you pick data, see [Add data and AI](/docs/build/add-data-and-ai#sign-in).
 
 Reading a semantic model schema can also require sign-in:
 

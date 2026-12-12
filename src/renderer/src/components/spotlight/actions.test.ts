@@ -125,6 +125,20 @@ describe('Search actions', () => {
     expect(ids(context({ inGallery: true }))).not.toContain('action:gallery')
   })
 
+  it('offers Add data and AI for the open app, found by what it adds', () => {
+    const ctx = context()
+    const action = buildActions(ctx).find((a) => a.id === 'action:add-data-ai')!
+    expect(action.title).toBe('Add data and AI')
+    action.run()
+    expect(ctx.do.addDataAndAi).toHaveBeenCalled()
+    const prepared = prepare(buildActions(ctx))
+    expect(rank(prepared, 'foundry')[0]?.item.id).toBe('action:add-data-ai')
+    expect(rank(prepared, 'lakehouse')[0]?.item.id).toBe('action:add-data-ai')
+    expect(ids(context({ project: null, onProjectScreen: false, onHome: true }))).not.toContain(
+      'action:add-data-ai'
+    )
+  })
+
   it('offers managing MCP servers', () => {
     const ctx = context()
     const manage = buildActions(ctx).find((a) => a.id === 'action:mcp-servers')!

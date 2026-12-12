@@ -1113,10 +1113,11 @@ export interface WorkspaceModelsResult {
   error?: string
 }
 
-/** Fabric item types a Rayfin connector reads. */
-export type FabricDataItemType = 'SemanticModel' | 'Warehouse' | 'SQLDatabase' | 'Lakehouse'
+/** Fabric item types an app can add: what a Rayfin connector reads, and data agents. */
+export type FabricDataItemType =
+  'SemanticModel' | 'Warehouse' | 'SQLDatabase' | 'Lakehouse' | 'DataAgent'
 
-/** One item in a workspace the app can connect to, for the "Add Fabric data" picker. */
+/** One item in a workspace the app can connect to, for Add data and AI. */
 export interface WorkspaceDataItem {
   id: string
   name: string
@@ -1131,6 +1132,121 @@ export interface WorkspaceDataResult {
   /** True when there was no cached Fabric session (Rayfin re-login needed). */
   needsLogin?: boolean
   needsAz?: boolean
+  error?: string
+}
+
+/** A Microsoft Foundry resource (or an Azure OpenAI one) the Azure CLI's account can see. */
+export interface FoundryResource {
+  /** Its Azure resource id. */
+  id: string
+  name: string
+  /** `AIServices` (Microsoft Foundry) or `OpenAI` (Azure OpenAI). */
+  kind: string
+  location: string
+  subscriptionId: string
+  resourceGroup: string
+  /** The OpenAI-compatible base its models answer on, such as `https://contoso.openai.azure.com/`. */
+  endpoint: string
+  /** The resource takes API keys. */
+  keysAllowed: boolean
+  /** Under a scope the signed-in account has a role on itself: listed first. */
+  yours: boolean
+}
+
+export interface FoundryResourcesResult {
+  ok: boolean
+  azInstalled: boolean
+  needsLogin: boolean
+  error?: string
+  /** The Azure CLI account the list is for. */
+  user?: string
+  tenant?: string
+  resources: FoundryResource[]
+  /** Epoch ms the list was read. */
+  readAt: number
+}
+
+/** A model deployed on a Foundry resource. */
+export interface FoundryDeployment {
+  /** What a call passes as `model`. */
+  name: string
+  /** The model it runs, such as `gpt-5.4-mini`. */
+  model: string
+  version?: string
+  /** Who makes the model, as Foundry says (`OpenAI`, `Microsoft`, `Meta`…). */
+  format?: string
+  /** How it's deployed, such as `GlobalStandard`. */
+  sku?: string
+  tokensPerMinute?: number
+  /** Its capabilities (`chatCompletion`, `responses`, `embeddings`…), sorted. */
+  capabilities: string[]
+  /** Its `provisioningState`, such as `Succeeded`. */
+  state?: string
+  createdBy?: string
+}
+
+export interface FoundryDeploymentsResult {
+  ok: boolean
+  needsLogin: boolean
+  error?: string
+  deployments: FoundryDeployment[]
+}
+
+/** What the Azure CLI's account may do with a Foundry resource. */
+export interface FoundryAccess {
+  ok: boolean
+  needsLogin: boolean
+  error?: string
+  /** Its roles let it call the resource's models. */
+  canCall: boolean
+  /** It can assign roles on the resource. */
+  canGrant: boolean
+  /** It can read the resource's keys, and the resource takes them. */
+  canUseKey: boolean
+  /** The role that calls the models, which Grant me access assigns. */
+  role: string
+}
+
+export interface FoundryGrantResult {
+  ok: boolean
+  needsLogin: boolean
+  /** It had the role already. */
+  already: boolean
+  error?: string
+}
+
+export interface FoundryTryRequest {
+  resourceId: string
+  deployment: string
+  prompt: string
+  kind: 'chat' | 'embeddings'
+  format?: string
+  /** Call with the resource's key rather than the Azure CLI's sign-in. */
+  key: boolean
+}
+
+export interface FoundryTryResult {
+  ok: boolean
+  text?: string
+  dimensions?: number
+  ms: number
+  promptTokens?: number
+  completionTokens?: number
+  problem?: 'access' | 'signIn' | 'notFound' | 'rateLimited' | 'filtered' | 'keysOff' | 'other'
+  error?: string
+  retryAfter?: number
+}
+
+export interface FoundryKeyResult {
+  ok: boolean
+  /** The secret's name: functions read it as `ctx.Secrets.<name>`. */
+  secret?: string
+  /** The key is the secret's value on this computer. */
+  local: boolean
+  /** The key is the secret's value on the published app. */
+  published: boolean
+  publishedError?: string
+  needsLogin: boolean
   error?: string
 }
 
@@ -1955,6 +2071,11 @@ export interface StudioProject {
    * image itself comes from `projects.thumbnails`.
    */
   thumbnailAt?: string
+  /**
+   * The app's secrets Fabricator made from a Microsoft Foundry resource's key:
+   * secret name → the resource's Azure id.
+   */
+  foundryKeys?: Record<string, string>
 }
 
 export interface ProjectsState {
@@ -3800,6 +3921,8 @@ export interface ChatMessage {
   advisor?: ChatAdvisorSummary
   /** The Fabric data a (user) message asked Copilot to connect, shown as chips in the transcript. */
   data?: ChatDataRef[]
+  /** The Microsoft Foundry models a (user) message asked Copilot to call, shown as chips. */
+  models?: ChatModelRef[]
   /** Files and folders on this computer a (user) message gave Copilot to read, shown as chips. */
   files?: ChatFileRef[]
   /** The report-migration page a (user) message asked Copilot to build, shown as a chip. */
@@ -3832,6 +3955,21 @@ export interface ChatDataRef {
   name: string
   type: FabricDataItemType
   workspace: string
+  /** A semantic model's uses, when it isn't DAX queries alone. */
+  uses?: DataUse[]
+}
+
+/** How an app uses a semantic model: DAX queries, or plain-language questions with Fabric IQ. */
+export type DataUse = 'dax' | 'questions'
+
+/** A Microsoft Foundry model a message carried, as its chip shows it. */
+export interface ChatModelRef {
+  deployment: string
+  model: string
+  resource: string
+  format?: string
+  /** The app calls it with the resource's key, stored as a secret. */
+  key?: boolean
 }
 
 /** A file or folder on this computer a message gave Copilot to read. */
@@ -4731,10 +4869,10 @@ export interface RayfinStudioApi {
      */
     listWorkspaceModels: (workspaceId: string) => Promise<WorkspaceModelsResult>
     /**
-     * List the data in a Fabric workspace that the app can connect to through a
-     * Rayfin connector (semantic models, warehouses, SQL databases, lakehouses) —
-     * the "Add Fabric data" picker. Any workspace the user can open. Never
-     * throws; reports `needsLogin` when the Fabric session has lapsed.
+     * List the items in a Fabric workspace that an app can add from Add data and
+     * AI: what a Rayfin connector reads (semantic models, warehouses, SQL
+     * databases, lakehouses) and data agents. Any workspace the user can open.
+     * Never throws; reports `needsLogin` when the Fabric session has lapsed.
      */
     listWorkspaceData: (workspaceId: string) => Promise<WorkspaceDataResult>
     /**
@@ -4742,6 +4880,32 @@ export interface RayfinStudioApi {
      * same-named app there that the deploy would replace. Never throws.
      */
     checkDeployTarget: (workspaceId: string) => Promise<DeployTargetCheck>
+  }
+
+  /**
+   * The Microsoft Foundry models the Azure CLI's account can reach, for Add data
+   * and AI. Tokens and keys stay in Fabricator's core; nothing here returns one.
+   * Never throws.
+   */
+  foundry: {
+    /** The Foundry resources the account can see, yours first. Cached for a few minutes unless `refresh`. */
+    resources: (refresh?: boolean) => Promise<FoundryResourcesResult>
+    /** A resource's model deployments. Cached for a few minutes unless `refresh`. */
+    deployments: (resourceId: string, refresh?: boolean) => Promise<FoundryDeploymentsResult>
+    /** Whether the account can call the resource's models, give itself the role to, or use its key. */
+    access: (resourceId: string) => Promise<FoundryAccess>
+    /** Give the account the role that calls the resource's models (ask the user first). */
+    grant: (resourceId: string) => Promise<FoundryGrantResult>
+    /** Send a test prompt to a model. */
+    tryModel: (request: FoundryTryRequest) => Promise<FoundryTryResult>
+    /**
+     * Store the resource's key as the app's secret `FOUNDRY_<NAME>_KEY`: declared
+     * in `rayfin.yml`, its value on this computer, and on the published app when
+     * there is one.
+     */
+    useKey: (projectId: string, resourceId: string) => Promise<FoundryKeyResult>
+    /** Set the published value of a secret made by `useKey`, from the resource's key. */
+    publishKey: (projectId: string, secret: string) => Promise<SecretActionResult>
   }
 
   /**

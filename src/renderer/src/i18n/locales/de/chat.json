@@ -59,7 +59,6 @@
     "removeItem": "{{name}} entfernen"
   },
   "dataTray": {
-    "toConnect": "Zu verbindende Fabric-Daten",
     "data": "Daten",
     "chipTitle": "{{kind}} in {{workspace}}. Copilot verbindet die Daten beim Senden. Klicke, um sie zu ändern.",
     "sent": "Fabric-Daten",
@@ -69,7 +68,15 @@
     "page": "Seite {{index}} von {{total}}: {{name}}",
     "setupAndPage": "Einrichtung und Seite {{index}} von {{total}}: {{name}}",
     "migration": "Power BI-Migration",
-    "migrating": "„{{report}}“ wird aus Power BI migriert"
+    "migrating": "„{{report}}“ wird aus Power BI migriert",
+    "toAdd": "Hinzuzufügende Daten und KI",
+    "fabricIq": "Fabric IQ",
+    "daxAndIq": "DAX + Fabric IQ",
+    "key": "Schlüssel",
+    "keyTitle": "Deine App ruft es mit dem API-Schlüssel der Ressource auf",
+    "modelTitle": "{{model}} in {{resource}}. Copilot fügt beim Senden eine Funktion hinzu, die es aufruft. Klicke, um es zu ändern.",
+    "sentModelTitle": "{{model}} in {{resource}}",
+    "sentAll": "Daten und KI"
   },
   "fileTray": {
     "toSend": "Zu sendende Dateien und Ordner",
@@ -244,13 +251,18 @@
     "readWrite": "Lesen und Schreiben"
   },
   "addMenu": {
-    "title": "Bilder, Dateien oder Daten hinzufügen",
+    "title": "Bilder, Dateien, Daten oder KI hinzufügen",
     "image": "Bild",
     "orPaste": "Oder einfügen",
     "files": "Dateien und Ordner…",
     "fabricData": "Fabric-Daten",
-    "dax": "DAX",
-    "browseAll": "Alle Fabric-Daten durchsuchen…"
+    "browseAll": "Alle Fabric-Daten durchsuchen…",
+    "aiModels": "KI-Modelle",
+    "foundry": "Foundry",
+    "browseModels": "Alle KI-Modelle durchsuchen…",
+    "modelTitle": "{{model}} in {{resource}}",
+    "daxOrQuestions": "DAX oder Fragen",
+    "askQuestions": "Fragen stellen"
   },
   "pluginsMenu": {
     "plugins": "Plug-Ins",
@@ -365,6 +377,11 @@
     "sendData_one": "Senden und diese Daten verbinden (Eingabetaste)",
     "sendData_other": "Senden und diese {{count}} Datenquellen verbinden (Eingabetaste)",
     "sendTitle": "Senden (Eingabetaste)",
-    "send": "Senden"
+    "send": "Senden",
+    "placeholderModels": "Beschreibe, was die App mit diesem Modell tun soll, oder drücke einfach die Eingabetaste zum Hinzufügen",
+    "placeholderMixed": "Beschreibe, was damit entstehen soll, oder drücke einfach die Eingabetaste zum Hinzufügen",
+    "keyFailed": "Der API-Schlüssel für {{resource}} konnte nicht gespeichert werden: {{error}}",
+    "sendAdd_one": "Senden und dies der App hinzufügen (Eingabetaste)",
+    "sendAdd_other": "Senden und diese {{count}} der App hinzufügen (Eingabetaste)"
   }
 }

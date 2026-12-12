@@ -60,6 +60,7 @@ async function renderView(
   props: {
     onChanged?: () => void
     onSendToChat?: (d: string, p: string) => void
+    foundryKeys?: Record<string, string>
   } = {}
 ) {
   await act(async () => {
@@ -67,7 +68,11 @@ async function renderView(
       <OverlayProvider>
         <SecretsView
           project={
-            { id: 'p1', lastDeploy: { url: 'https://app.example' } } as unknown as StudioProject
+            {
+              id: 'p1',
+              lastDeploy: { url: 'https://app.example' },
+              foundryKeys: props.foundryKeys
+            } as unknown as StudioProject
           }
           onChanged={props.onChanged ?? (() => {})}
           onSendToChat={props.onSendToChat}
@@ -331,6 +336,41 @@ describe('SecretsView', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(api.secrets.remove).toHaveBeenCalledWith('p1', 'OPENAI_KEY'))
     expect(await screen.findByText('Deleted OPENAI_KEY from your published app.')).toBeTruthy()
+  })
+
+  it('sets a missing published value from the Microsoft Foundry resource its key came from', async () => {
+    const KEY: SecretInfo = { name: 'FOUNDRY_CONTOSO_OPENAI_KEY', declared: true, stored: false }
+    const api = installApi(ready([KEY, MISSING]), [value('FOUNDRY_CONTOSO_OPENAI_KEY', 'local')])
+    const publishKey = vi.fn(() => Promise.resolve({ ok: true }))
+    Object.assign(api, { foundry: { publishKey } })
+    const onChanged = vi.fn()
+    await renderView({
+      onChanged,
+      foundryKeys: {
+        FOUNDRY_CONTOSO_OPENAI_KEY:
+          '/subscriptions/s/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/contoso-openai'
+      }
+    })
+
+    // A secret Fabricator didn't make from a key is set by hand.
+    const other = await openDetails('STRIPE_KEY')
+    expect(within(other).queryByRole('button', { name: /Set from Microsoft Foundry/ })).toBeNull()
+
+    const details = await openDetails('FOUNDRY_CONTOSO_OPENAI_KEY')
+    expect(
+      within(details).getByText(
+        'Fabricator made this secret from the key of the Microsoft Foundry resource contoso-openai.'
+      )
+    ).toBeTruthy()
+    fireEvent.click(within(details).getByRole('button', { name: /Set from Microsoft Foundry/ }))
+    await waitFor(() => expect(publishKey).toHaveBeenCalledWith('p1', 'FOUNDRY_CONTOSO_OPENAI_KEY'))
+    expect(
+      await screen.findByText(
+        'Saved a new value for FOUNDRY_CONTOSO_OPENAI_KEY on your published app.'
+      )
+    ).toBeTruthy()
+    expect(onChanged).toHaveBeenCalled()
+    expect(api.secrets.set).not.toHaveBeenCalled()
   })
 
   it('lists the secrets when the published values can’t be read', async () => {

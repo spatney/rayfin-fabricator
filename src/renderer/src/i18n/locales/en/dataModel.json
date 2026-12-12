@@ -181,8 +181,8 @@
     "hardenChat": "Harden access on {{name}}"
   },
   "connect": {
-    "title": "Add Fabric data",
-    "subtitle": "Pick data from any workspace you can open. It goes into your message, and when you send it, Copilot connects each one to this app as a Rayfin connector.",
+    "title": "Add data and AI",
+    "subtitle": "Pick data and data agents from any workspace you can open. When you send your message, Copilot adds each one to the app.",
     "signInBanner": "Sign in to Fabric to see your workspaces and their data.",
     "signInRetry": "Sign in & retry",
     "azureFinish": "Finish signing in to Azure in your browser.",
@@ -199,15 +199,13 @@
     },
     "picked_one": "{{count}} picked",
     "picked_other": "{{count}} picked",
-    "pickedAcross_one": "{{count}} picked across workspaces",
-    "pickedAcross_other": "{{count}} picked across workspaces",
     "data": {
       "choose": "Choose a workspace to see its data.",
       "kinds": "Kind of data",
       "all": "All",
       "search": "Search {{workspace}}",
       "loading": "Loading {{workspace}}…",
-      "empty": "{{workspace}} has no semantic models, warehouses, SQL databases or lakehouses.",
+      "empty": "{{workspace}} has no semantic models, warehouses, SQL databases, lakehouses or data agents.",
       "noMatch": "Nothing matches “{{query}}”.",
       "none": "{{workspace}} has no data.",
       "label": "Data in {{workspace}}",
@@ -216,17 +214,174 @@
         "semanticmodel": "{{workspace}} has no semantic models.",
         "warehouse": "{{workspace}} has no warehouses.",
         "sqldatabase": "{{workspace}} has no SQL databases.",
-        "lakehouse": "{{workspace}} has no lakehouses."
+        "lakehouse": "{{workspace}} has no lakehouses.",
+        "dataagent": "{{workspace}} has no data agents."
+      },
+      "useFor": "Use {{name}} for",
+      "useForLabel": "Use for",
+      "useDax": "DAX queries",
+      "useQuestions": "Questions (Fabric IQ)",
+      "useQuestionsTitle": "Let people ask plain-language questions about this model in the app, with the Fabric IQ connector",
+      "adds": {
+        "connector": "Copilot connects it to the app with a Rayfin connector.",
+        "both": "Copilot connects it with a Rayfin connector for DAX queries, and adds the Fabric IQ connector for questions.",
+        "fabricIq": "Copilot adds the Fabric IQ connector, which answers questions about it.",
+        "function": "Copilot adds a function that calls it."
+      },
+      "runsAs": {
+        "user": "It runs as each person who uses the app, so they see what they can see in Fabric.",
+        "app": "It runs as the app, so everyone sees the same data.",
+        "agent": "It runs as the app, which needs access to the agent. Only published agents can be called."
+      },
+      "can": {
+        "semanticmodel": "DAX or questions",
+        "warehouse": "Read & write",
+        "sqldatabase": "Read & write",
+        "lakehouse": "Read-only",
+        "dataagent": "Ask questions"
       }
     },
-    "pickHint": "Pick data from one or more workspaces.",
-    "add": "Add to chat",
+    "pickHint": "Pick Fabric data or AI models to add to your message.",
+    "add": "Add to message",
     "errors": {
       "workspaces": "Could not list your workspaces.",
       "workspacesRetry": "Could not list your workspaces. Please retry.",
       "data": "Could not list the data in this workspace.",
       "dataRetry": "Could not list the data in this workspace. Please retry.",
       "signIn": "Fabric sign-in did not complete. Please try again."
-    }
+    },
+    "tabs": "What to add",
+    "tab": {
+      "data": "Fabric data",
+      "models": "AI models"
+    },
+    "models": {
+      "subtitle": "Pick models deployed in Microsoft Foundry. When you send your message, Copilot adds a function that calls each one.",
+      "loading": "Finding your AI models…",
+      "error": "Could not list your AI models.",
+      "azMissing": "Install the Azure CLI to find the AI models you can use.",
+      "signIn": "Sign in to Azure to find the AI models you can use.",
+      "none": "{{user}} can’t see any Microsoft Foundry resources. Deploy a model in Microsoft Foundry, then refresh.",
+      "openFoundry": "Open Microsoft Foundry",
+      "switchAccount": "Switch the Azure account",
+      "openAccounts": "Open Accounts",
+      "search": "Search resources",
+      "resources": "Foundry resources",
+      "yours": "Yours",
+      "allYours": "All your resources",
+      "resourceCount_one": "{{count}} resource",
+      "resourceCount_other": "{{count}} resources",
+      "others": "Other resources you can see",
+      "all": "Resources you can see",
+      "noMatch": "No resource matches “{{query}}”.",
+      "choose": "Choose a resource to see its models.",
+      "kind": {
+        "foundry": "Foundry",
+        "openai": "Azure OpenAI"
+      },
+      "inApp": "In this app",
+      "keyBadge": "Key",
+      "uses": "What the models do",
+      "use": {
+        "all": "All",
+        "chat": "Chat",
+        "embeddings": "Embeddings",
+        "images": "Images",
+        "audio": "Audio",
+        "other": "Other"
+      },
+      "noneOfUse": {
+        "all": "No models here.",
+        "chat": "No chat models here.",
+        "embeddings": "No embeddings models here.",
+        "images": "No image models here.",
+        "audio": "No audio models here.",
+        "other": "No other models here."
+      },
+      "searchModels": "Search models",
+      "modelsLoading": "Loading models…",
+      "deploymentsNone": "{{resource}} has no models deployed.",
+      "deploymentsError": "Could not list the models on {{resource}}: {{error}}",
+      "noModelMatch": "No model matches “{{query}}”.",
+      "label": "Models on {{resource}}",
+      "tpm": "{{tokens}} tokens/min",
+      "pick": "Pick this model",
+      "details": {
+        "label": "Model details",
+        "empty": "Select a model to see how your app can call it, and to try it.",
+        "resource": "Resource",
+        "endpoint": "Endpoint",
+        "copyEndpoint": "Copy endpoint",
+        "limit": "Rate limit",
+        "billing": "Calls are billed to the resource’s Azure subscription.",
+        "version": "Version",
+        "title": "Deployment"
+      },
+      "access": {
+        "checking": "Checking your access…",
+        "error": "Couldn’t check your access: {{error}}",
+        "ok": "You can call this model.",
+        "missing": "Your Azure account can’t call this model yet. It needs the {{role}} role on {{resource}}.",
+        "grant": "Grant me access",
+        "grantConfirm": "Give {{user}} the {{role}} role on {{resource}}? This changes who can use the resource in Azure.",
+        "grantYes": "Grant access",
+        "granting": "Granting access…",
+        "granted": "Access granted. It can take a few minutes to start working.",
+        "already": "You already had the role. It can take a few minutes to start working.",
+        "grantFailed": "Couldn’t grant access.",
+        "ask": "Copy request for an admin",
+        "request": "Please give {{user}} the {{role}} role on the Microsoft Foundry resource {{resource}} ({{id}}), so they can call its models with Microsoft Entra ID.",
+        "useKey": "Use an API key instead",
+        "you": "your account",
+        "key": "Your app calls it with the resource’s API key, so it doesn’t need a role."
+      },
+      "tenant": "This model is in a different Microsoft Entra tenant from your Fabric account, so once published, your app can’t call it as itself. Use an API key, or switch the Azure CLI to your Fabric tenant in Accounts.",
+      "auth": {
+        "label": "How your app calls it",
+        "entra": "Microsoft Entra ID",
+        "key": "API key",
+        "keyHint": "When you send, Fabricator stores the resource’s key as one of the app’s secrets.",
+        "keysOff": "This resource doesn’t accept API keys.",
+        "noKeyAccess": "Your account can’t read this resource’s keys.",
+        "entraWhy": "Recommended: there’s no key to store. On this computer, your app calls it as you. Once published, it calls as the app’s owner in Fabric, who needs the {{role}} role.",
+        "entraWhyTeam": "Recommended: there’s no key to store. On this computer, your app calls it as you. Once published, it calls as the team workspace’s identity, which needs the {{role}} role."
+      },
+      "try": {
+        "title": "Try it",
+        "label": "Message to send to the model",
+        "default": "Say hello and tell me which model you are, in one sentence.",
+        "defaultEmbeddings": "The quick brown fox jumps over the lazy dog.",
+        "send": "Send",
+        "sending": "Sending…",
+        "stats": "{{seconds}} s · {{tokens}} tokens",
+        "statsTime": "{{seconds}} s",
+        "vector_one": "A vector of {{count}} number.",
+        "vector_other": "A vector of {{count}} numbers.",
+        "empty": "The model answered with no text.",
+        "notChat": "Try it works with chat and embeddings models.",
+        "problem": {
+          "access": "Your account can’t call this model.",
+          "signIn": "Sign in to Azure to try the model.",
+          "notFound": "This model isn’t deployed anymore. Refresh the list.",
+          "rateLimited": "The model is busy. Try again in a few seconds.",
+          "rateLimitedIn_one": "The model is busy. Try again in {{count}} second.",
+          "rateLimitedIn_other": "The model is busy. Try again in {{count}} seconds.",
+          "filtered": "The resource’s content filter blocked the answer.",
+          "keysOff": "This resource doesn’t accept API keys.",
+          "other": "The model didn’t answer: {{error}}"
+        }
+      },
+      "installAz": "Install the Azure CLI",
+      "refreshAll": "Refresh the list",
+      "labelYours": "Models on your resources",
+      "scope": "Choose the resources to show models from",
+      "noneAccount": "Your Azure account can’t see any Microsoft Foundry resources. Deploy a model in Microsoft Foundry, then refresh.",
+      "deploymentsNoneYours": "None of your resources has a model deployed.",
+      "tenantNoKey": "This model is in a different Microsoft Entra tenant from your Fabric account, so once published, your app can’t call it as itself. Switch the Azure CLI to your Fabric tenant in Accounts.",
+      "loadingMore": "Loading more models…"
+    },
+    "help": "Data and AI help",
+    "pickedNames_one": "{{count}} picked: {{names}}",
+    "pickedNames_other": "{{count}} picked: {{names}}"
   }
 }

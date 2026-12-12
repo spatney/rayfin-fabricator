@@ -104,7 +104,7 @@
   },
   "azure": {
     "title": "Azure へのサインイン",
-    "note": "オプション。アプリの共有、Fabric データの追加、Power BI レポートの移行ができるようになります。後でサインインすることもできます。",
+    "note": "オプション。アプリの共有、Fabric データと AI モデルの追加、Power BI レポートの移行ができるようになります。後でサインインすることもできます。",
     "optional": "オプション",
     "subtitle": "Azure リソースにアクセスします",
     "installCliFirst": "先に Azure CLI をインストールしてください"

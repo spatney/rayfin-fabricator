@@ -55,7 +55,6 @@
     "removeItem": "{{name}} を削除"
   },
   "dataTray": {
-    "toConnect": "接続する Fabric データ",
     "data": "データ",
     "chipTitle": "{{workspace}} の {{kind}}。送信時に Copilot が接続します。クリックするとデータを変更できます。",
     "sent": "Fabric データ",
@@ -65,7 +64,15 @@
     "page": "ページ {{index}}/{{total}}: {{name}}",
     "setupAndPage": "セットアップとページ {{index}}/{{total}}: {{name}}",
     "migration": "Power BI の移行",
-    "migrating": "Power BI から「{{report}}」を移行中"
+    "migrating": "Power BI から「{{report}}」を移行中",
+    "toAdd": "追加するデータと AI",
+    "fabricIq": "Fabric IQ",
+    "daxAndIq": "DAX + Fabric IQ",
+    "key": "キー",
+    "keyTitle": "アプリはリソースの API キーで呼び出します",
+    "modelTitle": "{{resource}} の {{model}}。送信時に、Copilot がこれを呼び出す関数を追加します。クリックすると変更できます。",
+    "sentModelTitle": "{{resource}} の {{model}}",
+    "sentAll": "データと AI"
   },
   "fileTray": {
     "toSend": "送信するファイルとフォルダー",
@@ -234,13 +241,18 @@
     "readWrite": "読み取り/書き込み"
   },
   "addMenu": {
-    "title": "画像、ファイル、データを追加",
+    "title": "画像、ファイル、データ、AI を追加",
     "image": "画像",
     "orPaste": "または貼り付け",
     "files": "ファイルとフォルダー…",
     "fabricData": "Fabric データ",
-    "dax": "DAX",
-    "browseAll": "すべての Fabric データを参照…"
+    "browseAll": "すべての Fabric データを参照…",
+    "aiModels": "AI モデル",
+    "foundry": "Foundry",
+    "browseModels": "すべての AI モデルを参照…",
+    "modelTitle": "{{resource}} の {{model}}",
+    "daxOrQuestions": "DAX または質問",
+    "askQuestions": "質問する"
   },
   "pluginsMenu": {
     "plugins": "プラグイン",
@@ -350,6 +362,10 @@
     "sendPicks_other": "選択した {{count}} 個の要素と一緒に送信 (Enter)",
     "sendData_other": "送信して {{count}} 個のデータ ソースを接続 (Enter)",
     "sendTitle": "送信 (Enter)",
-    "send": "送信"
+    "send": "送信",
+    "placeholderModels": "このモデルでアプリに何をさせるかを入力するか、Enter キーで追加します",
+    "placeholderMixed": "これらで作るものを入力するか、Enter キーで追加します",
+    "keyFailed": "{{resource}} の API キーを保存できませんでした: {{error}}",
+    "sendAdd_other": "送信して {{count}} 個をアプリに追加 (Enter)"
   }
 }

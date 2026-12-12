@@ -310,6 +310,10 @@
       "title": "ログ フォルダーを開く",
       "subtitle": "このコンピューター上の Fabricator のログ",
       "verb": "フォルダーを開く"
+    },
+    "addDataAi": {
+      "title": "データと AI を追加",
+      "subtitle": "{{name}} 用の Fabric データと Microsoft Foundry モデルを選択"
     }
   }
 }

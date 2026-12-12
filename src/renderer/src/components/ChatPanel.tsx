@@ -15,6 +15,7 @@ import {
   type ChatDataRef,
   type ChatFileRef,
   type ChatMigrationRef,
+  type ChatModelRef,
   type ChatMode,
   type ChatPathInfo,
   type ChatPickRef,
@@ -33,13 +34,22 @@ import { openDocs } from '../docsLinks'
 import type { WorkspaceUse } from '../fabric'
 import { Trans, useTranslation } from '../i18n'
 import {
-  dataTurnPrompt,
   pendingData,
   setPendingData,
   toDataRef,
   type DataKind,
   type DataSource
 } from '../fabricData'
+import {
+  keyOf,
+  pendingModels,
+  recentModels,
+  rememberModels,
+  setPendingModels,
+  toModelRef,
+  type ModelSource
+} from '../foundryModels'
+import { connectTurnPrompt } from '../connectPrompt'
 import { DataTray } from './chat/DataTray'
 import { FileTray } from './chat/FileTray'
 import { filesTurnPrompt, pendingFiles, setPendingFiles, withFiles } from './chat/fileRefs'
@@ -47,7 +57,7 @@ import CopilotSignInNotice from './CopilotSignInNotice'
 import type { PendingShot } from './PreviewPane'
 import { splitMentions } from './MentionText'
 import { ExpandIcon, CollapseIcon, CloseIcon, StopIcon, ImageIcon, Codicon, PenIcon } from './icons'
-import ConnectDataModal from './ConnectDataModal'
+import ConnectDialog, { type ConnectTab } from './connect/ConnectDialog'
 import ConfirmModal from './ConfirmModal'
 import SupportingModelDialog from './supporting/SupportingModelDialog'
 import { MarkdownLinksContext, type MarkdownLinks } from './Markdown'
@@ -116,6 +126,7 @@ interface TurnExtra {
   picks?: ChatPickRef[]
   advisor?: ChatAdvisorSummary
   data?: ChatDataRef[]
+  models?: ChatModelRef[]
   files?: ChatFileRef[]
   migration?: ChatMigrationRef
   storedPrompt?: string
@@ -223,8 +234,10 @@ interface Props {
   onPickShot?: (id: string, shot: PendingShot) => void
   copilotAuth?: CopilotAuthStatus
   onCopilotAuthChanged?: () => Promise<void> | void
-  /** The workspaces your apps deploy to, and when (Add Fabric data lists recent ones first). */
+  /** The workspaces your apps deploy to, and when (Add data and AI lists recent ones first). */
   recentWorkspaces?: readonly WorkspaceUse[]
+  /** Open Accounts (Add data and AI's AI models switch the Azure CLI's account there). */
+  onOpenAccounts?: () => void
   /** Shown above the composer, such as a report migration's progress card. */
   banner?: ReactNode
   /** The experiments that are on, for the plugins they add to chat (Work IQ). */
@@ -273,6 +286,7 @@ export default function ChatPanel({
   copilotAuth,
   onCopilotAuthChanged,
   recentWorkspaces,
+  onOpenAccounts,
   banner,
   experiments,
   onManageMcpServers,
@@ -447,14 +461,30 @@ export default function ChatPanel({
   const actionsRef = useRef<HTMLDivElement>(null)
   const actionsFit = useComposerFit(actionsRef)
   const [attaching, setAttaching] = useState(false)
-  /** The Add Fabric data picker, open on one kind of data or on every kind. */
-  const [connect, setConnect] = useState<{ kind?: DataKind } | null>(null)
+  /** Add data and AI, open on a tab: Fabric data on one kind or every kind, or AI models on one model. */
+  const [connect, setConnect] = useState<{
+    tab: ConnectTab
+    kind?: DataKind
+    focusModel?: string
+  } | null>(null)
   /** Fabric data waiting to go out with the next message, shown as chips. */
   const [dataChips, setDataChipsState] = useState<DataSource[]>(() => pendingData(project.id))
   const setDataChips = (next: DataSource[]): void => {
     setPendingData(project.id, next)
     setDataChipsState(next)
   }
+  /** AI models waiting to go out with the next message, shown as chips. */
+  const [modelChips, setModelChipsState] = useState<ModelSource[]>(() => pendingModels(project.id))
+  const setModelChips = (next: ModelSource[]): void => {
+    setPendingModels(project.id, next)
+    setModelChipsState(next)
+  }
+  /** Storing the API keys of models called with one, before their message goes out. */
+  const [preparingKeys, setPreparingKeys] = useState(false)
+  const preparingKeysRef = useRef(false)
+  /** Why the models' keys couldn't be stored: the message waits. */
+  const [connectError, setConnectError] = useState<string | null>(null)
+  const recentModelList = useMemo(() => recentModels(5), [connect, modelChips])
   /** Files and folders on this computer waiting to go out with the next message, shown as chips. */
   const [fileChips, setFileChipsState] = useState<ChatFileRef[]>(() => pendingFiles(project.id))
   const changeFileChips = (change: (files: ChatFileRef[]) => ChatFileRef[]): void =>
@@ -946,22 +976,28 @@ export default function ChatPanel({
       await sendPicks(text)
       return
     }
-    // Fabric data and files go out with the message as chips: Copilot gets how to
-    // connect the data, and a reference to each file and folder, which it reads.
-    if (dataChips.length > 0 || fileChips.length > 0) {
+    // Fabric data, AI models and files go out with the message as chips: Copilot
+    // gets how to add the data and models, and a reference to each file and
+    // folder, which it reads.
+    if (dataChips.length > 0 || modelChips.length > 0 || fileChips.length > 0) {
       const sources = dataChips
+      const models = modelChips
       const files = fileChips
+      const secrets = await storeModelKeys(models)
+      if (!secrets) return
       const prompt = filesTurnPrompt(
-        sources.length > 0 ? dataTurnPrompt(text, sources) : text,
+        connectTurnPrompt(text, sources, models, secrets),
         files,
         project.path
       )
       setInput('')
       setDataChips([])
+      setModelChips([])
       changeFileChips(() => [])
       onAttachmentsConsumed?.()
       await dispatch(text, prompt, shots, undefined, undefined, {
         data: sources.length > 0 ? sources.map(toDataRef) : undefined,
+        models: models.length > 0 ? models.map(toModelRef) : undefined,
         files: files.length > 0 ? files : undefined,
         storedPrompt: prompt
       })
@@ -972,6 +1008,49 @@ export default function ChatPanel({
     setInput('')
     onAttachmentsConsumed?.()
     await dispatch(text || '(screenshot)', prompt, shots)
+  }
+
+  /**
+   * Store the key of each model the app calls with one as the app's secret,
+   * before the message goes out: the secrets' names, by resource id. Null when
+   * one couldn't be stored: the reason shows and the chips stay.
+   */
+  async function storeModelKeys(
+    models: readonly ModelSource[]
+  ): Promise<Record<string, string> | null> {
+    setConnectError(null)
+    const resources = [
+      ...new Map(
+        models.filter((m) => m.auth === 'key').map((m) => [m.resource.id.toLowerCase(), m.resource])
+      ).values()
+    ]
+    if (resources.length === 0) return {}
+    // A second Enter while the keys are stored waits for the first.
+    if (preparingKeysRef.current) return null
+    preparingKeysRef.current = true
+    setPreparingKeys(true)
+    try {
+      const secrets: Record<string, string> = {}
+      for (const resource of resources) {
+        const res = await window.api.foundry.useKey(project.id, resource.id)
+        if (!res.ok || !res.secret) {
+          setConnectError(
+            t('composer.keyFailed', { resource: resource.name, error: res.error ?? '' })
+          )
+          return null
+        }
+        secrets[resource.id.toLowerCase()] = res.secret
+      }
+      return secrets
+    } catch (reason) {
+      setConnectError(
+        t('composer.keyFailed', { resource: resources[0].name, error: String(reason) })
+      )
+      return null
+    } finally {
+      preparingKeysRef.current = false
+      setPreparingKeys(false)
+    }
   }
 
   /** Compose the message's picks, or null when that fails (the message then goes without them). */
@@ -1005,18 +1084,18 @@ export default function ChatPanel({
     if (inputRef.current.trim() === note) setInput('')
     const shots = waiting.current.attachments ?? []
     const sources = pendingData(project.id)
+    const models = pendingModels(project.id)
     const files = waiting.current.fileChips
+    const secrets = await storeModelKeys(models)
+    if (!secrets) return
     if (sources.length > 0) setDataChips([])
+    if (models.length > 0) setModelChips([])
     if (files.length > 0) {
       const sent = new Set(files.map((f) => f.path))
       changeFileChips((all) => all.filter((f) => !sent.has(f.path)))
     }
     const wrap = (prompt: string): string =>
-      filesTurnPrompt(
-        sources.length > 0 ? dataTurnPrompt(prompt, sources) : prompt,
-        files,
-        project.path
-      )
+      filesTurnPrompt(connectTurnPrompt(prompt, sources, models, secrets), files, project.path)
     onAttachmentsConsumed?.(shots.map((s) => s.path))
     onPicksSent?.(turn)
     await dispatch(
@@ -1028,6 +1107,7 @@ export default function ChatPanel({
       {
         picks: turn.picks,
         data: sources.length > 0 ? sources.map(toDataRef) : undefined,
+        models: models.length > 0 ? models.map(toModelRef) : undefined,
         files: files.length > 0 ? files : undefined,
         storedPrompt: wrap(turn.storedPrompt)
       }
@@ -1162,6 +1242,7 @@ export default function ChatPanel({
       picks: extra?.picks,
       advisor: extra?.advisor,
       data: extra?.data,
+      models: extra?.models,
       files: extra?.files,
       migration: extra?.migration,
       prompt: extra?.storedPrompt
@@ -1776,7 +1857,7 @@ export default function ChatPanel({
     if (!outbound || outbound.id === handledOutbound.current) return
     handledOutbound.current = outbound.id
     if (outbound.connectData) {
-      setConnect({})
+      setConnect({ tab: outbound.connectData === 'models' ? 'models' : 'data' })
     } else if (sending || outbound.stage) {
       setInput(outbound.prompt)
       taRef.current?.focus()
@@ -2034,9 +2115,19 @@ export default function ChatPanel({
           )}
           <DataTray
             sources={dataChips}
-            onOpen={() => setConnect({})}
+            models={modelChips}
+            onOpen={(model) =>
+              setConnect(model ? { tab: 'models', focusModel: model } : { tab: 'data' })
+            }
             onRemove={(id) => setDataChips(dataChips.filter((s) => s.item.id !== id))}
+            onRemoveModel={(key) => setModelChips(modelChips.filter((m) => keyOf(m) !== key))}
           />
+          {connectError && (
+            <p className="chat-attachments-note" role="alert">
+              <Codicon name="warning" />
+              {connectError}
+            </p>
+          )}
           <FileTray
             files={fileChips}
             onRemove={(path) => changeFileChips((files) => files.filter((f) => f.path !== path))}
@@ -2111,8 +2202,12 @@ export default function ChatPanel({
                   ? picks.length === 1
                     ? t('composer.placeholderPick', { label: picks[0].target.label })
                     : t('composer.placeholderPicks', { count: picks.length })
-                  : dataChips.length > 0
-                    ? t('composer.placeholderData')
+                  : modelChips.length > 0
+                    ? dataChips.length > 0
+                      ? t('composer.placeholderMixed')
+                      : t('composer.placeholderModels')
+                    : dataChips.length > 0
+                      ? t('composer.placeholderData')
                     : fileChips.length > 0
                       ? t('composer.placeholderFiles')
                       : t('composer.placeholder', { name: project.name })
@@ -2132,7 +2227,16 @@ export default function ChatPanel({
                 attaching={attaching}
                 imageNote={imageNote}
                 onImage={() => fileRef.current?.click()}
-                onConnectData={(kind) => setConnect({ kind })}
+                onConnectData={(kind) => setConnect({ tab: 'data', kind })}
+                onConnectModels={() => setConnect({ tab: 'models' })}
+                recentModels={recentModelList}
+                onAddModel={(model) => {
+                  if (!modelChips.some((m) => keyOf(m) === keyOf(model))) {
+                    setModelChips([...modelChips, model])
+                    rememberModels([model])
+                  }
+                  taRef.current?.focus()
+                }}
                 onBrowse={() => void browse()}
               />
               <PluginsMenu
@@ -2202,11 +2306,13 @@ export default function ChatPanel({
                     disabled={
                       submitBlocked ||
                       pickSending ||
+                      preparingKeys ||
                       imagesBlocked ||
                       (!input.trim() &&
                         (attachments?.length ?? 0) === 0 &&
                         picks.length === 0 &&
                         dataChips.length === 0 &&
+                        modelChips.length === 0 &&
                         fileChips.length === 0)
                     }
                     title={
@@ -2214,9 +2320,11 @@ export default function ChatPanel({
                         ? undefined
                         : picks.length > 0
                           ? t('composer.sendPicks', { count: picks.length })
-                          : dataChips.length > 0
-                            ? t('composer.sendData', { count: dataChips.length })
-                            : t('composer.sendTitle')
+                          : modelChips.length > 0
+                            ? t('composer.sendAdd', { count: dataChips.length + modelChips.length })
+                            : dataChips.length > 0
+                              ? t('composer.sendData', { count: dataChips.length })
+                              : t('composer.sendTitle')
                     }
                     aria-label={t('composer.send')}
                   >
@@ -2245,15 +2353,28 @@ export default function ChatPanel({
           <ImageViewer images={[marked.shot.thumb]} onClose={() => setMarking(null)} />
         ))}
       {connect && (
-        <ConnectDataModal
+        <ConnectDialog
           project={project}
+          tab={connect.tab}
           kind={connect.kind}
+          focusModel={connect.focusModel}
           appWorkspaces={recentWorkspaces}
           picked={dataChips}
+          pickedModels={modelChips}
           onClose={() => setConnect(null)}
           onSignedIn={onCopilotAuthChanged}
-          onAdd={(sources) => {
+          onOpenAccounts={
+            onOpenAccounts
+              ? () => {
+                  setConnect(null)
+                  onOpenAccounts()
+                }
+              : undefined
+          }
+          onAdd={(sources, models) => {
             setDataChips(sources)
+            setModelChips(models)
+            setConnectError(null)
             taRef.current?.focus()
           }}
         />

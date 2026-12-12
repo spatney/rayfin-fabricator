@@ -406,7 +406,7 @@ async fn team_environment(
 /// Whether the app has been published, so its secrets have published values, by
 /// the CLI's own rule: an entry in `rayfin/.deployments.json` with a workspace
 /// and an item (`rayfin init` can record a workspace before anything is deployed).
-fn has_deployment(dir: &Path) -> bool {
+pub(crate) fn has_deployment(dir: &Path) -> bool {
   let registry = std::fs::read_to_string(dir.join("rayfin").join(".deployments.json"))
     .ok()
     .and_then(|text| serde_json::from_str::<Value>(&text).ok());

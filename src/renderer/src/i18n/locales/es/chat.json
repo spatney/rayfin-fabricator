@@ -59,7 +59,6 @@
     "removeItem": "Quitar {{name}}"
   },
   "dataTray": {
-    "toConnect": "Datos de Fabric para conectar",
     "data": "Datos",
     "chipTitle": "{{kind}} en {{workspace}}. Copilot los conecta cuando envías el mensaje. Haz clic para cambiar los datos.",
     "sent": "Datos de Fabric",
@@ -69,7 +68,15 @@
     "page": "Página {{index}} de {{total}}: {{name}}",
     "setupAndPage": "Configuración inicial y página {{index}} de {{total}}: {{name}}",
     "migration": "Migración de Power BI",
-    "migrating": "Migrando “{{report}}” desde Power BI"
+    "migrating": "Migrando “{{report}}” desde Power BI",
+    "toAdd": "Datos e IA para agregar",
+    "fabricIq": "Fabric IQ",
+    "daxAndIq": "DAX + Fabric IQ",
+    "key": "Clave",
+    "keyTitle": "Tu aplicación lo llama con la clave de API del recurso",
+    "modelTitle": "{{model}} en {{resource}}. Copilot agrega una función que lo llama cuando envías el mensaje. Haz clic para cambiarlo.",
+    "sentModelTitle": "{{model}} en {{resource}}",
+    "sentAll": "Datos e IA"
   },
   "fileTray": {
     "toSend": "Archivos y carpetas para enviar",
@@ -244,13 +251,18 @@
     "readWrite": "Lectura y escritura"
   },
   "addMenu": {
-    "title": "Agregar imágenes, archivos o datos",
+    "title": "Agregar imágenes, archivos, datos o IA",
     "image": "Imagen",
     "orPaste": "O pégala",
     "files": "Archivos y carpetas…",
     "fabricData": "Datos de Fabric",
-    "dax": "DAX",
-    "browseAll": "Examinar todos los datos de Fabric…"
+    "browseAll": "Examinar todos los datos de Fabric…",
+    "aiModels": "Modelos de IA",
+    "foundry": "Foundry",
+    "browseModels": "Examinar todos los modelos de IA…",
+    "modelTitle": "{{model}} en {{resource}}",
+    "daxOrQuestions": "DAX o preguntas",
+    "askQuestions": "Hacer preguntas"
   },
   "pluginsMenu": {
     "plugins": "Complementos",
@@ -365,6 +377,11 @@
     "sendData_one": "Enviar y conectar estos datos (Entrar)",
     "sendData_other": "Enviar y conectar estos {{count}} orígenes de datos (Entrar)",
     "sendTitle": "Enviar (Entrar)",
-    "send": "Enviar"
+    "send": "Enviar",
+    "placeholderModels": "Di qué debe hacer la aplicación con este modelo o simplemente presiona Entrar para agregarlo",
+    "placeholderMixed": "Di qué crear con esto o simplemente presiona Entrar para agregarlo",
+    "keyFailed": "No se pudo guardar la clave de API de {{resource}}: {{error}}",
+    "sendAdd_one": "Enviar y agregar esto a la aplicación (Entrar)",
+    "sendAdd_other": "Enviar y agregar estos {{count}} a la aplicación (Entrar)"
   }
 }

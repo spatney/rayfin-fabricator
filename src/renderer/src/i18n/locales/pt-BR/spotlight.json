@@ -315,6 +315,10 @@
       "title": "Abrir a pasta de logs",
       "subtitle": "Os logs do Fabricator neste computador",
       "verb": "Abrir pasta"
+    },
+    "addDataAi": {
+      "title": "Adicionar dados e IA",
+      "subtitle": "Escolha dados do Fabric e modelos do Microsoft Foundry para {{name}}"
     }
   }
 }

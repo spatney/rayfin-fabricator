@@ -37,11 +37,12 @@ export interface OutboundPrompt {
    */
   stage?: boolean
   /**
-   * Open Add Fabric data on every kind of data instead of sending anything (the
-   * Blueprint's Add Fabric data). What's picked waits in the composer as chips.
-   * `display` and `prompt` are ignored.
+   * Open Add data and AI instead of sending anything (the Blueprint's Add data
+   * or AI): on Fabric data for `true` or `'data'`, on AI models for `'models'`.
+   * What's picked waits in the composer as chips. `display` and `prompt` are
+   * ignored.
    */
-  connectData?: boolean
+  connectData?: boolean | 'data' | 'models'
   /** Advisor findings this prompt hands to Copilot, shown as the message's card. */
   advisor?: ChatAdvisorSummary
   /**

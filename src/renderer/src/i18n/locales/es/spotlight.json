@@ -315,6 +315,10 @@
       "title": "Abrir la carpeta de registros",
       "subtitle": "Los registros de Fabricator en este dispositivo",
       "verb": "Abrir carpeta"
+    },
+    "addDataAi": {
+      "title": "Agregar datos e IA",
+      "subtitle": "Elige datos de Fabric y modelos de Microsoft Foundry para {{name}}"
     }
   }
 }

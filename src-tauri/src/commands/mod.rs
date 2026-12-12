@@ -17,6 +17,7 @@ pub mod doctor;
 pub mod export;
 pub mod fabric;
 pub mod files;
+pub mod foundry;
 pub mod gallery;
 pub mod git;
 pub mod github;

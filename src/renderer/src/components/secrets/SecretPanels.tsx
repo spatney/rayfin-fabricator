@@ -305,6 +305,12 @@ interface EntryDetailsProps {
   onSetPublished: (entry: SecretEntry) => void
   onDeletePublished: (entry: SecretEntry) => void
   onAskCopilot?: (entry: SecretEntry) => void
+  /** The Microsoft Foundry resource whose key Fabricator stored in this secret. */
+  foundryResource?: string
+  /** Read that resource's key again and store it on the published app. */
+  onSetFromFoundry?: (entry: SecretEntry) => void
+  /** Setting the published value from Microsoft Foundry is running. */
+  settingFromFoundry?: boolean
 }
 
 /** What a secret's value on this computer means. */
@@ -359,7 +365,10 @@ export function EntryDetails({
   onRemoveLocal,
   onSetPublished,
   onDeletePublished,
-  onAskCopilot
+  onAskCopilot,
+  foundryResource,
+  onSetFromFoundry,
+  settingFromFoundry = false
 }: EntryDetailsProps): JSX.Element {
   const { t } = useTranslation('secrets')
   const localId = useId()
@@ -391,6 +400,9 @@ export function EntryDetails({
       />
 
       {entry.description && <p className="skl-text">{entry.description}</p>}
+      {foundryResource && (
+        <p className="skl-text">{t('details.fromFoundry', { resource: foundryResource })}</p>
+      )}
 
       {!entry.declared && (
         <p className="skl-note">
@@ -452,10 +464,23 @@ export function EntryDetails({
             )}
             {(entry.declared || stored) && (
               <div className="sec-actions">
+                {!stored && entry.declared && onSetFromFoundry && (
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--primary"
+                    disabled={busy || settingFromFoundry}
+                    onClick={() => onSetFromFoundry(entry)}
+                  >
+                    <Codicon name="key" />{' '}
+                    {settingFromFoundry
+                      ? t('details.settingFromFoundry')
+                      : t('details.setFromFoundry')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn--sm"
-                  disabled={busy}
+                  disabled={busy || settingFromFoundry}
                   onClick={() => onSetPublished(entry)}
                 >
                   <Codicon name="edit" /> {stored ? t('dialog.replaceValue') : t('dialog.setValue')}

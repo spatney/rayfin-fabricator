@@ -315,6 +315,10 @@
       "title": "Open logs folder",
       "subtitle": "Fabricator’s logs on this computer",
       "verb": "Open folder"
+    },
+    "addDataAi": {
+      "title": "Add data and AI",
+      "subtitle": "Pick Fabric data and Microsoft Foundry models for {{name}}"
     }
   }
 }

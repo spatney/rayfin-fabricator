@@ -807,6 +807,11 @@ pub struct StudioProject {
   /// from the store.
   #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
   pub thumbnail_at: Option<String>,
+  /// The app's secrets Fabricator made from a Microsoft Foundry resource's key:
+  /// secret name → the resource's Azure id, so Secrets can set a published
+  /// value from Foundry once the app is published.
+  #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+  pub foundry_keys: std::collections::HashMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -3788,6 +3793,11 @@ pub struct ChatMessage {
   /// is dropped when the renderer persists history.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub data: Option<serde_json::Value>,
+  /// The Microsoft Foundry models a user message asked Copilot to call
+  /// (`ChatModelRef[]`), rendered as chips in the transcript. Opaque to Rust;
+  /// must round-trip or they're dropped when the renderer persists history.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub models: Option<serde_json::Value>,
   /// The files and folders on this computer a user message gave Copilot to read
   /// (`ChatFileRef[]`), rendered as chips in the transcript. Opaque to Rust; must
   /// round-trip or it is dropped when the renderer persists history.
@@ -4753,6 +4763,7 @@ mod tests {
       picks: None,
       advisor: None,
       data: None,
+      models: None,
       files: None,
       migration: None,
       prompt: None,
@@ -4797,6 +4808,7 @@ mod tests {
       picks: None,
       advisor: None,
       data: None,
+      models: None,
       files: None,
       migration: None,
       prompt: None,
@@ -5680,4 +5692,181 @@ pub struct TrainingBackfillResult {
   /// Turns that were already recorded.
   pub known: u32,
   pub cancelled: bool,
+}
+
+/// A Microsoft Foundry resource (or an Azure OpenAI one) the Azure CLI's
+/// account can see, for Add data and AI.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryResource {
+  /// Its Azure resource id.
+  pub id: String,
+  pub name: String,
+  /// `AIServices` (Microsoft Foundry) or `OpenAI` (Azure OpenAI).
+  pub kind: String,
+  pub location: String,
+  pub subscription_id: String,
+  pub resource_group: String,
+  /// The OpenAI-compatible base its models answer on, such as
+  /// `https://contoso.openai.azure.com/`.
+  pub endpoint: String,
+  /// The resource takes API keys (`disableLocalAuth` isn't set).
+  pub keys_allowed: bool,
+  /// Under a scope the signed-in account has a role on itself: listed first.
+  pub yours: bool,
+}
+
+/// The Foundry resources the Azure CLI's account can see (never throws).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryResourcesResult {
+  pub ok: bool,
+  pub az_installed: bool,
+  /// The Azure CLI isn't signed in, or its sign-in expired.
+  pub needs_login: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+  /// The Azure CLI account the list is for.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub user: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub tenant: Option<String>,
+  /// Yours first, then by name.
+  pub resources: Vec<FoundryResource>,
+  /// Epoch ms the list was read.
+  pub read_at: f64,
+}
+
+/// A model deployed on a Foundry resource.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryDeployment {
+  /// The deployment's name: what a call passes as `model`.
+  pub name: String,
+  /// The model it runs, such as `gpt-5.4-mini`.
+  pub model: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub version: Option<String>,
+  /// Who makes the model, as Foundry says (`OpenAI`, `Microsoft`, `Meta`…).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub format: Option<String>,
+  /// How it's deployed, such as `GlobalStandard`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub sku: Option<String>,
+  /// Its token rate limit, per minute.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub tokens_per_minute: Option<u64>,
+  /// The capabilities it has (`chatCompletion`, `responses`, `embeddings`…), sorted.
+  pub capabilities: Vec<String>,
+  /// Its `provisioningState`, such as `Succeeded`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub state: Option<String>,
+  /// Who created it, as Azure records it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub created_by: Option<String>,
+}
+
+/// A Foundry resource's model deployments (never throws).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryDeploymentsResult {
+  pub ok: bool,
+  pub needs_login: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+  pub deployments: Vec<FoundryDeployment>,
+}
+
+/// What the Azure CLI's account may do with a Foundry resource.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryAccess {
+  pub ok: bool,
+  pub needs_login: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+  /// Its roles let it call the resource's models.
+  pub can_call: bool,
+  /// It can assign roles on the resource, so Fabricator can give it one.
+  pub can_grant: bool,
+  /// It can read the resource's keys, and the resource takes them.
+  pub can_use_key: bool,
+  /// The role that lets it call the models, which Grant me access assigns.
+  pub role: String,
+}
+
+/// The outcome of giving the Azure CLI's account the role that calls a resource's models.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryGrantResult {
+  pub ok: bool,
+  pub needs_login: bool,
+  /// It had the role already.
+  pub already: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+}
+
+/// A test call to a model, from Add data and AI's Try it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryTryRequest {
+  pub resource_id: String,
+  pub deployment: String,
+  pub prompt: String,
+  /// `chat` or `embeddings`.
+  pub kind: String,
+  /// Who makes the model ([`FoundryDeployment::format`]), which shapes the request.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub format: Option<String>,
+  /// Call with the resource's key rather than the Azure CLI's sign-in.
+  pub key: bool,
+}
+
+/// How a test call went.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryTryResult {
+  pub ok: bool,
+  /// A chat model's answer.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub text: Option<String>,
+  /// An embeddings model's vector size.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub dimensions: Option<u32>,
+  /// How long the call took.
+  pub ms: f64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub prompt_tokens: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub completion_tokens: Option<u64>,
+  /// What went wrong: `access`, `signIn`, `notFound`, `rateLimited`, `filtered`,
+  /// `keysOff` or `other`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub problem: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+  /// Seconds to wait before trying again, when Azure says.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub retry_after: Option<u64>,
+}
+
+/// The outcome of storing a Foundry resource's key as one of the app's secrets.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundryKeyResult {
+  pub ok: bool,
+  /// The secret's name, which the app's functions read as `ctx.Secrets.<name>`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub secret: Option<String>,
+  /// The key is the secret's value on this computer.
+  pub local: bool,
+  /// The key is the secret's value on the published app.
+  pub published: bool,
+  /// Why the published app's value wasn't set, when it was tried.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub published_error: Option<String>,
+  pub needs_login: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
 }

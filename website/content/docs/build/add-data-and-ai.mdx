@@ -1,0 +1,112 @@
+---
+title: Add data and AI
+description: Pick Fabric data, data agents and Microsoft Foundry models for your app in one dialog. Copilot adds each one to the app when you send your message.
+---
+
+Your app can use data that's already in Microsoft Fabric, and AI models deployed in Microsoft Foundry. Rayfin doesn't come with an AI model of its own, so a model you deploy in Foundry is how your app gets one. You pick what the app should use in **Add data and AI**. Your picks wait in the message box as chips, and when you send your message, Fabricator tells Copilot how to add each one.
+
+![Add data and AI on its Fabric data tab: recent workspaces first, and the Finance analytics workspace open with its items grouped by kind: a warehouse and a semantic model already connected, and a semantic model for DAX queries and questions, a lakehouse and a data agent picked](/screenshots/connect-data.webp)
+
+## Open Add data and AI
+
+- In the Build chat composer, select **+** (**Add images, files, data or AI**), then:
+  - **Fabric data**, then a kind of data, such as **Warehouse**, or **Browse all Fabric data…**.
+  - **AI models**, then a model you added before, or **Browse all AI models…**. Until you've added a model, **AI models** opens the dialog straight away.
+- In Blueprint, an app that connects to nothing outside offers **Add data or AI…**.
+- In [Search](/docs/start/search), choose **Add data and AI**.
+
+![The composer's + menu: Image, Files and folders…, Fabric data and AI models, with Fabric data open beside it, listing Semantic model, Warehouse, SQL database, Lakehouse, Data agent and Browse all Fabric data](/screenshots/add-menu.webp)
+
+The dialog has two tabs, **Fabric data** and **AI models**. What you pick on either tab is kept while you switch between them. Select **Add to message**, or press `Ctrl+Enter` (`Cmd+Enter` on macOS), to put your picks in the message box. Select **Data and AI help** to open this page.
+
+## Pick Fabric data
+
+1. On the **Fabric data** tab, choose a workspace. **Recent** lists the workspaces your apps are published to and the ones you added data from, newest first. **All workspaces** lists the others you can open.
+2. To see one kind of data, choose it above the list: **Semantic models**, **Warehouses**, **SQL databases**, **Lakehouses** or **Data agents**.
+3. Tick the data you want. You can pick from several workspaces.
+4. Select **Add to message**.
+
+Each row says what the app can do with the item, such as **Read & write** or **Read-only**. Data the app already uses is marked **Connected**. The line under the list says what Copilot adds for the item under the pointer, and who it runs as:
+
+| You pick | Copilot adds | It runs as |
+| --- | --- | --- |
+| Semantic model | A Rayfin connector for DAX queries, the Fabric IQ connector for questions, or both | Each person who uses the app |
+| Warehouse or SQL database | A Rayfin connector that reads and writes it | The app |
+| Lakehouse | A Rayfin connector that reads it through its SQL analytics endpoint | The app |
+| Data agent | A Rayfin function that calls the agent | The app |
+
+When a connection runs as the app, everyone who uses the app sees the same data. See [Which identity a connection uses](/docs/build/data-model#which-identity-a-connection-uses).
+
+### Ask questions about a semantic model
+
+When you tick a semantic model, choose what the app uses it for, under its name: **DAX queries**, **Questions (Fabric IQ)**, or both. With **Questions (Fabric IQ)**, Copilot adds Rayfin's Fabric IQ connector, so people can ask about the model in plain language in your app. That's separate from the **Fabric IQ** plugin chat uses while it builds; see [Fabric IQ and Work IQ](/docs/build/fabric-iq-and-work-iq). Learn more in the [Rayfin Fabric IQ connector docs](https://rayfin.ai/docs/connectors/fabric-iq).
+
+### Call a data agent
+
+A Fabric data agent answers questions about the data it knows. Copilot adds a Rayfin function that calls the agent. The agent must be published, and the app calls it as itself, so the app needs access to the agent.
+
+## Pick an AI model
+
+The **AI models** tab lists the models deployed on the Microsoft Foundry and Azure OpenAI resources your Azure CLI account can see. Fabricator finds them with the Azure CLI's sign-in; see [Accounts](/docs/start/accounts).
+
+1. On the **AI models** tab, the list starts on **All your resources**: the models on the resources your account has a role on. To see one resource, or a resource you can see but have no role on, choose it from the list above the models.
+2. To see one kind of model, choose **Chat**, **Embeddings**, **Images**, **Audio** or **Other**. Models the app already calls are marked **In this app** and come first.
+3. Select a model to see its details beside the list.
+4. Tick the model, or select **Pick this model** in its details.
+5. Select **Add to message**.
+
+![The AI models tab: the models on all your resources, grouped into chat, embeddings and audio models, with gpt-5.4-mini picked, and its details: You can call this model, a Try it answer, and How your app calls it set to Microsoft Entra ID](/screenshots/ai-models.webp)
+
+Use `↑` and `↓` to move through the models: the details follow. Select the refresh button next to your account, at the bottom of the list, to find new resources and models. To use another Azure account, select the switch button next to it, which opens **Accounts**.
+
+### Check that you can call a model
+
+A model's details say whether your Azure account can call it. You see "You can call this model." when it can. When it can't, you see the role it needs, such as "Your Azure account can’t call this model yet. It needs the Foundry User role on contoso-ai." Then:
+
+- **Grant me access** gives your account that role, after you confirm. It's offered when your account can assign roles on the resource. A new role can take a few minutes to start working.
+- **Copy request for an admin** copies a request to send to someone who can give you the role.
+- **Use an API key instead** sets the app to call the model with the resource's key. It's offered when the resource accepts keys and your account can read them.
+
+![A model's details when your account can't call it yet: the role it needs, Grant me access, Copy request for an admin and Use an API key instead](/screenshots/ai-model-access.webp)
+
+If a model is in a different Microsoft Entra tenant from your Fabric account, its details warn you that once published, your app can't call it as itself. Use an API key, or switch the Azure CLI to your Fabric tenant in [Accounts](/docs/start/accounts).
+
+### Try a model
+
+Under **Try it**, type a message and press **Enter** to send it to the model. Use `Shift+Enter` for a new line. You see the answer, how long it took and how many tokens it used. An embeddings model answers with the size of its vector. Image and audio models can't be tried here.
+
+Try it calls the model the way your app will: as your Azure account, or with the resource's key when the app uses one.
+
+### Choose how your app calls a model
+
+Under **How your app calls it**, choose:
+
+- **Microsoft Entra ID**, recommended, because there's no key to store. While your app runs on this computer, it calls the model as your Azure CLI account. Once published, it calls as the app's owner in Fabric, who needs the same role. A team app calls as its team workspace's identity.
+- **API key**. When you send your message, Fabricator reads the resource's key and stores it as one of the app's secrets, named after the resource, such as `FOUNDRY_CONTOSO_AI_KEY`: on this computer, and on the published app once there is one. A team app's published value is set in the Fabric portal. See [Secrets](/docs/build/secrets).
+
+Under **Deployment**, the details show the model's resource and region, its endpoint, its version and its rate limit. Calls are billed to the resource's Azure subscription.
+
+## Send your picks
+
+Your picks wait in the message box as chips: data with its workspace, and a model with its resource. A semantic model used for questions shows **Fabric IQ**, and a model the app calls with a key shows **Key**. Select a chip to reopen the dialog on it, or its **×** to remove it.
+
+![The message box with chips for a semantic model used for DAX and Fabric IQ, a lakehouse, and two AI models, one marked Key](/screenshots/data-chips.webp)
+
+Say what to build with them, such as "Summarize each expense report and flag unusual spending", or press **Enter** to add them as they are. When you send, Fabricator tells Copilot how to add each one:
+
+- **Fabric data** becomes a Rayfin connector, added with `rayfin connector add` and wired into the app.
+- **Data agents and AI models** are called from Rayfin functions. Copilot turns on Rayfin Functions if the app doesn't have them, then adds a function for each job, which the app's pages call. The token or key a function uses never reaches the browser.
+
+The chips stay on your message in the chat, so you can see what each request added. Learn more in the Rayfin docs on [connectors](https://rayfin.ai/docs/connectors) and [calling Azure AI Foundry from a function](https://rayfin.ai/docs/functions/connections#call-azure-ai-foundry).
+
+## Sign in
+
+- Listing your workspaces uses Fabric authentication. If Fabricator can't list them silently, the **Fabric data** tab says "Sign in to Fabric to see your workspaces and their data." Select **Sign in & retry**.
+- While your app runs on this computer, it reads Fabric data and calls models as your Azure CLI account. When the Azure CLI isn't signed in, the **Fabric data** tab says "Your app reads Fabric data with your Azure sign-in while you build it." and the **AI models** tab says "Sign in to Azure to find the AI models you can use." Select **Sign in to Azure**.
+- When the Azure CLI isn't installed, the **AI models** tab offers **Install the Azure CLI**.
+- When your account can't see any Microsoft Foundry resources, the **AI models** tab offers **Open Microsoft Foundry**, where you can deploy a model, and **Switch the Azure account**.
+
+## What you can't add
+
+- **KQL databases.** Rayfin can't add new KQL database connectors, which Rayfin 2.0 renamed Eventhouse connectors.
+- **Models outside Foundry and Azure OpenAI resources.** The **AI models** tab doesn't list serverless endpoints in hub-based projects. Fabricator doesn't create or change model deployments: deploy a model in [Microsoft Foundry](https://ai.azure.com/), then refresh the list.

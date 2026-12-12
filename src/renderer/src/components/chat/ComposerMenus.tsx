@@ -10,62 +10,77 @@ import {
 import { createPortal } from 'react-dom'
 import type { ChatPluginId, McpServer } from '@shared/ipc'
 import { DATA_KINDS, type DataKind } from '@renderer/fabricData'
+import { keyOf, logoModel, type ModelSource } from '@renderer/foundryModels'
 import { moveMenuFocus } from '@renderer/menuFocus'
 import { menuLayout, type MenuLayout } from '@renderer/menuLayout'
 import { reachesPreview, useSuppressPreview } from '@renderer/overlay'
 import { useTranslation } from '../../i18n'
 import { Codicon, ImageIcon } from '../icons'
 import { serverIcon, serverSummary } from '../mcp/mcpConfig'
+import { ModelLogo } from '../models/ModelLogo'
 import { mcpPluginId, SUPPORTING_ITEMS_PLUGIN, type ChatPlugin } from './plugins'
 import fabricSvg from '../../assets/brands/fabric.svg'
 import '../models/modelPicker.css'
 
 const MAIN_WIDTH = 236
-/** The data flyout is as wide as its words, up to this. */
+/** The flyouts are as wide as their words, up to this. */
 const FLY_MAX_WIDTH = 300
 const GAP = 6
 const PLUGINS_WIDTH = 340
 
-/** What each kind of Fabric data lets the app do, in a word or two. */
+/** What each kind of Fabric item lets the app do, in a word or two. */
 const DATA_HINT = {
-  semanticmodel: 'addMenu.dax',
+  semanticmodel: 'addMenu.daxOrQuestions',
   warehouse: 'access.readWrite',
   sqldatabase: 'access.readWrite',
-  lakehouse: 'access.readOnly'
+  lakehouse: 'access.readOnly',
+  dataagent: 'addMenu.askQuestions'
 } as const satisfies Record<DataKind, string>
+
+type Fly = 'data' | 'models'
 
 /**
  * The composer's "+" menu, after the model picker: an image, files and folders
- * anywhere on this computer (one system dialog picks both), or Fabric data,
- * whose kinds open in a list beside it. Each kind opens the data picker on that
- * kind; "Browse all" opens it on every kind. Typing @ in the message box finds
- * the project's own files.
+ * anywhere on this computer (one system dialog picks both), Fabric data, whose
+ * kinds open in a list beside it, and AI models, whose recent ones open beside
+ * it. A kind opens Add data and AI on that kind; "Browse all" opens it on its
+ * tab; a recent model goes straight into the message. Typing @ in the message
+ * box finds the project's own files.
  */
 export function AddMenu({
   attaching,
   imageNote,
   onImage,
   onConnectData,
+  onConnectModels,
+  recentModels = [],
+  onAddModel,
   onBrowse
 }: {
   attaching: boolean
   /** Why images can't be added (the chosen model can't read them). */
   imageNote?: string
   onImage: () => void
-  /** Open the data picker on one kind of data, or on every kind. */
+  /** Open Add data and AI on one kind of Fabric item, or on every kind. */
   onConnectData: (kind?: DataKind) => void
+  /** Open Add data and AI on its AI models. */
+  onConnectModels?: () => void
+  /** Models added to messages before, offered to add again. */
+  recentModels?: readonly ModelSource[]
+  onAddModel?: (model: ModelSource) => void
   /** Pick files and folders on this computer with the system's file dialog. */
   onBrowse: () => void
 }): JSX.Element {
   const { t } = useTranslation('chat')
   const [open, setOpen] = useState(false)
-  const [fly, setFly] = useState(false)
+  const [fly, setFly] = useState<Fly | null>(null)
   const [layout, setLayout] = useState<MenuLayout>({ side: 'right', style: {} })
   const rootRef = useRef<HTMLDivElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
   const flyRef = useRef<HTMLDivElement>(null)
+  const modelsSub = Boolean(onAddModel) && recentModels.length > 0
   // The menu reaches over the native preview, which paints over it, with the list
   // beside it, or from a chat column narrower than it. Measured, since the live
   // preview is only stilled while it's covered.
@@ -114,13 +129,16 @@ export function AddMenu({
 
   function closeMenu(focusTrigger = true): void {
     setOpen(false)
-    setFly(false)
+    setFly(null)
     if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus())
   }
 
   function closeFly(): void {
-    setFly(false)
-    requestAnimationFrame(() => mainRef.current?.querySelector<HTMLElement>('[data-sub]')?.focus())
+    const was = fly
+    setFly(null)
+    requestAnimationFrame(() =>
+      mainRef.current?.querySelector<HTMLElement>(`[data-sub="${was ?? 'data'}"]`)?.focus()
+    )
   }
 
   const pick = (action: () => void): void => {
@@ -132,9 +150,10 @@ export function AddMenu({
   const back = layout.side === 'right' ? 'ArrowLeft' : 'ArrowRight'
 
   function onMainKey(event: KeyboardEvent<HTMLDivElement>): void {
-    if (event.key === into && (event.target as HTMLElement).dataset?.sub) {
+    const sub = (event.target as HTMLElement).dataset?.sub as Fly | undefined
+    if (event.key === into && sub) {
       event.preventDefault()
-      setFly(true)
+      setFly(sub)
       return
     }
     moveMenuFocus(event, '[role="menuitem"]')
@@ -148,6 +167,22 @@ export function AddMenu({
     }
     moveMenuFocus(event, '[role="menuitem"]')
   }
+
+  const subItem = (id: Fly, icon: JSX.Element, label: string): JSX.Element => (
+    <button
+      type="button"
+      role="menuitem"
+      aria-haspopup="menu"
+      aria-expanded={fly === id}
+      data-sub={id}
+      className={`mp-item mp-sub${fly === id ? ' is-open' : ''}`}
+      onClick={() => (fly === id ? closeFly() : setFly(id))}
+    >
+      {icon}
+      <span className="mp-item-label am-label">{label}</span>
+      <Codicon name="chevron-right" className="mp-caret" />
+    </button>
+  )
 
   return (
     <div
@@ -212,21 +247,32 @@ export function AddMenu({
                 <span className="mp-item-label am-label">{t('addMenu.files')}</span>
               </button>
               <div className="mp-sep" role="separator" />
-              <button
-                type="button"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={fly}
-                data-sub="data"
-                className={`mp-item mp-sub${fly ? ' is-open' : ''}`}
-                onClick={() => (fly ? closeFly() : setFly(true))}
-              >
-                <img src={fabricSvg} alt="" draggable={false} className="am-icon" />
-                <span className="mp-item-label am-label">{t('addMenu.fabricData')}</span>
-                <Codicon name="chevron-right" className="mp-caret" />
-              </button>
+              {subItem(
+                'data',
+                <img src={fabricSvg} alt="" draggable={false} className="am-icon" />,
+                t('addMenu.fabricData')
+              )}
+              {onConnectModels &&
+                (modelsSub ? (
+                  subItem(
+                    'models',
+                    <Codicon name="sparkle" className="am-icon" />,
+                    t('addMenu.aiModels')
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mp-item"
+                    onClick={() => pick(onConnectModels)}
+                  >
+                    <Codicon name="sparkle" className="am-icon" />
+                    <span className="mp-item-label am-label">{t('addMenu.aiModels')}</span>
+                    <span className="am-hint">{t('addMenu.foundry')}</span>
+                  </button>
+                ))}
             </div>
-            {fly && (
+            {fly === 'data' && (
               <div
                 className="mp-panel mp-fly am-fly"
                 role="menu"
@@ -257,6 +303,43 @@ export function AddMenu({
                 >
                   <Codicon name="search" className="am-icon" />
                   <span className="mp-item-label am-label">{t('addMenu.browseAll')}</span>
+                </button>
+              </div>
+            )}
+            {fly === 'models' && onConnectModels && (
+              <div
+                className="mp-panel mp-fly am-fly"
+                role="menu"
+                aria-label={t('addMenu.aiModels')}
+                ref={flyRef}
+                onKeyDown={onFlyKey}
+              >
+                {recentModels.map((m) => (
+                  <button
+                    key={keyOf(m)}
+                    type="button"
+                    role="menuitem"
+                    className="mp-item"
+                    title={t('addMenu.modelTitle', {
+                      model: m.deployment.model,
+                      resource: m.resource.name
+                    })}
+                    onClick={() => pick(() => onAddModel?.(m))}
+                  >
+                    <ModelLogo model={logoModel(m.deployment)} className="am-icon" />
+                    <span className="mp-item-label am-label">{m.deployment.name}</span>
+                    <span className="am-hint">{m.resource.name}</span>
+                  </button>
+                ))}
+                <div className="mp-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="mp-item mp-quiet"
+                  onClick={() => pick(onConnectModels)}
+                >
+                  <Codicon name="search" className="am-icon" />
+                  <span className="mp-item-label am-label">{t('addMenu.browseModels')}</span>
                 </button>
               </div>
             )}

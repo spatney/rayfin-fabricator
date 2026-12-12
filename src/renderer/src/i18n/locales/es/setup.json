@@ -107,7 +107,7 @@
   },
   "azure": {
     "title": "Iniciar sesión en Azure",
-    "note": "Opcional. Te permite compartir aplicaciones, agregar datos de Fabric y migrar informes de Power BI. También puedes iniciar sesión más tarde.",
+    "note": "Opcional. Te permite compartir aplicaciones, agregar datos de Fabric y modelos de IA, y migrar informes de Power BI. También puedes iniciar sesión más tarde.",
     "optional": "Opcional",
     "subtitle": "Accede a tus recursos de Azure",
     "installCliFirst": "Primero instala la CLI de Azure"

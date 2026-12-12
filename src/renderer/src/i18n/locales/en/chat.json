@@ -59,7 +59,6 @@
     "removeItem": "Remove {{name}}"
   },
   "dataTray": {
-    "toConnect": "Fabric data to connect",
     "data": "Data",
     "chipTitle": "{{kind}} in {{workspace}}. Copilot connects it when you send. Click to change the data.",
     "sent": "Fabric data",
@@ -69,7 +68,15 @@
     "page": "Page {{index}} of {{total}}: {{name}}",
     "setupAndPage": "Setup and page {{index}} of {{total}}: {{name}}",
     "migration": "Power BI migration",
-    "migrating": "Migrating “{{report}}” from Power BI"
+    "migrating": "Migrating “{{report}}” from Power BI",
+    "toAdd": "Data and AI to add",
+    "fabricIq": "Fabric IQ",
+    "daxAndIq": "DAX + Fabric IQ",
+    "key": "Key",
+    "keyTitle": "Your app calls it with the resource’s API key",
+    "modelTitle": "{{model}} on {{resource}}. Copilot adds a function that calls it when you send. Click to change.",
+    "sentModelTitle": "{{model}} on {{resource}}",
+    "sentAll": "Data and AI"
   },
   "fileTray": {
     "toSend": "Files and folders to send",
@@ -244,13 +251,18 @@
     "readWrite": "Read & write"
   },
   "addMenu": {
-    "title": "Add images, files or data",
+    "title": "Add images, files, data or AI",
     "image": "Image",
     "orPaste": "Or paste",
     "files": "Files and folders…",
     "fabricData": "Fabric data",
-    "dax": "DAX",
-    "browseAll": "Browse all Fabric data…"
+    "browseAll": "Browse all Fabric data…",
+    "aiModels": "AI models",
+    "foundry": "Foundry",
+    "browseModels": "Browse all AI models…",
+    "modelTitle": "{{model}} on {{resource}}",
+    "daxOrQuestions": "DAX or questions",
+    "askQuestions": "Ask questions"
   },
   "pluginsMenu": {
     "plugins": "Plugins",
@@ -365,6 +377,11 @@
     "sendData_one": "Send, and connect this data (Enter)",
     "sendData_other": "Send, and connect these {{count}} data sources (Enter)",
     "sendTitle": "Send (Enter)",
-    "send": "Send"
+    "send": "Send",
+    "placeholderModels": "Say what the app should do with this model, or just press Enter to add it",
+    "placeholderMixed": "Say what to build with these, or just press Enter to add them",
+    "keyFailed": "Couldn’t store the API key for {{resource}}: {{error}}",
+    "sendAdd_one": "Send, and add this to the app (Enter)",
+    "sendAdd_other": "Send, and add these {{count}} to the app (Enter)"
   }
 }

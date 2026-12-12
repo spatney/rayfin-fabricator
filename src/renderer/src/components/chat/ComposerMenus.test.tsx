@@ -1,42 +1,74 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { McpServer } from '@shared/ipc'
+import type { ModelSource } from '@renderer/foundryModels'
 import { AddMenu, PluginsMenu } from './ComposerMenus'
 import { offeredPlugins } from './plugins'
 
 afterEach(cleanup)
 
-function renderMenu(over: { imageNote?: string } = {}) {
+const MINI: ModelSource = {
+  resource: {
+    id: '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/contoso-ai',
+    name: 'contoso-ai',
+    kind: 'AIServices',
+    location: 'eastus2',
+    subscriptionId: '11111111-2222-3333-4444-555555555555',
+    resourceGroup: 'rg',
+    endpoint: 'https://contoso-ai.openai.azure.com/',
+    keysAllowed: false,
+    yours: true
+  },
+  deployment: {
+    name: 'gpt-5.4-mini',
+    model: 'gpt-5.4-mini',
+    format: 'OpenAI',
+    capabilities: ['chatCompletion']
+  },
+  auth: 'entra'
+}
+
+function renderMenu(over: { imageNote?: string; recentModels?: ModelSource[] } = {}) {
   const handlers = {
     onImage: vi.fn(),
     onConnectData: vi.fn(),
+    onConnectModels: vi.fn(),
+    onAddModel: vi.fn(),
     onBrowse: vi.fn()
   }
-  render(<AddMenu attaching={false} imageNote={over.imageNote} {...handlers} />)
+  render(
+    <AddMenu
+      attaching={false}
+      imageNote={over.imageNote}
+      recentModels={over.recentModels}
+      {...handlers}
+    />
+  )
   const open = (): HTMLElement => {
-    fireEvent.click(screen.getByRole('button', { name: 'Add images, files or data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add images, files, data or AI' }))
     return screen.getByRole('menu', { name: 'Add' })
   }
   return { ...handlers, open }
 }
 
 describe('AddMenu', () => {
-  it('opens the kinds of Fabric data beside the menu, each opening the data picker on its kind', () => {
+  it('opens the kinds of Fabric data beside the menu, each opening Add data and AI on its kind', () => {
     const { open, onConnectData } = renderMenu()
     const menu = open()
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent)
-    ).toEqual(['ImageOr paste', 'Files and folders…', 'Fabric data'])
+    ).toEqual(['ImageOr paste', 'Files and folders…', 'Fabric data', 'AI modelsFoundry'])
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Fabric data/ }))
     const kinds = screen.getByRole('menu', { name: 'Fabric data' })
     expect(within(kinds).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Semantic modelDAX',
+      'Semantic modelDAX or questions',
       'WarehouseRead & write',
       'SQL databaseRead & write',
       'LakehouseRead-only',
+      'Data agentAsk questions',
       'Browse all Fabric data…'
     ])
     fireEvent.click(within(kinds).getByRole('menuitem', { name: /Warehouse/ }))
@@ -51,6 +83,32 @@ describe('AddMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Fabric data/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Browse all Fabric data…' }))
     expect(onConnectData).toHaveBeenLastCalledWith()
+  })
+
+  it('opens AI models at once without recent models, and offers the recent ones beside the menu', () => {
+    const first = renderMenu()
+    fireEvent.click(within(first.open()).getByRole('menuitem', { name: /AI models/ }))
+    expect(first.onConnectModels).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    cleanup()
+    const { open, onAddModel, onConnectModels } = renderMenu({ recentModels: [MINI] })
+    fireEvent.keyDown(within(open()).getByRole('menuitem', { name: /AI models/ }), {
+      key: 'ArrowRight'
+    })
+    const models = screen.getByRole('menu', { name: 'AI models' })
+    expect(
+      within(models)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent)
+    ).toEqual(['gpt-5.4-minicontoso-ai', 'Browse all AI models…'])
+    fireEvent.click(within(models).getByRole('menuitem', { name: /gpt-5.4-mini/ }))
+    expect(onAddModel).toHaveBeenLastCalledWith(MINI)
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    fireEvent.click(within(open()).getByRole('menuitem', { name: /AI models/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browse all AI models…' }))
+    expect(onConnectModels).toHaveBeenCalledOnce()
   })
 
   it('says why images can’t be added, and browses this computer for files and folders in one dialog', () => {

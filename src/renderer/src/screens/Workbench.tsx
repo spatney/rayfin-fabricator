@@ -3087,6 +3087,11 @@ export default function Workbench({
         openAccounts: () => setShowAccounts(true),
         openApiKeys: openModelProviders,
         openMcpServers: () => openMcpServers(),
+        addDataAndAi: () => {
+          if (!active) return
+          toProject()
+          connectModelData()
+        },
         openChatDefaults: () => setShowChatDefaults(true),
         openCustomInstructions: () => setShowCustomInstructions(true),
         refreshFabricAuth: () => {
@@ -3477,6 +3482,7 @@ export default function Workbench({
                             onClearHistory={() => void window.api.chat.saveHistory(active.id, [])}
                             onOptionsChanged={() => void refreshProjects()}
                             onManageKeys={openModelProviders}
+                            onOpenAccounts={() => setShowAccounts(true)}
                             experiments={settings?.experiments}
                             onManageMcpServers={openMcpServers}
                             onMakeTool={

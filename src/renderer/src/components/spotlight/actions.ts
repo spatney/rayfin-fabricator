@@ -9,6 +9,8 @@ import { HUE, type SearchItem } from './model'
 export interface ActionHandlers {
   showView(view: ProjectView): void
   showCodeTab(tab: 'history' | 'skills' | 'secrets'): void
+  /** Open Add data and AI in the open project's chat. */
+  addDataAndAi(): void
   /** Show the open project's terminal, or put it away. */
   showTerminal(show: boolean): void
   newTerminal(): void
@@ -186,6 +188,28 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
       keywords: ['passwords', 'api keys', 'credentials', 'environment variables'],
       icon: { kind: 'codicon', name: 'lock' },
       run: () => run.showCodeTab('secrets')
+    })
+    add({
+      id: 'action:add-data-ai',
+      title: t('act.addDataAi.title'),
+      subtitle: t('act.addDataAi.subtitle', { name: project.name }),
+      keywords: [
+        'fabric data',
+        'connect',
+        'connector',
+        'semantic model',
+        'warehouse',
+        'lakehouse',
+        'sql database',
+        'data agent',
+        'fabric iq',
+        'foundry',
+        'ai models',
+        'llm',
+        'gpt'
+      ],
+      icon: { kind: 'codicon', name: 'database' },
+      run: run.addDataAndAi
     })
   }
 

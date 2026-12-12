@@ -554,5 +554,22 @@
     "busy": "Fabricator is already adding earlier chats.",
     "exportBusy": "Fabricator is already exporting a dataset.",
     "openFailed": "Fabricator couldn't open the training data folder ({{error}})."
+  },
+  "foundry": {
+    "missing": "The Azure CLI isn't installed. Install it to find your AI models.",
+    "signIn": "Sign in to Azure to find your AI models.",
+    "azure": "Azure answered {{status}}: {{message}}",
+    "keysOff": "This resource doesn't accept API keys.",
+    "network": "Couldn't reach Azure: {{error}}",
+    "unreadable": "Azure sent a reply Fabricator couldn't read.",
+    "badResource": "That isn't a Microsoft Foundry resource. Refresh the list and try again.",
+    "noEndpoint": "This resource has no endpoint Fabricator can call.",
+    "noPrincipal": "Couldn't tell which account the Azure CLI is signed in as. Sign in to Azure again, then try again.",
+    "noKey": "Azure didn't return a key for this resource.",
+    "badDeployment": "That isn't the name of a model deployment.",
+    "badPrompt": "Type a message of up to {{max}} characters.",
+    "secretDescription": "API key for the Microsoft Foundry resource {{name}}",
+    "keyNotSaved": "Couldn't save the key on this computer: {{error}}",
+    "notFromFoundry": "Fabricator didn't make this secret from a Microsoft Foundry resource, so it can't set its value."
   }
 }

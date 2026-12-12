@@ -18,6 +18,7 @@
     "mcpServers": "/docs/build/mcp-servers",
     "makeTools": "/docs/build/make-tools",
     "trainingData": "/docs/build/training-data",
+    "addDataAndAi": "/docs/build/add-data-and-ai",
     "supportingItems": "/docs/build/supporting-items",
     "teamAdmins": "/docs/team/administrators",
     "install": "/docs/start/install"

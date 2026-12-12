@@ -181,8 +181,8 @@
     "hardenChat": "Zugriff auf {{name}} absichern"
   },
   "connect": {
-    "title": "Fabric-Daten hinzufügen",
-    "subtitle": "Wähle Daten aus jedem Arbeitsbereich aus, den du öffnen kannst. Sie werden in deine Nachricht übernommen, und wenn du sie sendest, verbindet Copilot jedes Element als Rayfin-Connector mit dieser App.",
+    "title": "Daten und KI hinzufügen",
+    "subtitle": "Wähle Daten und Daten-Agents aus jedem Arbeitsbereich aus, den du öffnen kannst. Wenn du deine Nachricht sendest, fügt Copilot jedes Element der App hinzu.",
     "signInBanner": "Melde dich bei Fabric an, um deine Arbeitsbereiche und deren Daten zu sehen.",
     "signInRetry": "Anmelden & wiederholen",
     "azureFinish": "Schließe die Anmeldung bei Azure in deinem Browser ab.",
@@ -199,15 +199,13 @@
     },
     "picked_one": "{{count}} ausgewählt",
     "picked_other": "{{count}} ausgewählt",
-    "pickedAcross_one": "{{count}} arbeitsbereichsübergreifend ausgewählt",
-    "pickedAcross_other": "{{count}} arbeitsbereichsübergreifend ausgewählt",
     "data": {
       "choose": "Wähle einen Arbeitsbereich aus, um seine Daten zu sehen.",
       "kinds": "Datenart",
       "all": "Alle",
       "search": "{{workspace}} durchsuchen",
       "loading": "{{workspace}} wird geladen…",
-      "empty": "{{workspace}} enthält keine semantischen Modelle, Warehouses, SQL-Datenbanken oder Lakehouses.",
+      "empty": "{{workspace}} enthält keine semantischen Modelle, Warehouses, SQL-Datenbanken, Lakehouses oder Daten-Agents.",
       "noMatch": "Keine Treffer für „{{query}}“.",
       "none": "{{workspace}} enthält keine Daten.",
       "label": "Daten in {{workspace}}",
@@ -216,17 +214,174 @@
         "semanticmodel": "{{workspace}} enthält keine semantischen Modelle.",
         "warehouse": "{{workspace}} enthält keine Warehouses.",
         "sqldatabase": "{{workspace}} enthält keine SQL-Datenbanken.",
-        "lakehouse": "{{workspace}} enthält keine Lakehouses."
+        "lakehouse": "{{workspace}} enthält keine Lakehouses.",
+        "dataagent": "{{workspace}} enthält keine Daten-Agents."
+      },
+      "useFor": "{{name}} verwenden für",
+      "useForLabel": "Verwenden für",
+      "useDax": "DAX-Abfragen",
+      "useQuestions": "Fragen (Fabric IQ)",
+      "useQuestionsTitle": "Lass Personen in der App Fragen in natürlicher Sprache zu diesem Modell stellen, mit dem Fabric IQ-Connector",
+      "adds": {
+        "connector": "Copilot verbindet es über einen Rayfin-Connector mit der App.",
+        "both": "Copilot verbindet es über einen Rayfin-Connector für DAX-Abfragen und fügt für Fragen den Fabric IQ-Connector hinzu.",
+        "fabricIq": "Copilot fügt den Fabric IQ-Connector hinzu, der Fragen dazu beantwortet.",
+        "function": "Copilot fügt eine Funktion hinzu, die ihn aufruft."
+      },
+      "runsAs": {
+        "user": "Es läuft als jede Person, die die App verwendet, sodass sie sieht, was sie in Fabric sehen darf.",
+        "app": "Es läuft als die App, sodass alle dieselben Daten sehen.",
+        "agent": "Es läuft als die App, die Zugriff auf den Agent braucht. Nur veröffentlichte Agents können aufgerufen werden."
+      },
+      "can": {
+        "semanticmodel": "DAX oder Fragen",
+        "warehouse": "Lesen und Schreiben",
+        "sqldatabase": "Lesen und Schreiben",
+        "lakehouse": "Schreibgeschützt",
+        "dataagent": "Fragen stellen"
       }
     },
-    "pickHint": "Wähle Daten aus einem oder mehreren Arbeitsbereichen aus.",
-    "add": "Zum Chat hinzufügen",
+    "pickHint": "Wähle Fabric-Daten oder KI-Modelle für deine Nachricht aus.",
+    "add": "Zur Nachricht hinzufügen",
     "errors": {
       "workspaces": "Deine Arbeitsbereiche konnten nicht aufgelistet werden.",
       "workspacesRetry": "Deine Arbeitsbereiche konnten nicht aufgelistet werden. Versuche es erneut.",
       "data": "Die Daten in diesem Arbeitsbereich konnten nicht aufgelistet werden.",
       "dataRetry": "Die Daten in diesem Arbeitsbereich konnten nicht aufgelistet werden. Versuche es erneut.",
       "signIn": "Die Fabric-Anmeldung wurde nicht abgeschlossen. Versuche es erneut."
-    }
+    },
+    "tabs": "Was hinzugefügt werden soll",
+    "tab": {
+      "data": "Fabric-Daten",
+      "models": "KI-Modelle"
+    },
+    "models": {
+      "subtitle": "Wähle Modelle aus, die in Microsoft Foundry bereitgestellt sind. Wenn du deine Nachricht sendest, fügt Copilot eine Funktion hinzu, die jedes davon aufruft.",
+      "loading": "Deine KI-Modelle werden gesucht…",
+      "error": "Deine KI-Modelle konnten nicht aufgelistet werden.",
+      "azMissing": "Installiere die Azure CLI, um die KI-Modelle zu finden, die du verwenden kannst.",
+      "signIn": "Melde dich bei Azure an, um die KI-Modelle zu finden, die du verwenden kannst.",
+      "none": "{{user}} sieht keine Microsoft Foundry-Ressourcen. Stelle ein Modell in Microsoft Foundry bereit und aktualisiere dann.",
+      "openFoundry": "Microsoft Foundry öffnen",
+      "switchAccount": "Azure-Konto wechseln",
+      "openAccounts": "Konten öffnen",
+      "search": "Ressourcen durchsuchen",
+      "resources": "Foundry-Ressourcen",
+      "yours": "Deine",
+      "allYours": "Alle deine Ressourcen",
+      "resourceCount_one": "{{count}} Ressource",
+      "resourceCount_other": "{{count}} Ressourcen",
+      "others": "Andere Ressourcen, die du sehen kannst",
+      "all": "Ressourcen, die du sehen kannst",
+      "noMatch": "Keine Ressource entspricht „{{query}}“.",
+      "choose": "Wähle eine Ressource aus, um ihre Modelle zu sehen.",
+      "kind": {
+        "foundry": "Foundry",
+        "openai": "Azure OpenAI"
+      },
+      "inApp": "In dieser App",
+      "keyBadge": "Schlüssel",
+      "uses": "Wofür die Modelle sind",
+      "use": {
+        "all": "Alle",
+        "chat": "Chat",
+        "embeddings": "Embeddings",
+        "images": "Bilder",
+        "audio": "Audio",
+        "other": "Andere"
+      },
+      "noneOfUse": {
+        "all": "Hier gibt es keine Modelle.",
+        "chat": "Hier gibt es keine Chatmodelle.",
+        "embeddings": "Hier gibt es keine Embedding-Modelle.",
+        "images": "Hier gibt es keine Bildmodelle.",
+        "audio": "Hier gibt es keine Audiomodelle.",
+        "other": "Hier gibt es keine anderen Modelle."
+      },
+      "searchModels": "Modelle durchsuchen",
+      "modelsLoading": "Modelle werden geladen…",
+      "deploymentsNone": "In {{resource}} sind keine Modelle bereitgestellt.",
+      "deploymentsError": "Die Modelle von {{resource}} konnten nicht aufgelistet werden: {{error}}",
+      "noModelMatch": "Kein Modell entspricht „{{query}}“.",
+      "label": "Modelle von {{resource}}",
+      "tpm": "{{tokens}} Token/Min.",
+      "pick": "Dieses Modell auswählen",
+      "details": {
+        "label": "Modelldetails",
+        "empty": "Wähle ein Modell aus, um zu sehen, wie deine App es aufrufen kann, und um es auszuprobieren.",
+        "resource": "Ressource",
+        "endpoint": "Endpunkt",
+        "copyEndpoint": "Endpunkt kopieren",
+        "limit": "Ratenlimit",
+        "billing": "Aufrufe werden über das Azure-Abonnement der Ressource abgerechnet.",
+        "version": "Version",
+        "title": "Bereitstellung"
+      },
+      "access": {
+        "checking": "Dein Zugriff wird geprüft…",
+        "error": "Dein Zugriff konnte nicht geprüft werden: {{error}}",
+        "ok": "Du kannst dieses Modell aufrufen.",
+        "missing": "Dein Azure-Konto kann dieses Modell noch nicht aufrufen. Es braucht die Rolle {{role}} für {{resource}}.",
+        "grant": "Mir Zugriff geben",
+        "grantConfirm": "{{user}} die Rolle {{role}} für {{resource}} geben? Damit änderst du, wer die Ressource in Azure verwenden kann.",
+        "grantYes": "Zugriff geben",
+        "granting": "Zugriff wird gegeben…",
+        "granted": "Zugriff gegeben. Es kann einige Minuten dauern, bis er wirkt.",
+        "already": "Du hattest die Rolle bereits. Es kann einige Minuten dauern, bis sie wirkt.",
+        "grantFailed": "Der Zugriff konnte nicht gegeben werden.",
+        "ask": "Anfrage für einen Administrator kopieren",
+        "request": "Bitte gib {{user}} die Rolle {{role}} für die Microsoft Foundry-Ressource {{resource}} ({{id}}), damit ihre Modelle mit Microsoft Entra ID aufgerufen werden können.",
+        "useKey": "Stattdessen einen API-Schlüssel verwenden",
+        "you": "dein Konto",
+        "key": "Deine App ruft es mit dem API-Schlüssel der Ressource auf und braucht daher keine Rolle."
+      },
+      "tenant": "Dieses Modell befindet sich in einem anderen Microsoft Entra-Mandanten als dein Fabric-Konto. Nach der Veröffentlichung kann deine App es deshalb nicht als sie selbst aufrufen. Verwende einen API-Schlüssel, oder wechsle die Azure CLI unter „Konten“ zu deinem Fabric-Mandanten.",
+      "auth": {
+        "label": "Wie deine App es aufruft",
+        "entra": "Microsoft Entra ID",
+        "key": "API-Schlüssel",
+        "keyHint": "Beim Senden speichert Fabricator den Schlüssel der Ressource als eines der Geheimnisse der App.",
+        "keysOff": "Diese Ressource akzeptiert keine API-Schlüssel.",
+        "noKeyAccess": "Dein Konto kann die Schlüssel dieser Ressource nicht lesen.",
+        "entraWhy": "Empfohlen: Es muss kein Schlüssel gespeichert werden. Auf diesem Computer ruft deine App es als du auf. Nach der Veröffentlichung ruft sie es als Besitzer der App in Fabric auf, der die Rolle {{role}} braucht.",
+        "entraWhyTeam": "Empfohlen: Es muss kein Schlüssel gespeichert werden. Auf diesem Computer ruft deine App es als du auf. Nach der Veröffentlichung ruft sie es mit der Identität des Team-Arbeitsbereichs auf, die die Rolle {{role}} braucht."
+      },
+      "try": {
+        "title": "Ausprobieren",
+        "label": "Nachricht an das Modell",
+        "default": "Sag Hallo und verrate mir in einem Satz, welches Modell du bist.",
+        "defaultEmbeddings": "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich.",
+        "send": "Senden",
+        "sending": "Wird gesendet…",
+        "stats": "{{seconds}} s · {{tokens}} Token",
+        "statsTime": "{{seconds}} s",
+        "vector_one": "Ein Vektor mit {{count}} Zahl.",
+        "vector_other": "Ein Vektor mit {{count}} Zahlen.",
+        "empty": "Das Modell hat ohne Text geantwortet.",
+        "notChat": "Ausprobieren funktioniert mit Chat- und Embedding-Modellen.",
+        "problem": {
+          "access": "Dein Konto kann dieses Modell nicht aufrufen.",
+          "signIn": "Melde dich bei Azure an, um das Modell auszuprobieren.",
+          "notFound": "Dieses Modell ist nicht mehr bereitgestellt. Aktualisiere die Liste.",
+          "rateLimited": "Das Modell ist ausgelastet. Versuche es in ein paar Sekunden erneut.",
+          "rateLimitedIn_one": "Das Modell ist ausgelastet. Versuche es in {{count}} Sekunde erneut.",
+          "rateLimitedIn_other": "Das Modell ist ausgelastet. Versuche es in {{count}} Sekunden erneut.",
+          "filtered": "Der Inhaltsfilter der Ressource hat die Antwort blockiert.",
+          "keysOff": "Diese Ressource akzeptiert keine API-Schlüssel.",
+          "other": "Das Modell hat nicht geantwortet: {{error}}"
+        }
+      },
+      "installAz": "Azure CLI installieren",
+      "refreshAll": "Liste aktualisieren",
+      "labelYours": "Modelle in deinen Ressourcen",
+      "scope": "Wähle, aus welchen Ressourcen Modelle angezeigt werden",
+      "noneAccount": "Dein Azure-Konto sieht keine Microsoft Foundry-Ressourcen. Stelle ein Modell in Microsoft Foundry bereit und aktualisiere dann.",
+      "deploymentsNoneYours": "Keine deiner Ressourcen hat ein bereitgestelltes Modell.",
+      "tenantNoKey": "Dieses Modell befindet sich in einem anderen Microsoft Entra-Mandanten als dein Fabric-Konto. Nach der Veröffentlichung kann deine App es deshalb nicht als sie selbst aufrufen. Wechsle die Azure CLI unter „Konten“ zu deinem Fabric-Mandanten.",
+      "loadingMore": "Weitere Modelle werden geladen…"
+    },
+    "help": "Hilfe zu Daten und KI",
+    "pickedNames_one": "{{count}} ausgewählt: {{names}}",
+    "pickedNames_other": "{{count}} ausgewählt: {{names}}"
   }
 }

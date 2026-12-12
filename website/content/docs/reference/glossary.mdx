@@ -21,7 +21,7 @@ A chat route used after an approved plan when Copilot continues autonomously end
 
 ## Azure CLI
 
-Microsoft's command-line tool for Azure. Signing in to it is optional. Fabricator uses it to find people when you share an app, add Fabric data, read the Power BI reports you migrate, and set up team workspaces. While your app runs on this computer, its functions and connectors use the Azure CLI's account too. See [Manage your accounts](/docs/start/accounts) and [Migrate a Power BI report](/docs/build/migrate-power-bi).
+Microsoft's command-line tool for Azure. Signing in to it is optional. Fabricator uses it to find people when you share an app, add Fabric data, find AI models in Microsoft Foundry, read the Power BI reports you migrate, and set up team workspaces. While your app runs on this computer, its functions and connectors use the Azure CLI's account too. See [Manage your accounts](/docs/start/accounts) and [Migrate a Power BI report](/docs/build/migrate-power-bi).
 
 ## Build permission
 
@@ -34,6 +34,10 @@ Fabric capacity is the compute capacity assigned to Fabric workspaces. You can p
 ## Community example
 
 A ready-made Rayfin app template from the awesome-rayfin gallery or another template URL. Use **Start from a community example** when creating a project. See [Projects](/docs/build/projects).
+
+## Data agent
+
+A Fabric item that answers plain-language questions about the data it's set up with. Your app can call a published data agent from a Rayfin function. See [Add data and AI](/docs/build/add-data-and-ai#call-a-data-agent).
 
 ## Deep review
 
@@ -86,6 +90,10 @@ Microsoft's identity platform. People sign in to Rayfin apps with their Microsof
 ## Microsoft Fabric
 
 Microsoft's data and analytics platform where Rayfin apps are published and hosted. See [Publish to Microsoft Fabric](/docs/ship/deploy).
+
+## Microsoft Foundry
+
+Microsoft's platform for deploying AI models, such as chat and embeddings models, in your Azure subscription. Rayfin doesn't come with an AI model, so your app calls one you deploy in Microsoft Foundry or Azure OpenAI from a Rayfin function. See [Add data and AI](/docs/build/add-data-and-ai#pick-an-ai-model).
 
 ## Personal preview
 

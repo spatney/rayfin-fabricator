@@ -3089,6 +3089,25 @@ button.thinking-head:hover {
   color: var(--text-dim);
 }
 
+/* A model chip's maker logo. */
+.data-chip .brand-logo.data-chip-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* A semantic model's Fabric IQ use, or a model called with a key. */
+.data-chip-badge {
+  flex: none;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
 .data-chip-name,
 .data-chip-ws {
   min-width: 0;

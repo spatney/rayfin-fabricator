@@ -213,6 +213,8 @@ export default function SecretsView({ project, onChanged, onSendToChat }: Props)
     entry: SecretEntry
   } | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
+  /** Setting a published value from the Microsoft Foundry resource its key came from. */
+  const [fromFoundry, setFromFoundry] = useState(false)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const request = useRef(0)
   const localRequest = useRef(0)
@@ -318,6 +320,28 @@ export default function SecretsView({ project, onChanged, onSendToChat }: Props)
       void loadLocal()
     },
     [flash, load, loadLocal, onChanged, publishedCheck, isTeam, t]
+  )
+
+  const setFromFoundryKey = useCallback(
+    async (entry: SecretEntry) => {
+      setFromFoundry(true)
+      setError(null)
+      try {
+        const result = await window.api.foundry.publishKey(project.id, entry.name)
+        if (!result.ok) {
+          setError(
+            `${result.error ?? t('errors.foundryFailed')}${result.signIn ? ` ${t('signInHint')}` : ''}`
+          )
+          return
+        }
+        saved(entry.name, 'published')
+      } catch (reason) {
+        setError(String(reason))
+      } finally {
+        setFromFoundry(false)
+      }
+    },
+    [project.id, saved, t]
   )
 
   const closeDialog = useCallback(() => {
@@ -605,6 +629,11 @@ export default function SecretsView({ project, onChanged, onSendToChat }: Props)
         ]
       : []
 
+  // The resource whose key Fabricator stored in the selected secret (the last part of its Azure id).
+  const foundryResource = selectedEntry
+    ? project.foundryKeys?.[selectedEntry.name]?.split('/').filter(Boolean).pop()
+    : undefined
+
   let side: JSX.Element | null = null
   if (selectedEntry) {
     side = (
@@ -631,6 +660,11 @@ export default function SecretsView({ project, onChanged, onSendToChat }: Props)
         }
         onDeletePublished={(entry) => setConfirm({ kind: 'published', entry })}
         onAskCopilot={onSendToChat ? (entry) => askCopilot(entry.name, entry.declared) : undefined}
+        foundryResource={foundryResource}
+        onSetFromFoundry={
+          foundryResource && !isTeam ? (entry) => void setFromFoundryKey(entry) : undefined
+        }
+        settingFromFoundry={fromFoundry}
       />
     )
   } else if (teamSelection) {

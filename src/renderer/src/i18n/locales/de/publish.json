@@ -75,6 +75,11 @@
       "label": "Lakehouse",
       "plural": "Lakehouses",
       "hint": "Tabellen lesen"
+    },
+    "dataagent": {
+      "label": "Daten-Agent",
+      "plural": "Daten-Agents",
+      "hint": "Aus der App Fragen an ihn stellen"
     }
   },
   "workspaceStatus": {

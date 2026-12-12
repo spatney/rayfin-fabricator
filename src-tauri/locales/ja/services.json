@@ -548,5 +548,22 @@
     "busy": "Fabricator は以前のチャットをすでに追加しています。",
     "exportBusy": "Fabricator はすでにデータセットをエクスポートしています。",
     "openFailed": "Fabricator はトレーニング データのフォルダーを開けませんでした ({{error}})。"
+  },
+  "foundry": {
+    "missing": "Azure CLI がインストールされていません。AI モデルを探すにはインストールしてください。",
+    "signIn": "AI モデルを探すには Azure にサインインしてください。",
+    "azure": "Azure の応答 ({{status}}): {{message}}",
+    "keysOff": "このリソースは API キーを受け付けません。",
+    "network": "Azure に接続できませんでした: {{error}}",
+    "unreadable": "Azure から Fabricator が読み取れない応答が返されました。",
+    "badResource": "Microsoft Foundry のリソースではありません。一覧を更新してから、もう一度お試しください。",
+    "noEndpoint": "このリソースには Fabricator が呼び出せるエンドポイントがありません。",
+    "noPrincipal": "Azure CLI がどのアカウントでサインインしているか確認できませんでした。Azure にもう一度サインインしてから、お試しください。",
+    "noKey": "Azure からこのリソースのキーが返されませんでした。",
+    "badDeployment": "モデル デプロイの名前ではありません。",
+    "badPrompt": "{{max}} 文字以内でメッセージを入力してください。",
+    "secretDescription": "Microsoft Foundry リソース {{name}} の API キー",
+    "keyNotSaved": "このコンピューターにキーを保存できませんでした: {{error}}",
+    "notFromFoundry": "このシークレットは Fabricator が Microsoft Foundry のリソースから作成したものではないため、値を設定できません。"
   }
 }

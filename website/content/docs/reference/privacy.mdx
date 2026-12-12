@@ -87,6 +87,10 @@ You can choose models from Anthropic, OpenAI, xAI, Google and OpenRouter that ru
 
 Fabricator keeps your keys in Windows Credential Manager, or in your Keychain on macOS. They never go into Fabricator's settings, logs, diagnostics or telemetry. Fabricator keeps the address of a server or LLM gateway you connect in its settings, and sends a gateway's key only to that gateway. Requests to OpenAI, xAI, Google, OpenRouter, LLM gateways, Ollama and OpenAI-compatible servers pass through a relay on your computer that adapts them to what each API accepts; it sends them only to that provider, and keeps nothing on disk. See [Use your own models](/docs/build/your-own-api-keys).
 
+## AI models in Microsoft Foundry
+
+When you open the **AI models** tab of **Add data and AI**, Fabricator lists the Microsoft Foundry and Azure OpenAI resources and models your Azure CLI account can see, with that account's sign-in, and keeps the list in memory. **Try it** sends the message you type to the model, which runs in the resource's Azure subscription, under its terms and content filters. When your app calls a model with an API key, Fabricator reads the key from Azure and stores it as one of the app's secrets. The key never goes into Fabricator's settings, logs, diagnostics or telemetry. See [Add data and AI](/docs/build/add-data-and-ai).
+
 ## Power BI report migrations
 
 When you migrate a Power BI report, Fabricator reads it from Power BI and Fabric with your Azure CLI sign-in. It saves what Copilot works from in the project, under `.fabricator/migration/`: the report's definition, its semantic model's tables and measures, and an image and the text of each page. The page images and text show the report's data.

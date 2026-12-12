@@ -19,6 +19,7 @@ import ChatPanel, { reduceChatMessage, type OutboundPrompt, type UIChatMessage }
 import { tryAgainPrompt } from './chat/prompts'
 import { invalidateCopilotModels } from '../copilotModels'
 import { setPendingData } from '../fabricData'
+import { setPendingModels, type ModelSource } from '../foundryModels'
 import { setPendingFiles } from './chat/fileRefs'
 
 vi.mock('../monaco', () => ({}))
@@ -1258,7 +1259,10 @@ describe('ChatPanel streamed delta coalescing (P1)', () => {
  * Design card; the structured prompt is hidden but re-sent on reruns.
  */
 describe('ChatPanel Fabric data', () => {
-  afterEach(() => setPendingData('p1', []))
+  afterEach(() => {
+    setPendingData('p1', [])
+    setPendingModels('p1', [])
+  })
 
   function DataHarness(): JSX.Element {
     const [messages, setMessages] = useState<UIChatMessage[]>([])
@@ -1290,7 +1294,7 @@ describe('ChatPanel Fabric data', () => {
     return api
   }
 
-  it('opens Add Fabric data when asked from outside the chat, and sends nothing', async () => {
+  it('opens Add data and AI when asked from outside the chat, and sends nothing', async () => {
     const api = installDataApi()
     const onOutboundConsumed = vi.fn()
     render(
@@ -1303,7 +1307,7 @@ describe('ChatPanel Fabric data', () => {
         onOutboundConsumed={onOutboundConsumed}
       />
     )
-    expect(await screen.findByRole('dialog', { name: 'Add Fabric data' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Add data and AI' })).toBeTruthy()
     expect(onOutboundConsumed).toHaveBeenCalledOnce()
     expect(api.chat.send).not.toHaveBeenCalled()
     expect((screen.getByPlaceholderText(PLACEHOLDER) as HTMLTextAreaElement).value).toBe('')
@@ -1317,7 +1321,7 @@ describe('ChatPanel Fabric data', () => {
     ])
     render(<DataHarness />)
 
-    const tray = screen.getByRole('list', { name: 'Fabric data to connect' })
+    const tray = screen.getByRole('list', { name: 'Data and AI to add' })
     expect(tray.textContent).toContain('SalesFinance')
     fireEvent.click(screen.getByRole('button', { name: 'Remove orders' }))
     expect(within(tray).queryByText('orders')).toBeNull()
@@ -1339,7 +1343,7 @@ describe('ChatPanel Fabric data', () => {
     expect(sent.textContent).toContain('Sales')
     expect(screen.getByText('Chart sales by region')).toBeTruthy()
     expect(screen.queryByText(/rayfin connector add/)).toBeNull()
-    expect(screen.queryByRole('list', { name: 'Fabric data to connect' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Data and AI to add' })).toBeNull()
   })
 
   it('sends data on its own with a request to connect it, and Retry sends how to connect it again', async () => {
@@ -1371,7 +1375,7 @@ describe('ChatPanel Fabric data', () => {
     expect(screen.getAllByRole('list', { name: 'Fabric data' })).toHaveLength(2)
   })
 
-  it('reopens Add Fabric data from a chip with what is picked, and Update changes the chips', async () => {
+  it('reopens Add data and AI from a chip with what is picked, and Update changes the chips', async () => {
     installDataApi()
     setPendingData('p1', [
       { workspaceId: 'ws-fin', workspaceName: 'Finance', item: { id: 'm1', name: 'Sales', type: 'SemanticModel' } },
@@ -1379,16 +1383,104 @@ describe('ChatPanel Fabric data', () => {
     ])
     render(<DataHarness />)
 
-    const tray = screen.getByRole('list', { name: 'Fabric data to connect' })
+    const tray = screen.getByRole('list', { name: 'Data and AI to add' })
     fireEvent.click(within(tray).getByText('Sales').closest('button')!)
-    const dialog = await screen.findByRole('dialog', { name: 'Add Fabric data' })
-    expect(await within(dialog).findByText('2 picked across workspaces')).toBeTruthy()
+    const dialog = await screen.findByRole('dialog', { name: 'Add data and AI' })
+    expect(within(dialog).getByText('2 picked: Sales and orders')).toBeTruthy()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }))
-    expect(screen.queryByRole('dialog', { name: 'Add Fabric data' })).toBeNull()
-    expect(screen.queryByRole('list', { name: 'Fabric data to connect' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Add data and AI' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Data and AI to add' })).toBeNull()
     expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeTruthy()
+  })
+
+  const MODEL: ModelSource = {
+    resource: {
+      id: '/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/contoso-ai',
+      name: 'contoso-ai',
+      kind: 'AIServices',
+      location: 'eastus2',
+      subscriptionId: '11111111-2222-3333-4444-555555555555',
+      resourceGroup: 'rg',
+      endpoint: 'https://contoso-ai.openai.azure.com/',
+      keysAllowed: true,
+      yours: true
+    },
+    deployment: {
+      name: 'gpt-5.4-mini',
+      model: 'gpt-5.4-mini',
+      format: 'OpenAI',
+      capabilities: ['chatCompletion']
+    },
+    auth: 'key'
+  }
+
+  it('stores a model’s key as a secret before its message goes out, and tells Copilot how to call it', async () => {
+    const api = installApi()
+    const useKey = vi.fn(async () => ({
+      ok: true,
+      secret: 'FOUNDRY_CONTOSO_AI_KEY',
+      local: true,
+      published: false,
+      needsLogin: false
+    }))
+    ;(api as unknown as Record<string, unknown>).foundry = { useKey }
+    setPendingModels('p1', [MODEL])
+    render(<DataHarness />)
+
+    const tray = screen.getByRole('list', { name: 'Data and AI to add' })
+    expect(tray.textContent).toContain('gpt-5.4-mini')
+    expect(tray.textContent).toContain('Key')
+    const composer = screen.getByPlaceholderText(/what the app should do with this model/)
+    fireEvent.change(composer, { target: { value: 'Summarize each expense note' } })
+    await act(async () => {
+      fireEvent.keyDown(composer, { key: 'Enter' })
+    })
+
+    await waitFor(() => expect(api.chat.send).toHaveBeenCalledOnce())
+    expect(useKey).toHaveBeenCalledWith('p1', MODEL.resource.id)
+    const [, , prompt] = api.chat.send.mock.calls[0] as unknown as [string, string, string]
+    expect(prompt).toMatch(
+      /^Summarize each expense note\n\n\[Fabricator: the user added this Microsoft Foundry model/
+    )
+    expect(prompt).toContain(
+      'POST https://contoso-ai.openai.azure.com/openai/v1/chat/completions with "model": "gpt-5.4-mini"'
+    )
+    expect(prompt).toContain('ctx.Secrets.FOUNDRY_CONTOSO_AI_KEY')
+    const sent = await screen.findByRole('list', { name: 'Data and AI' })
+    expect(sent.textContent).toContain('gpt-5.4-mini')
+    expect(screen.queryByRole('list', { name: 'Data and AI to add' })).toBeNull()
+  })
+
+  it('keeps the message and its model when the key can’t be stored', async () => {
+    const api = installApi()
+    ;(api as unknown as Record<string, unknown>).foundry = {
+      useKey: vi.fn(async () => ({
+        ok: false,
+        local: false,
+        published: false,
+        needsLogin: false,
+        error: 'Keys are off.'
+      }))
+    }
+    setPendingModels('p1', [MODEL])
+    render(<DataHarness />)
+
+    const composer = screen.getByPlaceholderText(/what the app should do with this model/)
+    fireEvent.change(composer, { target: { value: 'Summarize' } })
+    await act(async () => {
+      fireEvent.keyDown(composer, { key: 'Enter' })
+    })
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Couldn’t store the API key for contoso-ai: Keys are off.'
+    )
+    expect(api.chat.send).not.toHaveBeenCalled()
+    expect((composer as HTMLTextAreaElement).value).toBe('Summarize')
+    expect(screen.getByRole('list', { name: 'Data and AI to add' }).textContent).toContain(
+      'gpt-5.4-mini'
+    )
   })
 })
 
@@ -1617,7 +1709,7 @@ describe('ChatPanel files and folders from this computer', () => {
       )
     }
     render(<Harness />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add images, files or data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add images, files, data or AI' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Files and folders…' }))
     const tray = await screen.findByRole('list', { name: 'Files and folders to send' })
     expect(api.chat.pickPaths).toHaveBeenCalledWith()

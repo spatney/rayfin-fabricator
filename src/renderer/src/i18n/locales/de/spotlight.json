@@ -315,6 +315,10 @@
       "title": "Protokollordner öffnen",
       "subtitle": "Die Protokolle von Fabricator auf diesem Computer",
       "verb": "Ordner öffnen"
+    },
+    "addDataAi": {
+      "title": "Daten und KI hinzufügen",
+      "subtitle": "Wähle Fabric-Daten und Microsoft Foundry-Modelle für {{name}} aus"
     }
   }
 }

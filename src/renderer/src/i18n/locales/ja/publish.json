@@ -75,6 +75,11 @@
       "label": "レイクハウス",
       "plural": "レイクハウス",
       "hint": "テーブルの読み取り"
+    },
+    "dataagent": {
+      "label": "データ エージェント",
+      "plural": "データ エージェント",
+      "hint": "アプリから質問する"
     }
   },
   "workspaceStatus": {

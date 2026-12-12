@@ -207,8 +207,8 @@
     "sourceAria": "{{name}}, {{type}}",
     "ghost": {
       "title": "Nenhum dado externo ainda",
-      "body": "Adicione um warehouse, um banco de dados SQL, um lakehouse ou um modelo semântico do Fabric, ou chame serviços do Azure a partir de funções.",
-      "add": "Adicionar dados do Fabric…"
+      "body": "Adicione dados do Fabric ou um modelo do Microsoft Foundry, ou chame serviços do Azure a partir de funções.",
+      "add": "Adicionar dados ou IA…"
     },
     "connections_one": "{{count}} conexão",
     "connections_other": "{{count}} conexões",

@@ -254,10 +254,18 @@ export async function runListWorkspaceModels(token, req) {
   return { ok: true, models }
 }
 
-// The Fabric item types a Rayfin connector reads (`rayfin connector types`
-// lists them as each type's discoverable item type): semantic models,
-// warehouses, SQL databases, and lakehouses (through their SQL analytics endpoint).
-export const DATA_ITEM_TYPES = ['SemanticModel', 'Warehouse', 'SQLDatabase', 'Lakehouse']
+// The Fabric item types an app can add from Add data and AI: the ones a Rayfin
+// connector reads (`rayfin connector types` lists them as each type's
+// discoverable item type) — semantic models, warehouses, SQL databases, and
+// lakehouses (through their SQL analytics endpoint) — and data agents, which the
+// app calls through a function.
+export const DATA_ITEM_TYPES = [
+  'SemanticModel',
+  'Warehouse',
+  'SQLDatabase',
+  'Lakehouse',
+  'DataAgent'
+]
 
 // The Fabric REST endpoint listing a workspace's items. Pure — covered by --selftest.
 function workspaceItemsUrl(workspaceId) {
@@ -354,8 +362,9 @@ function selftest() {
   // Workspace semantic-models endpoint (Fabric REST).
   assert(workspaceModelsUrl('ea3779f7-4d16-4fbc-87ba-f501e2a6fdee') === 'https://api.fabric.microsoft.com/v1/workspaces/ea3779f7-4d16-4fbc-87ba-f501e2a6fdee/semanticModels', 'workspace models url')
 
-  // Workspace data: the items a Rayfin connector reads, by name; the rest (a
-  // lakehouse's own SQL endpoint, reports, notebooks) left out.
+  // Workspace data: the items an app can add, by name — what a Rayfin connector
+  // reads, and data agents; the rest (a lakehouse's own SQL endpoint, reports,
+  // notebooks) left out.
   assert(workspaceItemsUrl('ea3779f7-4d16-4fbc-87ba-f501e2a6fdee') === 'https://api.fabric.microsoft.com/v1/workspaces/ea3779f7-4d16-4fbc-87ba-f501e2a6fdee/items', 'workspace items url')
   const data = dataItems([
     { id: 'r1', type: 'Report', displayName: 'Sales report' },
@@ -365,10 +374,19 @@ function selftest() {
     { id: 'm1', type: 'SemanticModel', displayName: 'Sales' },
     { id: 'd1', type: 'SQLDatabase', displayName: 'crm' },
     { id: 'k1', type: 'KQLDatabase', displayName: 'telemetry' },
+    { id: 'a1', type: 'DataAgent', displayName: 'Ask finance' },
     { type: 'Warehouse', displayName: 'no id' },
   ])
-  assert(JSON.stringify(data.map((d) => d.id)) === '["d1","w1","l1","m1"]', 'data items by name: ' + JSON.stringify(data))
-  assert(data[2].type === 'Lakehouse' && data[2].description === 'Raw orders' && data[0].description === undefined, 'data item fields')
+  assert(
+    JSON.stringify(data.map((d) => d.id)) === '["a1","d1","w1","l1","m1"]',
+    'data items by name: ' + JSON.stringify(data)
+  )
+  assert(
+    data[3].type === 'Lakehouse' &&
+      data[3].description === 'Raw orders' &&
+      data[1].description === undefined,
+    'data item fields'
+  )
 
   if (failed) { process.stderr.write(`${failed} selftest assertion(s) failed\n`); process.exit(1) }
   process.stderr.write('semantic-model selftest ok\n')

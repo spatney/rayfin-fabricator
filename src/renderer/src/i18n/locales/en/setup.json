@@ -107,7 +107,7 @@
   },
   "azure": {
     "title": "Sign in to Azure",
-    "note": "Optional. Lets you share apps, add Fabric data and migrate Power BI reports. You can also sign in later.",
+    "note": "Optional. Lets you share apps, add Fabric data and AI models, and migrate Power BI reports. You can also sign in later.",
     "optional": "Optional",
     "subtitle": "Access your Azure resources",
     "installCliFirst": "Install the Azure CLI first"

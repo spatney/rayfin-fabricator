@@ -107,7 +107,7 @@
   },
   "azure": {
     "title": "Bei Azure anmelden",
-    "note": "Optional. Damit kannst du Apps teilen, Fabric-Daten hinzufügen und Power BI-Berichte migrieren. Du kannst dich auch später anmelden.",
+    "note": "Optional. Damit kannst du Apps teilen, Fabric-Daten und KI-Modelle hinzufügen und Power BI-Berichte migrieren. Du kannst dich auch später anmelden.",
     "optional": "Optional",
     "subtitle": "Greife auf deine Azure-Ressourcen zu",
     "installCliFirst": "Installiere zuerst die Azure CLI"

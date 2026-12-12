@@ -66,7 +66,9 @@ function UserMessage({
             {t('messageRow.screenshots', { count: m.attachments })}
           </div>
         ) : null}
-        {m.data && m.data.length > 0 && <SentData data={m.data} />}
+        {((m.data?.length ?? 0) > 0 || (m.models?.length ?? 0) > 0) && (
+          <SentData data={m.data} models={m.models} />
+        )}
         {m.files && m.files.length > 0 && <SentFiles files={m.files} />}
         {m.migration && <SentMigration migration={m.migration} />}
         {hasText && !m.advisor && (

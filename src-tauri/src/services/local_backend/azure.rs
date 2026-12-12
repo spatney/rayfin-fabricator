@@ -77,6 +77,11 @@ fn read_account() -> Option<String> {
   std::fs::read_to_string(profile_path()).ok().as_deref().and_then(current_account)
 }
 
+/// The Azure CLI's current account (`"<user> <tenant>"`, in lower case), from its profile.
+pub(crate) fn current() -> Option<String> {
+  read_account()
+}
+
 /// Says when the backends should start again as another account: once the
 /// profile names the same new account twice running, since the Azure CLI can
 /// write it more than once as it signs in or out.

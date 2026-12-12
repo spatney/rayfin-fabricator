@@ -193,8 +193,8 @@
     "sourceAria": "{{name}}、{{type}}",
     "ghost": {
       "title": "外部データはまだありません",
-      "body": "Fabric のウェアハウス、SQL データベース、レイクハウス、セマンティック モデルを取り込むか、関数から Azure サービスを呼び出します。",
-      "add": "Fabric データを追加…"
+      "body": "Fabric のデータや Microsoft Foundry のモデルを取り込むか、関数から Azure サービスを呼び出します。",
+      "add": "データまたは AI を追加…"
     },
     "connections_other": "{{count}} 個の接続",
     "calledBy": "{{functions}} から呼び出し",

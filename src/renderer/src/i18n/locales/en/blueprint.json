@@ -207,8 +207,8 @@
     "sourceAria": "{{name}}, {{type}}",
     "ghost": {
       "title": "No outside data yet",
-      "body": "Bring in a Fabric warehouse, SQL database, lakehouse or semantic model, or call Azure services from functions.",
-      "add": "Add Fabric data…"
+      "body": "Bring in Fabric data or a Microsoft Foundry model, or call Azure services from functions.",
+      "add": "Add data or AI…"
     },
     "connections_one": "{{count}} connection",
     "connections_other": "{{count}} connections",

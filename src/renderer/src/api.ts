@@ -50,6 +50,7 @@ import {
   type DeleteProgressEvent,
   type ExportOptions,
   type FileDropEvent,
+  type FoundryTryRequest,
   type GithubRepoRequest,
   type RayfinStudioApi,
   type SecurityEventEnvelope,
@@ -250,6 +251,19 @@ export const api: RayfinStudioApi = {
     listWorkspaceData: (workspaceId: string) =>
       invoke('fabric_list_workspace_data', { workspaceId }),
     checkDeployTarget: (workspaceId: string) => invoke('fabric_check_deploy_target', { workspaceId })
+  },
+
+  foundry: {
+    resources: (refresh?: boolean) => invoke('foundry_resources', { refresh: refresh ?? false }),
+    deployments: (resourceId: string, refresh?: boolean) =>
+      invoke('foundry_deployments', { resourceId, refresh: refresh ?? false }),
+    access: (resourceId: string) => invoke('foundry_access', { resourceId }),
+    grant: (resourceId: string) => invoke('foundry_grant', { resourceId }),
+    tryModel: (request: FoundryTryRequest) => invoke('foundry_try', { request }),
+    useKey: (projectId: string, resourceId: string) =>
+      invoke('foundry_use_key', { projectId, resourceId }),
+    publishKey: (projectId: string, secret: string) =>
+      invoke('foundry_publish_key', { projectId, secret })
   },
 
   migration: {

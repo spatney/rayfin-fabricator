@@ -232,6 +232,7 @@ pub(crate) fn register_project(dir: &Path, display_name: Option<&str>) -> Studio
     last_opened_at: None,
     pinned: false,
     thumbnail_at: None,
+    foundry_keys: Default::default(),
   };
   store::upsert_project(project.clone());
   project
