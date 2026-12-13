@@ -682,22 +682,23 @@ fn shell_writes_fabric(body: &Value) -> bool {
 fn fabric_write_denial(supporting: InChat) -> PermissionResult {
   let message = match supporting {
     InChat::On => {
-      "Fabricator doesn't let chat create, change or delete Fabric or Power BI items, or OneLake files, with \
-       commands, scripts or API calls. To create or change a supporting semantic model or lakehouse, or load files \
-       into a lakehouse's tables, define it in supporting-items/ and apply it with fabricator_apply_supporting_items, \
-       which asks the user first. Requests that only read are fine."
+      "Fabricator doesn't let chat create, change, run or delete Fabric or Power BI items, or OneLake files, with \
+       commands, scripts or API calls. To create or change a supporting semantic model, lakehouse or notebook, or \
+       load files into a lakehouse's tables, define it in supporting-items/ and apply it with \
+       fabricator_apply_supporting_items; to run a supporting notebook, call fabricator_run_supporting_notebook. Both \
+       ask the user first. Requests that only read are fine."
     }
     InChat::Off => {
-      "Fabricator doesn't let chat create, change or delete Fabric or Power BI items, or OneLake files, with \
-       commands, scripts or API calls, so don't try it another way. To build a semantic model or a lakehouse the app \
-       relies on, call fabricator_turn_on_supporting_items, which asks the user to turn on supporting items; chat \
-       then creates it with their approval. Requests that only read are fine."
+      "Fabricator doesn't let chat create, change, run or delete Fabric or Power BI items, or OneLake files, with \
+       commands, scripts or API calls, so don't try it another way. To build a semantic model, lakehouse or notebook \
+       the app relies on, call fabricator_turn_on_supporting_items, which asks the user to turn on supporting items; \
+       chat then creates it with their approval. Requests that only read are fine."
     }
     InChat::Unavailable => {
-      "Fabricator doesn't let chat create, change or delete Fabric or Power BI items, or OneLake files, with \
+      "Fabricator doesn't let chat create, change, run or delete Fabric or Power BI items, or OneLake files, with \
        commands, scripts or API calls, so don't try it another way. Tell the user what the item should be. \
-       Fabricator's Supporting items, which create the semantic models and lakehouses an app relies on with the \
-       user's approval, aren't available in team apps."
+       Fabricator's Supporting items, which create the semantic models, lakehouses and notebooks an app relies on \
+       with the user's approval, aren't available in team apps."
     }
   };
   PermissionDecision::DeniedByPermissionRequestHook(PermissionDecisionDeniedByPermissionRequestHook {

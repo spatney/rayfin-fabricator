@@ -1,11 +1,13 @@
 /**
  * How supporting items read in the interface: a model's summary and sources,
- * what changes, and the checks and problems Fabricator found. Shared by the
- * review card in the chat and Blueprint's Supporting items view.
+ * a notebook's, what changes, and the checks and problems Fabricator found.
+ * Shared by the review card in the chat and Blueprint's Supporting items view.
  */
 import type {
   SupportingChange,
   SupportingCheck,
+  SupportingNotebook,
+  SupportingNotebookSource,
   SupportingProblem,
   SupportingSource,
   SupportingSummary
@@ -26,9 +28,59 @@ export function itemTypeLabel(type: string): string {
   return known(`itemType.${type}`, {}, () => type)
 }
 
-/** The icon Blueprint gives a type of item: a semantic model's, or a lakehouse's. */
+/** The icon Blueprint gives a type of item: a semantic model's, a lakehouse's or a notebook's. */
 export function itemIcon(type: string): string {
-  return type === 'Lakehouse' ? 'folder-library' : 'graph'
+  if (type === 'Lakehouse') return 'folder-library'
+  if (type === 'Notebook') return 'notebook'
+  return 'graph'
+}
+
+/** "Runs on the Sales lakehouse · 3 cells, 1 in Spark SQL". */
+export function notebookLine(notebook: SupportingNotebook): string {
+  const t = tr()
+  const cells = t('notebook.cells', { count: notebook.cells })
+  const sql = notebook.sqlCells > 0 ? `, ${t('notebook.sqlCells', { count: notebook.sqlCells })}` : ''
+  return [t('notebook.runsOn', { lakehouse: notebook.lakehouse }), `${cells}${sql}`].join(' · ')
+}
+
+/** "Key Vault secret db-password (kv-sales)", or what it is when the code doesn't say. */
+export function notebookSourceText(source: SupportingNotebookSource): string {
+  const detail =
+    source.kind === 'token'
+      ? known(`notebook.audience.${source.detail}`, {}, () => source.detail)
+      : source.detail
+  if (!detail) return known(`notebook.sourceAny.${source.kind}`, {}, () => source.kind)
+  return known(`notebook.source.${source.kind}`, { detail }, () => `${source.kind} ${detail}`)
+}
+
+/** The icon of something a notebook reaches outside the app. */
+export function notebookSourceIcon(kind: string): string {
+  switch (kind) {
+    case 'secret':
+      return 'key'
+    case 'connection':
+      return 'plug'
+    case 'token':
+      return 'account'
+    case 'database':
+      return 'database'
+    case 'storage':
+      return 'archive'
+    default:
+      return 'globe'
+  }
+}
+
+/** The tables a run wrote: "sales_by_month (24 rows) and orders_clean". */
+export function writtenText(written: { name: string; rows?: number }[]): string {
+  const t = tr()
+  return formatList(
+    written.map((w) =>
+      w.rows === undefined
+        ? w.name
+        : `${w.name} (${t('table.rows', { count: w.rows, rows: w.rows.toLocaleString(formatLocale()) })})`
+    )
+  )
 }
 
 /** A table's data at a glance: "orders.csv · 2.1 MB · 12,345 rows", or a folder's file count. */

@@ -1,7 +1,8 @@
 {
   "itemType": {
     "SemanticModel": "Semantic model",
-    "Lakehouse": "Lakehouse"
+    "Lakehouse": "Lakehouse",
+    "Notebook": "Notebook"
   },
   "storage": {
     "import": "Import",
@@ -63,12 +64,12 @@
     "local-source": "{{detail}} reads a file on a computer, which Fabric can refresh only through a gateway.",
     "both-directions": "A relationship filters in both directions ({{detail}}), which can make totals ambiguous.",
     "other": "{{code}}: {{detail}}",
-    "direct-lake-table": "{{table}} reads the table {{column}}, which isn’t one Fabricator loaded into the {{detail}} lakehouse.",
+    "direct-lake-table": "{{table}} reads the table {{column}}, which the {{detail}} lakehouse doesn’t have as far as Fabricator knows: neither its files nor a notebook’s run put it there.",
     "direct-lake-column": "{{table}}[{{column}}] isn’t a column of the lakehouse table {{detail}}."
   },
   "problem": {
-    "bad-name": "Its folder’s name doesn’t end in .SemanticModel.",
-    "unsupported-type": "Only semantic models can be supporting items for now, not {{detail}}.",
+    "bad-name": "Its folder’s name doesn’t end in .SemanticModel, .Lakehouse or .Notebook.",
+    "unsupported-type": "Supporting items can be semantic models, lakehouses or notebooks, not {{detail}}.",
     "tmsl": "It’s defined in model.bim (TMSL). Supporting items are defined in TMDL.",
     "missing-file": "{{file}} is missing.",
     "bad-json": "{{file}} isn’t valid JSON.",
@@ -92,20 +93,35 @@
     "duplicate-relationship": "Two relationships join the same columns.",
     "other": "{{code}} {{detail}}",
     "lakehouse-schemas": "lakehouse.metadata.json makes a lakehouse with schemas, which Fabric can’t load tables into yet.",
+    "lakehouse-name": "Fabric doesn’t take this lakehouse’s name: use letters, digits and underscores, starting with a letter, such as {{detail}}.",
     "bad-table-name": "tables.json names a table {{detail}}: use letters, digits and underscores.",
     "bad-data-path": "{{table}} loads from {{detail}}, which isn’t under the lakehouse’s data folder.",
     "missing-data": "{{table}} loads from {{detail}}, which isn’t there.",
     "empty-data": "{{table}} loads from {{detail}}, which has no files.",
     "bad-format": "{{table}} loads from {{detail}}, which isn’t CSV or Parquet.",
     "bad-delimiter": "{{table}}’s delimiter {{detail}} must be one character.",
-    "direct-lake-level": "Direct Lake tables need compatibility level 1604 or later (it’s {{detail}})."
+    "direct-lake-level": "Direct Lake tables need compatibility level 1604 or later (it’s {{detail}}).",
+    "notebook-header": "notebook-content.py isn’t in Fabric’s Git format: its first line must be # Fabric notebook source.",
+    "notebook-outside": "{{file}}, line {{line}}, isn’t in a cell.",
+    "notebook-meta": "notebook-content.py doesn’t start with the notebook’s metadata.",
+    "notebook-meta-json": "{{file}}, line {{line}}: the metadata isn’t valid JSON.",
+    "notebook-kernel": "The notebook’s kernel is {{detail}}. Fabricator runs PySpark notebooks.",
+    "notebook-no-lakehouse": "The notebook’s metadata doesn’t say which lakehouse it runs on.",
+    "notebook-lakehouse": "The notebook runs on the lakehouse {{detail}}, which isn’t one of this app’s.",
+    "notebook-empty": "The notebook has no code cells.",
+    "notebook-language": "{{file}}, line {{line}}: a cell is in {{detail}}. Notebooks are written in PySpark and Spark SQL.",
+    "notebook-sql-magic": "{{file}}, line {{line}}: a Spark SQL cell doesn’t start with %%sql.",
+    "notebook-sql-file": "It’s a Spark SQL notebook (notebook-content.sql). Fabricator applies PySpark notebooks.",
+    "notebook-secret": "{{file}}, line {{line}}, looks like it holds a credential, such as a password, key or token. Notebooks read secrets from Key Vault.",
+    "notebook-pip-first": "{{file}}, line {{line}}: %pip install restarts Python, so it goes in a cell of its own, before the parameters cell and the rest of the code."
   },
   "card": {
     "head": {
       "declined": "You didn’t apply this",
       "declinedRefresh": "You didn’t refresh this",
       "interrupted": "Not answered",
-      "stopped": "Stopped before it finished. Blueprint’s Supporting items view shows where each item stands."
+      "stopped": "Stopped before it finished. Blueprint’s Supporting items view shows where each item stands.",
+      "declinedRun": "You didn’t run this"
     },
     "reason": "Purpose: {{reason}}",
     "workspace": "Workspace",
@@ -120,7 +136,8 @@
       "create": "New",
       "update": "Update",
       "refresh": "Refresh",
-      "load": "Load"
+      "load": "Load",
+      "run": "Run"
     },
     "recreate": "It’s gone from Fabric, so it’s created again.",
     "drift": "Someone changed it in Fabric since Fabricator last applied it. Applying replaces their changes.",
@@ -139,7 +156,8 @@
       "update": "Update in Fabric",
       "apply": "Apply in Fabric",
       "refresh": "Refresh",
-      "load": "Load data"
+      "load": "Load data",
+      "run": "Run in Fabric"
     },
     "decline": "Don’t apply",
     "declineRefresh": "Not now",
@@ -151,20 +169,24 @@
         "create": "Creating…",
         "update": "Updating…",
         "refresh": "Refreshing…",
-        "load": "Loading data…"
+        "load": "Loading data…",
+        "run": "Running…",
+        "diagnose": "Reading the error…"
       },
       "done": {
         "create": "Created",
         "update": "Updated",
         "refresh": "Refreshed",
-        "load": "Loaded"
+        "load": "Loaded",
+        "run": "Ran"
       },
       "failed": "Didn’t work",
-      "skipped": "Left as it was"
+      "skipped": "Left as it was",
+      "waiting": "Waiting"
     },
     "resolveFailed": "Couldn’t send your answer: {{error}}",
     "recentWorkspaces": "Recent",
-    "noWorkspaces": "The app’s Fabric account can’t create items in any shared workspace. Ask a workspace admin for the Contributor role, or create a workspace in Fabric.",
+    "noWorkspaces": "The app’s Fabric account can’t create items in any shared workspace. Create one with New workspace, or ask a workspace admin for the Contributor role.",
     "allWorkspaces": "All workspaces",
     "refreshInFabric": "Fabricator can’t start a refresh with your sign-ins. Open the model in Fabric, select Refresh now, then tell Copilot it’s done.",
     "title": {
@@ -174,7 +196,8 @@
         "load": "Load data into {{name}}?",
         "refresh": "Refresh {{name}} in Fabric?",
         "apply_one": "Apply {{count}} supporting item in Fabric?",
-        "apply_other": "Apply {{count}} supporting items in Fabric?"
+        "apply_other": "Apply {{count}} supporting items in Fabric?",
+        "run": "Run {{name}} in Fabric?"
       },
       "working": {
         "create": "Creating {{name}} in Fabric…",
@@ -182,7 +205,9 @@
         "load": "Loading data into {{name}}…",
         "refresh": "Refreshing {{name}}…",
         "apply_one": "Applying {{count}} supporting item…",
-        "apply_other": "Applying {{count}} supporting items…"
+        "apply_other": "Applying {{count}} supporting items…",
+        "run": "Running {{name}} in Fabric…",
+        "diagnose": "{{name}} didn’t run: reading why…"
       },
       "done": {
         "create": "Created {{name}} in Fabric",
@@ -190,7 +215,8 @@
         "load": "Loaded data into {{name}}",
         "refresh": "Refreshed {{name}}",
         "apply_one": "Applied {{count}} supporting item",
-        "apply_other": "Applied {{count}} supporting items"
+        "apply_other": "Applied {{count}} supporting items",
+        "run": "Ran {{name}} in Fabric"
       },
       "failed": {
         "create": "Couldn’t create {{name}}",
@@ -198,7 +224,8 @@
         "load": "Not all of {{name}}’s data loaded",
         "refresh": "{{name}} didn’t refresh",
         "apply_one": "Not everything was applied",
-        "apply_other": "Not everything was applied"
+        "apply_other": "Not everything was applied",
+        "run": "{{name}} didn’t run"
       }
     },
     "table": {
@@ -221,7 +248,40 @@
     "changesLabel": "What changes",
     "checksLabel": "Before you approve",
     "lakeTables_one": "{{count}} table · {{size}}",
-    "lakeTables_other": "{{count}} tables · {{size}}"
+    "lakeTables_other": "{{count}} tables · {{size}}",
+    "notebook": {
+      "notRun": "Creating it doesn’t run it: Copilot asks you before each run.",
+      "replaces": "Its code in Fabric is replaced. Applying it doesn’t run it.",
+      "parameters": "With {{values}}",
+      "starting": "Spark takes a minute or so to start before the notebook runs.",
+      "diagnosing": "Fabric only says the run failed, so Fabricator reads why from the run’s log. That can take a minute or two.",
+      "wrote": "Wrote {{tables}}",
+      "took": "Took {{time}}",
+      "openRun": "Open the run in Fabric",
+      "failedAt": "At line {{line}} of the cell that failed:"
+    },
+    "newWorkspace": "New workspace",
+    "newWorkspaceTitle": "Create a workspace on one of your capacities",
+    "workspaceName": "Workspace name",
+    "capacity": "Capacity",
+    "pickCapacity": "Choose a capacity",
+    "loadingCapacities": "Loading your capacities…",
+    "capacitiesFailed": "Couldn’t list your capacities.",
+    "noCapacities": "Lakehouses and notebooks need a Fabric capacity, and the app’s Fabric account can’t create a workspace on one.",
+    "startTrial": "Start a free trial",
+    "capacityUnusable": {
+      "paused": "paused",
+      "notFabric": "Power BI items only"
+    },
+    "createWorkspace": "Create workspace",
+    "creatingWorkspace": "Creating…",
+    "cancel": "Cancel",
+    "workspaceUnusable": {
+      "none": "no capacity",
+      "paused": "capacity paused",
+      "notFabric": "Power BI items only"
+    },
+    "needsCapacity": "The marked workspaces have no running Fabric capacity, which lakehouses, notebooks and Direct Lake models need. Choose another, or create one with New workspace."
   },
   "dialog": {
     "close": "Close",
@@ -231,10 +291,10 @@
     "title": "Supporting items",
     "subtitle_one": "{{count}} item · not part of the Rayfin app",
     "subtitle_other": "{{count}} items · not part of the Rayfin app",
-    "intro": "The Fabric items this app relies on that aren’t part of the Rayfin app: the semantic models its pages read, and the lakehouses their data is staged in. Copilot defines them in supporting-items/ and changes them in Fabric only after you approve. Publish leaves them alone.",
+    "intro": "The Fabric items this app relies on that aren’t part of the Rayfin app: the semantic models its pages read, the lakehouses their data is staged in, and the notebooks that transform it. Copilot defines them in supporting-items/ and changes or runs them in Fabric only after you approve. Publish leaves them alone.",
     "emptyTitle": "No supporting items yet",
-    "emptyOn": "Ask Copilot for a semantic model the app needs, such as one over your Snowflake or SQL data, or give it data files to stage in a lakehouse. It asks you before it creates anything in Fabric.",
-    "emptyOff": "Turn them on to let Copilot create the semantic models and lakehouses this app needs. It asks you before each change in Fabric.",
+    "emptyOn": "Ask Copilot for a semantic model the app needs, such as one over your Snowflake or SQL data, give it data files to stage in a lakehouse, or ask it to clean and combine your data with a notebook. It asks you before it creates or runs anything in Fabric.",
+    "emptyOff": "Turn them on to let Copilot create the semantic models, lakehouses and notebooks this app needs. It asks you before each change in Fabric.",
     "unavailableTeam": "Supporting items aren’t available in team apps.",
     "target": "New items go to {{name}}",
     "noTarget": "New items go to the workspace you choose when Copilot first applies one.",
@@ -267,7 +327,9 @@
       "delete": "Delete in Fabric…",
       "turnOn": "Turn on for this app",
       "connect": "Connect with Copilot",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "run": "Run with Copilot",
+      "openRun": "Open latest run"
     },
     "prompts": {
       "applyDisplay": "Apply {{name}}",
@@ -275,7 +337,9 @@
       "refreshDisplay": "Refresh {{name}}",
       "refresh": "Refresh the data of the supporting semantic model {{name}} ({{folder}}) with fabricator_refresh_supporting_item, and tell me how it went.",
       "connectDisplay": "Connect {{name}}",
-      "connect": "Connect the app to the supporting semantic model {{name}} ({{folder}}) with rayfin connector add, check its numbers through the connector, and use it in the app’s pages."
+      "connect": "Connect the app to the supporting semantic model {{name}} ({{folder}}) with rayfin connector add, check its numbers through the connector, and use it in the app’s pages.",
+      "runDisplay": "Run {{name}}",
+      "run": "Run the supporting notebook {{name}} ({{folder}}) with fabricator_run_supporting_notebook, and tell me how it went."
     },
     "delete": {
       "title": "Delete {{name}} in Fabric?",
@@ -285,7 +349,8 @@
       "deleting": "Deleting…",
       "done": "{{name}} is deleted from Fabric.",
       "failed": "Couldn’t delete {{name}}: {{error}}",
-      "messageLakehouse": "This deletes the lakehouse {{name}} from {{workspace}}, with every file and table in it. Semantic models that read it stop working, and so does this app if it reads one of them."
+      "messageLakehouse": "This deletes the lakehouse {{name}} from {{workspace}}, with every file and table in it. Semantic models that read it stop working, and so does this app if it reads one of them.",
+      "messageNotebook": "This deletes the notebook {{name}} from {{workspace}}. The tables its runs wrote stay in their lakehouse."
     },
     "loadFailed": "Couldn’t read the app’s supporting items: {{error}}",
     "learnMore": "Learn more",
@@ -303,7 +368,16 @@
       "changed": "Changed since it loaded"
     },
     "fabricTables_one": "{{count}} table in Fabric",
-    "fabricTables_other": "{{count}} tables in Fabric"
+    "fabricTables_other": "{{count}} tables in Fabric",
+    "run": {
+      "succeeded": "Ran {{when}}",
+      "failed": "Latest run failed {{when}}",
+      "running": "Running",
+      "cancelled": "Latest run didn’t finish",
+      "never": "Not run yet"
+    },
+    "written": "Written by notebooks",
+    "writtenBy": "Written by {{notebook}} {{when}}"
   },
   "publishNote_one": "Supporting items aren’t published with the app: {{count}} is in {{workspace}}.",
   "publishNote_other": "Supporting items aren’t published with the app: {{count}} are in {{workspace}}.",
@@ -314,5 +388,38 @@
     "files_other": "{{name}} ({{count}} files)",
     "rows_one": "{{rows}} row",
     "rows_other": "{{rows}} rows"
+  },
+  "notebook": {
+    "runsOn": "Runs on the {{lakehouse}} lakehouse",
+    "cells_one": "{{count}} cell",
+    "cells_other": "{{count}} cells",
+    "sqlCells_one": "{{count}} in Spark SQL",
+    "sqlCells_other": "{{count}} in Spark SQL",
+    "writes": "Writes {{tables}}",
+    "parameters": "A run can set {{names}}",
+    "installs": "Installs {{packages}}",
+    "reaches": "Reaches outside the app",
+    "source": {
+      "secret": "Key Vault secret {{detail}}",
+      "connection": "Fabric connection {{detail}}",
+      "token": "Your sign-in to {{detail}}",
+      "database": "Database {{detail}}",
+      "storage": "Storage {{detail}}",
+      "web": "Web address {{detail}}"
+    },
+    "sourceAny": {
+      "secret": "A Key Vault secret",
+      "connection": "A Fabric connection",
+      "token": "Your sign-in to an Azure service",
+      "database": "A database",
+      "storage": "Storage outside the app",
+      "web": "A web address"
+    },
+    "audience": {
+      "storage": "Azure Storage",
+      "keyvault": "Azure Key Vault",
+      "kusto": "Azure Data Explorer",
+      "pbi": "Fabric and Power BI"
+    }
   }
 }

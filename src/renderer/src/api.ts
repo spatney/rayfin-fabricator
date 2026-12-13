@@ -507,6 +507,9 @@ export const api: RayfinStudioApi = {
   supportingItems: {
     list: (projectId: string) => invoke('supporting_items_list', { projectId }),
     workspaces: (projectId: string) => invoke('supporting_items_workspaces', { projectId }),
+    capacities: (projectId: string) => invoke('supporting_items_capacities', { projectId }),
+    createWorkspace: (projectId: string, name: string, capacityId: string) =>
+      invoke('supporting_items_create_workspace', { projectId, name, capacityId }),
     schema: (projectId: string, folder: string) =>
       invoke('supporting_items_schema', { projectId, folder }),
     fabric: (projectId: string) => invoke('supporting_items_fabric', { projectId }),

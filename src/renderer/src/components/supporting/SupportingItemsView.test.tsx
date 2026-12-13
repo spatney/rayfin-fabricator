@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { StudioProject, SupportingFabricState, SupportingItemsView as View } from '@shared/ipc'
 import SupportingItemsView from './SupportingItemsView'
 import { ToastProvider } from '../../toast'
+import supportingEn from '../../i18n/locales/en/supporting.json'
+import problemSource from '../../../../../src-tauri/src/services/supporting_items/mod.rs?raw'
 
 afterEach(() => {
   cleanup()
@@ -177,5 +179,80 @@ describe('SupportingItemsView', () => {
     show(view, { onRefreshAuth })
     fireEvent.click(await screen.findByRole('button', { name: /Refresh Fabric authentication/ }))
     expect(onRefreshAuth).toHaveBeenCalled()
+  })
+
+  it('shows a notebook’s latest run and the tables it left, and runs it through the chat', async () => {
+    const NOTEBOOK = 'cccccccc-1111-4222-8333-444444444444'
+    const runUrl = `https://app.fabric.microsoft.com/groups/${WS.id}/synapsenotebooks/${NOTEBOOK}/snapshots/j1`
+    const stub = api([
+      {
+        key: 'k-lake',
+        exists: true,
+        tables: ['orders', 'returns', 'sales_by_month'],
+        needsSignIn: false
+      },
+      {
+        key: 'k-nb',
+        exists: true,
+        run: 'failed',
+        ranAt: new Date(Date.now() - 600_000).toISOString(),
+        runUrl,
+        needsSignIn: false
+      }
+    ])
+    const onSendToChat = vi.fn()
+    const onOpenFile = vi.fn()
+    const lake = {
+      ...view.items[0],
+      written: [
+        {
+          name: 'sales_by_month',
+          notebook: 'Clean sales',
+          writtenAt: new Date(Date.now() - 600_000).toISOString()
+        }
+      ]
+    }
+    show(
+      {
+        ...view,
+        items: [
+          lake,
+          {
+            key: 'k-nb',
+            folder: 'Clean sales.Notebook',
+            name: 'Clean sales',
+            type: 'Notebook',
+            status: 'applied',
+            itemId: NOTEBOOK,
+            notebook: { lakehouse: 'Retail', cells: 2, sqlCells: 0, writes: ['sales_by_month'] }
+          }
+        ]
+      },
+      { onSendToChat, onOpenFile }
+    )
+    expect(screen.getByText('Runs on the Retail lakehouse · 2 cells')).toBeTruthy()
+    expect(screen.getByText(/Written by Clean sales/)).toBeTruthy()
+    expect(await screen.findByText(/Latest run failed/)).toBeTruthy()
+    // A notebook isn't connected to the app, and has no model to view.
+    expect(screen.queryByRole('button', { name: /Connect with Copilot/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Open latest run/ }))
+    expect((stub.openExternal as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([runUrl])
+    fireEvent.click(screen.getByRole('button', { name: /Run with Copilot/ }))
+    expect(onSendToChat).toHaveBeenCalledWith(
+      'Run Clean sales',
+      expect.stringContaining('fabricator_run_supporting_notebook')
+    )
+    fireEvent.click(screen.getAllByRole('button', { name: /Open definition/ })[1])
+    expect(onOpenFile).toHaveBeenCalledWith(
+      'supporting-items/Clean sales.Notebook/notebook-content.py'
+    )
+  })
+
+  it('says in words every problem the core can find in a folder', () => {
+    // Each code Fabricator's core describes for Copilot, as `"code" =>` in Problem::message.
+    const codes = [...problemSource.matchAll(/^\s+"([a-z][a-z0-9-]+)" =>/gm)].map((m) => m[1])
+    expect(codes).toContain('lakehouse-name')
+    const described = Object.keys(supportingEn.problem)
+    expect(codes.filter((code) => !described.includes(code))).toEqual([])
   })
 })

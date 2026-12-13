@@ -518,9 +518,13 @@
     "following": "Verificando a atualização de {{name}} que ainda está em andamento…",
     "refreshCancelled": "A atualização foi cancelada no Fabric.",
     "turnOn": "Ativar e continuar",
-    "turnOnQuestion": "O Copilot quer criar itens do Fabric para este app, como um modelo semântico ou um lakehouse para os dados dele. Ativar os itens de apoio para este app? O Copilot continua depois e pergunta a você antes de cada alteração no Fabric.",
-    "turnOnQuestionFor": "O Copilot quer criar itens do Fabric, como um modelo semântico ou um lakehouse, para {{reason}}. Ativar os itens de apoio para este app? O Copilot continua depois e pergunta a você antes de cada alteração no Fabric.",
-    "firstRefreshFailed": "Ele está no Fabric, mas a primeira atualização, que lê as tabelas do lakehouse, não funcionou: {{error}}"
+    "turnOnQuestion": "O Copilot quer criar itens do Fabric para este app, como um modelo semântico, um lakehouse para os dados dele ou um notebook que transforma esses dados. Ativar os itens de apoio para este app? O Copilot continua depois e pergunta a você antes de cada alteração no Fabric.",
+    "turnOnQuestionFor": "O Copilot quer criar itens do Fabric, como um modelo semântico, um lakehouse ou um notebook, para {{reason}}. Ativar os itens de apoio para este app? O Copilot continua depois e pergunta a você antes de cada alteração no Fabric.",
+    "firstRefreshFailed": "Ele está no Fabric, mas a primeira atualização, que lê as tabelas do lakehouse, não funcionou: {{error}}",
+    "noLakehouse": "O lakehouse {{name}} em que ele é executado ainda não está no Fabric.",
+    "followingRun": "Verificando a execução de {{name}} que ainda está em andamento…",
+    "runDeduped": "O Fabric não iniciou esta execução: outra execução do notebook já estava em andamento.",
+    "runCancelled": "A execução foi cancelada no Fabric."
   },
   "toolMaker": {
     "noNode": "O Fabricator precisa do Node.js para executar as ferramentas que você cria, e ele não está neste computador. Instale-o e tente novamente.",

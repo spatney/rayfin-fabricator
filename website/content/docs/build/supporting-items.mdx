@@ -1,28 +1,30 @@
 ---
 title: Supporting items
-description: Let Copilot create the semantic models and lakehouses your app relies on, in its Fabric workspace, and load your data files into them, after you approve each change.
+description: Let Copilot create the semantic models, lakehouses and notebooks your app relies on in its Fabric workspace, load your files and transform your data, after you approve each change.
 ---
 
 
 Your app sometimes needs data in a shape that doesn't exist in Microsoft Fabric yet: a Power BI
-semantic model over your Snowflake or SQL Server tables, or a place in Fabric for the CSV files
-you have on your computer. With supporting items, GitHub Copilot builds those for you in the same
-chat where it builds the app. Fabricator shows you what will be created or changed, and in which
-workspace, and changes nothing in Fabric until you approve.
+semantic model over your Snowflake or SQL Server tables, a place in Fabric for the CSV files
+you have on your computer, or tables that are cleaned, joined and summarized from your data. With
+supporting items, GitHub Copilot builds those for you in the same chat where it builds the app.
+Fabricator shows you what will be created, changed or run, and in which workspace, and changes
+nothing in Fabric until you approve.
 
-You end up with the semantic models and lakehouses in your app's Fabric workspace, their
-definitions in your app's files, and an app that reads them.
+You end up with the semantic models, lakehouses and notebooks in your app's Fabric workspace,
+their definitions in your app's files, and an app that reads them.
 
 ## What's Rayfin and what's supporting
 
 A supporting item is a Fabric item your app relies on that isn't part of the Rayfin app. Supporting
-items are semantic models, and the lakehouses their data is staged in.
+items are semantic models, the lakehouses their data is staged in, and the notebooks that
+transform that data.
 
 | | Your Rayfin app | Supporting items | Other Fabric data |
 | --- | --- | --- | --- |
-| What it is | The app and its backend | Semantic models and lakehouses Copilot defined for this app | Data that was already in Fabric, which your app reads |
+| What it is | The app and its backend | Semantic models, lakehouses and notebooks Copilot defined for this app | Data that was already in Fabric, which your app reads |
 | Defined in | `rayfin/` | `supporting-items/` | Only the app's connection to it |
-| Changed by | **Publish** | Fabricator, after you approve each change in the chat | Nobody: chat only reads it |
+| Changed by | **Publish** | Fabricator, after you approve each change or run in the chat | Nobody: chat only reads it |
 
 **Publish** never creates or changes supporting items, and supporting items aren't part of your
 published app. If you publish the app to another workspace, its supporting items stay where they
@@ -36,9 +38,9 @@ are.
 Each app has supporting items off until you turn them on in its chat. They aren't offered for team
 apps, and **Chat defaults** don't turn them on for new projects.
 
-If you ask Copilot for a semantic model, or give it data files to build on, while supporting items
-are off in the app's chat, a card asks whether to turn them on. Select **Turn on and continue**,
-and Copilot carries on with your request in a new message.
+If you ask Copilot for a semantic model, give it data files to build on, or ask it to transform
+your data while supporting items are off in the app's chat, a card asks whether to turn them on.
+Select **Turn on and continue**, and Copilot carries on with your request in a new message.
 
 Fabricator creates and changes supporting items as your Fabric account, the one you publish the
 app with, so they're in the organization where the app runs and the app can read them. That
@@ -96,6 +98,55 @@ Copilot writes the model's definition in your app's `supporting-items` folder an
 Fabricator to apply it. It doesn't ask for your approval itself: Fabricator does, on a card in
 the chat.
 
+## Transform your data with a notebook
+
+When your data needs work before a report can use it, such as removing duplicates, fixing types,
+joining tables or totaling by month, Copilot writes a notebook that does it. A notebook is PySpark
+and Spark SQL code that runs in Fabric on one of your app's lakehouses: it reads the lakehouse's
+tables and writes new ones, which a Direct Lake semantic model then reads.
+
+```prompt title="Clean and summarize the sales data"
+The orders table has duplicate orders, and its amounts are stored as text. Clean it up, join it
+to the customers table, and make a table of revenue by month and region. Then build the dashboard
+on that.
+```
+
+1. Copilot writes the notebook in your app's `supporting-items` folder, and a card asks you to
+   create it. The card shows the lakehouse the notebook runs on, the tables it writes, and what it
+   reaches outside the app. Select **Create in Fabric**.
+2. Creating a notebook doesn't run it. Copilot asks to run it next, and a card such as "Run Clean
+   sales in Fabric?" asks you first, with the values the run uses. Select **Run in Fabric**, or
+   **Not now**.
+3. Fabricator runs the notebook as your Fabric account. Spark takes a minute or so to start before
+   the notebook runs, and the card shows how long the run is taking. When the run ends, the card
+   lists the tables it wrote and how long it took. Select **Open the run in Fabric** to see each
+   cell's output.
+4. Copilot builds a Direct Lake semantic model on the new tables, or adds them to the model that
+   already reads the lakehouse and refreshes it.
+
+To change what the notebook does, ask Copilot. You approve the update, then another run. Each run
+replaces the tables the notebook writes.
+
+### Data from outside the app
+
+A notebook can also bring data in from outside your app, such as a web API, a database or Azure
+storage. It runs as you, so it reaches what you can reach. It never holds a password, key or token:
+Fabricator won't create or update a notebook that has one written in it. Depending on the source,
+set it up before the run:
+
+| Source | What you set up |
+| --- | --- |
+| Azure Storage, Azure Data Explorer or Azure Key Vault | Nothing: the notebook uses your sign-in. |
+| A database or API that needs a password or key, such as Snowflake or PostgreSQL | Put the secret in an Azure Key Vault you can read, and tell Copilot the vault and the secret's name. |
+| A source you have a Fabric connection for | In Fabric, create the connection with **Allow Code-First Artifacts like Notebooks to access this connection** selected, and add it to the notebook in its **Connections** pane. Connections that sign in with OAuth don't work in notebooks. |
+| An on-premises source behind a data gateway | A Fabric connection through the gateway. The notebook reads it with Power Query, which is in preview and only reads. |
+| A public web API | Nothing. |
+
+Before you approve, the card lists what the notebook reaches, such as "Key Vault secret
+snowflake-password (kv-sales)". When the notebook needs a Python package that Fabric doesn't
+include, it installs the package with `%pip install` in its first cell, and the card lists the
+package.
+
 ## Review and approve a change
 
 Before Fabricator changes anything in Fabric, a card in the chat asks you, such as "Create Sales in
@@ -104,14 +155,20 @@ Fabric?". While it waits, the turn's status says "Waiting for your approval". Th
 - **Purpose**: what Copilot says the change is for.
 - **Workspace**: where the item goes. It's the workspace your app is published to. If the app
   isn't published yet, choose a workspace on the card: it lists the shared workspaces your Fabric
-  account can create items in, with the ones your apps are published to first. Fabricator
-  remembers it for this app's supporting items.
+  account can create items in, with the ones your apps are published to first. Lakehouses,
+  notebooks and Direct Lake models need a running Fabric capacity, such as an F SKU or a trial, so
+  for them the list marks the workspaces that have none, or whose capacity is paused or holds Power
+  BI items only, such as "Marketing (no capacity)", and you can't choose those. To use a new
+  workspace, select **New workspace**, name it, choose a capacity, and select **Create
+  workspace**: Fabricator creates it as your Fabric account and chooses it. Fabricator remembers
+  the workspace for this app's supporting items.
 - **Account**: the Fabric account Fabricator creates or changes the item as: the one you publish
   the app with. **Uploads as** names your Azure CLI account when a lakehouse's files are uploaded
   with a different one.
 - Each item. A semantic model shows its tables, columns, measures and relationships, how it stores
   data, and where the data comes from. A lakehouse shows each table it loads, with its file, size,
-  rows and columns.
+  rows and columns. A notebook shows the lakehouse it runs on, its cells, the tables it writes, the
+  values a run can set, and what it reaches outside the app.
 - For an update, what changes, such as "Adds the table Returns" or "Changes the measure
   Sales[Total Revenue] (expression)". If someone changed the model in Fabric since Fabricator last
   applied it, the card says that applying replaces their changes.
@@ -132,9 +189,9 @@ applies it.
 
 When you're making many changes, you can let Fabricator apply them without asking each time:
 
-- On a card, select **Allow all this session**. Fabricator applies that change, and the changes and
-  refreshes that follow, without asking. Their cards still show what changes, with "Approved
-  without asking: you allowed changes to supporting items for this session."
+- On a card, select **Allow all this session**. Fabricator applies that change, and the changes,
+  refreshes and runs that follow, without asking. Their cards still show what changes, with
+  "Approved without asking: you allowed changes to supporting items for this session."
 - Or, in the chat's **Plugins & tools**, with **Supporting items** on, turn on **Allow all changes
   this session**. **Changes Fabric** then says **Allowed this session** instead of **Asks you
   first**.
@@ -169,20 +226,24 @@ or the app has some. It lists your app's supporting items under their
 workspace, with **Open workspace** to open it in Fabric. Each item shows where it stands, when it
 was applied and, for a model, how it stores data, its latest refresh and whether the app uses it
 yet. A lakehouse lists its tables, with each one's file and when it was loaded, or that its file
-changed since. A status says when an item is **Not created yet**, has **Changes not applied**, or
-was **Changed in Fabric** since Fabricator last applied it. If Fabricator can't check your items in
-Fabric, select **Refresh Fabric authentication**. If the app's chat has supporting items off, the
-view says so: select **Turn on for this app**.
+changed since, and the tables notebooks wrote, with which notebook and when. A notebook shows the
+lakehouse it runs on, the tables it writes, the values a run can set, what it reaches outside the
+app, and how its latest run went, or **Not run yet**. A status says when an item is **Not created
+yet**, has **Changes not applied**, or was **Changed in Fabric** since Fabricator last applied it.
+If Fabricator can't check your items in Fabric, select **Refresh Fabric authentication**. If the
+app's chat has supporting items off, the view says so: select **Turn on for this app**.
 
 From the view you can:
 
-- **Apply with Copilot** or **Refresh with Copilot**, which asks Copilot in the chat. You still
-  approve the change on a card.
+- **Apply with Copilot**, **Refresh with Copilot** or **Run with Copilot**, which asks Copilot in
+  the chat. You still approve the change or the run on a card.
 - **Connect with Copilot**, for a model the app doesn't read yet.
-- **View model**, **Open definition** and **Open in Fabric**.
+- **View model**, **Open definition** and **Open in Fabric**, and **Open latest run** for a
+  notebook, to see each cell's output in Fabric.
 - **Delete in Fabric…**, which deletes the item from Fabric after you confirm. Deleting a
-  lakehouse deletes every file and table in it, and the models that read it stop working. You can
-  also move the item's folder to the trash. Copilot never deletes supporting items.
+  lakehouse deletes every file and table in it, and the models that read it stop working. Deleting
+  a notebook leaves the tables it wrote in their lakehouse. You can also move the item's folder to
+  the trash. Copilot never deletes supporting items.
 
 When you move a project to the trash, its removal can delete its supporting items too: select
 **Supporting items in Fabric** in the dialog. They stay in Fabric unless you do. See
@@ -195,12 +256,20 @@ In the **Architecture** view, a source that's one of your supporting items is ma
 
 ## Limitations
 
-- Supporting items can be semantic models, defined in TMDL, and lakehouses without schemas.
+- Supporting items can be semantic models, defined in TMDL; lakehouses without schemas; and
+  PySpark notebooks, which can also have Spark SQL cells.
+- A lakehouse's name has only letters, digits and underscores, and starts with a letter, such as
+  `WorldBankIndicators`: Fabric doesn't allow spaces or symbols in it. Copilot names lakehouses
+  this way, and Fabricator checks the name before anything reaches Fabric. Models and notebooks
+  can have spaces in their names.
 - Fabricator loads tables from CSV and Parquet files, each up to 2 GB. It doesn't delete tables:
   when Copilot stops loading one, it stays in the lakehouse.
+- A notebook runs only when you approve a run in the chat: Fabricator doesn't schedule runs. Running
+  one needs a Fabric capacity in the workspace, such as an F SKU or a trial.
 - All of an app's supporting items are in one workspace.
 - They aren't available for team apps.
-- Fabricator doesn't set data source credentials or gateway connections: you set them in Fabric.
+- Fabricator doesn't set data source credentials, gateway connections, Fabric connections or Key
+  Vault secrets: you set them up in Fabric or Azure.
 
 ## A supporting item isn't applied
 
@@ -268,5 +337,26 @@ breaks a rule of the model, such as a blank or repeated key.
    in to the Azure CLI there in **Accounts**.
 3. For any other error, let Copilot read it: it changes the model, then asks you to approve the
    update and the refresh.
+
+If it still fails, see [Report a problem](/docs/troubleshooting/report-a-problem).
+
+## A notebook didn't run
+
+You see a title such as "Clean sales didn't run" on the card, with the error that stopped the run.
+
+The notebook's code failed, for example because it reads a table or column that doesn't exist, it
+can't read a secret or a connection, or the workspace has no Fabric capacity to run Spark. Fabric
+only says that the run failed, so Fabricator reads the error from the run's Spark log first: the
+card says **Reading the error…**, which can take a minute or two. It then shows Python's error, such
+as `NameError: name 'min_amount' is not defined`, and the line of the cell where the run stopped.
+Copilot reads the same error.
+
+1. Read the error on the card. When the log doesn't say what failed, as can happen with a Spark SQL
+   cell, the card shows what Fabric said instead: select **Open the run in Fabric** to see each
+   cell's output, and tell Copilot what the failed cell says.
+2. If it can't read a secret or a connection, check that you can open it in Azure Key Vault or in
+   Fabric, and that the connection is added to the notebook.
+3. If the workspace has no capacity, ask a workspace admin to assign a Fabric capacity to it.
+4. Otherwise, let Copilot fix the notebook. You approve the update, then the run again.
 
 If it still fails, see [Report a problem](/docs/troubleshooting/report-a-problem).

@@ -162,6 +162,60 @@
   color: var(--danger);
 }
 
+/* The workspace picker and New workspace, side by side, wrapping on a narrow card. */
+.sup-pick-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.sup-pick-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.sup-pick-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+/* New workspace: its name and capacity side by side, then Create workspace and Cancel. */
+.sup-new-ws {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sup-new-ws-name {
+  flex: 0 1 200px;
+  min-width: 120px;
+  cursor: text;
+}
+
+.sup-new-ws-name::placeholder {
+  color: var(--text-faint);
+}
+
+/* The capacity, or why there's none to choose: the rest of the row. */
+.sup-new-ws > select.sup-pick,
+.sup-new-ws > .sup-pick-note {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.sup-new-ws-actions {
+  display: inline-flex;
+  flex-basis: 100%;
+  gap: 4px;
+}
+
 /* Items: sections under a hairline, each with a tile for its type. */
 .sup-items {
   display: flex;
@@ -472,6 +526,28 @@
   transform: translateY(-1px);
 }
 
+/* What a notebook reaches outside the app: a small label, then a line for each, with its icon. */
+.sup-reach {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sup-reach-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.sup-reach-ico {
+  flex: none;
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
 /* What went wrong: a softly tinted box, as the chat shows a question's error. */
 .sup-trouble {
   display: flex;
@@ -505,6 +581,20 @@
 
 .sup-errors {
   gap: 4px;
+}
+
+/* Python's errors run over lines. */
+.sup-errors li {
+  white-space: pre-line;
+}
+
+.sup-trouble-text .sup-failed-at code {
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 3px;
 }
 
 .sup-item-actions {
@@ -819,22 +909,25 @@
   --sup-chip-dot: var(--accent);
 }
 
-/* The item's actions, with deleting it from Fabric set apart at the end. */
+/* The item's actions, with deleting it from Fabric set apart at the end: the
+   others wrap among themselves, so it stays on their first line. */
 .sup-row-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px 12px;
   margin-left: -6px;
 }
 
 .sup-row-actions-main {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
 }
 
 .sup-row-actions .sup-danger-btn {
+  flex: none;
   margin-left: auto;
   color: var(--text-dim);
 }

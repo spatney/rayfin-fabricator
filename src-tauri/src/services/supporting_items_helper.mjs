@@ -1,7 +1,10 @@
 // Supporting-items helper for Fabricator: creates, updates, reads, refreshes and
 // deletes the Power BI semantic models that Copilot defines as TMDL files in an
-// app's repo, and the lakehouses their data is staged in (uploading the files and
-// loading the tables), once the user approves them. With `authModule` (the app's Rayfin CLI
+// app's repo, the lakehouses their data is staged in (uploading the files and
+// loading the tables), and the notebooks that transform that data (running them
+// and following their runs), once the user approves them. It also lists the
+// workspaces and capacities the account can use, and creates a workspace on a
+// capacity when the user asks on a review card. With `authModule` (the app's Rayfin CLI
 // auth module, `@microsoft/rayfin-cli/dist/auth/index.js`), every token comes from
 // the app's Fabric account, the one it publishes with, so its items are where the
 // app can read them; else from the Azure CLI. That account's Power BI token can
@@ -14,17 +17,24 @@
 // argv: <request>, a JSON string or @<path> to a UTF-8 JSON file holding it (create
 // and update requests carry base64 parts and can exceed the command-line limit;
 // the caller owns the file and deletes it afterwards). Any request can carry
-// "authModule":"<path>".
+// "authModule":"<path>". "type" is "SemanticModel" (the default) or "Notebook".
 //   {"mode":"account"}
 //   {"mode":"listWorkspaces"}
+//   {"mode":"listCapacities"}
+//   {"mode":"createWorkspace","displayName":"<name>","capacityId":"<guid>","description"?:"<text>"}
 //   {"mode":"getItem","workspaceId":"<guid>","itemId":"<guid>"}
 //   {"mode":"findItem","workspaceId":"<guid>","type":"SemanticModel","displayName":"<name>"}
 //   {"mode":"getDefinition","workspaceId":"<guid>","itemId":"<guid>","format"?:"TMDL"|"TMSL"}
-//   {"mode":"create","workspaceId":"<guid>","displayName":"<name>","description"?:"<text>","parts":[{"path","payload"}]}
-//   {"mode":"updateDefinition","workspaceId":"<guid>","itemId":"<guid>","parts":[…],"allowPurgeData"?:false}
+//   {"mode":"create","workspaceId":"<guid>","type"?:"<type>","displayName":"<name>","description"?:"<text>","parts":[{"path","payload"}]}
+//   {"mode":"updateDefinition","workspaceId":"<guid>","type"?:"<type>","itemId":"<guid>","parts":[…],"allowPurgeData"?:false}
 //   {"mode":"refresh","workspaceId":"<guid>","itemId":"<guid>"}
 //   {"mode":"refreshStatus","workspaceId":"<guid>","itemId":"<guid>","refreshId"?:"<guid>"}
 //   {"mode":"delete","workspaceId":"<guid>","itemId":"<guid>"}
+//   {"mode":"runNotebook","workspaceId":"<guid>","itemId":"<guid>","lakehouseId":"<guid>",
+//    "parameters"?:[{"name","type":"Text"|"Number"|"Integer"|"Boolean","value"}],"inlineInstall"?:false}
+//   {"mode":"jobStatus","workspaceId":"<guid>","itemId":"<guid>","jobId":"<guid>"}
+//   {"mode":"latestJob","workspaceId":"<guid>","itemId":"<guid>"}
+//   {"mode":"runError","workspaceId":"<guid>","itemId":"<guid>","jobId":"<guid>"}
 //   {"mode":"createLakehouse","workspaceId":"<guid>","displayName":"<name>","description"?:"<text>"}
 //   {"mode":"getLakehouse","workspaceId":"<guid>","itemId":"<guid>"}
 //   {"mode":"listTables","workspaceId":"<guid>","itemId":"<guid>"}
@@ -33,6 +43,7 @@
 //   {"mode":"uploadCheck"}
 //   {"mode":"uploadFiles","workspaceId":"<guid>","itemId":"<guid>","oneLake"?:"<url>","files":[{"local","remote":"Files/…"}]}
 //   {"mode":"tableSchema","workspaceId":"<guid>","itemId":"<guid>","oneLake"?:"<url>","table":"<name>"}
+//   {"mode":"tableSchemas","workspaceId":"<guid>","itemId":"<guid>","oneLake"?:"<url>","tables":["<name>"]}
 //
 // Writes exactly one JSON line to stdout; all logging goes to stderr. Failures are
 // {ok:false, error, needsLogin, needsAz, …} with optional classification
@@ -305,7 +316,7 @@ const list = (value) => (Array.isArray(value) ? value : [])
 const FORBIDDEN_CODE =
   /Insufficient(?:Privileges|Permissions?|WorkspaceRole|Scopes?)|Unauthorized|PermissionDenied|Forbidden|AccessDenied/i
 const NOT_FOUND_CODE = /^(?:ItemNotFound|EntityNotFound|WorkspaceNotFound|NotFound)$/i
-const NAME_IN_USE_CODE = /^ItemDisplayNameAlreadyInUse$/i
+const NAME_IN_USE_CODE = /^(?:ItemDisplayNameAlreadyInUse|WorkspaceNameAlreadyExists)$/i
 // An update Fabric refuses because applying it would discard data already loaded
 // into the model: its error code mentions a purge, or its text names the
 // allowPurgeData option, a purge, or data that would be dropped, lost or cleared.
@@ -555,31 +566,146 @@ async function findItem(client, workspaceId, type, name) {
   return { ok: true, found: false }
 }
 
-// The shared workspaces the account can create items in (Admin, Member or Contributor),
-// by name. My workspace is left out: items there can't be shared through a role, so the
-// app's other users couldn't read a model in it.
-async function runListWorkspaces(client) {
-  const start = `${client.fabricBase}/workspaces?roles=Admin,Member,Contributor`
+// Every entry of a Fabric list, following its continuation links: `{ok: true, value}`,
+// else why not. `action` is what listing them is, such as 'list your workspaces'.
+async function listAll(client, start, action, noun) {
   const seen = new Set()
-  const workspaces = []
+  const value = []
   let url = start
   for (let page = 0; url; page++) {
-    if (page >= PAGE_LIMIT) return failure('Fabric returned too many pages of workspaces.')
+    if (page >= PAGE_LIMIT) return failure(`Fabric returned too many pages of ${noun}.`)
     if (seen.has(url)) return failure('Fabric returned a repeated continuation link.')
     seen.add(url)
     const res = await client.fabric('GET', url)
     if (res.status !== 200 || !Array.isArray(res.body?.value))
-      return apiFailure('Fabric', 'list your workspaces', res)
-    for (const workspace of res.body.value) {
-      if (!text(workspace?.id) || /^personal$/i.test(text(workspace.type))) continue
-      workspaces.push({ id: text(workspace.id), displayName: text(workspace.displayName) })
-    }
+      return apiFailure('Fabric', action, res)
+    value.push(...res.body.value)
     url = nextPage(res.body, start)
+  }
+  return { ok: true, value }
+}
+
+// The shared workspaces the account can create items in (Admin, Member or Contributor),
+// by name. My workspace is left out: items there can't be shared through a role, so the
+// app's other users couldn't read a model in it. One that lakehouses and notebooks can't
+// go in says why: `none` (it has no capacity), or its capacity is `paused` or holds Power BI
+// items only (`notFabric`), when the account can see that capacity.
+async function runListWorkspaces(client) {
+  const listed = await listAll(
+    client,
+    `${client.fabricBase}/workspaces?roles=Admin,Member,Contributor`,
+    'list your workspaces',
+    'workspaces'
+  )
+  if (!listed.ok) return listed
+  const capacities = await capacitiesById(client)
+  const workspaces = []
+  for (const workspace of listed.value) {
+    if (!text(workspace?.id) || /^personal$/i.test(text(workspace.type))) continue
+    const capacityId = text(workspace.capacityId).toLowerCase()
+    const capacity = capacities.get(capacityId)
+    workspaces.push(
+      withoutUndefined({
+        id: text(workspace.id),
+        displayName: text(workspace.displayName),
+        unusable: !capacityId ? 'none' : capacity ? unusableCapacity(capacity) : undefined
+      })
+    )
   }
   workspaces.sort((a, b) =>
     a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
   )
   return { ok: true, workspaces }
+}
+
+// The capacities the account can see, by lower-cased id. Some organizations don't let it
+// list them: then there are none, and only a workspace without a capacity is known to be
+// one lakehouses can't go in.
+async function capacitiesById(client) {
+  const byId = new Map()
+  try {
+    const listed = await listAll(
+      client,
+      `${client.fabricBase}/capacities`,
+      'list your capacities',
+      'capacities'
+    )
+    for (const capacity of listed.ok ? listed.value : [])
+      if (text(capacity?.id)) byId.set(text(capacity.id).toLowerCase(), capacity)
+  } catch (error) {
+    if (error instanceof NeedsLogin || error instanceof NeedsAz) throw error
+  }
+  return byId
+}
+
+// Whether a capacity's SKU can hold Fabric items such as lakehouses and notebooks:
+// Fabric (F…, a trial's FT…) and Power BI Premium (P…) can; Premium Per User
+// (PP…) and Embedded (A…, EM…) hold Power BI items only.
+export function holdsFabricItems(sku) {
+  const s = text(sku).toUpperCase()
+  return s.startsWith('F') || (s.startsWith('P') && !s.startsWith('PP'))
+}
+
+// Why lakehouses and notebooks can't go on a capacity, as Fabric lists it: `notFabric`
+// or `paused`. Undefined when they can.
+function unusableCapacity(capacity) {
+  if (!holdsFabricItems(capacity?.sku)) return 'notFabric'
+  const state = text(capacity?.state)
+  return state && !/^active$/i.test(state) ? 'paused' : undefined
+}
+
+// The capacities the account can create workspaces on (it's their admin or a
+// contributor), the ones a workspace for supporting items can go on first, by name.
+// One that can't says why: `paused`, or `notFabric`.
+async function runListCapacities(client) {
+  const listed = await listAll(
+    client,
+    `${client.fabricBase}/capacities`,
+    'list your capacities',
+    'capacities'
+  )
+  if (!listed.ok) return listed
+  const capacities = []
+  for (const capacity of listed.value) {
+    const id = text(capacity?.id)
+    if (!GUID.test(id)) continue
+    capacities.push(
+      withoutUndefined({
+        id,
+        displayName: text(capacity.displayName) || id,
+        sku: text(capacity.sku) || undefined,
+        region: text(capacity.region) || undefined,
+        unusable: unusableCapacity(capacity)
+      })
+    )
+  }
+  capacities.sort(
+    (a, b) =>
+      Number(Boolean(a.unusable)) - Number(Boolean(b.unusable)) ||
+      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
+  )
+  return { ok: true, capacities }
+}
+
+// A new workspace on a capacity, which the account becomes the admin of. The
+// workspace is in the capacity's region.
+async function runCreateWorkspace(client, _deps, req) {
+  const name = displayName(req.displayName)
+  if (/^admin monitoring$/i.test(name))
+    throw new Invalid('"Admin monitoring" is the name of a workspace Fabric keeps for itself.')
+  const capacityId = guid(req.capacityId, 'A capacity id is required.')
+  const about = description(req.description)
+  const res = await client.fabric('POST', `${client.fabricBase}/workspaces`, {
+    displayName: name,
+    capacityId,
+    ...(about ? { description: about } : {})
+  })
+  if (res.status !== 201 && res.status !== 200)
+    return apiFailure('Fabric', 'create the workspace', res)
+  const id = text(res.body?.id)
+  if (!GUID.test(id))
+    return failure("Fabric created the workspace but didn't say which it is. Find it in Fabric.")
+  return { ok: true, workspace: { id, displayName: text(res.body.displayName) || name } }
 }
 
 async function runFindItem(client, _deps, req) {
@@ -626,31 +752,32 @@ async function runGetDefinition(client, deps, req) {
 }
 
 // One create attempt → {ok:true, result} | {ok:false, result: <failure>, errorBody?}
-async function createOnce(client, deps, workspaceId, name, desc, parts) {
-  const action = 'create the semantic model'
+async function createOnce(client, deps, workspaceId, name, desc, parts, type) {
+  const { path, format, noun } = DEFINED[type]
+  const action = `create the ${noun}`
   const created = (item) => ({
     ok: true,
     result: { ok: true, itemId: String(item.id), displayName: text(item.displayName) || name }
   })
   const lookUp = async () => {
-    const found = await findItem(client, workspaceId, 'SemanticModel', name)
+    const found = await findItem(client, workspaceId, type, name)
     if (!found.ok) return { ok: false, result: found }
     if (found.found) return created(found.item)
     return {
       ok: false,
       result: failure(
-        "Fabric reported the semantic model as created, but it couldn't be found in the workspace."
+        `Fabric reported the ${noun} as created, but it couldn't be found in the workspace.`
       )
     }
   }
   const body = {
     displayName: name,
     ...(desc === undefined ? {} : { description: desc }),
-    definition: { format: 'TMDL', parts }
+    definition: { format, parts }
   }
   const res = await client.fabric(
     'POST',
-    `${client.fabricBase}/workspaces/${workspaceId}/semanticModels`,
+    `${client.fabricBase}/workspaces/${workspaceId}/${path}`,
     body
   )
   if (res.status === 200 || res.status === 201)
@@ -667,20 +794,34 @@ async function createOnce(client, deps, workspaceId, name, desc, parts) {
     const result = await client.fabric('GET', operation.resultUrl)
     if (result.status === 200) item = result.body
     else if (result.status !== 404 && result.status !== 400) {
-      return { ok: false, result: apiFailure('Fabric', 'read the created semantic model', result) }
+      return { ok: false, result: apiFailure('Fabric', `read the created ${noun}`, result) }
     }
   }
   return text(item?.id) ? created(item) : lookUp()
 }
 
+// The item types Fabricator creates from a definition, and how Fabric takes each.
+const DEFINED = {
+  SemanticModel: { path: 'semanticModels', format: 'TMDL', noun: 'semantic model' },
+  Notebook: { path: 'notebooks', format: 'fabricGitSource', noun: 'notebook' }
+}
+
+function definedType(value) {
+  const type = value === undefined || value === null || value === '' ? 'SemanticModel' : value
+  if (typeof type !== 'string' || !Object.hasOwn(DEFINED, type))
+    throw new Invalid('The item type must be SemanticModel or Notebook.')
+  return type
+}
+
 async function runCreate(client, deps, req) {
   const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const type = definedType(req.type)
   const name = displayName(req.displayName)
   const desc = description(req.description)
   const parts = definitionParts(req.parts)
-  const first = await createOnce(client, deps, workspaceId, name, desc, parts)
+  const first = await createOnce(client, deps, workspaceId, name, desc, parts, type)
   if (first.ok) return first.result
-  // Fabric validates `.platform` strictly; the model's own parts are what matter.
+  // Fabric validates `.platform` strictly; the item's own parts are what matter.
   if (
     first.errorBody === undefined ||
     !parts.some(isPlatformPart) ||
@@ -694,14 +835,17 @@ async function runCreate(client, deps, req) {
     workspaceId,
     name,
     desc,
-    parts.filter((part) => !isPlatformPart(part))
+    parts.filter((part) => !isPlatformPart(part)),
+    type
   )
   return retry.ok ? { ...retry.result, withoutPlatform: true } : retry.result
 }
 
 async function runUpdateDefinition(client, deps, req) {
   const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
-  const itemId = guid(req.itemId, 'A semantic model id is required.')
+  const type = definedType(req.type)
+  const { path, format, noun } = DEFINED[type]
+  const itemId = guid(req.itemId, `A ${noun} id is required.`)
   const parts = definitionParts(req.parts)
   if (
     req.allowPurgeData !== undefined &&
@@ -710,19 +854,21 @@ async function runUpdateDefinition(client, deps, req) {
   ) {
     throw new Invalid('allowPurgeData must be true or false.')
   }
-  const action = "update the semantic model's definition"
+  // Only a semantic model holds data an update can discard.
+  const purge = type === 'SemanticModel'
+  const action = `update the ${noun}'s definition`
   const body = {
-    definition: { format: 'TMDL', parts },
-    ...(req.allowPurgeData === true ? { options: { allowPurgeData: true } } : {})
+    definition: { format, parts },
+    ...(purge && req.allowPurgeData === true ? { options: { allowPurgeData: true } } : {})
   }
-  const url = `${client.fabricBase}/workspaces/${workspaceId}/semanticModels/${itemId}/updateDefinition`
+  const url = `${client.fabricBase}/workspaces/${workspaceId}/${path}/${itemId}/updateDefinition`
   const res = await client.fabric('POST', url, body)
   if (res.status === 200) return { ok: true }
-  if (res.status !== 202) return apiFailure('Fabric', action, res, { purge: true })
+  if (res.status !== 202) return apiFailure('Fabric', action, res, { purge })
   const operation = await awaitOperation(client, deps, res, {
     action,
     deadlineMs: WRITE_DEADLINE_MS,
-    purge: true
+    purge
   })
   return operation.ok ? { ok: true } : operation.result
 }
@@ -1018,6 +1164,265 @@ async function refreshStatusOf(client, base, refreshId) {
     latest,
     GUID.test(text(latest.requestId)) ? text(latest.requestId) : undefined
   )
+}
+
+// ── Notebook runs ────────────────────────────────────────────────────────────
+// A notebook runs as a Fabric job, on Spark, on the lakehouse it's given: as the
+// app's Fabric account, which can start and follow item jobs (Item.Execute.All).
+const PARAMETER_TYPES = new Set(['Text', 'Number', 'Integer', 'Boolean'])
+const PARAMETER_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/
+
+// A run's parameters, as Fabric takes them: [{name, type, value}].
+function jobParameters(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new Invalid('The parameters must be a list.')
+  return value.map((parameter, index) => {
+    const name = text(parameter?.name)
+    if (!PARAMETER_NAME.test(name)) throw new Invalid(`Parameter ${index + 1} needs a valid name.`)
+    if (!PARAMETER_TYPES.has(parameter.type))
+      throw new Invalid(`The parameter ${name} needs a type: Text, Number, Integer or Boolean.`)
+    const type = typeof parameter.value
+    if (!['string', 'number', 'boolean'].includes(type))
+      throw new Invalid(`The parameter ${name} needs a text, number or true/false value.`)
+    return { name, type: parameter.type, value: parameter.value }
+  })
+}
+
+// The job instance id a run's Location ends with: …/jobs/instances/{id}.
+export function jobIdFrom(headers, base) {
+  const location = headers.get('location')
+  if (!location) return undefined
+  try {
+    const match = new URL(location, base).pathname.match(/\/jobs\/instances\/([^/?]+)\/?$/i)
+    const id = match ? decodeURIComponent(match[1]) : ''
+    return GUID.test(id) ? id : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function runRunNotebook(client, _deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const itemId = guid(req.itemId, 'A notebook id is required.')
+  const lakehouseId = guid(req.lakehouseId, 'A lakehouse id is required.')
+  const parameters = jobParameters(req.parameters)
+  // %pip installs are off in runs nobody watches unless the run turns them on.
+  if (req.inlineInstall === true)
+    parameters.push({ name: '_inlineInstallationEnabled', type: 'Boolean', value: true })
+  const body = {
+    executionData: {
+      compute: 'Spark',
+      computeConfiguration: {
+        defaultLakehouse: { referenceType: 'ById', itemId: lakehouseId, workspaceId }
+      }
+    },
+    ...(parameters.length ? { parameters } : {})
+  }
+  const res = await client.fabric(
+    'POST',
+    `${client.fabricBase}/workspaces/${workspaceId}/notebooks/${itemId}/jobs/execute/instances?beta=false`,
+    body
+  )
+  if (res.status !== 202 && res.status !== 200 && res.status !== 201)
+    return apiFailure('Fabric', 'run the notebook', res)
+  const jobId = jobIdFrom(res.headers, client.fabricBase)
+  if (!jobId) return failure("Fabric started the notebook but didn't say which run to follow.")
+  return { ok: true, jobId }
+}
+
+const JOB_STATES = new Map([
+  ['notstarted', 'notStarted'],
+  ['inprogress', 'running'],
+  ['running', 'running'],
+  ['completed', 'succeeded'],
+  ['succeeded', 'succeeded'],
+  ['failed', 'failed'],
+  ['cancelled', 'cancelled'],
+  ['canceled', 'cancelled'],
+  ['deduped', 'deduped']
+])
+
+// notStarted | running | succeeded | failed | cancelled | deduped | unknown.
+export function jobState(status) {
+  return JOB_STATES.get(text(status).toLowerCase()) ?? 'unknown'
+}
+
+const MAX_EXIT_VALUE = 8_000
+
+// A Fabric address to open in the browser: on Fabric's or Power BI's hosts only.
+function fabricPage(value) {
+  try {
+    const url = new URL(text(value))
+    if (url.protocol !== 'https:') return undefined
+    return /(?:^|\.)(?:fabric\.microsoft\.com|powerbi\.com)$/i.test(url.hostname)
+      ? url.href
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// A job instance → the jobStatus result: how the run stands, why it failed, and
+// what the notebook gave back (notebookutils.notebook.exit).
+export function jobSummary(body) {
+  const status = jobState(body?.status)
+  const out = { ok: true, status }
+  if (GUID.test(text(body?.id))) out.jobId = text(body.id)
+  if (text(body?.startTimeUtc)) out.startTime = text(body.startTimeUtc)
+  if (text(body?.endTimeUtc)) out.endTime = text(body.endTimeUtc)
+  const reason = body?.failureReason
+  if (reason && typeof reason === 'object') {
+    const info = describeApiError(reason)
+    const message = [info.message, ...info.details.map((detail) => detail.message)]
+      .filter(Boolean)
+      .join(' ')
+    if (info.code || message) out.error = { code: info.code, message: message.slice(0, 4_000) }
+  }
+  const exit = body?.exitValue ?? body?.properties?.exitValue
+  if (typeof exit === 'string' && exit.trim()) out.exitValue = exit.slice(0, MAX_EXIT_VALUE)
+  const snapshot = fabricPage(
+    body?.properties?.computeDetails?.monitoringInfo?.executionSnapshotUrl
+  )
+  if (snapshot) out.snapshotUrl = snapshot
+  return out
+}
+
+const FINISHED = new Set(['succeeded', 'failed', 'cancelled', 'deduped'])
+
+async function runJobStatus(client, _deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const itemId = guid(req.itemId, 'A notebook id is required.')
+  const jobId = guid(req.jobId, 'A run id is required.')
+  const res = await client.fabric(
+    'GET',
+    `${client.fabricBase}/workspaces/${workspaceId}/items/${itemId}/jobs/instances/${jobId}`
+  )
+  if (res.status !== 200) {
+    const result = apiFailure('Fabric', "check the notebook's run", res)
+    return isGone(res) ? { ...result, notFound: true } : result
+  }
+  const summary = jobSummary(res.body)
+  if (!FINISHED.has(summary.status) || (summary.exitValue && summary.snapshotUrl)) return summary
+  // The notebook's own job API (beta) also has its exit value and the run's
+  // snapshot, with each cell's output: a nicety, so any failure is ignored.
+  try {
+    const detail = await client.fabric(
+      'GET',
+      `${client.fabricBase}/workspaces/${workspaceId}/notebooks/${itemId}/jobs/execute/instances/${jobId}?beta=true`
+    )
+    if (detail.status === 200) {
+      const more = jobSummary(detail.body)
+      if (!summary.exitValue && more.exitValue) summary.exitValue = more.exitValue
+      if (!summary.snapshotUrl && more.snapshotUrl) summary.snapshotUrl = more.snapshotUrl
+    }
+  } catch (error) {
+    if (error instanceof NeedsLogin || error instanceof NeedsAz) throw error
+  }
+  return summary
+}
+
+// How a notebook's latest run went, for Blueprint: the newest of its job instances.
+async function runLatestJob(client, _deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const itemId = guid(req.itemId, 'A notebook id is required.')
+  const res = await client.fabric(
+    'GET',
+    `${client.fabricBase}/workspaces/${workspaceId}/items/${itemId}/jobs/instances`
+  )
+  if (res.status !== 200 || !Array.isArray(res.body?.value))
+    return apiFailure('Fabric', "list the notebook's runs", res)
+  // One that hasn't started yet is the newest.
+  const started = (job) => text(job?.startTimeUtc) || '\uffff'
+  const latest = [...res.body.value].sort((a, b) => started(b).localeCompare(started(a)))[0]
+  return latest ? { ...jobSummary(latest), found: true } : { ok: true, found: false }
+}
+
+// ── A failed run's error ─────────────────────────────────────────────────────
+// A failed run's job says only that Fabric cancelled the Spark session because a
+// statement failed. What failed is in the Spark driver's output, as IPython
+// printed it: a traceback, or a syntax error's `Cell In[n], line k`. That log is
+// there from a minute or so after the run ends, and for some runs never.
+const SPARK_APP = /^application_\d+_\d+$/
+const CELL_AT = /^\s*Cell In\[\d+\], line (\d+)\s*$/
+const TRACEBACK = /^(\S+)\s+Traceback \(most recent call last\)\s*$/
+const ERROR_LINE = /^([A-Za-z_][\w.]*?(?:Error|Exception|Exit|Interrupt|Warning))(?::\s|$)/
+// What the driver prints around Python's output: its logging, Java frames, the end.
+const NOT_PYTHON =
+  /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|Calling LA appender|End of LogType|\[Python\] |Module chat_magics |\s+at [\w$.]+\()/
+const MAX_ERROR_LINES = 8
+const MAX_ERROR_CHARS = 2_000
+const MAX_CODE = 300
+
+// The error that stopped a run, from its driver's output: the exception and its
+// message, and the line of the cell it stopped at. Undefined when the output
+// has none.
+export function runErrorOf(log) {
+  const lines = String(log ?? '')
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+    .split(/\r?\n/)
+  const last = (pattern) => lines.findLastIndex((line) => pattern.test(line))
+  // The last cell IPython blamed, else the last traceback.
+  const cellAt = last(CELL_AT)
+  const start = cellAt >= 0 ? cellAt : last(TRACEBACK)
+  if (start < 0) return undefined
+  const named = lines[start - 1]?.match(TRACEBACK)?.[1] ?? lines[start].match(TRACEBACK)?.[1]
+  const isError = (line) =>
+    named
+      ? line === named || line.startsWith(`${named}:`) || ERROR_LINE.test(line)
+      : ERROR_LINE.test(line)
+  let at = -1
+  for (let i = start + 1; i < lines.length && at < 0; i++) if (isError(lines[i])) at = i
+  if (at < 0) return undefined
+  const message = [lines[at].trimEnd()]
+  for (let i = at + 1; i < lines.length && message.length < MAX_ERROR_LINES; i++) {
+    if (!lines[i].trim() || NOT_PYTHON.test(lines[i])) break
+    message.push(lines[i].trimEnd())
+  }
+  const out = { error: clipText(message.join('\n'), MAX_ERROR_CHARS) }
+  if (cellAt < 0) return out
+  out.line = Number(lines[cellAt].match(CELL_AT)[1])
+  // A traceback points at the line (`----> 2 code`); a syntax error shows it.
+  let code
+  for (let i = cellAt + 1; i < at && lines[i].trim(); i++) {
+    const arrow = lines[i].match(/^-+>\s*\d+\s(.*)$/)
+    if (arrow) {
+      code = arrow[1]
+      break
+    }
+  }
+  if (code === undefined && !TRACEBACK.test(lines[cellAt - 1] ?? '')) code = lines[cellAt + 1]
+  code = code?.trim()
+  // A %%sql cell runs as a call to its magic, which says nothing about the cell.
+  if (code && !code.startsWith('get_ipython()')) out.code = clipText(code, MAX_CODE)
+  return out
+}
+
+function clipText(value, max) {
+  return value.length > max ? `${value.slice(0, max)}…` : value
+}
+
+async function runRunError(client, _deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const itemId = guid(req.itemId, 'A notebook id is required.')
+  const jobId = guid(req.jobId, 'A run id is required.')
+  const notebook = `${client.fabricBase}/workspaces/${workspaceId}/notebooks/${itemId}`
+  const job = await client.fabric('GET', `${notebook}/jobs/execute/instances/${jobId}?beta=true`)
+  if (job.status !== 200) return apiFailure('Fabric', "read the notebook's run", job)
+  const compute = job.body?.properties?.computeDetails
+  const livyId = text(compute?.livyId)
+  const appId = text(compute?.monitoringInfo?.activityDetails?.sparkApplicationId)
+  // A run whose Spark session never started has no driver to ask.
+  if (!GUID.test(livyId) || !SPARK_APP.test(appId)) return { ok: true, found: false }
+  const res = await client.fabric(
+    'GET',
+    `${notebook}/livySessions/${livyId}/applications/${appId}/logs?type=driver&fileName=stdout&isDownload=true`
+  )
+  if (res.status === 404 && /no available log file/i.test(JSON.stringify(res.body ?? '')))
+    return { ok: true, pending: true }
+  if (res.status !== 200) return apiFailure('Fabric', "read the run's log", res)
+  const log = typeof res.body?._text === 'string' ? res.body._text : ''
+  const error = runErrorOf(log)
+  return error ? { ok: true, found: true, ...error } : { ok: true, found: false }
 }
 
 // ── Lakehouses ───────────────────────────────────────────────────────────────
@@ -1333,6 +1738,33 @@ async function runTableSchema(_client, deps, req) {
   const root = oneLakeRoot(req.oneLake, workspaceId, itemId)
   const access = await oneLakeAccess(deps, root)
   if (!access.ok) return access.result
+  return tableColumns(access, root, workspaceId, itemId, table)
+}
+
+const MAX_SCHEMAS = 30
+
+// Several tables' columns, such as the ones a notebook's run wrote: each one's,
+// or why it couldn't be read.
+async function runTableSchemas(_client, deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const itemId = guid(req.itemId, 'A lakehouse id is required.')
+  const tables = list(req.tables).slice(0, MAX_SCHEMAS).map(tableName)
+  if (!tables.length) throw new Invalid('At least one table is required.')
+  const root = oneLakeRoot(req.oneLake, workspaceId, itemId)
+  const access = await oneLakeAccess(deps, root)
+  if (!access.ok) return access.result
+  const out = []
+  for (const table of tables) {
+    const result = await tableColumns(access, root, workspaceId, itemId, table)
+    out.push(
+      result.ok ? { name: table, columns: result.columns } : { name: table, error: result.error }
+    )
+  }
+  return { ok: true, tables: out }
+}
+
+// A table's columns through `access`, a OneLake client for the lakehouse at `root`.
+async function tableColumns(access, root, workspaceId, itemId, table) {
   const action = `read the table ${table}`
   const directory = `${itemId}/Tables/${table}/_delta_log`
   const listed = await access.client.onelake(
@@ -1365,6 +1797,8 @@ async function runTableSchema(_client, deps, req) {
 const MODES = {
   account: runAccount,
   listWorkspaces: runListWorkspaces,
+  listCapacities: runListCapacities,
+  createWorkspace: runCreateWorkspace,
   getItem: runGetItem,
   findItem: runFindItem,
   getDefinition: runGetDefinition,
@@ -1373,13 +1807,18 @@ const MODES = {
   refresh: runRefresh,
   refreshStatus: runRefreshStatus,
   delete: runDelete,
+  runNotebook: runRunNotebook,
+  jobStatus: runJobStatus,
+  latestJob: runLatestJob,
+  runError: runRunError,
   createLakehouse: runCreateLakehouse,
   getLakehouse: runGetLakehouse,
   listTables: runListTables,
   loadTable: runLoadTable,
   uploadCheck: runUploadCheck,
   uploadFiles: runUploadFiles,
-  tableSchema: runTableSchema
+  tableSchema: runTableSchema,
+  tableSchemas: runTableSchemas
 }
 
 // `overrides` replaces the network, clock, file and token boundaries ({fetch,

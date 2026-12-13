@@ -535,7 +535,7 @@ fn ensure_separator(id: &str, sink: &mut dyn FnMut(ChatEvent), ctx: &mut TurnCtx
 
 /// Steps the work log doesn't show (the renderer's `HIDDEN_TOOLS`): they don't
 /// split the reply, so prose before one of them still reads as the answer.
-const HIDDEN_STEPS: [&str; 9] = [
+const HIDDEN_STEPS: [&str; 10] = [
   "ask_user",
   "exit_plan_mode",
   "report_intent",
@@ -544,6 +544,7 @@ const HIDDEN_STEPS: [&str; 9] = [
   crate::services::agent_tools::FOLLOWED_INSTRUCTION_TOOL,
   crate::services::supporting_items::tools::APPLY_TOOL,
   crate::services::supporting_items::tools::REFRESH_TOOL,
+  crate::services::supporting_items::tools::RUN_TOOL,
   crate::services::supporting_items::tools::TURN_ON_TOOL,
 ];
 

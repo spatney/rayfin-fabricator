@@ -11,8 +11,8 @@ use crate::services::semantic_model::SemanticSchemaResult;
 use crate::services::store;
 use crate::services::supporting_items::analysis::Summary;
 use crate::services::supporting_items::{
-  self as supporting, fabric, folders, is_guid, item_url_of, lakehouse, load_state, read_item, save_state,
-  settings_url, status_of, AppliedState, Item, Problem, Status, Workspace, LAKEHOUSE,
+  self as supporting, fabric, folders, is_guid, item_url_of, lakehouse, load_state, notebook, read_item, save_state,
+  settings_url, status_of, AppliedState, Item, Problem, Status, Workspace, LAKEHOUSE, NOTEBOOK, SEMANTIC_MODEL,
 };
 
 /// An app's supporting items, for Blueprint.
@@ -60,10 +60,27 @@ pub struct ListedItem {
   /// A lakehouse's tables, as its folder lists them.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub tables: Vec<ListedTable>,
+  /// The tables the app's notebooks' runs left in a lakehouse.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub written: Vec<ListedWritten>,
+  /// A notebook, at a glance: the lakehouse it runs on, and what it does.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub notebook: Option<notebook::Summary>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub url: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub settings_url: Option<String>,
+}
+
+/// A table a notebook's run left in a lakehouse, in the view.
+#[derive(Serialize, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedWritten {
+  pub name: String,
+  /// The notebook whose run left it, by name.
+  pub notebook: String,
+  /// When that run ended.
+  pub written_at: String,
 }
 
 /// One table of a lakehouse in the view.
@@ -104,6 +121,20 @@ fn tables_of(item: &Item, state: &AppliedState) -> Vec<ListedTable> {
     .collect()
 }
 
+/// The tables the app's notebooks' runs left in a lakehouse, by name.
+fn written_of(item: &Item, state: &AppliedState) -> Vec<ListedWritten> {
+  let Some(applied) = state.items.get(&item.key) else { return Vec::new() };
+  applied
+    .written
+    .iter()
+    .map(|(name, written)| ListedWritten {
+      name: name.clone(),
+      notebook: supporting::split_folder(&written.notebook).map(|(n, _)| n.to_string()).unwrap_or_else(|| written.notebook.clone()),
+      written_at: written.written_at.clone(),
+    })
+    .collect()
+}
+
 fn project_dir(project_id: &str) -> Result<(crate::types::StudioProject, std::path::PathBuf), String> {
   let project = store::find_project(project_id).ok_or_else(|| t!("commands.shared.projectNotFound"))?;
   let dir = Path::new(&project.path).to_path_buf();
@@ -118,7 +149,7 @@ fn view_of(project: &crate::types::StudioProject, dir: &Path) -> SupportingItems
   };
   let link = |item_type: &str, item_id: &str| {
     state.workspace.as_ref().map(|ws| {
-      let settings = (item_type != LAKEHOUSE).then(|| settings_url(&ws.id, item_id));
+      let settings = (item_type == SEMANTIC_MODEL).then(|| settings_url(&ws.id, item_id));
       (item_url_of(item_type, &ws.id, item_id), settings)
     })
   };
@@ -140,6 +171,9 @@ fn view_of(project: &crate::types::StudioProject, dir: &Path) -> SupportingItems
           let tables = tables_of(&item, &state);
           listed.summary = Some(Summary { tables: tables.len(), ..Default::default() });
           listed.tables = tables;
+          listed.written = written_of(&item, &state);
+        } else if item.is_notebook() {
+          listed.notebook = item.notebook.clone();
         } else {
           let mut summary = supporting::analysis::summary(&item.model);
           supporting::analysis::name_items(&mut summary.sources, &lakes);
@@ -208,18 +242,18 @@ pub fn supporting_items_list(project_id: String) -> Result<SupportingItemsView, 
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceChoices {
   /// The ones the user's apps are published to, most recently opened first.
-  pub recent: Vec<Workspace>,
+  pub recent: Vec<fabric::ListedWorkspace>,
   /// The rest, by name.
-  pub others: Vec<Workspace>,
+  pub others: Vec<fabric::ListedWorkspace>,
 }
 
 /// The most workspaces [`WorkspaceChoices::recent`] lists.
 const RECENT_WORKSPACES: usize = 5;
 
 /// `all`, with the workspaces `projects` are published to first.
-fn choices(all: Vec<Workspace>, mut projects: Vec<crate::types::StudioProject>) -> WorkspaceChoices {
+fn choices(all: Vec<fabric::ListedWorkspace>, mut projects: Vec<crate::types::StudioProject>) -> WorkspaceChoices {
   projects.sort_by(|a, b| b.last_opened_at.cmp(&a.last_opened_at));
-  let mut recent: Vec<Workspace> = Vec::new();
+  let mut recent: Vec<fabric::ListedWorkspace> = Vec::new();
   for project in projects.iter().filter(|p| p.team.is_none()) {
     let Some(id) = project.workspace.as_deref().map(str::trim).filter(|id| is_guid(id)) else { continue };
     if recent.len() < RECENT_WORKSPACES && !recent.iter().any(|w| w.id.eq_ignore_ascii_case(id)) {
@@ -249,6 +283,56 @@ pub async fn supporting_items_workspaces(project_id: String) -> Result<Workspace
   Ok(choices(all, store::get_state().projects))
 }
 
+/// The capacities the app's Fabric account can create a workspace on, for a
+/// review card's New workspace: the ones that can hold lakehouses and notebooks first.
+#[tauri::command]
+pub async fn supporting_items_capacities(project_id: String) -> Result<Vec<fabric::Capacity>, String> {
+  let (_, dir) = project_dir(&project_id)?;
+  let account = fabric::Account::of(&dir).map_err(|f| f.message)?;
+  fabric::list_capacities(&account).await.map_err(|f| if f.signs_in() { t!("commands.supportingItems.signIn") } else { f.message })
+}
+
+/// The longest name Fabric gives a workspace.
+const MAX_WORKSPACE_NAME: usize = 256;
+
+/// Create a workspace on `capacity_id` as the app's Fabric account, for a review
+/// card to put the app's supporting items in. The user asked for it on the card.
+#[tauri::command]
+pub async fn supporting_items_create_workspace(
+  project_id: String,
+  name: String,
+  capacity_id: String,
+) -> Result<Workspace, String> {
+  let (project, dir) = project_dir(&project_id)?;
+  let name = name.trim();
+  if name.is_empty() {
+    return Err(t!("commands.supportingItems.workspaceName"));
+  }
+  if name.chars().count() > MAX_WORKSPACE_NAME {
+    return Err(t!("commands.supportingItems.workspaceNameLong", max = MAX_WORKSPACE_NAME));
+  }
+  if !is_guid(&capacity_id) {
+    return Err(t!("commands.supportingItems.chooseCapacity"));
+  }
+  let account = fabric::Account::of(&dir).map_err(|f| f.message)?;
+  let app: String = project.name.chars().take(120).collect();
+  let about = format!("The supporting items of the app {app}, created by Fabricator.");
+  fabric::create_workspace(&account, name, capacity_id.trim(), &about).await.map_err(|f| not_created(&f, name))
+}
+
+/// Why the workspace `name` wasn't created, for the card.
+fn not_created(f: &fabric::Failure, name: &str) -> String {
+  if f.signs_in() {
+    t!("commands.supportingItems.signIn")
+  } else if f.name_in_use {
+    t!("commands.supportingItems.workspaceNameInUse", name = name)
+  } else if f.forbidden {
+    t!("commands.supportingItems.cantCreateWorkspace", error = f.message)
+  } else {
+    f.message.clone()
+  }
+}
+
 /// The model a supporting item's folder defines, for the semantic model
 /// diagram, without Fabric: `ok: false`, with what's wrong, when it can't be read.
 #[tauri::command(async)]
@@ -259,7 +343,7 @@ pub fn supporting_items_schema(project_id: String, folder: String) -> Result<Sem
     return Err(t!("commands.supportingItems.noFolder", folder = folder));
   }
   Ok(match read_item(&dir, &folder) {
-    Ok(item) if item.is_lakehouse() => SemanticSchemaResult {
+    Ok(item) if item.item_type != SEMANTIC_MODEL => SemanticSchemaResult {
       ok: false,
       error: Some(t!("commands.supportingItems.notAModel", folder = folder)),
       ..Default::default()
@@ -293,6 +377,15 @@ pub struct FabricState {
   /// A lakehouse's tables, as Fabric lists them.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub tables: Option<Vec<String>>,
+  /// How a notebook's latest run went: `running`, `succeeded`, `failed`, `cancelled`…
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub run: Option<String>,
+  /// When that run ended, or started while it runs (RFC 3339).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub ran_at: Option<String>,
+  /// That run in Fabric, with each cell's output.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub run_url: Option<String>,
   /// The user has to sign in to Fabric again.
   pub needs_sign_in: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -330,6 +423,14 @@ pub async fn supporting_items_fabric(project_id: String) -> Result<Vec<FabricSta
       }
       if applied.item_type == LAKEHOUSE {
         out.tables = fabric::list_tables(&account, &ws.id, &applied.item_id).await.ok();
+        return out;
+      }
+      if applied.item_type == NOTEBOOK {
+        if let Ok(Some(latest)) = fabric::latest_job(&account, &ws.id, &applied.item_id).await {
+          out.ran_at = latest.end_time.clone().or(latest.start_time.clone());
+          out.run_url = latest.snapshot_url.clone();
+          out.run = Some(latest.status).filter(|s| !s.is_empty() && s != "unknown");
+        }
         return out;
       }
       let (refresh, definition) = tokio::join!(
@@ -408,11 +509,15 @@ pub struct SupportingDeleteFailure {
   pub error: String,
 }
 
-/// The order to delete an app's supporting items in: semantic models before
-/// the lakehouses they read.
+/// The order to delete an app's supporting items in: semantic models, then the
+/// notebooks that write their tables, then the lakehouses they read.
 fn deletion_order(state: &AppliedState) -> Vec<(String, supporting::AppliedItem)> {
   let mut items: Vec<_> = state.items.iter().map(|(key, item)| (key.clone(), item.clone())).collect();
-  items.sort_by_key(|(_, item)| item.item_type == LAKEHOUSE);
+  items.sort_by_key(|(_, item)| match item.item_type.as_str() {
+    LAKEHOUSE => 2,
+    NOTEBOOK => 1,
+    _ => 0,
+  });
   items
 }
 
@@ -459,7 +564,7 @@ pub async fn supporting_items_delete_all(project_id: String) -> Result<Supportin
 mod tests {
   use super::*;
   #[test]
-  fn removing_a_project_deletes_its_models_before_the_lakehouses_they_read() {
+  fn removing_a_project_deletes_its_models_then_notebooks_then_the_lakehouses_they_read() {
     let item = |name: &str, item_type: &str| supporting::AppliedItem {
       item_id: format!("{name}-id"),
       item_type: item_type.into(),
@@ -470,12 +575,13 @@ mod tests {
     state.items.insert("a".into(), item("Retail", LAKEHOUSE));
     state.items.insert("b".into(), item("Retail sales", "SemanticModel"));
     state.items.insert("c".into(), item("Budget", "SemanticModel"));
+    state.items.insert("d".into(), item("Clean retail", NOTEBOOK));
     let order: Vec<String> = deletion_order(&state).into_iter().map(|(_, item)| item.display_name).collect();
-    assert_eq!(order, ["Retail sales", "Budget", "Retail"]);
+    assert_eq!(order, ["Retail sales", "Budget", "Clean retail", "Retail"]);
   }
 
-  fn ws(id: &str, name: &str) -> Workspace {
-    Workspace { id: id.into(), name: name.into() }
+  fn ws(id: &str, name: &str) -> fabric::ListedWorkspace {
+    fabric::ListedWorkspace { id: id.into(), name: name.into(), unusable: None }
   }
 
   fn project(id: &str, workspace: Option<&str>, opened: &str) -> crate::types::StudioProject {
@@ -502,5 +608,22 @@ mod tests {
     let offered = choices(all, projects);
     assert_eq!(offered.recent, [ws(b, "Beta"), ws(a, "Alpha")]);
     assert_eq!(offered.others, [ws("33333333-3333-4333-8333-333333333333", "Gamma")]);
+  }
+
+  #[test]
+  fn a_workspace_that_isnt_created_says_why() {
+    let said = "Fabric couldn't create the workspace (HTTP 403, InsufficientPermissionsOverCapacity): No access.";
+    let failure = |f: fabric::Failure| not_created(&fabric::Failure { message: said.into(), ..f }, "Sales data");
+    assert_eq!(
+      failure(fabric::Failure { name_in_use: true, status: Some(409), ..Default::default() }),
+      t!("commands.supportingItems.workspaceNameInUse", name = "Sales data")
+    );
+    assert_eq!(
+      failure(fabric::Failure { forbidden: true, ..Default::default() }),
+      t!("commands.supportingItems.cantCreateWorkspace", error = said),
+      "with what Fabric said, and what it takes"
+    );
+    assert_eq!(failure(fabric::Failure { needs_login: true, ..Default::default() }), t!("commands.supportingItems.signIn"));
+    assert_eq!(failure(fabric::Failure::default()), said);
   }
 }

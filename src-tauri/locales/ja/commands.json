@@ -558,7 +558,12 @@
     "deleteFailed": "Fabric で削除できませんでした: {{error}}",
     "saveFailed": "Fabric からは削除されましたが、Fabricator が supporting-items/applied.json を更新できませんでした: {{error}}",
     "trashFailed": "Fabric からは削除されましたが、フォルダーをごみ箱に移動できませんでした: {{error}}",
-    "notAModel": "{{folder}} はセマンティック モデルではなくレイクハウスのため、表示するモデルがありません。"
+    "notAModel": "{{folder}} はセマンティック モデルではなくレイクハウスのため、表示するモデルがありません。",
+    "workspaceName": "ワークスペースの名前を入力してください。",
+    "workspaceNameLong": "ワークスペースの名前は {{max}} 文字以内にしてください。",
+    "chooseCapacity": "ワークスペースの容量を選択してください。",
+    "workspaceNameInUse": "「{{name}}」という名前のワークスペースは既にあります。別の名前を選んでください。",
+    "cantCreateWorkspace": "{{error}} ワークスペースを作成するには、Fabric 管理者によるワークスペース作成の許可と、容量の管理者または共同作成者ロールが必要です。"
   },
   "toolMaker": {
     "experimentOff": "先に [設定] → [試験的機能] で [Copilot でツールを作成] をオンにしてください。",

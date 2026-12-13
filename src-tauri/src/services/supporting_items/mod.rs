@@ -1,16 +1,19 @@
 //! Supporting items: the Microsoft Fabric items an app relies on that aren't
-//! part of the Rayfin app, such as a Power BI semantic model its pages read, or
-//! a lakehouse its data is staged in.
+//! part of the Rayfin app, such as a Power BI semantic model its pages read, a
+//! lakehouse its data is staged in, or a notebook that transforms that data.
 //!
 //! Copilot defines each one in the app's repo, in a folder of its own under
 //! [`DIR`], in Fabric's Git format: `<Name>.SemanticModel/` holds `.platform`,
 //! `definition.pbism` and the model in TMDL under `definition/`;
 //! `<Name>.Lakehouse/` holds `.platform`, `lakehouse.metadata.json` and the
-//! tables Fabricator loads into it from files under its `data/` ([`lakehouse`]).
+//! tables Fabricator loads into it from files under its `data/` ([`lakehouse`]);
+//! `<Name>.Notebook/` holds `.platform` and the notebook in PySpark, which runs
+//! on one of the app's lakehouses ([`notebook`]).
 //! Fabricator creates or changes the item in the app's Fabric workspace only
-//! after the user approves a review card in the chat ([`tools`]), and records
-//! the Fabric item each folder became in [`STATE_FILE`]. Publishing the app
-//! (`rayfin up`) never touches them: it deploys only the Rayfin app in `rayfin/`.
+//! after the user approves a review card in the chat ([`tools`]), runs a
+//! notebook only after they approve that too, and records the Fabric item each
+//! folder became in [`STATE_FILE`]. Publishing the app (`rayfin up`) never
+//! touches them: it deploys only the Rayfin app in `rayfin/`.
 //!
 //! Chat has them while the app's chat has [`PLUGIN`] on ([`on_for`]). Team apps
 //! don't: their pipeline would have to apply them.
@@ -18,11 +21,13 @@
 pub mod analysis;
 pub mod fabric;
 pub mod lakehouse;
+pub mod notebook;
 pub mod review;
 pub mod tmdl;
 pub mod tools;
 
 pub use lakehouse::LAKEHOUSE;
+pub use notebook::NOTEBOOK;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -149,12 +154,12 @@ impl Problem {
     let table = self.table.as_deref().unwrap_or("");
     let column = self.column.as_deref().unwrap_or("");
     match self.code.as_str() {
-      "bad-name" => {
-        "Name the item's folder `<Name>.SemanticModel` or `<Name>.Lakehouse`, such as `Sales.SemanticModel`.".into()
-      }
+      "bad-name" => "Name the item's folder `<Name>.SemanticModel`, `<Name>.Lakehouse` or `<Name>.Notebook`, such as \
+                     `Sales.SemanticModel`."
+        .into(),
       "unsupported-type" => format!(
-        "Supporting items can be semantic models (`<Name>.SemanticModel`) or lakehouses (`<Name>.Lakehouse`) for \
-         now, not `{detail}`."
+        "Supporting items can be semantic models (`<Name>.SemanticModel`), lakehouses (`<Name>.Lakehouse`) or \
+         notebooks (`<Name>.Notebook`) for now, not `{detail}`."
       ),
       "tmsl" => {
         "model.bim (TMSL) isn't supported here: define the model in TMDL under definition/, and remove model.bim.".into()
@@ -169,6 +174,12 @@ impl Problem {
         "{} sets a defaultSchema, which makes a lakehouse with schemas: Fabric can't load tables into one yet. Make \
          it `{{}}`.",
         lakehouse::METADATA
+      ),
+      "lakehouse-name" => format!(
+        "Fabric names a lakehouse with letters, digits and underscores only, starting with a letter, at most 123 of \
+         them: no spaces or symbols, so this folder's name can't be one. A lakehouse with this name can't be in \
+         Fabric, so rename it without asking the user: make the folder `{detail}.Lakehouse` and the displayName in \
+         its .platform `{detail}`, and make `{detail}` the default_lakehouse_name of the app's notebooks that run on it."
       ),
       "bad-table-name" => format!(
         "In {}, the table name \"{detail}\" can't be used: use letters, digits and underscores, starting with a \
@@ -222,6 +233,55 @@ impl Problem {
       }
       "self-relationship" => format!("A relationship ({detail}) goes from a column to itself."),
       "duplicate-relationship" => format!("Two relationships join the same columns ({detail})."),
+      "notebook-header" => format!(
+        "{} must be in Fabric's Git source format, starting with the line `# Fabric notebook source` (see the \
+         supporting-notebooks skill).",
+        notebook::CONTENT
+      ),
+      "notebook-outside" => format!(
+        "{at} isn't in a cell: after the notebook's metadata, each cell starts with a line such as `# CELL \
+         ********************`."
+      ),
+      "notebook-meta" => format!(
+        "{} needs the notebook's metadata right after its first line: `# METADATA ********************`, then the \
+         metadata's JSON on `# META` lines.",
+        notebook::CONTENT
+      ),
+      "notebook-meta-json" => format!("{at}: the metadata isn't valid JSON on `# META` lines ({detail})."),
+      "notebook-kernel" => format!(
+        "The notebook's kernel_info.name is \"{detail}\": Fabricator runs PySpark notebooks, so make it \"{}\".",
+        notebook::KERNEL
+      ),
+      "notebook-no-lakehouse" => "The notebook's metadata doesn't say which lakehouse it runs on: set \
+                                  dependencies.lakehouse.default_lakehouse_name to the name of one of this app's \
+                                  supporting lakehouses, such as \"Sales\"."
+        .into(),
+      "notebook-lakehouse" => format!(
+        "The notebook runs on the lakehouse \"{detail}\", which isn't one of this app's supporting lakehouses: name \
+         one of the lakehouses in {DIR}/, or define this one there first."
+      ),
+      "notebook-empty" => "The notebook has no code cells.".into(),
+      "notebook-language" => format!(
+        "{at}: a cell is in {detail}. Write the notebook's cells in PySpark, or in Spark SQL with `%%sql`."
+      ),
+      "notebook-sql-magic" => format!(
+        "{at}: a Spark SQL cell's lines start with `# MAGIC `, the first of them `# MAGIC %%sql`, as Fabric writes \
+         them."
+      ),
+      "notebook-sql-file" => format!(
+        "Fabricator applies PySpark notebooks: write the notebook in {}, with Spark SQL in `%%sql` cells, rather \
+         than in {file}.",
+        notebook::CONTENT
+      ),
+      "notebook-secret" => format!(
+        "{at} looks like it holds {detail}. Notebooks are committed with the app, so keep credentials out of them: \
+         read a secret at run time from Azure Key Vault with notebookutils.credentials.getSecret, or through a Fabric \
+         connection the user set up."
+      ),
+      "notebook-pip-first" => format!(
+        "{at}: `%pip install` restarts Python, which forgets everything that ran before it, the run's parameters \
+         too. Put the notebook's installs in a cell of their own, before its parameters cell and the rest of its code."
+      ),
       other => format!("{other}: {at} {detail}").trim().to_string(),
     }
   }
@@ -262,10 +322,12 @@ pub struct Item {
   pub parts: Vec<Part>,
   /// A hash of the parts (and a lakehouse's data files), to tell when they change.
   pub hash: String,
-  /// A semantic model's model; empty for a lakehouse.
+  /// A semantic model's model; empty for a lakehouse or a notebook.
   pub model: tmdl::Model,
   /// A lakehouse's tables and their data files.
   pub lakehouse: Option<lakehouse::Definition>,
+  /// A notebook, at a glance: the lakehouse it runs on, and what it does.
+  pub notebook: Option<notebook::Summary>,
   /// What the review card warns about.
   pub advisory: Vec<analysis::Check>,
 }
@@ -278,6 +340,10 @@ impl Item {
 
   pub fn is_lakehouse(&self) -> bool {
     self.item_type == LAKEHOUSE
+  }
+
+  pub fn is_notebook(&self) -> bool {
+    self.item_type == NOTEBOOK
   }
 }
 
@@ -441,6 +507,7 @@ pub fn read_item(project_dir: &Path, folder: &str) -> Result<Item, Vec<Problem>>
   match kind {
     SEMANTIC_MODEL => read_model(project_dir, folder, name),
     LAKEHOUSE => read_lakehouse(project_dir, folder, name),
+    NOTEBOOK => read_notebook(project_dir, folder, name),
     _ => Err(vec![Problem::new("unsupported-type").with_detail(kind)]),
   }
 }
@@ -554,6 +621,7 @@ fn read_model(project_dir: &Path, folder: &str, name: &str) -> Result<Item, Vec<
         hash,
         model,
         lakehouse: None,
+        notebook: None,
         advisory,
       })
     }
@@ -561,11 +629,11 @@ fn read_model(project_dir: &Path, folder: &str, name: &str) -> Result<Item, Vec<
   }
 }
 
-/// The files of a lakehouse's definition in `root`: `.platform`, Fabric's
-/// metadata and Fabricator's table list. Its data files are read by [`lakehouse::read`].
-fn lakehouse_files(root: &Path, problems: &mut Vec<Problem>) -> Vec<(String, PathBuf)> {
+/// The files `names` at the top of `root`, the ones that are there: a link
+/// among them is a problem.
+fn top_files(root: &Path, names: &[&str], problems: &mut Vec<Problem>) -> Vec<(String, PathBuf)> {
   let mut files = Vec::new();
-  for top in [".platform", lakehouse::METADATA, lakehouse::MANIFEST] {
+  for top in names {
     let path = root.join(top);
     match std::fs::symlink_metadata(&path) {
       Ok(meta) if meta.file_type().is_symlink() => problems.push(Problem::new("link").in_file(top)),
@@ -576,6 +644,12 @@ fn lakehouse_files(root: &Path, problems: &mut Vec<Problem>) -> Vec<(String, Pat
   files
 }
 
+/// The files of a lakehouse's definition in `root`: `.platform`, Fabric's
+/// metadata and Fabricator's table list. Its data files are read by [`lakehouse::read`].
+fn lakehouse_files(root: &Path, problems: &mut Vec<Problem>) -> Vec<(String, PathBuf)> {
+  top_files(root, &[".platform", lakehouse::METADATA, lakehouse::MANIFEST], problems)
+}
+
 fn read_lakehouse(project_dir: &Path, folder: &str, name: &str) -> Result<Item, Vec<Problem>> {
   let root = dir(project_dir).join(folder);
   let mut problems = Vec::new();
@@ -584,6 +658,10 @@ fn read_lakehouse(project_dir: &Path, folder: &str, name: &str) -> Result<Item, 
     return Err(problems);
   };
   let key = check_platform(&parts, name, LAKEHOUSE, &mut problems);
+  // Fabric won't take the name, so it's caught here rather than once the user has approved.
+  if !lakehouse::valid_name(name) {
+    problems.push(Problem::new("lakehouse-name").with_detail(lakehouse::suggested_name(name)));
+  }
   let metadata = parts.iter().any(|p| p.path == lakehouse::METADATA).then(|| json_part(&parts, lakehouse::METADATA, &mut problems)).flatten();
   let manifest = parts.iter().find(|p| p.path == lakehouse::MANIFEST).map(|p| p.bytes.as_slice());
   let definition = lakehouse::read(&root, manifest, metadata.as_ref(), &mut problems);
@@ -607,8 +685,56 @@ fn read_lakehouse(project_dir: &Path, folder: &str, name: &str) -> Result<Item, 
     hash: hex::encode(hasher.finalize()),
     model: tmdl::Model::default(),
     lakehouse: Some(definition),
+    notebook: None,
     advisory: Vec::new(),
   })
+}
+
+/// The app's supporting lakehouses, by the names of their folders.
+pub fn lakehouse_names(project_dir: &Path) -> Vec<String> {
+  folders(project_dir)
+    .iter()
+    .filter_map(|f| split_folder(f).filter(|(_, kind)| *kind == LAKEHOUSE).map(|(name, _)| name.to_string()))
+    .collect()
+}
+
+fn read_notebook(project_dir: &Path, folder: &str, name: &str) -> Result<Item, Vec<Problem>> {
+  let root = dir(project_dir).join(folder);
+  let mut problems = Vec::new();
+  let files = top_files(&root, &[".platform", notebook::CONTENT], &mut problems);
+  let Some(parts) = read_parts(&files, &mut problems) else {
+    return Err(problems);
+  };
+  let key = check_platform(&parts, name, NOTEBOOK, &mut problems);
+  let summary = match parts.iter().find(|p| p.path == notebook::CONTENT) {
+    Some(part) => {
+      let text = String::from_utf8_lossy(&part.bytes);
+      notebook::read(&text, &lakehouse_names(project_dir), &mut problems)
+    }
+    None if root.join(notebook::SQL_CONTENT).is_file() => {
+      problems.push(Problem::new("notebook-sql-file").in_file(notebook::SQL_CONTENT));
+      None
+    }
+    None => {
+      problems.push(Problem::new("missing-file").in_file(notebook::CONTENT));
+      None
+    }
+  };
+  match summary {
+    Some(summary) if problems.is_empty() => Ok(Item {
+      folder: folder.to_string(),
+      name: name.to_string(),
+      item_type: NOTEBOOK.to_string(),
+      key,
+      hash: parts_hash(&parts),
+      parts,
+      model: tmdl::Model::default(),
+      lakehouse: None,
+      notebook: Some(summary),
+      advisory: Vec::new(),
+    }),
+    _ => Err(problems),
+  }
 }
 
 /* ---------------------------------- state --------------------------------- */
@@ -645,6 +771,10 @@ pub struct AppliedItem {
   /// The tables Fabricator loaded into a lakehouse, by name.
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   pub tables: BTreeMap<String, lakehouse::LoadedTable>,
+  /// The tables the app's notebooks' runs left in a lakehouse, by name,
+  /// beside the ones Fabricator loaded from files.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub written: BTreeMap<String, notebook::WrittenTable>,
 }
 
 /// An item whose creation started but whose outcome isn't known yet: the next
@@ -717,14 +847,17 @@ pub fn save_state(project_dir: &Path, state: &AppliedState) -> std::io::Result<(
 const README: &str = "# Supporting items
 
 This folder holds the Microsoft Fabric items this app relies on that aren't part of the Rayfin app,
-such as Power BI semantic models and the lakehouses their data is staged in. Copilot in Fabricator
-defines each one here, in a folder of its own in Fabric's Git format: `<Name>.SemanticModel/` or
-`<Name>.Lakehouse/`.
+such as Power BI semantic models, the lakehouses their data is staged in, and the notebooks that
+transform that data. Copilot in Fabricator defines each one here, in a folder of its own in Fabric's
+Git format: `<Name>.SemanticModel/`, `<Name>.Lakehouse/` or `<Name>.Notebook/`.
 
-- Fabricator creates or changes them in Fabric only after you approve each change in the chat.
+- Fabricator creates or changes them in Fabric only after you approve each change in the chat, and
+  runs a notebook only after you approve the run.
 - Publishing the app doesn't change them: Publish deploys only the Rayfin app in `rayfin/`.
 - A lakehouse's `tables.json` lists the tables Fabricator loads into it from the files in its `data/`
   folder. Those files stay out of git: once loaded, the lakehouse holds the data.
+- A notebook's `notebook-content.py` is its PySpark code. It runs on one of the app's lakehouses and
+  never holds credentials: it reads secrets from Azure Key Vault or a Fabric connection.
 - `applied.json` records the Fabric item each folder became. Fabricator writes it, so don't edit it.
 
 Learn more: https://spatney.github.io/rayfin-fabricator/docs/build/supporting-items
@@ -918,10 +1051,10 @@ pub fn item_url(workspace_id: &str, item_id: &str) -> String {
 
 /// The item in Fabric, by its type.
 pub fn item_url_of(item_type: &str, workspace_id: &str, item_id: &str) -> String {
-  if item_type == LAKEHOUSE {
-    format!("https://app.fabric.microsoft.com/groups/{workspace_id}/lakehouses/{item_id}")
-  } else {
-    item_url(workspace_id, item_id)
+  match item_type {
+    LAKEHOUSE => format!("https://app.fabric.microsoft.com/groups/{workspace_id}/lakehouses/{item_id}"),
+    NOTEBOOK => format!("https://app.fabric.microsoft.com/groups/{workspace_id}/synapsenotebooks/{item_id}"),
+    _ => item_url(workspace_id, item_id),
   }
 }
 

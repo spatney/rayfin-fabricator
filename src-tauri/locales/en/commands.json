@@ -560,7 +560,12 @@
     "deleteFailed": "Fabric couldn't delete it: {{error}}",
     "saveFailed": "It's deleted from Fabric, but Fabricator couldn't update supporting-items/applied.json: {{error}}",
     "trashFailed": "It's deleted from Fabric, but its folder couldn't be moved to the trash: {{error}}",
-    "notAModel": "{{folder}} is a lakehouse, not a semantic model, so it has no model to show."
+    "notAModel": "{{folder}} is a lakehouse, not a semantic model, so it has no model to show.",
+    "workspaceName": "Name the workspace.",
+    "workspaceNameLong": "A workspace's name can't be longer than {{max}} characters.",
+    "chooseCapacity": "Choose a capacity for the workspace.",
+    "workspaceNameInUse": "There's already a workspace named “{{name}}”. Choose another name.",
+    "cantCreateWorkspace": "{{error}} Creating a workspace takes a Fabric admin's permission to create workspaces, and the Admin or Contributor role on the capacity."
   },
   "toolMaker": {
     "experimentOff": "Turn on Make tools with Copilot in Settings → Experiments first.",

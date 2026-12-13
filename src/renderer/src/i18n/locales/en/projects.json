@@ -56,8 +56,8 @@
     "supporting": {
       "title": "Supporting items in Fabric",
       "badge": "Permanent",
-      "desc": "Delete {{items}} from {{workspace}}: the semantic models and lakehouses Copilot created for this app.",
-      "descNoWorkspace": "Delete {{items}} from Fabric: the semantic models and lakehouses Copilot created for this app.",
+      "desc": "Delete {{items}} from {{workspace}}: the semantic models, lakehouses and notebooks Copilot created for this app.",
+      "descNoWorkspace": "Delete {{items}} from Fabric: the semantic models, lakehouses and notebooks Copilot created for this app.",
       "warn": "Reports and apps that read them stop working. This cannot be undone."
     },
     "note": {

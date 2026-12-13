@@ -56,8 +56,8 @@
     "supporting": {
       "title": "Itens de apoio no Fabric",
       "badge": "Permanente",
-      "desc": "Exclui {{items}} de {{workspace}}: os modelos semânticos e lakehouses que o Copilot criou para este app.",
-      "descNoWorkspace": "Exclui {{items}} do Fabric: os modelos semânticos e lakehouses que o Copilot criou para este app.",
+      "desc": "Exclui {{items}} de {{workspace}}: os modelos semânticos, lakehouses e notebooks que o Copilot criou para este app.",
+      "descNoWorkspace": "Exclui {{items}} do Fabric: os modelos semânticos, lakehouses e notebooks que o Copilot criou para este app.",
       "warn": "Relatórios e apps que os leem deixam de funcionar. Não é possível desfazer essa ação."
     },
     "note": {

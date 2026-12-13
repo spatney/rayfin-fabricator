@@ -1,14 +1,17 @@
 import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import type {
+  SupportingCapacity,
   SupportingReview,
   SupportingReviewItem,
   SupportingTableLoad,
   SupportingWorkspace,
+  SupportingWorkspaceChoice,
   SupportingWorkspaceChoices
 } from '@shared/ipc'
 import { formatBytes } from '../blueprint/localData'
-import { useTranslation } from '../../i18n'
+import { formatList, useTranslation } from '../../i18n'
 import { Codicon } from '../icons'
+import { NotebookFacts } from './NotebookFacts'
 import {
   changeText,
   checkText,
@@ -16,7 +19,8 @@ import {
   itemIcon,
   itemTypeLabel,
   storageLine,
-  tableLine
+  tableLine,
+  writtenText
 } from './text'
 import './supporting.css'
 
@@ -41,9 +45,10 @@ function useNow(on: boolean): number {
 }
 
 const isLakehouse = (item: SupportingReviewItem): boolean => item.type === 'Lakehouse'
+const isNotebook = (item: SupportingReviewItem): boolean => item.type === 'Notebook'
 
 /** What a card does to an item, in the words of its title: a lakehouse already in Fabric loads data. */
-function action(item: SupportingReviewItem): 'create' | 'update' | 'load' | 'refresh' {
+function action(item: SupportingReviewItem): 'create' | 'update' | 'load' | 'refresh' | 'run' {
   if (item.change === 'update' && isLakehouse(item)) return 'load'
   return item.change
 }
@@ -51,37 +56,40 @@ function action(item: SupportingReviewItem): 'create' | 'update' | 'load' | 'ref
 /**
  * The workspaces the user can pick on a card, for an app with none yet: the
  * shared ones the app's Fabric account, which Fabricator creates the items as,
- * can create items in, with the ones their apps are published to first.
+ * can create items in, with the ones their apps are published to first. Or a
+ * new one, which the user creates there on one of their capacities. With
+ * `needsCapacity`, the card's items need a running Fabric capacity: workspaces
+ * that don't have one can't be picked, and say why.
  */
 function WorkspacePick({
   projectId,
   value,
   disabled,
+  needsCapacity,
   onChange
 }: {
   projectId: string
   value: SupportingWorkspace | null
   disabled: boolean
+  needsCapacity: boolean
   onChange: (workspace: SupportingWorkspace | null) => void
 }): JSX.Element {
   const { t } = useTranslation('supporting')
+  const tt = t as unknown as T
   const [state, setState] = useState<
     | { status: 'loading' }
     | { status: 'ok'; choices: SupportingWorkspaceChoices }
     | { status: 'error'; error: string }
   >({ status: 'loading' })
   const [tick, setTick] = useState(0)
+  const [creating, setCreating] = useState(false)
   useEffect(() => {
     let alive = true
     setState({ status: 'loading' })
     window.api.supportingItems
       .workspaces(projectId)
       .then((choices) => alive && setState({ status: 'ok', choices }))
-      .catch(
-        (err: unknown) =>
-          alive &&
-          setState({ status: 'error', error: err instanceof Error ? err.message : String(err) })
-      )
+      .catch((err: unknown) => alive && setState({ status: 'error', error: errorText(err) }))
     return () => {
       alive = false
     }
@@ -111,36 +119,256 @@ function WorkspacePick({
     )
   }
   const { recent, others } = state.choices
-  if (recent.length + others.length === 0) {
-    return <span className="sup-pick-note">{t('card.noWorkspaces')}</span>
+  if (creating) {
+    return (
+      <NewWorkspace
+        projectId={projectId}
+        onCancel={() => setCreating(false)}
+        onCreated={(workspace) => {
+          // It's the user's newest: listed first, and picked.
+          setState({
+            status: 'ok',
+            choices: {
+              recent: [workspace, ...recent.filter((w) => w.id !== workspace.id)],
+              others: others.filter((w) => w.id !== workspace.id)
+            }
+          })
+          setCreating(false)
+          onChange(workspace)
+        }}
+      />
+    )
   }
-  const option = (w: SupportingWorkspace): JSX.Element => (
-    <option key={w.id} value={w.id}>
-      {w.name}
+  const create = (
+    <button
+      type="button"
+      className="btn btn--xs btn--ghost"
+      title={t('card.newWorkspaceTitle')}
+      disabled={disabled}
+      onClick={() => {
+        // Nothing is picked until the new workspace exists, so the card can't be approved meanwhile.
+        onChange(null)
+        setCreating(true)
+      }}
+    >
+      <Codicon name="add" /> {t('card.newWorkspace')}
+    </button>
+  )
+  if (recent.length + others.length === 0) {
+    return (
+      <span className="sup-pick-row">
+        <span className="sup-pick-note">{t('card.noWorkspaces')}</span>
+        {create}
+      </span>
+    )
+  }
+  // A paused capacity holds nothing; no capacity, or one for Power BI items only,
+  // holds Import models but not lakehouses, notebooks or Direct Lake models.
+  const blocked = (w: SupportingWorkspaceChoice): boolean =>
+    w.unusable === 'paused' || (needsCapacity && Boolean(w.unusable))
+  const all = [...recent, ...others]
+  const option = (w: SupportingWorkspaceChoice): JSX.Element => (
+    <option key={w.id} value={w.id} disabled={blocked(w)}>
+      {blocked(w) ? `${w.name} (${tt(`card.workspaceUnusable.${w.unusable}`)})` : w.name}
     </option>
   )
   return (
-    <select
-      className="sup-pick"
-      aria-label={t('card.pickWorkspace')}
-      value={value?.id ?? ''}
-      disabled={disabled}
-      onChange={(e) =>
-        onChange([...recent, ...others].find((w) => w.id === e.target.value) ?? null)
-      }
-    >
-      <option value="">{t('card.pickWorkspace')}</option>
-      {recent.length > 0 ? (
-        <>
-          <optgroup label={t('card.recentWorkspaces')}>{recent.map(option)}</optgroup>
-          {others.length > 0 && (
-            <optgroup label={t('card.allWorkspaces')}>{others.map(option)}</optgroup>
+    <span className="sup-pick-stack">
+      <span className="sup-pick-row">
+        <select
+          className="sup-pick"
+          aria-label={t('card.pickWorkspace')}
+          value={value?.id ?? ''}
+          disabled={disabled}
+          onChange={(e) => {
+            const picked = all.find((w) => w.id === e.target.value)
+            onChange(picked ? { id: picked.id, name: picked.name } : null)
+          }}
+        >
+          <option value="">{t('card.pickWorkspace')}</option>
+          {recent.length > 0 ? (
+            <>
+              <optgroup label={t('card.recentWorkspaces')}>{recent.map(option)}</optgroup>
+              {others.length > 0 && (
+                <optgroup label={t('card.allWorkspaces')}>{others.map(option)}</optgroup>
+              )}
+            </>
+          ) : (
+            others.map(option)
           )}
-        </>
-      ) : (
-        others.map(option)
+        </select>
+        {create}
+      </span>
+      {needsCapacity && all.some(blocked) && (
+        <span className="sup-pick-hint">{t('card.needsCapacity')}</span>
       )}
-    </select>
+    </span>
+  )
+}
+
+/** Where to start a Fabric trial, for an account without a capacity. */
+const TRIAL_URL = 'https://learn.microsoft.com/fabric/fundamentals/fabric-trial'
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+/** A capacity as the picker lists it: its name, SKU and region, and why it can't be picked. */
+function capacityLabel(capacity: SupportingCapacity, tt: T): string {
+  const line = [capacity.displayName, capacity.sku, capacity.region].filter(Boolean).join(' · ')
+  return capacity.unusable ? `${line} (${tt(`card.capacityUnusable.${capacity.unusable}`)})` : line
+}
+
+/**
+ * A new workspace for the app's supporting items, on one of the capacities the
+ * app's Fabric account can use: its lakehouses and notebooks need one. A
+ * capacity is picked for the user only when it's the one they can use.
+ */
+function NewWorkspace({
+  projectId,
+  onCreated,
+  onCancel
+}: {
+  projectId: string
+  onCreated: (workspace: SupportingWorkspace) => void
+  onCancel: () => void
+}): JSX.Element {
+  const { t } = useTranslation('supporting')
+  const tt = t as unknown as T
+  const [name, setName] = useState('')
+  const [capacities, setCapacities] = useState<
+    | { status: 'loading' }
+    | { status: 'ok'; list: SupportingCapacity[] }
+    | { status: 'error'; error: string }
+  >({ status: 'loading' })
+  const [capacity, setCapacity] = useState('')
+  const [tick, setTick] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    setCapacities({ status: 'loading' })
+    window.api.supportingItems
+      .capacities(projectId)
+      .then((list) => {
+        if (!alive) return
+        setCapacities({ status: 'ok', list })
+        const usable = list.filter((c) => !c.unusable)
+        setCapacity((current) =>
+          usable.some((c) => c.id === current) ? current : usable.length === 1 ? usable[0].id : ''
+        )
+      })
+      .catch((err: unknown) => alive && setCapacities({ status: 'error', error: errorText(err) }))
+    return () => {
+      alive = false
+    }
+  }, [projectId, tick])
+
+  const ready = !busy && name.trim() !== '' && capacity !== ''
+  const create = async (): Promise<void> => {
+    if (!ready) return
+    setBusy(true)
+    setError(null)
+    try {
+      onCreated(await window.api.supportingItems.createWorkspace(projectId, name.trim(), capacity))
+    } catch (err) {
+      setError(errorText(err))
+      setBusy(false)
+    }
+  }
+
+  let pick: JSX.Element
+  if (capacities.status === 'loading') {
+    pick = (
+      <span className="sup-pick-note">
+        <Codicon name="loading" className="codicon-modifier-spin" /> {t('card.loadingCapacities')}
+      </span>
+    )
+  } else if (capacities.status === 'error') {
+    pick = (
+      <span className="sup-pick-note sup-pick-note--error" role="alert">
+        <span>
+          {t('card.capacitiesFailed')} {capacities.error}
+        </span>
+        <button
+          type="button"
+          className="btn btn--xs btn--ghost"
+          onClick={() => setTick((n) => n + 1)}
+        >
+          <Codicon name="refresh" /> {t('card.retry')}
+        </button>
+      </span>
+    )
+  } else if (!capacities.list.some((c) => !c.unusable)) {
+    pick = (
+      <span className="sup-pick-note">
+        {t('card.noCapacities')}
+        <button
+          type="button"
+          className="sup-link"
+          onClick={() => void window.api.openExternal(TRIAL_URL)}
+        >
+          {t('card.startTrial')}
+        </button>
+      </span>
+    )
+  } else {
+    pick = (
+      <select
+        className="sup-pick"
+        aria-label={t('card.capacity')}
+        value={capacity}
+        disabled={busy}
+        onChange={(e) => setCapacity(e.target.value)}
+      >
+        <option value="">{t('card.pickCapacity')}</option>
+        {capacities.list.map((c) => (
+          <option key={c.id} value={c.id} disabled={Boolean(c.unusable)}>
+            {capacityLabel(c, tt)}
+          </option>
+        ))}
+      </select>
+    )
+  }
+  return (
+    <div className="sup-new-ws" role="group" aria-label={t('card.newWorkspace')}>
+      <input
+        className="sup-pick sup-new-ws-name"
+        aria-label={t('card.workspaceName')}
+        placeholder={t('card.workspaceName')}
+        value={name}
+        maxLength={256}
+        spellCheck={false}
+        autoFocus
+        disabled={busy}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void create()
+          else if (e.key === 'Escape') {
+            // Escape leaves this form, not what's around the card.
+            e.stopPropagation()
+            onCancel()
+          }
+        }}
+      />
+      {pick}
+      {error && (
+        <span className="sup-pick-note sup-pick-note--error" role="alert">
+          {error}
+        </span>
+      )}
+      <span className="sup-new-ws-actions">
+        <button
+          type="button"
+          className="btn btn--xs btn--primary"
+          disabled={!ready}
+          onClick={() => void create()}
+        >
+          {busy ? t('card.creatingWorkspace') : t('card.createWorkspace')}
+        </button>
+        <button type="button" className="btn btn--xs btn--ghost" disabled={busy} onClick={onCancel}>
+          {t('card.cancel')}
+        </button>
+      </span>
+    </div>
   )
 }
 
@@ -167,27 +395,33 @@ function Status({
 }
 
 /** Where an item stands on the card, beside its name: what it does while
- *  the card waits (on a card of several), then how it's going. */
+ *  the card waits (on a card of several), then how it's going. Once the card
+ *  is under way, an item whose turn hasn't come is waiting. */
 function ItemStatus({
   item,
-  several
+  several,
+  working
 }: {
   item: SupportingReviewItem
   several: boolean
+  working: boolean
 }): JSX.Element | null {
   const { t } = useTranslation('supporting')
   const tt = t as unknown as T
   switch (item.state) {
     case 'pending':
+      if (working) return <Status tone="idle">{t('card.state.waiting')}</Status>
       return several ? <span className="sup-badge">{tt(`card.change.${action(item)}`)}</span> : null
     case 'working': {
       const loading = isLakehouse(item) && (item.tables ?? []).some((x) => x.state !== 'pending')
       const label =
         item.phase === 'refreshing'
           ? t('card.state.working.refresh')
-          : loading
-            ? t('card.state.working.load')
-            : tt(`card.state.working.${item.change}`)
+          : item.phase === 'diagnosing'
+            ? t('card.state.working.diagnose')
+            : loading
+              ? t('card.state.working.load')
+              : tt(`card.state.working.${item.change}`)
       return (
         <Status tone="accent" spin>
           {label}
@@ -276,12 +510,18 @@ function ReviewItemBlock({
   const { t } = useTranslation('supporting')
   const pending = review.state === 'pending'
   const lake = isLakehouse(item)
+  const book = isNotebook(item)
+  const model = !lake && !book
   const summary = item.summary
   const changes = item.changes ?? []
   const checks = item.checks ?? []
   const tables = item.tables ?? []
-  const storage = lake ? '' : storageLine(summary)
+  const parameters = item.parameters ?? []
+  const written = item.written ?? []
+  const storage = model ? storageLine(summary) : ''
   const bytes = tables.reduce((sum, table) => sum + table.bytes, 0)
+  const took =
+    item.state === 'done' && item.finishedAt ? elapsed(item.startedAt, item.finishedAt) : null
   const open = (url?: string): void => {
     if (url) void window.api.openExternal(url)
   }
@@ -301,15 +541,54 @@ function ReviewItemBlock({
             <code className="sup-path">{item.folder}</code>
           </span>
         </div>
-        <ItemStatus item={item} several={several} />
+        <ItemStatus item={item} several={several} working={review.state === 'working'} />
       </div>
 
       <div className="sup-item-body">
-        {!lake && summary.tables > 0 && (
+        {model && summary.tables > 0 && (
           <div className="sup-meta">
             <span>{countsLine(summary)}</span>
             {storage && <span>{storage}</span>}
           </div>
+        )}
+        {book && item.notebook && (
+          <NotebookFacts
+            notebook={item.notebook}
+            compact={item.change === 'run' && !pending}
+            listParameters={item.change !== 'run'}
+          />
+        )}
+        {parameters.length > 0 && (
+          <p className="sup-note">
+            <Codicon name="symbol-variable" className="sup-note-ico" />
+            {t('card.notebook.parameters', { values: formatList(parameters) })}
+          </p>
+        )}
+        {book && pending && item.change !== 'run' && (
+          <p className="sup-note">
+            <Codicon name="info" className="sup-note-ico" />
+            {item.change === 'update' ? t('card.notebook.replaces') : t('card.notebook.notRun')}
+          </p>
+        )}
+        {item.change === 'run' && item.state === 'working' && (
+          <p className="sup-note">
+            <Codicon name="info" className="sup-note-ico" />
+            {item.phase === 'diagnosing'
+              ? t('card.notebook.diagnosing')
+              : t('card.notebook.starting')}
+          </p>
+        )}
+        {written.length > 0 && (
+          <p className="sup-note">
+            <Codicon name="table" className="sup-note-ico" />
+            {t('card.notebook.wrote', { tables: writtenText(written) })}
+          </p>
+        )}
+        {item.change === 'run' && took && (
+          <p className="sup-note">
+            <Codicon name="clock" className="sup-note-ico" />
+            {t('card.notebook.took', { time: took })}
+          </p>
         )}
         {lake &&
           (tables.length > 0 ? (
@@ -357,7 +636,7 @@ function ReviewItemBlock({
           </p>
         )}
         {item.change === 'update' &&
-          !lake &&
+          model &&
           (item.changesUnknown ? (
             <p className="sup-note">{t('card.changesUnknown')}</p>
           ) : changes.length === 0 ? (
@@ -401,6 +680,12 @@ function ReviewItemBlock({
                 ))}
               </ul>
             )}
+            {item.failedAt && (
+              <p className="sup-failed-at">
+                {t('card.notebook.failedAt', { line: item.failedAt.line })}{' '}
+                <code>{item.failedAt.code}</code>
+              </p>
+            )}
           </Trouble>
         )}
         {item.needsCredentials && (
@@ -417,7 +702,7 @@ function ReviewItemBlock({
         )}
 
         <div className="sup-item-actions">
-          {onViewModel && !lake && item.change !== 'refresh' && (
+          {onViewModel && model && item.change !== 'refresh' && (
             <button
               type="button"
               className="btn btn--xs btn--ghost"
@@ -429,6 +714,15 @@ function ReviewItemBlock({
           {item.url && (item.state === 'done' || item.refreshInFabric || item.itemId) && (
             <button type="button" className="btn btn--xs btn--ghost" onClick={() => open(item.url)}>
               <Codicon name="link-external" /> {t('card.openInFabric')}
+            </button>
+          )}
+          {item.runUrl && (
+            <button
+              type="button"
+              className="btn btn--xs btn--ghost"
+              onClick={() => open(item.runUrl)}
+            >
+              <Codicon name="output" /> {t('card.notebook.openRun')}
             </button>
           )}
           {item.needsCredentials && item.settingsUrl && (
@@ -459,13 +753,21 @@ function titleText(review: SupportingReview, t: T): string {
     case 'pending':
       return t(`card.title.pending.${what}`, values)
     case 'working':
+      // The run failed; Fabricator is reading why from its log.
+      if (first?.phase === 'diagnosing') return t('card.title.working.diagnose', values)
       return t(`card.title.working.${what}`, values)
     case 'done':
       return t(`card.title.done.${what}`, values)
     case 'failed':
       return t(`card.title.failed.${what}`, values)
     case 'declined':
-      return t(review.kind === 'refresh' ? 'card.head.declinedRefresh' : 'card.head.declined')
+      return t(
+        review.kind === 'refresh'
+          ? 'card.head.declinedRefresh'
+          : review.kind === 'run'
+            ? 'card.head.declinedRun'
+            : 'card.head.declined'
+      )
     default:
       // Approved, then the app closed or the turn stopped before it finished.
       return review.items.some((i) => i.state !== 'pending')
@@ -477,6 +779,7 @@ function titleText(review: SupportingReview, t: T): string {
 /** The approve button's label: what approving does. */
 function approveLabel(review: SupportingReview, t: T): string {
   if (review.kind === 'refresh') return t('card.approve.refresh')
+  if (review.kind === 'run') return t('card.approve.run')
   const kinds = new Set(review.items.map(action))
   if (kinds.size === 1) {
     const [only] = [...kinds]
@@ -496,7 +799,12 @@ function headIcon(review: SupportingReview): { name: string; spin?: boolean } {
       return { name: 'error' }
     default:
       return {
-        name: review.kind === 'refresh' ? 'sync' : itemIcon(review.items[0]?.type ?? '')
+        name:
+          review.kind === 'refresh'
+            ? 'sync'
+            : review.kind === 'run'
+              ? 'play'
+              : itemIcon(review.items[0]?.type ?? '')
       }
   }
 }
@@ -582,6 +890,9 @@ export function SupportingReviewCard({
                 projectId={review.projectId}
                 value={picked}
                 disabled={busy}
+                needsCapacity={review.items.some(
+                  (i) => isLakehouse(i) || isNotebook(i) || Boolean(i.frames)
+                )}
                 onChange={setPicked}
               />
             ) : (
@@ -657,7 +968,7 @@ export function SupportingReviewCard({
               disabled={busy}
               onClick={() => onResolve(false)}
             >
-              {review.kind === 'refresh' ? t('card.declineRefresh') : t('card.decline')}
+              {review.kind === 'apply' ? t('card.decline') : t('card.declineRefresh')}
             </button>
           </div>
         </footer>

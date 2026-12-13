@@ -518,9 +518,13 @@
     "following": "Die noch laufende Aktualisierung von {{name}} wird geprüft…",
     "refreshCancelled": "Die Aktualisierung wurde in Fabric abgebrochen.",
     "turnOn": "Einschalten und weitermachen",
-    "turnOnQuestion": "Copilot möchte Fabric-Elemente für diese App erstellen, etwa ein semantisches Modell oder ein Lakehouse für ihre Daten. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
-    "turnOnQuestionFor": "Copilot möchte Fabric-Elemente wie ein semantisches Modell oder ein Lakehouse erstellen, für {{reason}}. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
-    "firstRefreshFailed": "Es ist in Fabric, aber die erste Aktualisierung, die die Tabellen des Lakehouse liest, hat nicht funktioniert: {{error}}"
+    "turnOnQuestion": "Copilot möchte Fabric-Elemente für diese App erstellen, etwa ein semantisches Modell, ein Lakehouse für ihre Daten oder ein Notebook, das diese Daten umwandelt. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
+    "turnOnQuestionFor": "Copilot möchte Fabric-Elemente wie ein semantisches Modell, ein Lakehouse oder ein Notebook erstellen, für {{reason}}. Unterstützende Elemente für diese App aktivieren? Copilot macht dann weiter und fragt dich vor jeder Änderung in Fabric.",
+    "firstRefreshFailed": "Es ist in Fabric, aber die erste Aktualisierung, die die Tabellen des Lakehouse liest, hat nicht funktioniert: {{error}}",
+    "noLakehouse": "Das Lakehouse {{name}}, auf dem es läuft, ist noch nicht in Fabric.",
+    "followingRun": "Die noch laufende Ausführung von {{name}} wird geprüft…",
+    "runDeduped": "Fabric hat diese Ausführung nicht gestartet: Eine andere Ausführung des Notebooks lief bereits.",
+    "runCancelled": "Die Ausführung wurde in Fabric abgebrochen."
   },
   "toolMaker": {
     "noNode": "Fabricator braucht Node.js, um die Tools auszuführen, die du erstellst, und es ist auf diesem Computer nicht vorhanden. Installiere es, und versuche es dann erneut.",

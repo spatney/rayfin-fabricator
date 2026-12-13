@@ -518,9 +518,13 @@
     "following": "Comprobando la actualización de {{name}} que sigue en curso…",
     "refreshCancelled": "La actualización se canceló en Fabric.",
     "turnOn": "Activar y continuar",
-    "turnOnQuestion": "Copilot quiere crear elementos de Fabric para esta aplicación, como un modelo semántico o un lakehouse para sus datos. ¿Activar los elementos de apoyo para esta aplicación? Copilot continúa después y te pregunta antes de cada cambio en Fabric.",
-    "turnOnQuestionFor": "Copilot quiere crear elementos de Fabric, como un modelo semántico o un lakehouse, para {{reason}}. ¿Activar los elementos de apoyo para esta aplicación? Copilot continúa después y te pregunta antes de cada cambio en Fabric.",
-    "firstRefreshFailed": "Está en Fabric, pero su primera actualización, que lee las tablas del lakehouse, no funcionó: {{error}}"
+    "turnOnQuestion": "Copilot quiere crear elementos de Fabric para esta aplicación, como un modelo semántico, un lakehouse para sus datos o un cuaderno que los transforme. ¿Activar los elementos de apoyo para esta aplicación? Copilot continúa después y te pregunta antes de cada cambio en Fabric.",
+    "turnOnQuestionFor": "Copilot quiere crear elementos de Fabric, como un modelo semántico, un lakehouse o un cuaderno, para {{reason}}. ¿Activar los elementos de apoyo para esta aplicación? Copilot continúa después y te pregunta antes de cada cambio en Fabric.",
+    "firstRefreshFailed": "Está en Fabric, pero su primera actualización, que lee las tablas del lakehouse, no funcionó: {{error}}",
+    "noLakehouse": "El lakehouse {{name}} en el que se ejecuta todavía no está en Fabric.",
+    "followingRun": "Comprobando la ejecución de {{name}} que sigue en curso…",
+    "runDeduped": "Fabric no inició esta ejecución: ya había otra ejecución del cuaderno en curso.",
+    "runCancelled": "La ejecución se canceló en Fabric."
   },
   "toolMaker": {
     "noNode": "Fabricator necesita Node.js para ejecutar las herramientas que creas, y no está en este dispositivo. Instálalo y vuelve a intentarlo.",

@@ -52,8 +52,8 @@
     "supporting": {
       "title": "Fabric の補助アイテム",
       "badge": "完全削除",
-      "desc": "{{workspace}} から {{items}} を削除します。Copilot がこのアプリのために作成したセマンティック モデルとレイクハウスです。",
-      "descNoWorkspace": "Fabric から {{items}} を削除します。Copilot がこのアプリのために作成したセマンティック モデルとレイクハウスです。",
+      "desc": "{{workspace}} から {{items}} を削除します。Copilot がこのアプリのために作成したセマンティック モデル、レイクハウス、ノートブックです。",
+      "descNoWorkspace": "Fabric から {{items}} を削除します。Copilot がこのアプリのために作成したセマンティック モデル、レイクハウス、ノートブックです。",
       "warn": "これらを読み取るレポートやアプリは動作しなくなります。この操作は元に戻せません。"
     },
     "note": {

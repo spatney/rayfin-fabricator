@@ -1,15 +1,17 @@
-//! The tools Copilot creates, changes and refreshes supporting items with, in a
-//! Build chat that has them on (see [`super::on_for`]). Neither does anything
+//! The tools Copilot creates, changes, refreshes and runs supporting items with,
+//! in a Build chat that has them on (see [`super::on_for`]). None does anything
 //! in Fabric before the user approves a review card ([`super::review`]): the
 //! card is the permission, so the tools skip the runtime's own.
 //!
 //! - `fabricator_apply_supporting_items` checks the definitions in
 //!   `supporting-items/`, shows what it would create or change and where, and
-//!   once approved creates or updates each semantic model and records it in
-//!   `supporting-items/applied.json`.
+//!   once approved creates or updates each item (loading a lakehouse's tables)
+//!   and records it in `supporting-items/applied.json`.
 //! - `fabricator_refresh_supporting_item` loads a model's data, which an Import
 //!   model has none of until then, and reports what went wrong when it fails,
 //!   such as blank keys or a data source without credentials.
+//! - `fabricator_run_supporting_notebook` runs a notebook on its lakehouse and
+//!   reports the tables it left there, with their columns, or why it failed.
 //!
 //! While they're off in an app's chat, where they're offered (see
 //! [`super::InChat`]), chat gets `fabricator_turn_on_supporting_items` instead:
@@ -36,9 +38,10 @@ use super::analysis;
 use super::fabric::{self, Account, Failure};
 use super::review::{self, ItemChange, ItemState, Review, ReviewItem, ReviewKind, ReviewState, TableChange};
 use super::{
-  description, folders, in_chat, item_url, item_url_of, lakehouse, load_state, model_hash, on_for, problems_text,
-  read_item, save_state, settings_url, split_folder, status_of, target, tmdl, tmdl_files, AppliedItem, AppliedState,
-  Creating, InChat, Item, Part, Status, Workspace, DIR, LAKEHOUSE, PLUGIN,
+  description, folders, in_chat, item_url, item_url_of, lakehouse, load_state, model_hash, notebook, on_for,
+  problems_text, read_item, save_state, settings_url, split_folder, status_of, target, tmdl, tmdl_files,
+  AppliedItem, AppliedState, Creating, InChat, Item, Part, Status, Workspace, DIR, LAKEHOUSE, NOTEBOOK, PLUGIN,
+  SEMANTIC_MODEL,
 };
 use crate::services::agent_tools::{ask_on_card, failure, not_now, shown_reason, Card, QUESTION_POLL};
 use crate::services::emit::emit_chat_event;
@@ -49,12 +52,24 @@ use crate::types::ChatEvent;
 
 pub const APPLY_TOOL: &str = "fabricator_apply_supporting_items";
 pub const REFRESH_TOOL: &str = "fabricator_refresh_supporting_item";
+pub const RUN_TOOL: &str = "fabricator_run_supporting_notebook";
 pub const TURN_ON_TOOL: &str = "fabricator_turn_on_supporting_items";
 
 /// How long the refresh tool waits for a refresh to end.
 const REFRESH_WAIT: Duration = Duration::from_secs(10 * 60);
 /// How often it asks Power BI how the refresh is going.
 const REFRESH_POLL: Duration = Duration::from_secs(5);
+/// How long the run tool waits for a notebook's run to end: Spark has to start
+/// first.
+const RUN_WAIT: Duration = Duration::from_secs(15 * 60);
+/// How often it asks Fabric how the run is going.
+const RUN_POLL: Duration = Duration::from_secs(10);
+/// How long it waits for a failed run's Spark driver log, which says what
+/// failed: Fabric has it a minute or so after the run ends, and for some runs
+/// never.
+const LOG_WAIT: Duration = Duration::from_secs(3 * 60);
+/// How often it asks Fabric for that log.
+const LOG_POLL: Duration = Duration::from_secs(10);
 
 /// The supporting items tools of a project's chat: the ones that change
 /// Fabric while they're on, the one that asks to turn them on while they're
@@ -66,7 +81,11 @@ pub fn tools(app: AppHandle, project_id: String, in_chat: InChat) -> Vec<Tool> {
       if let Some(project) = store::find_project(&project_id) {
         super::ensure_gitignore(Path::new(&project.path));
       }
-      vec![apply_tool(app.clone(), project_id.clone()), refresh_tool(app, project_id)]
+      vec![
+        apply_tool(app.clone(), project_id.clone()),
+        refresh_tool(app.clone(), project_id.clone()),
+        run_tool(app, project_id),
+      ]
     }
     InChat::Off => vec![turn_on_tool(app, project_id)],
     InChat::Unavailable => Vec::new(),
@@ -93,15 +112,17 @@ fn turn_on_tool(app: AppHandle, project_id: String) -> Tool {
   Tool::new(TURN_ON_TOOL)
     .with_description(
       "Turn on supporting items in this app's chat. Supporting items are the Power BI semantic models \
-       this app relies on that aren't part of the Rayfin app, and the lakehouses their data is staged \
-       in, which Fabricator creates and changes in the app's Fabric workspace once the user approves \
-       each change. They're off in this chat, so you can't build one now. Call this when the user \
-       wants a semantic model (a dataset or Power BI model) built or changed for this app, for example \
-       over their Snowflake, SQL or lakehouse data or over data you gather for them, or gives you data \
-       files (CSV, Parquet, Excel) to build a report, dashboard or model on. Fabricator asks the user \
-       with a button. If they turn supporting items on, Fabricator continues their request in a new \
-       message, with the tools that create the items and their instructions: don't write them in this \
-       message. Pass `reason`: what the items are for, in a few plain words, which the user sees.",
+       this app relies on that aren't part of the Rayfin app, the lakehouses their data is staged in, \
+       and the notebooks that transform that data, which Fabricator creates, changes and runs in the \
+       app's Fabric workspace once the user approves each change. They're off in this chat, so you \
+       can't build one now. Call this when the user wants a semantic model (a dataset or Power BI \
+       model) built or changed for this app, for example over their Snowflake, SQL or lakehouse data \
+       or over data you gather for them; gives you data files (CSV, Parquet, Excel) to build a report, \
+       dashboard or model on; or wants their data cleaned, joined, aggregated or otherwise transformed \
+       in Fabric. Fabricator asks the user with a button. If they turn supporting items on, Fabricator \
+       continues their request in a new message, with the tools that create the items and their \
+       instructions: don't write them in this message. Pass `reason`: what the items are for, in a few \
+       plain words, which the user sees.",
     )
     .with_parameters(json!({
       "type": "object",
@@ -139,14 +160,14 @@ impl ToolHandler for TurnOnTool {
 
 /// What Copilot hears once the user turned supporting items on.
 const TURNED_ON: &str = "Supporting items are on for this app now. Their tools and instructions load in a new \
-  message, which Fabricator sends as soon as this one ends, so don't write the semantic model or its files in this \
-  message. Finish anything else the user asked for that doesn't need the model, or end this message now with one \
-  short sentence saying you'll build the model next.";
+  message, which Fabricator sends as soon as this one ends, so don't write the supporting items or their files in \
+  this message. Finish anything else the user asked for that doesn't need them, or end this message now with one \
+  short sentence saying you'll build them next.";
 
 /// What Copilot hears when the user leaves supporting items off.
-const LEFT_OFF: &str = "The user left supporting items off, so don't build or change a semantic model in Fabric, and \
-  don't try another way. Carry on with what doesn't need it, and tell them they can turn on Supporting items in the \
-  chat's Plugins & tools whenever they want the model.";
+const LEFT_OFF: &str = "The user left supporting items off, so don't build or change a semantic model, lakehouse or \
+  notebook in Fabric, and don't try another way. Carry on with what doesn't need it, and tell them they can turn on \
+  Supporting items in the chat's Plugins & tools whenever they want it.";
 
 /// Ask the user to turn supporting items on in the app's chat, and have chat
 /// continue in a new message once they do.
@@ -171,8 +192,8 @@ async fn turn_on(app: &AppHandle, project_id: &str, session_id: &str, reason: Op
   match in_chat(&project) {
     InChat::Unavailable => {
       return failure(
-        "Supporting items aren't available for this app: team apps don't have them. Don't build the semantic model \
-         or lakehouse another way: tell the user.",
+        "Supporting items aren't available for this app: team apps don't have them. Don't build the semantic model, \
+         lakehouse or notebook another way: tell the user.",
       )
     }
     // Turned on another way since this message started.
@@ -216,18 +237,21 @@ fn apply_tool(app: AppHandle, project_id: String) -> Tool {
     .with_description(
       "Create or update this app's supporting items in its Microsoft Fabric workspace: the Power BI \
        semantic models the app relies on that aren't part of the Rayfin app, each defined in TMDL in \
-       supporting-items/<Name>.SemanticModel/, and the lakehouses their data is staged in, each in \
+       supporting-items/<Name>.SemanticModel/; the lakehouses their data is staged in, each in \
        supporting-items/<Name>.Lakehouse/ with a tables.json that lists the CSV or Parquet files under \
-       its data/ to load as tables (see the supporting-semantic-models skill). Write or change the \
-       definition first, then call this. Fabricator checks it, shows the user a review card with the \
-       workspace, a summary and what changes, and creates or updates the items only if they approve, so \
-       don't ask them yourself. For a lakehouse, it then uploads the files and loads each table, and \
-       tells you each table's columns and types. Without `items`, every item whose definition or data \
-       changed since it was last applied is applied, lakehouses first; pass `items` (folder names such \
-       as \"Sales.SemanticModel\", or item names) to apply only those. Pass `reason`: what the items are \
-       for, in a few plain words, which the user sees. This is the only way to create or change a \
-       semantic model, a lakehouse, its files or any other Fabric item: never use az rest, curl, azcopy, \
-       the Fabric CLI or a script for it.",
+       its data/ to load as tables (see the supporting-semantic-models and supporting-lakehouses \
+       skills); and the notebooks that transform that data, each in supporting-items/<Name>.Notebook/ \
+       with its PySpark code in notebook-content.py (see the supporting-notebooks skill). Write or \
+       change the definition first, then call this. Fabricator checks it, shows the user a review card \
+       with the workspace, a summary and what changes, and creates or updates the items only if they \
+       approve, so don't ask them yourself. For a lakehouse, it then uploads the files and loads each \
+       table, and tells you each table's columns and types. Applying a notebook doesn't run it: run it \
+       with fabricator_run_supporting_notebook. Without `items`, every item whose definition or data \
+       changed since it was last applied is applied, lakehouses first, then notebooks; pass `items` \
+       (folder names such as \"Sales.SemanticModel\", or item names) to apply only those. Pass \
+       `reason`: what the items are for, in a few plain words, which the user sees. This is the only \
+       way to create or change a semantic model, a lakehouse, its files, a notebook or any other \
+       Fabric item: never use az rest, curl, azcopy, the Fabric CLI or a script for it.",
     )
     .with_parameters(json!({
       "type": "object",
@@ -235,7 +259,7 @@ fn apply_tool(app: AppHandle, project_id: String) -> Tool {
         "items": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "The items to apply: folder names in supporting-items/, such as \"Sales.SemanticModel\", or model names. Leave out to apply every item whose definition changed."
+          "description": "The items to apply: folder names in supporting-items/, such as \"Sales.SemanticModel\", or item names. Leave out to apply every item whose definition changed."
         },
         "reason": {
           "type": "string",
@@ -253,11 +277,12 @@ fn refresh_tool(app: AppHandle, project_id: String) -> Tool {
     .with_description(
       "Load the data of one of this app's supporting semantic models in Fabric, once it's created or \
        changed with fabricator_apply_supporting_items: an Import model has no data until it's \
-       refreshed. Fabricator asks the user on a card first, runs the refresh, and waits for it for up \
-       to 10 minutes. Pass `item` (its folder name, such as \"Sales.SemanticModel\", or the model's \
-       name) and `reason`, in a few plain words. When the refresh fails, the errors say why: fix the \
-       definition and apply it again, or, when the data source has no credentials, ask the user to set \
-       them in Fabric.",
+       refreshed, and a Direct Lake model shows its tables' new data once it's refreshed. Fabricator \
+       asks the user on a card first, runs the refresh, and waits for it for up to 10 minutes. Pass \
+       `item` (its folder name, such as \"Sales.SemanticModel\", or the model's name) and `reason`, in \
+       a few plain words. When the refresh fails, the errors say why: fix the definition and apply it \
+       again, or, when the data source has no credentials, ask the user to set them in Fabric. To run \
+       a notebook, use fabricator_run_supporting_notebook.",
     )
     .with_parameters(json!({
       "type": "object",
@@ -269,6 +294,37 @@ fn refresh_tool(app: AppHandle, project_id: String) -> Tool {
     }))
     .with_skip_permission(true)
     .with_handler(Arc::new(RefreshTool { app, project_id }))
+}
+
+fn run_tool(app: AppHandle, project_id: String) -> Tool {
+  Tool::new(RUN_TOOL)
+    .with_description(
+      "Run one of this app's supporting notebooks in Fabric, on the lakehouse its metadata names, once \
+       it's created or changed with fabricator_apply_supporting_items: a notebook transforms data only \
+       when it runs. Fabricator asks the user on a card first, runs it as their Fabric account, and \
+       waits for the run for up to 15 minutes (Spark takes a minute or so to start). Pass `item` (its \
+       folder name, such as \"Clean sales.Notebook\", or its name), `reason`, in a few plain words, and \
+       optionally `parameters`: values for variables of its parameters cell, such as {\"run_date\": \
+       \"2026-12-01\"}. When it succeeds, the result lists the tables its run left in the lakehouse, with \
+       their columns, for a Direct Lake model over them, and what the notebook gave back with \
+       notebookutils.notebook.exit. When it fails, the result says why: fix the notebook, apply it \
+       again and run it again.",
+    )
+    .with_parameters(json!({
+      "type": "object",
+      "properties": {
+        "item": { "type": "string", "description": "The notebook to run: its folder name in supporting-items/, such as \"Clean sales.Notebook\", or its name." },
+        "reason": { "type": "string", "description": "What the run is for, in a few plain words, which the user sees on the card as its purpose, such as \"the monthly sales tables\"." },
+        "parameters": {
+          "type": "object",
+          "description": "Values for variables of the notebook's parameters cell, by name: text, numbers or true/false. Leave out to run it with the values its code has.",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        }
+      },
+      "required": ["item", "reason"]
+    }))
+    .with_skip_permission(true)
+    .with_handler(Arc::new(RunTool { app, project_id }))
 }
 
 struct ApplyTool {
@@ -314,6 +370,32 @@ impl ToolHandler for RefreshTool {
     let reason = params.reason.as_deref().map(shown_reason).filter(|r| !r.is_empty());
     let item = params.item.unwrap_or_default();
     Ok(refresh(&self.app, &self.project_id, invocation.session_id.as_str(), item.trim(), reason).await)
+  }
+}
+
+struct RunTool {
+  app: AppHandle,
+  project_id: String,
+}
+
+#[derive(Deserialize, Default)]
+struct RunParams {
+  #[serde(default, alias = "items", alias = "name", alias = "notebook")]
+  item: Option<String>,
+  #[serde(default, alias = "purpose")]
+  reason: Option<String>,
+  #[serde(default)]
+  parameters: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+#[async_trait]
+impl ToolHandler for RunTool {
+  async fn call(&self, invocation: ToolInvocation) -> Result<ToolResult, SdkError> {
+    let params = invocation.params::<RunParams>().unwrap_or_default();
+    let reason = params.reason.as_deref().map(shown_reason).filter(|r| !r.is_empty());
+    let item = params.item.unwrap_or_default();
+    let values = params.parameters.unwrap_or_default();
+    Ok(run(&self.app, &self.project_id, invocation.session_id.as_str(), item.trim(), &values, reason).await)
   }
 }
 
@@ -443,6 +525,7 @@ fn track(kind: ReviewKind, outcome: &str, props: &[(&str, String)]) {
   let kind = match kind {
     ReviewKind::Apply => "apply",
     ReviewKind::Refresh => "refresh",
+    ReviewKind::Run => "run",
   };
   let identity = crate::commands::auth::get_cached_identity();
   crate::services::telemetry::track_supporting(identity.as_ref(), kind, outcome, props);
@@ -656,13 +739,59 @@ async fn lakehouse_plan(account: &Account, item: Item, ws: &Workspace, recorded:
   Ok(Plan { item, existing: Some(recorded.item_id.clone()), card, loads: loads.into_iter().map(|(i, _)| i).collect() })
 }
 
-/// "semantic model" or "lakehouse", for Copilot.
+/// "semantic model", "lakehouse" or "notebook", for Copilot.
 fn kind_name(item_type: &str) -> &'static str {
-  if item_type == LAKEHOUSE {
-    "lakehouse"
-  } else {
-    "semantic model"
+  match item_type {
+    LAKEHOUSE => "lakehouse",
+    NOTEBOOK => "notebook",
+    _ => "semantic model",
   }
+}
+
+/// The order items apply in: lakehouses, then the notebooks that run on them,
+/// then the models that read them.
+fn apply_order(item: &Item) -> u8 {
+  if item.is_lakehouse() {
+    0
+  } else if item.is_notebook() {
+    1
+  } else {
+    2
+  }
+}
+
+/// A notebook that's in Fabric as `item_id`: its code there is replaced. It's
+/// created again when it's gone from Fabric.
+async fn notebook_plan(account: &Account, item: Item, ws: &Workspace, item_id: &str) -> Result<Plan, ToolResult> {
+  match fabric::get_item(account, &ws.id, item_id).await {
+    Ok(Some(_)) => {
+      let card = review::notebook_item(&item, item_id);
+      Ok(Plan { item, existing: Some(item_id.to_string()), card, loads: Vec::new() })
+    }
+    Ok(None) => {
+      let mut plan = new_plan(item);
+      plan.card.recreate = true;
+      Ok(plan)
+    }
+    Err(f) if f.signs_in() => Err(failure(SIGN_IN_AGAIN)),
+    Err(f) => Err(failure(format!("Fabricator couldn't read the notebook \"{}\" in Fabric: {}", item.name, f.message))),
+  }
+}
+
+/// The plan for an item Fabricator created before, as `recorded`.
+async fn existing_plan(account: &Account, item: Item, ws: &Workspace, recorded: &AppliedItem) -> Result<Plan, ToolResult> {
+  if item.is_lakehouse() {
+    lakehouse_plan(account, item, ws, recorded).await
+  } else if item.is_notebook() {
+    notebook_plan(account, item, ws, &recorded.item_id).await
+  } else {
+    update_plan(account, item, ws, &recorded.item_id, recorded.fabric_hash.as_deref()).await
+  }
+}
+
+/// The app's lakehouse `name`, as Fabricator recorded it in Fabric.
+fn applied_lakehouse<'a>(applied: &'a AppliedState, name: &str) -> Option<&'a AppliedItem> {
+  applied.items.values().find(|a| a.item_type == LAKEHOUSE && a.display_name.eq_ignore_ascii_case(name))
 }
 
 /// What Copilot hears when an item of the item's name and type, which the app
@@ -681,17 +810,14 @@ fn name_taken(item: &Item, ws: &Workspace) -> String {
 }
 
 /// How each item would be applied in `ws`, checked against what Fabric has,
-/// lakehouses first: a Direct Lake model applied with one reads its tables.
-/// `applied` learns of an earlier creation that went through after all.
+/// lakehouses first: a notebook runs on one, and a Direct Lake model applied
+/// with one reads its tables. `applied` learns of an earlier creation that went
+/// through after all.
 async fn plan_all(account: &Account, items: Vec<Item>, applied: &mut AppliedState, ws: &Workspace) -> Result<Vec<Plan>, ToolResult> {
   let mut plans = Vec::new();
   for item in items {
     if let Some(recorded) = applied.items.get(&item.key).cloned() {
-      plans.push(if item.is_lakehouse() {
-        lakehouse_plan(account, item, ws, &recorded).await?
-      } else {
-        update_plan(account, item, ws, &recorded.item_id, recorded.fabric_hash.as_deref()).await?
-      });
+      plans.push(existing_plan(account, item, ws, &recorded).await?);
       continue;
     }
     match fabric::find_item(account, &ws.id, &item.item_type, &item.name).await {
@@ -707,11 +833,7 @@ async fn plan_all(account: &Account, items: Vec<Item>, applied: &mut AppliedStat
           ..Default::default()
         };
         applied.items.insert(item.key.clone(), recorded.clone());
-        plans.push(if item.is_lakehouse() {
-          lakehouse_plan(account, item, ws, &recorded).await?
-        } else {
-          update_plan(account, item, ws, &found.id, None).await?
-        });
+        plans.push(existing_plan(account, item, ws, &recorded).await?);
       }
       Ok(Some(_)) => return Err(failure(name_taken(&item, ws))),
       Ok(None) => plans.push(new_plan(item)),
@@ -728,7 +850,7 @@ async fn plan_all(account: &Account, items: Vec<Item>, applied: &mut AppliedStat
       }
     }
   }
-  plans.sort_by_key(|p| !p.item.is_lakehouse());
+  plans.sort_by_key(|p| apply_order(&p.item));
   Ok(plans)
 }
 
@@ -845,7 +967,7 @@ async fn create_one(
   let item = &plan.item;
   creating(dir, item, applied);
   let parts = with_description(&item.parts, &description(app_name, &item.folder));
-  match fabric::create(account, &ws.id, &item.name, &description(app_name, &item.folder), &parts).await {
+  match fabric::create(account, SEMANTIC_MODEL, &ws.id, &item.name, &description(app_name, &item.folder), &parts).await {
     Ok(item_id) => {
       let fabric_hash = fabric_hash_of(account, ws, &item_id).await;
       applied.creating.remove(&item.key);
@@ -885,13 +1007,15 @@ async fn update_one(
 ) -> Outcome {
   let item = &plan.item;
   let parts = without_platform(&item.parts);
-  let mut result = fabric::update(account, &ws.id, item_id, &parts, false).await;
+  let mut result = fabric::update(account, SEMANTIC_MODEL, &ws.id, item_id, &parts, false).await;
   if matches!(&result, Err(f) if f.purge_required) {
     let apply = t!("services.supportingItems.purgeApply");
     let keep = t!("services.supportingItems.purgeKeep");
     let question = t!("services.supportingItems.purgeQuestion", name = item.name);
     match turn.ask(question, vec![apply.clone(), keep]).await {
-      Some(answer) if answer == apply => result = fabric::update(account, &ws.id, item_id, &parts, true).await,
+      Some(answer) if answer == apply => {
+        result = fabric::update(account, SEMANTIC_MODEL, &ws.id, item_id, &parts, true).await
+      }
       Some(_) => return Outcome::KeptData,
       None => return Outcome::Stopped,
     }
@@ -1125,28 +1249,131 @@ fn save_quietly(dir: &Path, applied: &AppliedState) {
   }
 }
 
+/// A notebook's parts as Fabric gets them: its metadata names the lakehouse it
+/// runs on by that lakehouse's ids in Fabric, so it runs there in Fabric too.
+fn bound_parts(item: &Item, lake: &AppliedItem, ws: &Workspace) -> Vec<Part> {
+  item
+    .parts
+    .iter()
+    .map(|part| {
+      if part.path != notebook::CONTENT {
+        return part.clone();
+      }
+      let text = String::from_utf8_lossy(&part.bytes);
+      match notebook::bind(&text, &lake.display_name, &lake.item_id, &ws.id) {
+        Some(bound) => Part { path: part.path.clone(), bytes: bound.into_bytes() },
+        None => part.clone(),
+      }
+    })
+    .collect()
+}
+
+/// The failure code of a notebook whose lakehouse isn't in Fabric, as it's applied.
+const NO_LAKEHOUSE: &str = "LakehouseNotInFabric";
+
+/// Create or update a notebook in `ws`, on the lakehouse its metadata names,
+/// recording it in `applied` (saved as it goes).
+async fn apply_notebook(
+  account: &Account,
+  dir: &Path,
+  app_name: &str,
+  plan: &Plan,
+  ws: &Workspace,
+  applied: &mut AppliedState,
+) -> Outcome {
+  let item = &plan.item;
+  let lake_name = item.notebook.as_ref().map(|n| n.lakehouse.clone()).unwrap_or_default();
+  let Some(lake) = applied_lakehouse(applied, &lake_name).cloned() else {
+    return Outcome::Failed(Failure {
+      message: t!("services.supportingItems.noLakehouse", name = lake_name),
+      code: Some(NO_LAKEHOUSE.into()),
+      ..Default::default()
+    });
+  };
+  let parts = bound_parts(item, &lake, ws);
+  let item_id = match &plan.existing {
+    Some(item_id) => match fabric::update(account, NOTEBOOK, &ws.id, item_id, &without_platform(&parts), false).await {
+      Ok(()) => item_id.clone(),
+      Err(f) => return Outcome::Failed(f),
+    },
+    None => {
+      creating(dir, item, applied);
+      let about = description(app_name, &item.folder);
+      match fabric::create(account, NOTEBOOK, &ws.id, &item.name, &about, &with_description(&parts, &about)).await {
+        Ok(item_id) => {
+          applied.creating.remove(&item.key);
+          item_id
+        }
+        Err(f) => {
+          not_created(dir, item, applied, &f);
+          return Outcome::Failed(f);
+        }
+      }
+    }
+  };
+  applied.items.insert(
+    item.key.clone(),
+    AppliedItem {
+      item_id: item_id.clone(),
+      item_type: item.item_type.clone(),
+      display_name: item.name.clone(),
+      folder: item.folder.clone(),
+      applied_at: now_rfc3339(),
+      local_hash: item.hash.clone(),
+      ..Default::default()
+    },
+  );
+  save_quietly(dir, applied);
+  Outcome::Done(item_id)
+}
+
+/// The notebooks among `plans` whose lakehouse isn't in Fabric and isn't
+/// applied with them: what Copilot hears about them.
+fn without_lakehouse(plans: &[Plan], applied: &AppliedState) -> Option<String> {
+  let missing: Vec<String> = plans
+    .iter()
+    .filter_map(|p| p.item.notebook.as_ref().map(|n| (&p.item, n.lakehouse.as_str())))
+    .filter(|(_, lake)| {
+      applied_lakehouse(applied, lake).is_none()
+        && !plans.iter().any(|p| p.item.is_lakehouse() && p.item.name.eq_ignore_ascii_case(lake))
+    })
+    .map(|(item, lake)| format!("{} runs on the lakehouse \"{lake}\", which isn't in Fabric yet", item.path()))
+    .collect();
+  (!missing.is_empty()).then(|| {
+    format!(
+      "{}. Apply the lakehouse with the notebook (leave out `items`, or name both), so it's created first.",
+      missing.join("; ")
+    )
+  })
+}
+
 /// On the cards of Direct Lake models over the app's own lakehouses: those
-/// lakehouses by name, and what doesn't match the tables Fabricator loaded.
+/// lakehouses by name, and what doesn't match the tables Fabricator loaded or
+/// the app's notebooks' runs left there.
 fn name_lakehouses(plans: &mut [Plan], applied: &AppliedState) {
   let lakes: Vec<&AppliedItem> = applied.items.values().filter(|a| a.item_type == LAKEHOUSE).collect();
   if lakes.is_empty() {
     return;
   }
   let names: Vec<(String, String)> = lakes.iter().map(|a| (a.item_id.clone(), a.display_name.clone())).collect();
-  let tables: Vec<analysis::LakeTable<'_>> = lakes
-    .iter()
-    .flat_map(|lake| {
-      lake.tables.iter().map(|(name, loaded)| analysis::LakeTable {
-        item_id: &lake.item_id,
-        lakehouse: &lake.display_name,
-        table: name,
-        columns: loaded.columns.iter().map(|c| c.name.as_str()).collect(),
-      })
-    })
-    .collect();
-  for plan in plans.iter_mut().filter(|p| !p.item.is_lakehouse()) {
+  let mut tables: Vec<analysis::LakeTable<'_>> = Vec::new();
+  for lake in &lakes {
+    tables.extend(lake.tables.iter().map(|(name, loaded)| lake_table(lake, name, &loaded.columns)));
+    tables.extend(lake.written.iter().map(|(name, written)| lake_table(lake, name, &written.columns)));
+  }
+  for plan in plans.iter_mut().filter(|p| p.item.item_type == SEMANTIC_MODEL) {
     analysis::name_items(&mut plan.card.summary.sources, &names);
     plan.card.checks.extend(analysis::direct_lake_checks(&plan.item.model, &tables));
+  }
+}
+
+/// A table of the app's lakehouse `lake`, for [`analysis::direct_lake_checks`].
+fn lake_table<'a>(lake: &'a AppliedItem, name: &'a str, columns: &'a [lakehouse::TableColumn]) -> analysis::LakeTable<'a> {
+  analysis::LakeTable {
+    item_id: &lake.item_id,
+    lakehouse: &lake.display_name,
+    table: name,
+    columns: columns.iter().map(|c| c.name.as_str()).collect(),
   }
 }
 
@@ -1184,8 +1411,9 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
   if all.is_empty() {
     return failure(format!(
       "There's nothing in {DIR}/ to apply yet. Define the item first: a semantic model in TMDL in \
-       {DIR}/<Name>.SemanticModel/, or a lakehouse in {DIR}/<Name>.Lakehouse/ (see the supporting-semantic-models \
-       skill), then call {APPLY_TOOL}."
+       {DIR}/<Name>.SemanticModel/, a lakehouse in {DIR}/<Name>.Lakehouse/ or a notebook in {DIR}/<Name>.Notebook/ \
+       (see the supporting-semantic-models, supporting-lakehouses and supporting-notebooks skills), then call \
+       {APPLY_TOOL}."
     ));
   }
   let chosen = match choose(&all, wanted) {
@@ -1243,7 +1471,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
     },
     None => {
       let mut plans: Vec<Plan> = todo.into_iter().map(new_plan).collect();
-      plans.sort_by_key(|p| !p.item.is_lakehouse());
+      plans.sort_by_key(|p| apply_order(&p.item));
       plans
     }
   };
@@ -1265,6 +1493,9 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
       "Nothing to load: the tables of {names} hold the data of their files already. Change a file, or add a table \
        to tables.json, to load more."
     ));
+  }
+  if let Some(why) = without_lakehouse(&plans, &applied) {
+    return failure(why);
   }
   // Lakehouses' files go up as the Azure CLI's sign-in: check it can before asking.
   let mut uploads_as = None;
@@ -1294,6 +1525,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
   };
   let creates = plans.iter().filter(|p| p.existing.is_none()).count();
   let lakehouses = plans.iter().filter(|p| p.item.is_lakehouse()).count();
+  let notebooks = plans.iter().filter(|p| p.item.is_notebook()).count();
   track(
     ReviewKind::Apply,
     "shown",
@@ -1301,6 +1533,7 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
       ("creates", creates.to_string()),
       ("updates", (plans.len() - creates).to_string()),
       ("lakehouses", lakehouses.to_string()),
+      ("notebooks", notebooks.to_string()),
     ],
   );
   let decision = turn.decide(&mut card).await;
@@ -1367,6 +1600,8 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
     turn.show(&card);
     let outcome = if plan.item.is_lakehouse() {
       apply_lakehouse(&turn, &fabric_account, &dir, &project.name, plan, &ws, &mut applied, &mut card, i).await
+    } else if plan.item.is_notebook() {
+      apply_notebook(&fabric_account, &dir, &project.name, plan, &ws, &mut applied).await
     } else {
       let outcome = match &plan.existing {
         Some(item_id) => update_one(&turn, &fabric_account, &dir, plan, item_id, &ws, &mut applied).await,
@@ -1381,11 +1616,15 @@ async fn apply(app: &AppHandle, project_id: &str, session_id: &str, wanted: &[St
     };
     let entry = &mut card.items[i];
     let change = if plan.existing.is_some() { "update" } else { "create" };
-    let kind = if plan.item.is_lakehouse() { "lakehouse" } else { "model" };
+    let kind = match apply_order(&plan.item) {
+      0 => "lakehouse",
+      1 => "notebook",
+      _ => "model",
+    };
     let link = |entry: &mut ReviewItem, item_id: &str| {
       entry.item_id = Some(item_id.to_string());
       entry.url = Some(item_url_of(&plan.item.item_type, &ws.id, item_id));
-      if !plan.item.is_lakehouse() {
+      if plan.item.item_type == SEMANTIC_MODEL {
         entry.settings_url = Some(settings_url(&ws.id, item_id));
       }
     };
@@ -1469,11 +1708,34 @@ fn apply_report(report: &[(&Plan, Outcome)], ws: &Workspace) -> String {
   let mut next = Vec::new();
   let mut created = Vec::new();
   let mut needs_data = Vec::new();
+  let mut to_run = Vec::new();
   for (plan, outcome) in report {
     let item = &plan.item;
     let verb = if plan.existing.is_some() { "update" } else { "create" };
     let kind = kind_name(&item.item_type);
     match outcome {
+      Outcome::Done(item_id) if item.is_notebook() => {
+        let lake = item.notebook.as_ref().map(|n| n.lakehouse.as_str()).unwrap_or_default();
+        if plan.existing.is_some() {
+          lines.push(format!(
+            "Updated the notebook \"{}\" (item id {item_id}) in the workspace \"{}\" to match {}. It runs on the \
+             lakehouse \"{lake}\".",
+            item.name,
+            ws.name,
+            item.path()
+          ));
+        } else {
+          lines.push(format!(
+            "Created the notebook \"{}\" in the workspace \"{}\" (workspace id {}, item id {item_id}) from {}. It \
+             runs on the lakehouse \"{lake}\".",
+            item.name,
+            ws.name,
+            ws.id,
+            item.path()
+          ));
+        }
+        to_run.push(format!("\"{}\"", item.folder));
+      }
       Outcome::Done(item_id) => {
         let direct_lake = if plan.card.frames {
           " It's Direct Lake, and Fabricator refreshed it, so it reads the lakehouse's tables now."
@@ -1573,7 +1835,13 @@ fn apply_report(report: &[(&Plan, Outcome)], ws: &Workspace) -> String {
       }
       Outcome::Failed(f) => {
         lines.push(format!("Couldn't {verb} the {kind} \"{}\": {}", item.name, failure_text(f)));
-        if f.name_in_use {
+        if f.code.as_deref() == Some(NO_LAKEHOUSE) {
+          let lake = item.notebook.as_ref().map(|n| n.lakehouse.as_str()).unwrap_or_default();
+          next.push(format!(
+            "The lakehouse \"{lake}\" it runs on didn't make it into Fabric, so the notebook wasn't {verb}d. Fix \
+             {DIR}/{lake}.Lakehouse so it applies, then call {APPLY_TOOL} again: it applies the lakehouse first."
+          ));
+        } else if f.name_in_use {
           next.push(name_taken(item, ws));
         } else if f.upload_not_allowed {
           next.push(cant_upload(f, None));
@@ -1620,6 +1888,13 @@ fn apply_report(report: &[(&Plan, Outcome)], ws: &Workspace) -> String {
       "{names} load their data when they're refreshed: a new Import model has none, and a changed one keeps its old \
        data until then. Call {REFRESH_TOOL} for each next. If the data source has no credentials in Fabric yet, the \
        refresh says so."
+    ));
+  }
+  if !to_run.is_empty() {
+    next.push(format!(
+      "Applying a notebook doesn't run it: call {RUN_TOOL} for {} to write its tables, which asks the user first. \
+       Its result lists the tables the run left in the lakehouse, with their columns, for a Direct Lake model.",
+      to_run.join(", ")
     ));
   }
   let mut text = lines.join("\n");
@@ -1679,6 +1954,13 @@ async fn refresh(app: &AppHandle, project_id: &str, session_id: &str, wanted: &s
     return failure(format!(
       "\"{}\" is a lakehouse: it doesn't refresh. To load changed or new files into its tables, apply it again with \
        {APPLY_TOOL}. To make a Direct Lake model over it read its tables again, refresh that model.",
+      item.display_name
+    ));
+  }
+  if item.item_type == NOTEBOOK {
+    return failure(format!(
+      "\"{}\" is a notebook: it doesn't refresh. Run it with {RUN_TOOL} to write its tables again, then refresh the \
+       Direct Lake models over them.",
       item.display_name
     ));
   }
@@ -1945,6 +2227,614 @@ fn finish_refresh(
   }
 }
 
+/* ----------------------------------- run ---------------------------------- */
+
+/// The notebooks' runs still going in Fabric when the run tool stopped waiting
+/// for them, by project and item key: the next call follows one rather than
+/// starting another.
+static RUNS: Lazy<Mutex<HashMap<(String, String), String>>> = Lazy::new(Mutex::default);
+
+/// What Copilot hears when the user turns a run down.
+const DECLINED_RUN: &str = "The user didn't approve the run, so the notebook didn't run and its tables didn't change. \
+  Don't run it another way. Ask the user what they'd like to do, or carry on without it.";
+
+/// The values a run sets in a notebook's parameters cell, from `values`, by the
+/// names that cell has (`declared`); else what's wrong, for Copilot.
+fn parameters_of(
+  values: &serde_json::Map<String, serde_json::Value>,
+  declared: &[String],
+) -> Result<Vec<fabric::Parameter>, String> {
+  let mut out = Vec::new();
+  for (name, value) in values {
+    let Some(known) = declared.iter().find(|d| d.eq_ignore_ascii_case(name.trim())) else {
+      return Err(if declared.is_empty() {
+        format!(
+          "The notebook has no parameters cell, so a run can't set `{name}`. Add one (`# PARAMETERS CELL \
+           ********************`) with the variables a run sets, apply the notebook, then run it."
+        )
+      } else {
+        let names = declared.iter().map(|d| format!("`{d}`")).collect::<Vec<_>>().join(", ");
+        format!("The notebook's parameters cell sets {names}: `{name}` isn't one of them.")
+      });
+    };
+    let kind = match value {
+      serde_json::Value::String(_) => "Text",
+      serde_json::Value::Bool(_) => "Boolean",
+      serde_json::Value::Number(n) if n.is_i64() || n.is_u64() => "Integer",
+      serde_json::Value::Number(_) => "Number",
+      _ => return Err(format!("The parameter `{name}` needs text, a number or true/false.")),
+    };
+    out.push(fabric::Parameter { name: known.clone(), kind, value: value.clone() });
+  }
+  Ok(out)
+}
+
+/// A run's parameters as the card shows them: `name = value`.
+fn shown_parameters(parameters: &[fabric::Parameter]) -> Vec<String> {
+  parameters
+    .iter()
+    .map(|p| format!("{} = {}", p.name, p.value.as_str().map(str::to_string).unwrap_or_else(|| p.value.to_string())))
+    .collect()
+}
+
+/// A notebook's run that a tool call follows: whose, which notebook, on which
+/// lakehouse, where.
+struct Ran<'a> {
+  project_id: &'a str,
+  key: &'a str,
+  item: &'a Item,
+  recorded: &'a AppliedItem,
+  lake: &'a AppliedItem,
+  ws: &'a Workspace,
+  dir: &'a Path,
+}
+
+/// Run a supporting notebook in Fabric, after the user approves.
+async fn run(
+  app: &AppHandle,
+  project_id: &str,
+  session_id: &str,
+  wanted: &str,
+  values: &serde_json::Map<String, serde_json::Value>,
+  reason: Option<String>,
+) -> ToolResult {
+  let state = app.state::<AppState>();
+  let turn = match turn_of(app, &state, project_id, session_id) {
+    Ok(turn) => turn,
+    Err(result) => return result,
+  };
+  let lock = busy_lock(project_id);
+  let _one_at_a_time = tokio::select! {
+    guard = lock.lock() => guard,
+    _ = turn.cancel.wait_cancelled() => return stopped(),
+  };
+  let Some(project) = store::find_project(project_id) else {
+    return failure("This app isn't in Fabricator anymore.");
+  };
+  if !on_for(&project) {
+    return failure(OFF);
+  }
+  let dir = Path::new(&project.path).to_path_buf();
+  if wanted.is_empty() {
+    return failure(
+      "Pass `item`: the folder name in supporting-items/ of the notebook to run, such as \"Clean sales.Notebook\".",
+    );
+  }
+  let applied = match load_state(&dir) {
+    Ok(applied) => applied,
+    Err(why) => return failure(why),
+  };
+  let mut known = folders(&dir);
+  for folder in applied.items.values().map(|i| &i.folder) {
+    if !known.contains(folder) {
+      known.push(folder.clone());
+    }
+  }
+  let folder = match choose(&known, &[wanted.to_string()]) {
+    Ok(mut chosen) if !chosen.is_empty() => chosen.remove(0),
+    Ok(_) => return failure("Pass `item`: the notebook to run."),
+    Err(why) => return failure(why),
+  };
+  let Some((key, recorded)) = applied.items.iter().find(|(_, i)| i.folder.eq_ignore_ascii_case(&folder)) else {
+    return failure(format!("{DIR}/{folder} isn't in Fabric yet, so it can't run. Create it with {APPLY_TOOL} first."));
+  };
+  let (key, recorded) = (key.clone(), recorded.clone());
+  match recorded.item_type.as_str() {
+    NOTEBOOK => {}
+    LAKEHOUSE => {
+      return failure(format!(
+        "\"{}\" is a lakehouse: it doesn't run. A notebook that runs on it transforms its tables, and applying it with \
+         {APPLY_TOOL} loads its files.",
+        recorded.display_name
+      ))
+    }
+    _ => {
+      return failure(format!(
+        "\"{}\" is a semantic model: it doesn't run. Refresh it with {REFRESH_TOOL} to load its data.",
+        recorded.display_name
+      ))
+    }
+  }
+  let Some(ws) = applied.workspace.clone() else {
+    return failure(format!("{DIR}/applied.json doesn't say which workspace the items are in. Apply them again with {APPLY_TOOL}."));
+  };
+  let item = match read_item(&dir, &folder) {
+    Ok(item) => item,
+    Err(problems) => {
+      return failure(format!("{}\n\nFix these, apply it with {APPLY_TOOL}, then run it.", problems_text(&folder, &problems)))
+    }
+  };
+  if item.hash != recorded.local_hash {
+    return failure(format!(
+      "{DIR}/{folder} has changes that aren't in Fabric yet, so the run would use its old code. Apply it with \
+       {APPLY_TOOL} first, then run it."
+    ));
+  }
+  let summary = item.notebook.clone().unwrap_or_default();
+  let Some(lake) = applied_lakehouse(&applied, &summary.lakehouse).cloned() else {
+    return failure(format!(
+      "The notebook runs on the lakehouse \"{0}\", which isn't in Fabric yet. Apply {DIR}/{0}.Lakehouse with \
+       {APPLY_TOOL} first.",
+      summary.lakehouse
+    ));
+  };
+  let parameters = match parameters_of(values, &summary.parameters) {
+    Ok(parameters) => parameters,
+    Err(why) => return failure(why),
+  };
+  let ran = Ran { project_id, key: &key, item: &item, recorded: &recorded, lake: &lake, ws: &ws, dir: &dir };
+
+  // One that an earlier call left running is followed, not started again.
+  let earlier = RUNS.lock().unwrap().get(&(project_id.to_string(), key.clone())).cloned();
+  if let Some(job_id) = earlier {
+    let fabric_account = match ensure_fabric(&turn, &dir).await {
+      Ok((fabric_account, _)) => fabric_account,
+      Err(result) => return result,
+    };
+    turn.emit(ChatEvent::Notice { text: t!("services.supportingItems.followingRun", name = recorded.display_name) });
+    let followed = follow_run(&turn, &fabric_account, &ws, &recorded.item_id, &job_id).await;
+    return finish_run(&turn, &fabric_account, &ran, &job_id, None, followed).await;
+  }
+
+  let values_shown = shown_parameters(&parameters);
+  let shown = vec![format!("run:{key}"), values_shown.join(";")];
+  if declined_before(project_id, &turn.route.turn_id, &shown) {
+    return ToolResult::Text(DECLINED_RUN.into());
+  }
+  let (fabric_account, account) = match ensure_fabric(&turn, &dir).await {
+    Ok(signed) => signed,
+    Err(result) => return result,
+  };
+  let mut card = Review {
+    id: uuid::Uuid::new_v4().to_string(),
+    project_id: project_id.to_string(),
+    kind: ReviewKind::Run,
+    state: ReviewState::Pending,
+    reason,
+    workspace: Some(ws.clone()),
+    account,
+    items: vec![ReviewItem {
+      key: key.clone(),
+      name: recorded.display_name.clone(),
+      item_type: NOTEBOOK.into(),
+      folder: format!("{DIR}/{folder}"),
+      change: ItemChange::Run,
+      notebook: Some(summary.clone()),
+      parameters: values_shown,
+      item_id: Some(recorded.item_id.clone()),
+      url: Some(item_url_of(NOTEBOOK, &ws.id, &recorded.item_id)),
+      ..Default::default()
+    }],
+    ..Default::default()
+  };
+  track(
+    ReviewKind::Run,
+    "shown",
+    &[("sources", summary.sources.len().to_string()), ("parameters", parameters.len().to_string())],
+  );
+  let Some(decision) = turn.decide(&mut card).await else {
+    card.state = ReviewState::Interrupted;
+    turn.show(&card);
+    return unanswered(&turn.cancel);
+  };
+  if !decision.approved {
+    card.state = ReviewState::Declined;
+    turn.show(&card);
+    track(ReviewKind::Run, "declined", &[]);
+    remember_declined(project_id, &turn.route.turn_id, shown);
+    return ToolResult::Text(DECLINED_RUN.into());
+  }
+  track(ReviewKind::Run, if card.allowed_in_session { "allowed" } else { "approved" }, &[]);
+  card.state = ReviewState::Working;
+  card.items[0].state = ItemState::Working;
+  card.items[0].started_at = Some(now_ms());
+  turn.show(&card);
+
+  let started =
+    fabric::run_notebook(&fabric_account, &ws.id, &recorded.item_id, &lake.item_id, &parameters, !summary.installs.is_empty())
+      .await;
+  let job_id = match started {
+    Ok(job_id) => job_id,
+    Err(f) => {
+      card.state = ReviewState::Failed;
+      card.items[0].state = ItemState::Failed;
+      card.items[0].error = Some(failure_text(&f));
+      turn.show(&card);
+      track(ReviewKind::Run, "failed", &[("code", error_code(f.code.as_deref()))]);
+      return failure(if f.signs_in() {
+        SIGN_IN_AGAIN.to_string()
+      } else if f.forbidden {
+        format!(
+          "Fabric didn't let the user run \"{}\" ({}). They need the Contributor role or higher in the workspace \
+           \"{}\". Tell the user.",
+          recorded.display_name, f.message, ws.name
+        )
+      } else {
+        format!("Fabric couldn't start a run of \"{}\": {}", recorded.display_name, failure_text(&f))
+      });
+    }
+  };
+  RUNS.lock().unwrap().insert((project_id.to_string(), key.clone()), job_id.clone());
+  let followed = follow_run(&turn, &fabric_account, &ws, &recorded.item_id, &job_id).await;
+  finish_run(&turn, &fabric_account, &ran, &job_id, Some(card), followed).await
+}
+
+/// How following a notebook's run ended.
+enum FollowedRun {
+  Ended(fabric::JobStatus),
+  /// Still going when the tool stopped waiting.
+  StillRunning(Duration),
+  Stopped,
+  Failed(Failure),
+}
+
+/// Wait for a notebook's run to end, for up to [`RUN_WAIT`].
+async fn follow_run(turn: &Turn<'_>, account: &Account, ws: &Workspace, item_id: &str, job_id: &str) -> FollowedRun {
+  let begun = Instant::now();
+  let mut failures = 0;
+  loop {
+    match fabric::job_status(account, &ws.id, item_id, job_id).await {
+      Ok(status) if status.finished() => return FollowedRun::Ended(status),
+      Ok(_) => failures = 0,
+      Err(f) if f.signs_in() || f.not_found => return FollowedRun::Failed(f),
+      Err(f) => {
+        failures += 1;
+        if failures >= 4 {
+          return FollowedRun::Failed(f);
+        }
+      }
+    }
+    if begun.elapsed() >= RUN_WAIT {
+      return FollowedRun::StillRunning(begun.elapsed());
+    }
+    tokio::select! {
+      _ = tokio::time::sleep(RUN_POLL) => {}
+      _ = turn.cancel.wait_cancelled() => return FollowedRun::Stopped,
+    }
+  }
+}
+
+/// Show how a notebook's run ended on its card, record the tables it left in
+/// its lakehouse, and tell Copilot.
+async fn finish_run(
+  turn: &Turn<'_>,
+  account: &Account,
+  ran: &Ran<'_>,
+  job_id: &str,
+  card: Option<Review>,
+  followed: FollowedRun,
+) -> ToolResult {
+  if !matches!(followed, FollowedRun::StillRunning(_) | FollowedRun::Stopped) {
+    RUNS.lock().unwrap().remove(&(ran.project_id.to_string(), ran.key.to_string()));
+  }
+  let name = &ran.recorded.display_name;
+  let show = |state: ReviewState, item_state: ItemState, apply: &dyn Fn(&mut ReviewItem)| {
+    if let Some(mut card) = card.clone() {
+      card.state = state;
+      card.items[0].state = item_state;
+      if item_state != ItemState::Working {
+        card.items[0].finished_at = Some(now_ms());
+      }
+      apply(&mut card.items[0]);
+      turn.show(&card);
+    }
+  };
+  match followed {
+    FollowedRun::Ended(status) if status.status == "succeeded" => {
+      let reported = status.exit_value.as_deref().map(notebook::reported_tables).unwrap_or_default();
+      show(ReviewState::Done, ItemState::Done, &|entry| {
+        entry.written = reported.clone();
+        entry.run_url = status.snapshot_url.clone();
+      });
+      track(ReviewKind::Run, "succeeded", &[]);
+      let tables = lake_tables_after_run(account, ran).await;
+      ToolResult::Text(run_report(ran, &status, tables))
+    }
+    FollowedRun::Ended(status) if status.status == "deduped" => {
+      show(ReviewState::Failed, ItemState::Failed, &|entry| {
+        entry.error = Some(t!("services.supportingItems.runDeduped"));
+      });
+      track(ReviewKind::Run, "failed", &[("code", "deduped".into())]);
+      ToolResult::Text(format!(
+        "Fabric didn't start this run of \"{name}\": another run of it was already going. Wait a few minutes, then \
+         call {RUN_TOOL} again if its tables still need writing."
+      ))
+    }
+    FollowedRun::Ended(status) => {
+      let cancelled = status.status == "cancelled";
+      let said = status.error.as_ref().map(|e| e.message.trim().to_string()).filter(|m| !m.is_empty());
+      // Fabric says only that a statement failed: the Spark driver's log says
+      // which, and why.
+      let found = if cancelled {
+        None
+      } else {
+        show(ReviewState::Working, ItemState::Working, &|entry| entry.phase = Some("diagnosing".into()));
+        read_run_error(turn, account, ran, job_id).await
+      };
+      show(ReviewState::Failed, ItemState::Failed, &|entry| {
+        entry.errors = match &found {
+          Some(found) => vec![found.error.clone()],
+          None => said.iter().cloned().collect(),
+        };
+        entry.failed_at = found.as_ref().and_then(failed_at);
+        entry.run_url = status.snapshot_url.clone();
+        if cancelled {
+          entry.error = Some(t!("services.supportingItems.runCancelled"));
+        }
+      });
+      let code = if cancelled { "cancelled".to_string() } else { error_code(status.error.as_ref().and_then(|e| e.code.as_deref())) };
+      track(ReviewKind::Run, "failed", &[("code", code)]);
+      if cancelled {
+        let why = said.unwrap_or_else(|| "Fabric didn't say why.".into());
+        ToolResult::Text(format!("The run of \"{name}\" was cancelled in Fabric. {why}"))
+      } else {
+        ToolResult::Text(run_failure_report(ran, &status, said, found.as_ref()))
+      }
+    }
+    FollowedRun::StillRunning(waited) => {
+      show(ReviewState::Working, ItemState::Working, &|_| {});
+      ToolResult::Text(format!(
+        "The run of \"{name}\" is still going in Fabric after {} minutes. Call {RUN_TOOL} again later to see how it \
+         went: it follows this run rather than starting another.",
+        waited.as_secs() / 60
+      ))
+    }
+    FollowedRun::Stopped => stopped(),
+    FollowedRun::Failed(f) => {
+      show(ReviewState::Failed, ItemState::Failed, &|entry| entry.error = Some(failure_text(&f)));
+      failure(if f.signs_in() {
+        SIGN_IN_AGAIN.to_string()
+      } else {
+        format!("Fabricator couldn't tell how the run of \"{name}\" went: {}", failure_text(&f))
+      })
+    }
+  }
+}
+
+/// Why a notebook's run failed, from its Spark driver's log, waited for for up
+/// to [`LOG_WAIT`]. `None` when the log doesn't say, isn't there in time, or
+/// the turn stops.
+async fn read_run_error(turn: &Turn<'_>, account: &Account, ran: &Ran<'_>, job_id: &str) -> Option<fabric::RunError> {
+  let begun = Instant::now();
+  let mut failures = 0;
+  loop {
+    match fabric::run_error(account, &ran.ws.id, &ran.recorded.item_id, job_id).await {
+      Ok(fabric::RunLog::Found(found)) => return Some(found),
+      Ok(fabric::RunLog::Missing) => return None,
+      Ok(fabric::RunLog::Pending) => failures = 0,
+      Err(f) => {
+        log::info!("couldn't read why a notebook's run failed: {}", f.message);
+        failures += 1;
+        if f.signs_in() || failures >= 3 {
+          return None;
+        }
+      }
+    }
+    if begun.elapsed() >= LOG_WAIT {
+      return None;
+    }
+    tokio::select! {
+      _ = tokio::time::sleep(LOG_POLL) => {}
+      _ = turn.cancel.wait_cancelled() => return None,
+    }
+  }
+}
+
+/// Where a failed run stopped, for its card, when Python showed the line.
+fn failed_at(found: &fabric::RunError) -> Option<review::FailedAt> {
+  Some(review::FailedAt { line: found.line?, code: found.code.clone()? })
+}
+
+/// What Copilot hears when a notebook's run fails: what Python said and where,
+/// when the run's log says; else what Fabric said.
+fn run_failure_report(ran: &Ran<'_>, status: &fabric::JobStatus, said: Option<String>, found: Option<&fabric::RunError>) -> String {
+  let name = &ran.recorded.display_name;
+  let path = ran.item.path();
+  let Some(found) = found else {
+    let why = said.unwrap_or_else(|| "Fabric didn't say why.".into());
+    let outputs = if status.snapshot_url.is_some() {
+      ": the user can open the run in Fabric from the card to see each cell's output, so ask them what the failed \
+       cell says if the code doesn't make the cause clear"
+    } else {
+      ""
+    };
+    return format!(
+      "The run of \"{name}\" failed: {why} Its log doesn't say which cell failed{outputs}. Once you know the cause, \
+       fix {path}, apply it with {APPLY_TOOL}, then run it again."
+    );
+  };
+  let mut text = format!("The run of \"{name}\" failed. Python said:\n```\n{}\n```\n", found.error.trim());
+  if let (Some(line), Some(code)) = (found.line, found.code.as_deref()) {
+    text.push_str(&format!("It stopped at line {line} of the cell with `{}`. ", clip(code, 300)));
+  }
+  text.push_str(&format!("Fix {path}, apply it with {APPLY_TOOL}, then run it again."));
+  text
+}
+
+/// A table a run left in a lakehouse, for Copilot: its columns, when they
+/// could be read.
+struct LakeTable {
+  name: String,
+  columns: Option<Vec<lakehouse::TableColumn>>,
+}
+
+/// The tables in the run's lakehouse that its files don't load, with their
+/// columns where they can be read (as the Azure CLI's sign-in), recorded on the
+/// lakehouse in `applied.json` so a Direct Lake model over them is checked
+/// against them. `Err` when Fabric couldn't list them.
+async fn lake_tables_after_run(account: &Account, ran: &Ran<'_>) -> Result<Vec<LakeTable>, String> {
+  let lake = ran.lake;
+  let names = fabric::list_tables(account, &ran.ws.id, &lake.item_id).await.map_err(|f| failure_text(&f))?;
+  let loaded: HashSet<String> = lake.tables.keys().map(|n| n.to_lowercase()).collect();
+  let written: Vec<String> = names
+    .iter()
+    .filter(|n| !loaded.contains(&n.to_lowercase()) && lakehouse::valid_table_name(n))
+    .take(30)
+    .cloned()
+    .collect();
+  let mut columns: HashMap<String, Vec<lakehouse::TableColumn>> = HashMap::new();
+  if !written.is_empty() {
+    match fabric::table_schemas(account, &ran.ws.id, &lake.item_id, lake.one_lake.as_deref(), &written).await {
+      Ok(read) => {
+        for (name, result) in read {
+          if let Ok(found) = result {
+            columns.insert(name.to_lowercase(), found);
+          }
+        }
+      }
+      Err(f) => log::info!("couldn't read the columns of the tables a notebook's run left: {}", f.message),
+    }
+  }
+  if let Ok(mut applied) = load_state(ran.dir) {
+    if let Some(entry) = applied.items.values_mut().find(|a| a.item_id == lake.item_id) {
+      let writes: Vec<String> =
+        ran.item.notebook.as_ref().map(|n| n.writes.iter().map(|w| w.to_lowercase()).collect()).unwrap_or_default();
+      let present: HashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
+      // Tables the lakehouse no longer has are forgotten.
+      entry.written.retain(|name, _| present.contains(&name.to_lowercase()));
+      for name in &written {
+        let read = columns.get(&name.to_lowercase()).cloned();
+        let record = match entry.written.remove(name) {
+          // Another notebook's, which this one doesn't say it writes.
+          Some(previous) if previous.notebook != ran.item.folder && !writes.contains(&name.to_lowercase()) => {
+            notebook::WrittenTable { columns: read.unwrap_or(previous.columns), ..previous }
+          }
+          previous => notebook::WrittenTable {
+            notebook: ran.item.folder.clone(),
+            written_at: now_rfc3339(),
+            columns: read.or_else(|| previous.map(|p| p.columns)).unwrap_or_default(),
+          },
+        };
+        entry.written.insert(name.clone(), record);
+      }
+      save_quietly(ran.dir, &applied);
+    }
+  }
+  Ok(
+    written
+      .into_iter()
+      .map(|name| {
+        let found = columns.get(&name.to_lowercase()).cloned();
+        LakeTable { name, columns: found }
+      })
+      .collect(),
+  )
+}
+
+/// How long a run took, as " in 2 min 31 s", from Fabric's times; empty when
+/// they can't be read.
+fn took(status: &fabric::JobStatus) -> String {
+  let parse = |t: &Option<String>| {
+    let text = t.as_deref()?.trim().trim_end_matches('Z');
+    chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").ok()
+  };
+  match (parse(&status.start_time), parse(&status.end_time)) {
+    (Some(start), Some(end)) if end >= start => {
+      let seconds = (end - start).num_seconds();
+      if seconds >= 60 {
+        format!(" in {} min {} s", seconds / 60, seconds % 60)
+      } else {
+        format!(" in {seconds} s")
+      }
+    }
+    _ => String::new(),
+  }
+}
+
+/// `text`, at most `max` characters of it.
+fn clip(text: &str, max: usize) -> String {
+  if text.chars().count() <= max {
+    text.to_string()
+  } else {
+    format!("{}…", text.chars().take(max).collect::<String>())
+  }
+}
+
+/// The app's Direct Lake models over the run's lakehouse, by name.
+fn models_over(ran: &Ran<'_>) -> Vec<String> {
+  let names = vec![(ran.lake.item_id.clone(), ran.lake.display_name.clone())];
+  folders(ran.dir)
+    .iter()
+    .filter(|f| split_folder(f).is_some_and(|(_, kind)| kind == SEMANTIC_MODEL))
+    .filter_map(|f| read_item(ran.dir, f).ok())
+    .filter(|item| {
+      let mut summary = analysis::summary(&item.model);
+      analysis::name_items(&mut summary.sources, &names);
+      review::frames(&summary) && summary.sources.iter().any(|s| s.item.as_deref() == Some(ran.lake.display_name.as_str()))
+    })
+    .map(|item| item.name)
+    .collect()
+}
+
+/// What Copilot hears when a notebook's run succeeds: what it gave back, the
+/// tables it left in the lakehouse with their columns, and what's next.
+fn run_report(ran: &Ran<'_>, status: &fabric::JobStatus, tables: Result<Vec<LakeTable>, String>) -> String {
+  let lake = &ran.lake.display_name;
+  let mut lines = vec![format!("Ran the notebook \"{}\" on the lakehouse \"{lake}\"{}.", ran.recorded.display_name, took(status))];
+  if let Some(exit) = status.exit_value.as_deref().map(str::trim).filter(|e| !e.is_empty()) {
+    lines.push(format!("It gave back: {}", clip(exit, 2_000)));
+  }
+  match &tables {
+    Ok(tables) if tables.is_empty() => {
+      lines.push(format!("The lakehouse \"{lake}\" has no tables besides the ones its files load."));
+    }
+    Ok(tables) => {
+      lines.push(format!("The tables in the lakehouse \"{lake}\" that its files don't load, as the run left them:"));
+      for table in tables {
+        match &table.columns {
+          Some(columns) if !columns.is_empty() => {
+            let columns = columns
+              .iter()
+              .map(|c| format!("{} ({}, dataType {})", c.name, c.data_type, lakehouse::tmdl_type(&c.data_type)))
+              .collect::<Vec<_>>()
+              .join("; ");
+            lines.push(format!("- `{}`: {columns}.", table.name));
+          }
+          _ => lines.push(format!(
+            "- `{}`: its columns couldn't be read (Fabricator reads them with the Azure CLI's sign-in), so take them \
+             from the notebook's code.",
+            table.name
+          )),
+        }
+      }
+    }
+    Err(why) => lines.push(format!("Fabricator couldn't list the lakehouse's tables: {why}")),
+  }
+  let mut text = lines.join("\n");
+  text.push_str("\n\n");
+  let models = models_over(ran);
+  if models.is_empty() {
+    text.push_str(&direct_lake_next(lake, &super::one_lake_url(&ran.ws.id, &ran.lake.item_id)));
+  } else {
+    let names = models.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ");
+    text.push_str(&format!(
+      "The Direct Lake models {names} read this lakehouse. Add any new table or column to them and apply them with \
+       {APPLY_TOOL}, then refresh them with {REFRESH_TOOL}, so they show what the run wrote."
+    ));
+  }
+  text
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -2034,6 +2924,7 @@ mod tests {
       hash: "h".into(),
       model: Default::default(),
       lakehouse: None,
+      notebook: None,
       advisory: vec![],
     };
     let mut card = review::create_item(&item);
@@ -2061,6 +2952,7 @@ mod tests {
       hash: "h".into(),
       model: Default::default(),
       lakehouse: Some(Default::default()),
+      notebook: None,
       advisory: vec![],
     };
     let card = review::create_item(&item);
@@ -2098,5 +2990,142 @@ mod tests {
     );
     // A lakehouse isn't connected to the app: its model is.
     assert!(!text.contains("rayfin connector add"), "{text}");
+  }
+
+  fn notebook_item(writes: &[&str]) -> Item {
+    Item {
+      folder: "Clean sales.Notebook".into(),
+      name: "Clean sales".into(),
+      item_type: NOTEBOOK.into(),
+      key: "nb".into(),
+      parts: vec![],
+      hash: "h".into(),
+      model: Default::default(),
+      lakehouse: None,
+      notebook: Some(notebook::Summary {
+        lakehouse: "Sales".into(),
+        cells: 2,
+        parameters: vec!["run_date".into(), "min_amount".into()],
+        writes: writes.iter().map(|w| w.to_string()).collect(),
+        ..Default::default()
+      }),
+      advisory: vec![],
+    }
+  }
+
+  #[test]
+  fn a_runs_parameters_are_the_notebooks_own_by_their_names_and_types() {
+    let values: serde_json::Map<String, serde_json::Value> =
+      serde_json::from_str(r#"{"RUN_DATE": "2026-12-01", "min_amount": 2.5}"#).unwrap();
+    let declared = vec!["run_date".to_string(), "min_amount".to_string()];
+    let parameters = parameters_of(&values, &declared).unwrap();
+    assert_eq!(
+      parameters.iter().map(|p| (p.name.as_str(), p.kind)).collect::<Vec<_>>(),
+      [("run_date", "Text"), ("min_amount", "Number")],
+      "named as the cell names them"
+    );
+    assert_eq!(shown_parameters(&parameters), ["run_date = 2026-12-01", "min_amount = 2.5"]);
+    let count: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"min_amount": 3}"#).unwrap();
+    assert_eq!(parameters_of(&count, &declared).unwrap()[0].kind, "Integer");
+
+    let unknown: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"region": "west"}"#).unwrap();
+    let why = parameters_of(&unknown, &declared).unwrap_err();
+    assert!(why.contains("`run_date`, `min_amount`") && why.contains("`region`"), "{why}");
+    assert!(parameters_of(&unknown, &[]).unwrap_err().contains("no parameters cell"));
+    let list: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"run_date": [1]}"#).unwrap();
+    assert!(parameters_of(&list, &declared).is_err());
+  }
+
+  #[test]
+  fn a_notebook_waits_for_its_lakehouse_to_be_in_fabric_or_applied_with_it() {
+    let plans = vec![Plan { card: review::create_item(&notebook_item(&[])), item: notebook_item(&[]), existing: None, loads: vec![] }];
+    let mut applied = AppliedState::default();
+    let why = without_lakehouse(&plans, &applied).unwrap();
+    assert!(why.contains("supporting-items/Clean sales.Notebook runs on the lakehouse \"Sales\""), "{why}");
+
+    let lake = Item {
+      folder: "Sales.Lakehouse".into(),
+      name: "Sales".into(),
+      item_type: LAKEHOUSE.into(),
+      key: "lk".into(),
+      parts: vec![],
+      hash: "h".into(),
+      model: Default::default(),
+      lakehouse: Some(Default::default()),
+      notebook: None,
+      advisory: vec![],
+    };
+    let mut with_lake = vec![Plan { card: review::create_item(&lake), item: lake, existing: None, loads: vec![] }];
+    with_lake.extend(plans);
+    assert_eq!(without_lakehouse(&with_lake, &applied), None, "created first, in the same apply");
+
+    applied.items.insert(
+      "lk".into(),
+      AppliedItem { item_id: "lake-1".into(), item_type: LAKEHOUSE.into(), display_name: "sales".into(), ..Default::default() },
+    );
+    assert_eq!(without_lakehouse(&with_lake[1..], &applied), None, "in Fabric already");
+  }
+
+  #[test]
+  fn applying_a_notebook_says_to_run_it_and_a_run_lists_the_tables_it_left() {
+    let item = notebook_item(&["sales_by_month"]);
+    let plan = Plan { card: review::create_item(&item), item: item.clone(), existing: None, loads: vec![] };
+    let ws = Workspace { id: "11111111-2222-3333-4444-555555555555".into(), name: "Finance".into() };
+    let text = apply_report(&[(&plan, Outcome::Done("nb-1".into()))], &ws);
+    assert!(text.contains("Created the notebook \"Clean sales\"") && text.contains("runs on the lakehouse \"Sales\""), "{text}");
+    assert!(text.contains(RUN_TOOL) && !text.contains("rayfin connector add"), "{text}");
+    let missing = Failure { message: "The lakehouse Sales isn't in Fabric yet.".into(), code: Some(NO_LAKEHOUSE.into()), ..Default::default() };
+    let text = apply_report(&[(&plan, Outcome::Failed(missing))], &ws);
+    assert!(text.contains("didn't make it into Fabric") && !text.contains("Fabric didn't answer"), "{text}");
+
+    let recorded = AppliedItem { item_id: "nb-1".into(), display_name: "Clean sales".into(), ..Default::default() };
+    let lake = AppliedItem { item_id: "lake-1".into(), display_name: "Sales".into(), ..Default::default() };
+    let dir = std::env::temp_dir().join(format!("fabricator-run-report-{}", uuid::Uuid::new_v4()));
+    let ran = Ran { project_id: "p", key: "nb", item: &item, recorded: &recorded, lake: &lake, ws: &ws, dir: &dir };
+    let status = fabric::JobStatus {
+      status: "succeeded".into(),
+      start_time: Some("2026-12-12T10:00:00.1234567".into()),
+      end_time: Some("2026-12-12T10:02:31.5".into()),
+      exit_value: Some(r#"{"tables":[{"name":"sales_by_month","rows":24}]}"#.into()),
+      ..Default::default()
+    };
+    let column = |name: &str, data_type: &str| lakehouse::TableColumn { name: name.into(), data_type: data_type.into() };
+    let tables = vec![
+      LakeTable { name: "sales_by_month".into(), columns: Some(vec![column("Month", "date"), column("Revenue", "double")]) },
+      LakeTable { name: "orders_clean".into(), columns: None },
+    ];
+    let text = run_report(&ran, &status, Ok(tables));
+    assert!(text.contains("Ran the notebook \"Clean sales\" on the lakehouse \"Sales\" in 2 min 31 s."), "{text}");
+    assert!(text.contains(r#"It gave back: {"tables":[{"name":"sales_by_month","rows":24}]}"#), "{text}");
+    assert!(text.contains("- `sales_by_month`: Month (date, dataType dateTime); Revenue (double, dataType double)."), "{text}");
+    assert!(text.contains("- `orders_clean`: its columns couldn't be read"), "{text}");
+    assert!(text.contains("AzureStorage.DataLake(\"https://onelake.dfs.fabric.microsoft.com/11111111-2222-3333-4444-555555555555/lake-1\""), "{text}");
+  }
+
+  #[test]
+  fn a_failed_run_tells_copilot_what_python_said_and_where_else_what_fabric_said() {
+    let item = notebook_item(&["sales_by_month"]);
+    let ws = Workspace { id: "ws-1".into(), name: "Finance".into() };
+    let recorded = AppliedItem { item_id: "nb-1".into(), display_name: "Clean sales".into(), ..Default::default() };
+    let lake = AppliedItem { item_id: "lake-1".into(), display_name: "Sales".into(), ..Default::default() };
+    let dir = std::env::temp_dir();
+    let ran = Ran { project_id: "p", key: "nb", item: &item, recorded: &recorded, lake: &lake, ws: &ws, dir: &dir };
+    let status = fabric::JobStatus {
+      status: "failed".into(),
+      snapshot_url: Some("https://app.fabric.microsoft.com/groups/ws-1/synapsenotebooks/nb-1/snapshots/run-1".into()),
+      ..Default::default()
+    };
+    let said = Some("System cancelled the Spark session due to statement execution failures".to_string());
+    let found = fabric::RunError {
+      error: "NameError: name 'min_amount' is not defined".into(),
+      line: Some(2),
+      code: Some("print(min_amount)".into()),
+    };
+    let text = run_failure_report(&ran, &status, said.clone(), Some(&found));
+    assert!(text.contains("Python said:\n```\nNameError: name 'min_amount' is not defined\n```"), "{text}");
+    assert!(text.contains("line 2 of the cell with `print(min_amount)`") && !text.contains("System cancelled"), "{text}");
+    let text = run_failure_report(&ran, &status, said, None);
+    assert!(text.contains("failed: System cancelled the Spark session"), "{text}");
+    assert!(text.contains("doesn't say which cell failed: the user can open the run in Fabric"), "{text}");
   }
 }

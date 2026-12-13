@@ -50,6 +50,7 @@ const HIDDEN_TOOLS = new Set([
   'fabricator_followed_instruction',
   'fabricator_apply_supporting_items',
   'fabricator_refresh_supporting_item',
+  'fabricator_run_supporting_notebook',
   'fabricator_turn_on_supporting_items'
 ])
 

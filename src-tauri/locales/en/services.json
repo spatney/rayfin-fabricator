@@ -518,9 +518,13 @@
     "following": "Checking the refresh of {{name}} that's still running…",
     "refreshCancelled": "The refresh was cancelled in Fabric.",
     "turnOn": "Turn on and continue",
-    "turnOnQuestion": "Copilot wants to create Fabric items for this app, such as a semantic model, or a lakehouse for its data. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
-    "turnOnQuestionFor": "Copilot wants to create Fabric items, such as a semantic model or a lakehouse, for {{reason}}. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
-    "firstRefreshFailed": "It's in Fabric, but its first refresh, which reads the lakehouse's tables, didn't work: {{error}}"
+    "turnOnQuestion": "Copilot wants to create Fabric items for this app, such as a semantic model, a lakehouse for its data, or a notebook that transforms that data. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
+    "turnOnQuestionFor": "Copilot wants to create Fabric items, such as a semantic model, a lakehouse or a notebook, for {{reason}}. Turn on Supporting items for this app? Copilot then continues, and asks you before each change in Fabric.",
+    "firstRefreshFailed": "It's in Fabric, but its first refresh, which reads the lakehouse's tables, didn't work: {{error}}",
+    "noLakehouse": "The lakehouse {{name}} it runs on isn't in Fabric yet.",
+    "followingRun": "Checking the run of {{name}} that's still going…",
+    "runDeduped": "Fabric didn't start this run: another run of the notebook was already going.",
+    "runCancelled": "The run was cancelled in Fabric."
   },
   "toolMaker": {
     "noNode": "Fabricator needs Node.js to run the tools you make, and it isn't on this computer. Install it, then try again.",

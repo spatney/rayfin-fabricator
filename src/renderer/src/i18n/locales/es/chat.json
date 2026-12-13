@@ -153,7 +153,7 @@
   "plugins": {
     "fabricIq": "Explora los informes de Power BI y los modelos semánticos que puedes abrir.",
     "workIq": "Busca tus correos, reuniones, archivos, mensajes de Teams y personas de Microsoft 365.",
-    "supportingItems": "Crea, cambia y actualiza los modelos semánticos y los lakehouses de los que depende esta aplicación."
+    "supportingItems": "Crea, cambia, actualiza y ejecuta los modelos semánticos, los lakehouses y los cuadernos de los que depende esta aplicación."
   },
   "markup": {
     "pen": "Lápiz",

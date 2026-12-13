@@ -1,7 +1,8 @@
 {
   "itemType": {
     "SemanticModel": "セマンティック モデル",
-    "Lakehouse": "レイクハウス"
+    "Lakehouse": "レイクハウス",
+    "Notebook": "ノートブック"
   },
   "storage": {
     "import": "インポート",
@@ -59,12 +60,12 @@
     "local-source": "{{detail}} はコンピューター上のファイルを読み取ります。Fabric はゲートウェイ経由でのみこれを更新できます。",
     "both-directions": "リレーションシップが両方向にフィルター処理するため ({{detail}})、合計があいまいになる可能性があります。",
     "other": "{{code}}: {{detail}}",
-    "direct-lake-table": "{{table}} はテーブル {{column}} を読み取りますが、Fabricator はそれをレイクハウス {{detail}} に読み込んでいません。",
+    "direct-lake-table": "{{table}} はテーブル {{column}} を読み取りますが、Fabricator の知る限り、レイクハウス {{detail}} にはそのテーブルがありません。ファイルから読み込まれたことも、ノートブックの実行で書き込まれたこともありません。",
     "direct-lake-column": "{{table}}[{{column}}] はレイクハウスのテーブル {{detail}} の列ではありません。"
   },
   "problem": {
-    "bad-name": "フォルダー名が .SemanticModel で終わっていません。",
-    "unsupported-type": "現時点で補助アイテムにできるのはセマンティック モデルだけです。{{detail}} にはできません。",
+    "bad-name": "フォルダー名が .SemanticModel、.Lakehouse、.Notebook のいずれでも終わっていません。",
+    "unsupported-type": "補助アイテムにできるのはセマンティック モデル、レイクハウス、ノートブックです。{{detail}} にはできません。",
     "tmsl": "model.bim (TMSL) で定義されています。補助アイテムは TMDL で定義します。",
     "missing-file": "{{file}} がありません。",
     "bad-json": "{{file}} は有効な JSON ではありません。",
@@ -88,20 +89,35 @@
     "duplicate-relationship": "2 つのリレーションシップが同じ列を結合しています。",
     "other": "{{code}} {{detail}}",
     "lakehouse-schemas": "lakehouse.metadata.json はスキーマ付きのレイクハウスを作成しますが、Fabric はまだそこにテーブルを読み込めません。",
+    "lakehouse-name": "このレイクハウスの名前は Fabric で使用できません。英字、数字、アンダースコアを使い、英字で始めてください (例: {{detail}})。",
     "bad-table-name": "tables.json でテーブル名が {{detail}} になっています。英字、数字、アンダースコアを使ってください。",
     "bad-data-path": "{{table}} は {{detail}} から読み込まれますが、これはレイクハウスの data フォルダーにありません。",
     "missing-data": "{{table}} は {{detail}} から読み込まれますが、それが見つかりません。",
     "empty-data": "{{table}} は {{detail}} から読み込まれますが、そこにファイルがありません。",
     "bad-format": "{{table}} は {{detail}} から読み込まれますが、CSV でも Parquet でもありません。",
     "bad-delimiter": "{{table}} の区切り文字 {{detail}} は 1 文字にする必要があります。",
-    "direct-lake-level": "Direct Lake のテーブルには互換性レベル 1604 以上が必要です (現在は {{detail}})。"
+    "direct-lake-level": "Direct Lake のテーブルには互換性レベル 1604 以上が必要です (現在は {{detail}})。",
+    "notebook-header": "notebook-content.py が Fabric の Git 形式になっていません。最初の行は # Fabric notebook source にする必要があります。",
+    "notebook-outside": "{{file}} の {{line}} 行目がセルの中にありません。",
+    "notebook-meta": "notebook-content.py がノートブックのメタデータで始まっていません。",
+    "notebook-meta-json": "{{file}}、{{line}} 行目: メタデータが有効な JSON ではありません。",
+    "notebook-kernel": "ノートブックのカーネルは {{detail}} です。Fabricator が実行するのは PySpark ノートブックです。",
+    "notebook-no-lakehouse": "ノートブックのメタデータに、実行先のレイクハウスが指定されていません。",
+    "notebook-lakehouse": "ノートブックの実行先はレイクハウス {{detail}} ですが、これはこのアプリのレイクハウスではありません。",
+    "notebook-empty": "ノートブックにコード セルがありません。",
+    "notebook-language": "{{file}}、{{line}} 行目: セルが {{detail}} で書かれています。ノートブックは PySpark と Spark SQL で書きます。",
+    "notebook-sql-magic": "{{file}}、{{line}} 行目: Spark SQL のセルが %%sql で始まっていません。",
+    "notebook-sql-file": "Spark SQL ノートブック (notebook-content.sql) です。Fabricator が適用するのは PySpark ノートブックです。",
+    "notebook-secret": "{{file}} の {{line}} 行目に、パスワード、キー、トークンなどの資格情報が含まれているようです。ノートブックはシークレットを Key Vault から読み取ります。",
+    "notebook-pip-first": "{{file}}、{{line}} 行目: %pip install は Python を再起動するため、パラメーター セルとほかのコードより前の、専用のセルに置いてください。"
   },
   "card": {
     "head": {
       "declined": "これは適用しませんでした",
       "declinedRefresh": "これは更新しませんでした",
       "interrupted": "回答されませんでした",
-      "stopped": "完了前に停止しました。各アイテムの状態は、Blueprint の [補助アイテム] ビューで確認できます。"
+      "stopped": "完了前に停止しました。各アイテムの状態は、Blueprint の [補助アイテム] ビューで確認できます。",
+      "declinedRun": "これは実行しませんでした"
     },
     "reason": "目的: {{reason}}",
     "workspace": "ワークスペース",
@@ -116,7 +132,8 @@
       "create": "新規",
       "update": "変更",
       "refresh": "更新",
-      "load": "読み込み"
+      "load": "読み込み",
+      "run": "実行"
     },
     "recreate": "Fabric から削除されているため、もう一度作成します。",
     "drift": "Fabricator が最後に適用した後、誰かが Fabric でこれを変更しました。適用すると、その変更は置き換えられます。",
@@ -134,7 +151,8 @@
       "update": "Fabric で変更",
       "apply": "Fabric に適用",
       "refresh": "更新",
-      "load": "データを読み込む"
+      "load": "データを読み込む",
+      "run": "Fabric で実行"
     },
     "decline": "適用しない",
     "declineRefresh": "今はしない",
@@ -146,20 +164,24 @@
         "create": "作成しています…",
         "update": "変更しています…",
         "refresh": "更新しています…",
-        "load": "データを読み込んでいます…"
+        "load": "データを読み込んでいます…",
+        "run": "実行しています…",
+        "diagnose": "エラーを読み取っています…"
       },
       "done": {
         "create": "作成済み",
         "update": "変更済み",
         "refresh": "更新済み",
-        "load": "読み込み済み"
+        "load": "読み込み済み",
+        "run": "実行済み"
       },
       "failed": "失敗しました",
-      "skipped": "そのままにしました"
+      "skipped": "そのままにしました",
+      "waiting": "待機中"
     },
     "resolveFailed": "回答を送信できませんでした: {{error}}",
     "recentWorkspaces": "最近使用したもの",
-    "noWorkspaces": "アプリの Fabric アカウントは、どの共有ワークスペースにもアイテムを作成できません。ワークスペースの管理者に共同作成者ロールを依頼するか、Fabric でワークスペースを作成してください。",
+    "noWorkspaces": "アプリの Fabric アカウントは、どの共有ワークスペースにもアイテムを作成できません。[新しいワークスペース] で作成するか、ワークスペースの管理者に共同作成者ロールを依頼してください。",
     "allWorkspaces": "すべてのワークスペース",
     "refreshInFabric": "Fabricator はお使いのサインインで更新を開始できません。Fabric でモデルを開いて [今すぐ更新] を選択し、完了したら Copilot に伝えてください。",
     "title": {
@@ -168,28 +190,33 @@
         "update": "{{name}} を Fabric で更新しますか?",
         "load": "{{name}} にデータを読み込みますか?",
         "refresh": "{{name}} を Fabric で最新の情報に更新しますか?",
-        "apply_other": "{{count}} 個の補助アイテムを Fabric に適用しますか?"
+        "apply_other": "{{count}} 個の補助アイテムを Fabric に適用しますか?",
+        "run": "{{name}} を Fabric で実行しますか?"
       },
       "working": {
         "create": "{{name}} を Fabric に作成しています…",
         "update": "{{name}} を Fabric で更新しています…",
         "load": "{{name}} にデータを読み込んでいます…",
         "refresh": "{{name}} を最新の情報に更新しています…",
-        "apply_other": "{{count}} 個の補助アイテムを適用しています…"
+        "apply_other": "{{count}} 個の補助アイテムを適用しています…",
+        "run": "{{name}} を Fabric で実行しています…",
+        "diagnose": "{{name}} を実行できませんでした。理由を読み取っています…"
       },
       "done": {
         "create": "{{name}} を Fabric に作成しました",
         "update": "{{name}} を Fabric で更新しました",
         "load": "{{name}} にデータを読み込みました",
         "refresh": "{{name}} を最新の情報に更新しました",
-        "apply_other": "{{count}} 個の補助アイテムを適用しました"
+        "apply_other": "{{count}} 個の補助アイテムを適用しました",
+        "run": "{{name}} を Fabric で実行しました"
       },
       "failed": {
         "create": "{{name}} を作成できませんでした",
         "update": "{{name}} を更新できませんでした",
         "load": "{{name}} のデータの一部を読み込めませんでした",
         "refresh": "{{name}} を最新の情報に更新できませんでした",
-        "apply_other": "すべてを適用できたわけではありません"
+        "apply_other": "すべてを適用できたわけではありません",
+        "run": "{{name}} を実行できませんでした"
       }
     },
     "table": {
@@ -209,7 +236,40 @@
     "copilotSees": "Copilot も問題の内容を把握し、次にすることを伝えます。",
     "pickFirst": "先にワークスペースを選んでください",
     "changesLabel": "変更点",
-    "checksLabel": "承認する前に"
+    "checksLabel": "承認する前に",
+    "notebook": {
+      "notRun": "作成しても実行はされません。実行の前には毎回 Copilot が確認します。",
+      "replaces": "Fabric にあるコードが置き換えられます。適用しても実行はされません。",
+      "parameters": "パラメーター: {{values}}",
+      "starting": "ノートブックが実行される前に、Spark の起動に 1 分ほどかかります。",
+      "diagnosing": "Fabric は実行が失敗したことしか伝えないため、Fabricator が実行のログから原因を読み取ります。1～2 分かかることがあります。",
+      "wrote": "書き込んだテーブル: {{tables}}",
+      "took": "所要時間: {{time}}",
+      "openRun": "Fabric で実行を開く",
+      "failedAt": "失敗したセルの {{line}} 行目:"
+    },
+    "newWorkspace": "新しいワークスペース",
+    "newWorkspaceTitle": "いずれかの容量にワークスペースを作成します",
+    "workspaceName": "ワークスペースの名前",
+    "capacity": "容量",
+    "pickCapacity": "容量を選択",
+    "loadingCapacities": "容量を読み込んでいます…",
+    "capacitiesFailed": "容量の一覧を取得できませんでした。",
+    "noCapacities": "レイクハウスとノートブックには Fabric 容量が必要ですが、アプリの Fabric アカウントはどの容量にもワークスペースを作成できません。",
+    "startTrial": "無料試用版を開始",
+    "capacityUnusable": {
+      "paused": "一時停止中",
+      "notFabric": "Power BI アイテムのみ"
+    },
+    "createWorkspace": "ワークスペースの作成",
+    "creatingWorkspace": "作成しています…",
+    "cancel": "キャンセル",
+    "workspaceUnusable": {
+      "none": "容量なし",
+      "paused": "容量が一時停止中",
+      "notFabric": "Power BI アイテムのみ"
+    },
+    "needsCapacity": "マークの付いたワークスペースには、レイクハウス、ノートブック、Direct Lake モデルに必要な実行中の Fabric 容量がありません。別のワークスペースを選択するか、[新しいワークスペース] で作成してください。"
   },
   "dialog": {
     "close": "閉じる",
@@ -218,10 +278,10 @@
   "view": {
     "title": "補助アイテム",
     "subtitle_other": "{{count}} 個のアイテム · Rayfin アプリには含まれません",
-    "intro": "このアプリが依存している、Rayfin アプリには含まれない Fabric アイテムです。ページが読み取るセマンティック モデルと、そのデータを配置するレイクハウスがあります。Copilot が supporting-items/ に定義し、あなたが承認した場合にのみ Fabric で変更します。公開しても変更されません。",
+    "intro": "このアプリが依存している、Rayfin アプリには含まれない Fabric アイテムです。ページが読み取るセマンティック モデル、そのデータを配置するレイクハウス、データを変換するノートブックがあります。Copilot が supporting-items/ に定義し、あなたが承認した場合にのみ Fabric で変更または実行します。公開しても変更されません。",
     "emptyTitle": "補助アイテムはまだありません",
-    "emptyOn": "Snowflake や SQL のデータを使うものなど、アプリに必要なセマンティック モデルを Copilot に頼むか、レイクハウスに配置するデータ ファイルを渡してください。Fabric に何かを作成する前に確認します。",
-    "emptyOff": "オンにすると、このアプリに必要なセマンティック モデルとレイクハウスを Copilot が作成できます。Fabric を変更する前に毎回確認します。",
+    "emptyOn": "Snowflake や SQL のデータを使うものなど、アプリに必要なセマンティック モデルを Copilot に頼むか、レイクハウスに配置するデータ ファイルを渡すか、ノートブックでデータをクリーンアップして結合するよう依頼してください。Fabric で何かを作成または実行する前に確認します。",
+    "emptyOff": "オンにすると、このアプリに必要なセマンティック モデル、レイクハウス、ノートブックを Copilot が作成できます。Fabric を変更する前に毎回確認します。",
     "unavailableTeam": "補助アイテムはチーム アプリでは使用できません。",
     "target": "新しいアイテムの作成先: {{name}}",
     "noTarget": "新しいアイテムは、Copilot が最初にアイテムを適用するときに選択したワークスペースに作成されます。",
@@ -254,7 +314,9 @@
       "delete": "Fabric で削除…",
       "turnOn": "このアプリでオンにする",
       "connect": "Copilot で接続",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "run": "Copilot で実行",
+      "openRun": "最新の実行を開く"
     },
     "prompts": {
       "applyDisplay": "{{name}} を適用",
@@ -262,7 +324,9 @@
       "refreshDisplay": "{{name}} を更新",
       "refresh": "fabricator_refresh_supporting_item を使って、補助セマンティック モデル {{name}} ({{folder}}) のデータを更新し、結果を教えてください。",
       "connectDisplay": "{{name}} を接続",
-      "connect": "rayfin connector add を使ってアプリを補助セマンティック モデル {{name}} ({{folder}}) に接続し、コネクタ経由で数値を確認してから、アプリのページで使ってください。"
+      "connect": "rayfin connector add を使ってアプリを補助セマンティック モデル {{name}} ({{folder}}) に接続し、コネクタ経由で数値を確認してから、アプリのページで使ってください。",
+      "runDisplay": "{{name}} を実行",
+      "run": "fabricator_run_supporting_notebook を使って補助ノートブック {{name}} ({{folder}}) を実行し、結果を教えてください。"
     },
     "delete": {
       "title": "Fabric で {{name}} を削除しますか?",
@@ -272,7 +336,8 @@
       "deleting": "削除しています…",
       "done": "{{name}} を Fabric から削除しました。",
       "failed": "{{name}} を削除できませんでした: {{error}}",
-      "messageLakehouse": "レイクハウス {{name}} を、その中のすべてのファイルとテーブルとともに {{workspace}} から削除します。これを読み取るセマンティック モデルは機能しなくなり、そのいずれかを読み取っている場合はこのアプリも機能しなくなります。"
+      "messageLakehouse": "レイクハウス {{name}} を、その中のすべてのファイルとテーブルとともに {{workspace}} から削除します。これを読み取るセマンティック モデルは機能しなくなり、そのいずれかを読み取っている場合はこのアプリも機能しなくなります。",
+      "messageNotebook": "ノートブック {{name}} を {{workspace}} から削除します。その実行で書き込まれたテーブルは、レイクハウスに残ります。"
     },
     "loadFailed": "アプリの補助アイテムを読み取れませんでした: {{error}}",
     "learnMore": "詳細",
@@ -289,7 +354,16 @@
       "notLoaded": "まだ読み込まれていません",
       "changed": "読み込み後に変更されました"
     },
-    "fabricTables_other": "Fabric のテーブル {{count}} 個"
+    "fabricTables_other": "Fabric のテーブル {{count}} 個",
+    "run": {
+      "succeeded": "{{when}}に実行",
+      "failed": "最新の実行が失敗しました ({{when}})",
+      "running": "実行中",
+      "cancelled": "最新の実行は完了しませんでした",
+      "never": "まだ実行されていません"
+    },
+    "written": "ノートブックが書き込んだテーブル",
+    "writtenBy": "{{when}}に {{notebook}} が書き込み"
   },
   "publishNote_other": "補助アイテムはアプリと一緒に公開されません: {{count}} 個が {{workspace}} にあります。",
   "enteredData": "モデルに入力されたデータ",
@@ -297,5 +371,36 @@
   "table": {
     "files_other": "{{name}} ({{count}} 個のファイル)",
     "rows_other": "{{rows}} 行"
+  },
+  "notebook": {
+    "runsOn": "レイクハウス {{lakehouse}} で実行",
+    "cells_other": "{{count}} 個のセル",
+    "sqlCells_other": "うち {{count}} 個が Spark SQL",
+    "writes": "書き込むテーブル: {{tables}}",
+    "parameters": "実行時に設定できる値: {{names}}",
+    "installs": "インストールするパッケージ: {{packages}}",
+    "reaches": "アプリ外へのアクセス",
+    "source": {
+      "secret": "Key Vault のシークレット {{detail}}",
+      "connection": "Fabric の接続 {{detail}}",
+      "token": "{{detail}} へのサインイン",
+      "database": "データベース {{detail}}",
+      "storage": "ストレージ {{detail}}",
+      "web": "Web アドレス {{detail}}"
+    },
+    "sourceAny": {
+      "secret": "Key Vault のシークレット",
+      "connection": "Fabric の接続",
+      "token": "Azure サービスへのサインイン",
+      "database": "データベース",
+      "storage": "アプリ外のストレージ",
+      "web": "Web アドレス"
+    },
+    "audience": {
+      "storage": "Azure Storage",
+      "keyvault": "Azure Key Vault",
+      "kusto": "Azure Data Explorer",
+      "pbi": "Fabric と Power BI"
+    }
   }
 }

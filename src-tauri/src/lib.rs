@@ -653,6 +653,8 @@ pub fn run() {
       // supporting items
       commands::supporting_items::supporting_items_list,
       commands::supporting_items::supporting_items_workspaces,
+      commands::supporting_items::supporting_items_capacities,
+      commands::supporting_items::supporting_items_create_workspace,
       commands::supporting_items::supporting_items_schema,
       commands::supporting_items::supporting_items_fabric,
       commands::supporting_items::supporting_items_delete,

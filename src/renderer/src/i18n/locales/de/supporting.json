@@ -1,7 +1,8 @@
 {
   "itemType": {
     "SemanticModel": "Semantisches Modell",
-    "Lakehouse": "Lakehouse"
+    "Lakehouse": "Lakehouse",
+    "Notebook": "Notebook"
   },
   "storage": {
     "import": "Import",
@@ -63,12 +64,12 @@
     "local-source": "{{detail}} liest eine Datei auf einem Computer, die Fabric nur über ein Gateway aktualisieren kann.",
     "both-directions": "Eine Beziehung filtert in beide Richtungen ({{detail}}), wodurch Summen mehrdeutig werden können.",
     "other": "{{code}}: {{detail}}",
-    "direct-lake-table": "{{table}} liest die Tabelle {{column}}, die Fabricator nicht in das Lakehouse {{detail}} geladen hat.",
+    "direct-lake-table": "{{table}} liest die Tabelle {{column}}, die das Lakehouse {{detail}} nach Kenntnis von Fabricator nicht hat: Weder seine Dateien noch die Ausführung eines Notebooks haben sie dort angelegt.",
     "direct-lake-column": "{{table}}[{{column}}] ist keine Spalte der Lakehouse-Tabelle {{detail}}."
   },
   "problem": {
-    "bad-name": "Der Name seines Ordners endet nicht auf .SemanticModel.",
-    "unsupported-type": "Unterstützende Elemente können vorerst nur semantische Modelle sein, nicht {{detail}}.",
+    "bad-name": "Der Name seines Ordners endet nicht auf .SemanticModel, .Lakehouse oder .Notebook.",
+    "unsupported-type": "Unterstützende Elemente können semantische Modelle, Lakehouses oder Notebooks sein, nicht {{detail}}.",
     "tmsl": "Es ist in model.bim (TMSL) definiert. Unterstützende Elemente werden in TMDL definiert.",
     "missing-file": "{{file}} fehlt.",
     "bad-json": "{{file}} ist kein gültiges JSON.",
@@ -92,20 +93,35 @@
     "duplicate-relationship": "Zwei Beziehungen verbinden dieselben Spalten.",
     "other": "{{code}} {{detail}}",
     "lakehouse-schemas": "lakehouse.metadata.json erstellt ein Lakehouse mit Schemas, in das Fabric noch keine Tabellen laden kann.",
+    "lakehouse-name": "Fabric akzeptiert den Namen dieses Lakehouse nicht: Verwende Buchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben, z. B. {{detail}}.",
     "bad-table-name": "tables.json nennt eine Tabelle {{detail}}: Verwende Buchstaben, Ziffern und Unterstriche.",
     "bad-data-path": "{{table}} wird aus {{detail}} geladen, das nicht im Ordner „data“ des Lakehouse liegt.",
     "missing-data": "{{table}} wird aus {{detail}} geladen, das nicht vorhanden ist.",
     "empty-data": "{{table}} wird aus {{detail}} geladen, das keine Dateien enthält.",
     "bad-format": "{{table}} wird aus {{detail}} geladen, das weder CSV noch Parquet ist.",
     "bad-delimiter": "Das Trennzeichen {{detail}} von {{table}} muss ein einzelnes Zeichen sein.",
-    "direct-lake-level": "Direct-Lake-Tabellen brauchen den Kompatibilitätsgrad 1604 oder höher (er ist {{detail}})."
+    "direct-lake-level": "Direct-Lake-Tabellen brauchen den Kompatibilitätsgrad 1604 oder höher (er ist {{detail}}).",
+    "notebook-header": "notebook-content.py hat nicht das Git-Format von Fabric: Die erste Zeile muss # Fabric notebook source lauten.",
+    "notebook-outside": "{{file}}, Zeile {{line}}, steht in keiner Zelle.",
+    "notebook-meta": "notebook-content.py beginnt nicht mit den Metadaten des Notebooks.",
+    "notebook-meta-json": "{{file}}, Zeile {{line}}: Die Metadaten sind kein gültiges JSON.",
+    "notebook-kernel": "Der Kernel des Notebooks ist {{detail}}. Fabricator führt PySpark-Notebooks aus.",
+    "notebook-no-lakehouse": "Die Metadaten des Notebooks geben nicht an, auf welchem Lakehouse es läuft.",
+    "notebook-lakehouse": "Das Notebook läuft auf dem Lakehouse {{detail}}, das nicht zu dieser App gehört.",
+    "notebook-empty": "Das Notebook hat keine Codezellen.",
+    "notebook-language": "{{file}}, Zeile {{line}}: Eine Zelle ist in {{detail}} geschrieben. Notebooks werden in PySpark und Spark SQL geschrieben.",
+    "notebook-sql-magic": "{{file}}, Zeile {{line}}: Eine Spark SQL-Zelle beginnt nicht mit %%sql.",
+    "notebook-sql-file": "Es ist ein Spark SQL-Notebook (notebook-content.sql). Fabricator wendet PySpark-Notebooks an.",
+    "notebook-secret": "{{file}}, Zeile {{line}}, scheint Anmeldeinformationen zu enthalten, etwa ein Kennwort, einen Schlüssel oder ein Token. Notebooks lesen Geheimnisse aus Key Vault.",
+    "notebook-pip-first": "{{file}}, Zeile {{line}}: %pip install startet Python neu und gehört deshalb in eine eigene Zelle vor der Parameterzelle und dem übrigen Code."
   },
   "card": {
     "head": {
       "declined": "Du hast das nicht angewendet",
       "declinedRefresh": "Du hast das nicht aktualisiert",
       "interrupted": "Nicht beantwortet",
-      "stopped": "Vor dem Abschluss angehalten. Die Ansicht „Unterstützende Elemente“ in Blueprint zeigt, wo jedes Element steht."
+      "stopped": "Vor dem Abschluss angehalten. Die Ansicht „Unterstützende Elemente“ in Blueprint zeigt, wo jedes Element steht.",
+      "declinedRun": "Du hast das nicht ausgeführt"
     },
     "reason": "Zweck: {{reason}}",
     "workspace": "Arbeitsbereich",
@@ -120,7 +136,8 @@
       "create": "Neu",
       "update": "Änderung",
       "refresh": "Aktualisierung",
-      "load": "Laden"
+      "load": "Laden",
+      "run": "Ausführen"
     },
     "recreate": "Es ist nicht mehr in Fabric und wird daher neu erstellt.",
     "drift": "Jemand hat es in Fabric geändert, seit Fabricator es zuletzt angewendet hat. Durch das Anwenden werden diese Änderungen ersetzt.",
@@ -139,7 +156,8 @@
       "update": "In Fabric ändern",
       "apply": "In Fabric anwenden",
       "refresh": "Aktualisieren",
-      "load": "Daten laden"
+      "load": "Daten laden",
+      "run": "In Fabric ausführen"
     },
     "decline": "Nicht anwenden",
     "declineRefresh": "Jetzt nicht",
@@ -151,20 +169,24 @@
         "create": "Wird erstellt…",
         "update": "Wird geändert…",
         "refresh": "Wird aktualisiert…",
-        "load": "Daten werden geladen…"
+        "load": "Daten werden geladen…",
+        "run": "Wird ausgeführt…",
+        "diagnose": "Fehler wird gelesen…"
       },
       "done": {
         "create": "Erstellt",
         "update": "Geändert",
         "refresh": "Aktualisiert",
-        "load": "Geladen"
+        "load": "Geladen",
+        "run": "Ausgeführt"
       },
       "failed": "Hat nicht funktioniert",
-      "skipped": "Unverändert gelassen"
+      "skipped": "Unverändert gelassen",
+      "waiting": "Wartet"
     },
     "resolveFailed": "Deine Antwort konnte nicht gesendet werden: {{error}}",
     "recentWorkspaces": "Zuletzt verwendet",
-    "noWorkspaces": "Das Fabric-Konto der App kann in keinem freigegebenen Arbeitsbereich Elemente erstellen. Bitte eine Arbeitsbereichsverwaltung um die Rolle „Mitwirkender“, oder erstelle einen Arbeitsbereich in Fabric.",
+    "noWorkspaces": "Das Fabric-Konto der App kann in keinem freigegebenen Arbeitsbereich Elemente erstellen. Erstelle einen mit „Neuer Arbeitsbereich“, oder bitte eine Arbeitsbereichsverwaltung um die Rolle „Mitwirkender“.",
     "allWorkspaces": "Alle Arbeitsbereiche",
     "refreshInFabric": "Fabricator kann mit deinen Anmeldungen keine Aktualisierung starten. Öffne das Modell in Fabric, wähle „Jetzt aktualisieren“ und sag Copilot dann, dass es erledigt ist.",
     "title": {
@@ -174,7 +196,8 @@
         "load": "Daten in {{name}} laden?",
         "refresh": "{{name}} in Fabric aktualisieren?",
         "apply_one": "{{count}} unterstützendes Element in Fabric anwenden?",
-        "apply_other": "{{count}} unterstützende Elemente in Fabric anwenden?"
+        "apply_other": "{{count}} unterstützende Elemente in Fabric anwenden?",
+        "run": "{{name}} in Fabric ausführen?"
       },
       "working": {
         "create": "{{name}} wird in Fabric erstellt…",
@@ -182,7 +205,9 @@
         "load": "Daten werden in {{name}} geladen…",
         "refresh": "{{name}} wird aktualisiert…",
         "apply_one": "{{count}} unterstützendes Element wird angewendet…",
-        "apply_other": "{{count}} unterstützende Elemente werden angewendet…"
+        "apply_other": "{{count}} unterstützende Elemente werden angewendet…",
+        "run": "{{name}} wird in Fabric ausgeführt…",
+        "diagnose": "{{name}} wurde nicht ausgeführt: Der Grund wird gelesen…"
       },
       "done": {
         "create": "{{name}} in Fabric erstellt",
@@ -190,7 +215,8 @@
         "load": "Daten in {{name}} geladen",
         "refresh": "{{name}} aktualisiert",
         "apply_one": "{{count}} unterstützendes Element angewendet",
-        "apply_other": "{{count}} unterstützende Elemente angewendet"
+        "apply_other": "{{count}} unterstützende Elemente angewendet",
+        "run": "{{name}} wurde in Fabric ausgeführt"
       },
       "failed": {
         "create": "{{name}} konnte nicht erstellt werden",
@@ -198,7 +224,8 @@
         "load": "Nicht alle Daten von {{name}} wurden geladen",
         "refresh": "{{name}} wurde nicht aktualisiert",
         "apply_one": "Nicht alles wurde angewendet",
-        "apply_other": "Nicht alles wurde angewendet"
+        "apply_other": "Nicht alles wurde angewendet",
+        "run": "{{name}} wurde nicht ausgeführt"
       }
     },
     "table": {
@@ -221,7 +248,40 @@
     "copilotSees": "Copilot sieht auch, was schiefgelaufen ist, und sagt dir, wie es weitergeht.",
     "pickFirst": "Wähle zuerst einen Arbeitsbereich aus",
     "changesLabel": "Was sich ändert",
-    "checksLabel": "Bevor du zustimmst"
+    "checksLabel": "Bevor du zustimmst",
+    "notebook": {
+      "notRun": "Beim Erstellen wird es nicht ausgeführt: Copilot fragt dich vor jeder Ausführung.",
+      "replaces": "Sein Code in Fabric wird ersetzt. Durch das Anwenden wird es nicht ausgeführt.",
+      "parameters": "Mit {{values}}",
+      "starting": "Spark braucht etwa eine Minute zum Starten, bevor das Notebook ausgeführt wird.",
+      "diagnosing": "Fabric meldet nur, dass die Ausführung fehlgeschlagen ist. Fabricator liest den Grund deshalb aus dem Protokoll der Ausführung. Das kann ein bis zwei Minuten dauern.",
+      "wrote": "Hat {{tables}} geschrieben",
+      "took": "Dauer: {{time}}",
+      "openRun": "Ausführung in Fabric öffnen",
+      "failedAt": "In Zeile {{line}} der fehlgeschlagenen Zelle:"
+    },
+    "newWorkspace": "Neuer Arbeitsbereich",
+    "newWorkspaceTitle": "Einen Arbeitsbereich auf einer deiner Kapazitäten erstellen",
+    "workspaceName": "Name des Arbeitsbereichs",
+    "capacity": "Kapazität",
+    "pickCapacity": "Kapazität auswählen",
+    "loadingCapacities": "Deine Kapazitäten werden geladen…",
+    "capacitiesFailed": "Deine Kapazitäten konnten nicht aufgelistet werden.",
+    "noCapacities": "Lakehouses und Notebooks brauchen eine Fabric-Kapazität, und das Fabric-Konto der App kann auf keiner einen Arbeitsbereich erstellen.",
+    "startTrial": "Kostenlose Testversion starten",
+    "capacityUnusable": {
+      "paused": "pausiert",
+      "notFabric": "nur Power BI-Elemente"
+    },
+    "createWorkspace": "Arbeitsbereich erstellen",
+    "creatingWorkspace": "Wird erstellt…",
+    "cancel": "Abbrechen",
+    "workspaceUnusable": {
+      "none": "keine Kapazität",
+      "paused": "Kapazität pausiert",
+      "notFabric": "nur Power BI-Elemente"
+    },
+    "needsCapacity": "Die markierten Arbeitsbereiche haben keine laufende Fabric-Kapazität, die Lakehouses, Notebooks und Direct Lake-Modelle brauchen. Wähle einen anderen aus, oder erstelle einen mit „Neuer Arbeitsbereich“."
   },
   "dialog": {
     "close": "Schließen",
@@ -231,10 +291,10 @@
     "title": "Unterstützende Elemente",
     "subtitle_one": "{{count}} Element · nicht Teil der Rayfin-App",
     "subtitle_other": "{{count}} Elemente · nicht Teil der Rayfin-App",
-    "intro": "Die Fabric-Elemente, auf die diese App angewiesen ist und die nicht zur Rayfin-App gehören: die semantischen Modelle, die ihre Seiten lesen, und die Lakehouses, in denen ihre Daten bereitgestellt werden. Copilot definiert sie in supporting-items/ und ändert sie in Fabric erst, wenn du zustimmst. Das Veröffentlichen lässt sie unverändert.",
+    "intro": "Die Fabric-Elemente, auf die diese App angewiesen ist und die nicht zur Rayfin-App gehören: die semantischen Modelle, die ihre Seiten lesen, die Lakehouses, in denen ihre Daten bereitgestellt werden, und die Notebooks, die diese Daten umwandeln. Copilot definiert sie in supporting-items/ und ändert sie in Fabric oder führt sie dort aus, aber erst, wenn du zustimmst. Das Veröffentlichen lässt sie unverändert.",
     "emptyTitle": "Noch keine unterstützenden Elemente",
-    "emptyOn": "Bitte Copilot um ein semantisches Modell, das die App braucht, etwa über deine Snowflake- oder SQL-Daten, oder gib ihm Datendateien, die es in einem Lakehouse bereitstellt. Bevor es etwas in Fabric erstellt, fragt es dich.",
-    "emptyOff": "Aktiviere sie, damit Copilot die semantischen Modelle und Lakehouses erstellen kann, die diese App braucht. Vor jeder Änderung in Fabric wirst du gefragt.",
+    "emptyOn": "Bitte Copilot um ein semantisches Modell, das die App braucht, etwa über deine Snowflake- oder SQL-Daten, gib ihm Datendateien, die es in einem Lakehouse bereitstellt, oder lass es deine Daten mit einem Notebook bereinigen und zusammenführen. Bevor es etwas in Fabric erstellt oder ausführt, fragt es dich.",
+    "emptyOff": "Aktiviere sie, damit Copilot die semantischen Modelle, Lakehouses und Notebooks erstellen kann, die diese App braucht. Vor jeder Änderung in Fabric wirst du gefragt.",
     "unavailableTeam": "Unterstützende Elemente sind in Team-Apps nicht verfügbar.",
     "target": "Neue Elemente kommen in {{name}}",
     "noTarget": "Neue Elemente kommen in den Arbeitsbereich, den du auswählst, wenn Copilot zum ersten Mal eines anwendet.",
@@ -267,7 +327,9 @@
       "delete": "In Fabric löschen…",
       "turnOn": "Für diese App aktivieren",
       "connect": "Mit Copilot verbinden",
-      "openWorkspace": "Arbeitsbereich öffnen"
+      "openWorkspace": "Arbeitsbereich öffnen",
+      "run": "Mit Copilot ausführen",
+      "openRun": "Letzte Ausführung öffnen"
     },
     "prompts": {
       "applyDisplay": "{{name}} anwenden",
@@ -275,7 +337,9 @@
       "refreshDisplay": "{{name}} aktualisieren",
       "refresh": "Aktualisiere die Daten des unterstützenden semantischen Modells {{name}} ({{folder}}) mit fabricator_refresh_supporting_item und sag mir, wie es gelaufen ist.",
       "connectDisplay": "{{name}} verbinden",
-      "connect": "Verbinde die App mit rayfin connector add mit dem unterstützenden semantischen Modell {{name}} ({{folder}}), prüfe seine Zahlen über den Connector und verwende es auf den Seiten der App."
+      "connect": "Verbinde die App mit rayfin connector add mit dem unterstützenden semantischen Modell {{name}} ({{folder}}), prüfe seine Zahlen über den Connector und verwende es auf den Seiten der App.",
+      "runDisplay": "{{name}} ausführen",
+      "run": "Führe das unterstützende Notebook {{name}} ({{folder}}) mit fabricator_run_supporting_notebook aus und sag mir, wie es gelaufen ist."
     },
     "delete": {
       "title": "{{name}} in Fabric löschen?",
@@ -285,7 +349,8 @@
       "deleting": "Wird gelöscht…",
       "done": "{{name}} wurde aus Fabric gelöscht.",
       "failed": "{{name}} konnte nicht gelöscht werden: {{error}}",
-      "messageLakehouse": "Dadurch wird das Lakehouse {{name}} mit allen Dateien und Tabellen darin aus {{workspace}} gelöscht. Semantische Modelle, die es lesen, funktionieren dann nicht mehr, auch diese App, falls sie eines davon liest."
+      "messageLakehouse": "Dadurch wird das Lakehouse {{name}} mit allen Dateien und Tabellen darin aus {{workspace}} gelöscht. Semantische Modelle, die es lesen, funktionieren dann nicht mehr, auch diese App, falls sie eines davon liest.",
+      "messageNotebook": "Dadurch wird das Notebook {{name}} aus {{workspace}} gelöscht. Die Tabellen, die seine Ausführungen geschrieben haben, bleiben in ihrem Lakehouse."
     },
     "loadFailed": "Die unterstützenden Elemente der App konnten nicht gelesen werden: {{error}}",
     "learnMore": "Weitere Informationen",
@@ -303,7 +368,16 @@
       "changed": "Seit dem Laden geändert"
     },
     "fabricTables_one": "{{count}} Tabelle in Fabric",
-    "fabricTables_other": "{{count}} Tabellen in Fabric"
+    "fabricTables_other": "{{count}} Tabellen in Fabric",
+    "run": {
+      "succeeded": "Ausgeführt {{when}}",
+      "failed": "Letzte Ausführung fehlgeschlagen ({{when}})",
+      "running": "Wird ausgeführt",
+      "cancelled": "Letzte Ausführung wurde nicht abgeschlossen",
+      "never": "Noch nicht ausgeführt"
+    },
+    "written": "Von Notebooks geschrieben",
+    "writtenBy": "Geschrieben von {{notebook}} {{when}}"
   },
   "publishNote_one": "Unterstützende Elemente werden nicht mit der App veröffentlicht: {{count}} ist in {{workspace}}.",
   "publishNote_other": "Unterstützende Elemente werden nicht mit der App veröffentlicht: {{count}} sind in {{workspace}}.",
@@ -314,5 +388,38 @@
     "files_other": "{{name}} ({{count}} Dateien)",
     "rows_one": "{{rows}} Zeile",
     "rows_other": "{{rows}} Zeilen"
+  },
+  "notebook": {
+    "runsOn": "Läuft auf dem Lakehouse {{lakehouse}}",
+    "cells_one": "{{count}} Zelle",
+    "cells_other": "{{count}} Zellen",
+    "sqlCells_one": "{{count}} in Spark SQL",
+    "sqlCells_other": "{{count}} in Spark SQL",
+    "writes": "Schreibt {{tables}}",
+    "parameters": "Eine Ausführung kann {{names}} festlegen",
+    "installs": "Installiert {{packages}}",
+    "reaches": "Greift außerhalb der App zu",
+    "source": {
+      "secret": "Key Vault-Geheimnis {{detail}}",
+      "connection": "Fabric-Verbindung {{detail}}",
+      "token": "Deine Anmeldung bei {{detail}}",
+      "database": "Datenbank {{detail}}",
+      "storage": "Speicher {{detail}}",
+      "web": "Webadresse {{detail}}"
+    },
+    "sourceAny": {
+      "secret": "Ein Key Vault-Geheimnis",
+      "connection": "Eine Fabric-Verbindung",
+      "token": "Deine Anmeldung bei einem Azure-Dienst",
+      "database": "Eine Datenbank",
+      "storage": "Speicher außerhalb der App",
+      "web": "Eine Webadresse"
+    },
+    "audience": {
+      "storage": "Azure Storage",
+      "keyvault": "Azure Key Vault",
+      "kusto": "Azure Data Explorer",
+      "pbi": "Fabric und Power BI"
+    }
   }
 }

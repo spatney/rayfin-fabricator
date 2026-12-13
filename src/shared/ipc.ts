@@ -1335,12 +1335,30 @@ export interface SupportingWorkspace {
   name: string
 }
 
+/** A workspace a review card offers. */
+export interface SupportingWorkspaceChoice extends SupportingWorkspace {
+  /** Why lakehouses and notebooks can't go in it: it has no capacity, or its
+   *  capacity is paused or holds Power BI items only. */
+  unusable?: 'none' | 'paused' | 'notFabric'
+}
+
 /** Where a review card can put an app's supporting items when it has no workspace yet. */
 export interface SupportingWorkspaceChoices {
   /** The workspaces the user's apps are published to, most recently opened first. */
-  recent: SupportingWorkspace[]
+  recent: SupportingWorkspaceChoice[]
   /** The rest, by name. */
-  others: SupportingWorkspace[]
+  others: SupportingWorkspaceChoice[]
+}
+
+/** A capacity the app's Fabric account can create a workspace on. */
+export interface SupportingCapacity {
+  id: string
+  displayName: string
+  sku?: string
+  region?: string
+  /** Why a workspace for supporting items can't go on it: it's paused, or it
+   *  holds Power BI items only, not lakehouses or notebooks. */
+  unusable?: 'paused' | 'notFabric'
 }
 
 /** A data source a supporting model's M reads. */
@@ -1423,6 +1441,32 @@ export interface SupportingTableLoad {
   error?: string
 }
 
+/** Something outside the app a supporting notebook reaches, as its code says. */
+export interface SupportingNotebookSource {
+  /** 'secret' | 'connection' | 'token' | 'database' | 'storage' | 'web'. */
+  kind: string
+  /** The secret's name and vault, the connection's id or name, the token's audience, or the host. */
+  detail: string
+}
+
+/** A supporting notebook at a glance: where it runs and what it does. */
+export interface SupportingNotebook {
+  /** The app's lakehouse it runs on, by name. */
+  lakehouse: string
+  /** Its code cells. */
+  cells: number
+  /** How many of them are Spark SQL. */
+  sqlCells: number
+  /** The variables of its parameters cell, which a run can set. */
+  parameters?: string[]
+  /** The tables its code writes, as far as the code says. */
+  writes?: string[]
+  /** What it reaches outside the app's lakehouses. */
+  sources?: SupportingNotebookSource[]
+  /** The packages it installs with `%pip install`. */
+  installs?: string[]
+}
+
 /** One item on a supporting items review card. */
 export interface SupportingReviewItem {
   /** Its folder's logical id. */
@@ -1431,7 +1475,7 @@ export interface SupportingReviewItem {
   type: string
   /** Its folder from the app's root: `supporting-items/Sales.SemanticModel`. */
   folder: string
-  change: 'create' | 'update' | 'refresh'
+  change: 'create' | 'update' | 'refresh' | 'run'
   summary: SupportingSummary
   /** For an update: what changes (at most 60). */
   changes?: SupportingChange[]
@@ -1447,18 +1491,31 @@ export interface SupportingReviewItem {
   /** For a refresh: the folder has changes that aren't in Fabric yet. */
   unapplied?: boolean
   state: 'pending' | 'working' | 'done' | 'failed' | 'skipped'
-  /** While a Direct Lake model reads its tables for the first time. */
-  phase?: 'refreshing'
+  /** While a Direct Lake model reads its tables for the first time, or Fabricator
+   *  reads why a notebook's run failed from its log. */
+  phase?: 'refreshing' | 'diagnosing'
   /** A lakehouse's tables to load. */
   tables?: SupportingTableLoad[]
+  /** A notebook: where it runs, what it writes and what it reaches outside the app. */
+  notebook?: SupportingNotebook
+  /** The values a notebook's run sets, as `name = value`. */
+  parameters?: string[]
+  /** The tables a notebook's run says it wrote. */
+  written?: { name: string; rows?: number }[]
+  /** A notebook's run in Fabric, with each cell's output. */
+  runUrl?: string
   /** A Direct Lake model: Fabricator refreshes it once it's applied, so it reads its tables. */
   frames?: boolean
   itemId?: string
   /** When its work started (epoch ms). */
   startedAt?: number
+  /** When its work ended (epoch ms): how long a notebook's run took. */
+  finishedAt?: number
   error?: string
-  /** What a failed refresh said. */
+  /** What a failed refresh or run said. */
   errors?: string[]
+  /** The line of a notebook's cell its failed run stopped at, as Python said. */
+  failedAt?: { line: number; code: string }
   /** The refresh needs the data source's credentials, set in Fabric. */
   needsCredentials?: boolean
   /** Fabricator can't start the refresh with your sign-ins: refresh it in Fabric. */
@@ -1478,7 +1535,7 @@ export interface SupportingReview {
   id: string
   /** The app it's for: its picker lists what the app's Fabric account can create items in. */
   projectId?: string
-  kind: 'apply' | 'refresh'
+  kind: 'apply' | 'refresh' | 'run'
   state: 'pending' | 'working' | 'done' | 'failed' | 'declined' | 'interrupted'
   /** What Copilot says it's for. */
   reason?: string
@@ -1514,8 +1571,21 @@ export interface SupportingListedItem {
   problems?: SupportingProblem[]
   /** A lakehouse's tables, as its folder lists them. */
   tables?: SupportingListedTable[]
+  /** The tables the app's notebooks' runs left in a lakehouse. */
+  written?: SupportingListedWritten[]
+  /** A notebook: where it runs, what it writes and what it reaches outside the app. */
+  notebook?: SupportingNotebook
   url?: string
   settingsUrl?: string
+}
+
+/** A table a supporting notebook's run left in a lakehouse, in Blueprint. */
+export interface SupportingListedWritten {
+  name: string
+  /** The notebook whose run left it, by name. */
+  notebook: string
+  /** When that run ended. */
+  writtenAt: string
 }
 
 /** A table of a supporting lakehouse, in Blueprint. */
@@ -1569,6 +1639,12 @@ export interface SupportingFabricState {
   refreshedAt?: string
   /** A lakehouse's tables, as Fabric lists them. */
   tables?: string[]
+  /** How a notebook's latest run went: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'notStarted' | 'deduped'. */
+  run?: string
+  /** When that run ended, or started while it runs. */
+  ranAt?: string
+  /** That run in Fabric, with each cell's output. */
+  runUrl?: string
   /** You have to sign in to Fabric again. */
   needsSignIn: boolean
   error?: string
@@ -5471,6 +5547,14 @@ export interface RayfinStudioApi {
      * review card's picker: the ones the user's apps are published to first.
      */
     workspaces: (projectId: string) => Promise<SupportingWorkspaceChoices>
+    /** The capacities the app's Fabric account can create a workspace on, the usable ones first. */
+    capacities: (projectId: string) => Promise<SupportingCapacity[]>
+    /** Create a workspace on a capacity as the app's Fabric account, for a review card to put the items in. */
+    createWorkspace: (
+      projectId: string,
+      name: string,
+      capacityId: string
+    ) => Promise<SupportingWorkspace>
     /** The model an item's folder defines, for the semantic model diagram, without Fabric. */
     schema: (projectId: string, folder: string) => Promise<SemanticSchemaResult>
     /** What Fabric says about the items the app created. */

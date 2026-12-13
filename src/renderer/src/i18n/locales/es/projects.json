@@ -56,8 +56,8 @@
     "supporting": {
       "title": "Elementos de apoyo en Fabric",
       "badge": "Permanente",
-      "desc": "Elimina {{items}} de {{workspace}}: los modelos semánticos y lakehouses que Copilot creó para esta aplicación.",
-      "descNoWorkspace": "Elimina {{items}} de Fabric: los modelos semánticos y lakehouses que Copilot creó para esta aplicación.",
+      "desc": "Elimina {{items}} de {{workspace}}: los modelos semánticos, lakehouses y cuadernos que Copilot creó para esta aplicación.",
+      "descNoWorkspace": "Elimina {{items}} de Fabric: los modelos semánticos, lakehouses y cuadernos que Copilot creó para esta aplicación.",
       "warn": "Los informes y aplicaciones que los leen dejarán de funcionar. Esta acción no se puede deshacer."
     },
     "note": {

@@ -168,6 +168,22 @@ fn a_lakehouse_lists_the_tables_it_loads_and_changes_when_their_data_does() {
 }
 
 #[test]
+fn a_lakehouse_named_as_fabric_wont_take_it_says_what_to_name_it_before_anything_reaches_fabric() {
+  let project = Project::new();
+  let root = "supporting-items/World Bank indicators.Lakehouse";
+  project.write(
+    &format!("{root}/.platform"),
+    r#"{"metadata":{"type":"Lakehouse","displayName":"World Bank indicators"},"config":{"version":"2.0","logicalId":"3f2a1b4c-0000-4000-8000-00000000000b"}}"#,
+  );
+  project.write(&format!("{root}/lakehouse.metadata.json"), "{}");
+  project.write(&format!("{root}/tables.json"), r#"{"tables":[]}"#);
+  let problems = read_item(project.path(), "World Bank indicators.Lakehouse").unwrap_err();
+  assert_eq!(codes(&problems), ["lakehouse-name"]);
+  let text = problems_text("World Bank indicators.Lakehouse", &problems);
+  assert!(text.contains("`WorldBankIndicators.Lakehouse`") && text.contains("without asking the user"), "{text}");
+}
+
+#[test]
 fn the_folder_keeps_lakehouse_data_out_of_git() {
   let project = Project::new();
   project.write("supporting-items/.gitignore", "*.log\n");

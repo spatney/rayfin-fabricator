@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { NeedsAz, NeedsLogin, errorResult } from './fabric_auth_helper.mjs'
-import { deltaColumns, oneLakeRoot, parseRequest, run } from './supporting_items_helper.mjs'
+import {
+  deltaColumns,
+  oneLakeRoot,
+  parseRequest,
+  run,
+  runErrorOf
+} from './supporting_items_helper.mjs'
 
 const FABRIC = 'https://api.fabric.microsoft.com/v1'
 const PBI = 'https://api.powerbi.com/v1.0/myorg'
@@ -281,28 +287,45 @@ test('findItem follows continuation links and matches names case-insensitively',
   )
 })
 
-test('listWorkspaces lists the shared workspaces the account can create items in, by name', async () => {
+test('listWorkspaces lists the shared workspaces the account can create items in, by name, and which lakehouses cannot go in', async () => {
   const other = 'bbbbbbbb-2222-4333-8444-555555555555'
+  const paused = 'eeeeeeee-2222-4333-8444-555555555555'
+  const unseen = 'ffffffff-2222-4333-8444-555555555555'
+  const cap = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-1111-4222-8333-444444444444`
   const { deps, calls } = service(
     response(200, {
       value: [
-        { id: WS, displayName: 'zeta apps', type: 'Workspace', capacityId: 'cap' },
+        { id: WS, displayName: 'zeta apps', type: 'Workspace', capacityId: cap(1).toUpperCase() },
         {
           id: 'cccccccc-2222-4333-8444-555555555555',
           displayName: 'My workspace',
           type: 'Personal'
-        }
+        },
+        { id: paused, displayName: 'Paused', type: 'Workspace', capacityId: cap(2) }
       ],
       continuationToken: 'next'
     }),
     response(200, {
-      value: [{ id: other, displayName: 'Alpha', type: 'Workspace' }, { displayName: 'No id' }]
+      value: [
+        { id: other, displayName: 'Alpha', type: 'Workspace' },
+        { id: unseen, displayName: 'Shared F64', type: 'Workspace', capacityId: cap(3) },
+        { displayName: 'No id' }
+      ]
+    }),
+    response(200, {
+      value: [
+        { id: cap(1), displayName: 'Trial', sku: 'FTL64', state: 'Active' },
+        { id: cap(2), displayName: 'Analytics', sku: 'F8', state: 'Inactive' }
+      ]
     })
   )
   assert.deepEqual(await run({ mode: 'listWorkspaces' }, deps), {
     ok: true,
     workspaces: [
-      { id: other, displayName: 'Alpha' },
+      { id: other, displayName: 'Alpha', unusable: 'none' },
+      { id: paused, displayName: 'Paused', unusable: 'paused' },
+      // On a capacity the account can't see: nothing is known against it.
+      { id: unseen, displayName: 'Shared F64' },
       { id: WS, displayName: 'zeta apps' }
     ]
   })
@@ -310,11 +333,111 @@ test('listWorkspaces lists the shared workspaces the account can create items in
   const second = new URL(calls[1].url)
   assert.equal(second.searchParams.get('continuationToken'), 'next')
   assert.equal(second.searchParams.get('roles'), 'Admin,Member,Contributor')
+  assert.equal(calls[2].url, `${FABRIC}/capacities`)
+
+  // Where capacities can't be listed, only a workspace without one is known.
+  const hidden = service(
+    response(200, {
+      value: [
+        { id: WS, displayName: 'Apps', capacityId: cap(2) },
+        { id: other, displayName: 'Pro' }
+      ]
+    }),
+    response(403, { errorCode: 'Forbidden', message: 'Not allowed.' })
+  )
+  assert.deepEqual(await run({ mode: 'listWorkspaces' }, hidden.deps), {
+    ok: true,
+    workspaces: [
+      { id: WS, displayName: 'Apps' },
+      { id: other, displayName: 'Pro', unusable: 'none' }
+    ]
+  })
 
   const refused = service(response(403, { errorCode: 'Unauthorized', message: 'Nope.' }))
   const result = await run({ mode: 'listWorkspaces' }, refused.deps)
   assert.equal(result.ok, false)
   assert.match(result.error, /list your workspaces/)
+})
+
+test('listCapacities says which capacities a workspace for lakehouses and notebooks can go on, and why not', async () => {
+  const cap = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-1111-4222-8333-444444444444`
+  const { deps, calls } = service(
+    response(200, {
+      value: [
+        {
+          id: cap(1),
+          displayName: 'Trial-2026',
+          sku: 'FTL64',
+          region: 'West Europe',
+          state: 'Active'
+        },
+        { id: cap(2), displayName: 'Premium Per User - Reserved', sku: 'PP3', state: 'Active' },
+        { id: cap(3), displayName: 'analytics', sku: 'F8', region: 'East US', state: 'Inactive' }
+      ],
+      continuationToken: 'next'
+    }),
+    response(200, {
+      value: [
+        { id: cap(4), displayName: 'Contoso P1', sku: 'P1', region: 'East US', state: 'Active' },
+        { id: cap(5), displayName: 'Embedded', sku: 'A2', state: 'Active' },
+        { displayName: 'No id', sku: 'F2' }
+      ]
+    })
+  )
+  assert.deepEqual(await run({ mode: 'listCapacities' }, deps), {
+    ok: true,
+    capacities: [
+      { id: cap(4), displayName: 'Contoso P1', sku: 'P1', region: 'East US' },
+      { id: cap(1), displayName: 'Trial-2026', sku: 'FTL64', region: 'West Europe' },
+      { id: cap(3), displayName: 'analytics', sku: 'F8', region: 'East US', unusable: 'paused' },
+      { id: cap(5), displayName: 'Embedded', sku: 'A2', unusable: 'notFabric' },
+      { id: cap(2), displayName: 'Premium Per User - Reserved', sku: 'PP3', unusable: 'notFabric' }
+    ]
+  })
+  assert.equal(calls[0].url, `${FABRIC}/capacities`)
+  assert.equal(new URL(calls[1].url).searchParams.get('continuationToken'), 'next')
+})
+
+test('createWorkspace creates one on the capacity, and says when its name is taken', async () => {
+  const CAPACITY = 'abababab-1111-4222-8333-444444444444'
+  const { deps, calls } = service(
+    response(201, { id: WS, displayName: 'Sales data', type: 'Workspace', capacityId: CAPACITY }),
+    response(409, {
+      errorCode: 'WorkspaceNameAlreadyExists',
+      message: 'Workspace name already exists'
+    })
+  )
+  const request = {
+    mode: 'createWorkspace',
+    displayName: '  Sales data ',
+    capacityId: CAPACITY,
+    description: 'Supporting items for the app Sales.'
+  }
+  assert.deepEqual(await run(request, deps), {
+    ok: true,
+    workspace: { id: WS, displayName: 'Sales data' }
+  })
+  assert.equal(calls[0].method, 'POST')
+  assert.equal(calls[0].url, `${FABRIC}/workspaces`)
+  assert.deepEqual(calls[0].body, {
+    displayName: 'Sales data',
+    capacityId: CAPACITY,
+    description: 'Supporting items for the app Sales.'
+  })
+
+  const taken = await run(request, deps)
+  assert.equal(taken.ok, false)
+  assert.equal(taken.nameInUse, true)
+  assert.match(taken.error, /create the workspace \(HTTP 409, WorkspaceNameAlreadyExists\)/)
+
+  for (const [bad, error] of [
+    [{ displayName: 'Sales data' }, /capacity id is required/],
+    [{ displayName: ' ', capacityId: CAPACITY }, /display name is required/],
+    [{ displayName: 'Admin monitoring', capacityId: CAPACITY }, /keeps for itself/]
+  ]) {
+    assert.match((await run({ mode: 'createWorkspace', ...bad }, deps)).error, error)
+  }
+  assert.equal(calls.length, 2, 'nothing invalid reaches Fabric')
 })
 
 test('continuation and operation links cannot take the token outside Fabric', async () => {
@@ -1554,4 +1677,407 @@ test('OneLake addresses stay on OneLake', () => {
   assert.equal(oneLakeRoot(`${LAKE_ROOT}/Files`, WS, LAKE), LAKE_ROOT)
   assert.throws(() => oneLakeRoot('https://onelake.dfs.fabric.microsoft.com.evil.com/x', WS, LAKE))
   assert.throws(() => oneLakeRoot('http://onelake.dfs.fabric.microsoft.com/x', WS, LAKE))
+})
+
+// ── Notebooks ────────────────────────────────────────────────────────────────
+const NOTEBOOK = 'eeeeeeee-1111-4222-8333-444444444444'
+const JOB = 'ffffffff-1111-4222-8333-444444444444'
+const NOTEBOOK_PARTS = [{ path: 'notebook-content.py', payload: b64('# Fabric notebook source\n') }]
+const JOB_URL = `${FABRIC}/workspaces/${WS}/items/${NOTEBOOK}/jobs/instances/${JOB}`
+
+test("a notebook is created and updated in Fabric's Git source format, at its own endpoints", async () => {
+  const { deps, calls } = service(
+    response(201, item({ id: NOTEBOOK, type: 'Notebook', displayName: 'Clean sales' })),
+    response(200, {})
+  )
+  const created = await run(
+    {
+      mode: 'create',
+      type: 'Notebook',
+      workspaceId: WS,
+      displayName: 'Clean sales',
+      parts: NOTEBOOK_PARTS
+    },
+    deps
+  )
+  assert.deepEqual(created, { ok: true, itemId: NOTEBOOK, displayName: 'Clean sales' })
+  assert.equal(calls[0].url, `${FABRIC}/workspaces/${WS}/notebooks`)
+  assert.equal(calls[0].body.definition.format, 'fabricGitSource')
+
+  const updated = await run(
+    {
+      mode: 'updateDefinition',
+      type: 'Notebook',
+      workspaceId: WS,
+      itemId: NOTEBOOK,
+      parts: NOTEBOOK_PARTS,
+      allowPurgeData: true
+    },
+    deps
+  )
+  assert.deepEqual(updated, { ok: true })
+  assert.equal(calls[1].url, `${FABRIC}/workspaces/${WS}/notebooks/${NOTEBOOK}/updateDefinition`)
+  assert.deepEqual(calls[1].body, {
+    definition: {
+      format: 'fabricGitSource',
+      parts: NOTEBOOK_PARTS.map((part) => ({ ...part, payloadType: 'InlineBase64' }))
+    }
+  })
+
+  const report = await run(
+    { mode: 'create', type: 'Report', workspaceId: WS, displayName: 'X', parts: NOTEBOOK_PARTS },
+    deps
+  )
+  assert.match(report.error, /SemanticModel or Notebook/)
+  assert.equal(calls.length, 2)
+})
+
+test('runNotebook runs it on Spark on the lakehouse, with its parameters, and returns the run to follow', async () => {
+  const { deps, calls } = service(
+    response(202, undefined, { location: JOB_URL, 'retry-after': '60' })
+  )
+  const result = await run(
+    {
+      mode: 'runNotebook',
+      workspaceId: WS,
+      itemId: NOTEBOOK,
+      lakehouseId: LAKE,
+      parameters: [{ name: 'run_date', type: 'Text', value: '2026-12-01' }],
+      inlineInstall: true
+    },
+    deps
+  )
+  assert.deepEqual(result, { ok: true, jobId: JOB })
+  assert.equal(calls[0].method, 'POST')
+  assert.equal(
+    calls[0].url,
+    `${FABRIC}/workspaces/${WS}/notebooks/${NOTEBOOK}/jobs/execute/instances?beta=false`
+  )
+  assert.deepEqual(calls[0].body, {
+    executionData: {
+      compute: 'Spark',
+      computeConfiguration: {
+        defaultLakehouse: { referenceType: 'ById', itemId: LAKE, workspaceId: WS }
+      }
+    },
+    parameters: [
+      { name: 'run_date', type: 'Text', value: '2026-12-01' },
+      { name: '_inlineInstallationEnabled', type: 'Boolean', value: true }
+    ]
+  })
+
+  const bad = await run(
+    {
+      mode: 'runNotebook',
+      workspaceId: WS,
+      itemId: NOTEBOOK,
+      lakehouseId: LAKE,
+      parameters: [{ name: 'when', type: 'Date', value: 'x' }]
+    },
+    deps
+  )
+  assert.match(bad.error, /needs a type/)
+  assert.equal(calls.length, 1)
+})
+
+test('jobStatus says how a run stands, and once it ends, why it failed or what it gave back', async () => {
+  const snapshot = `https://app.fabric.microsoft.com/groups/${WS}/synapsenotebooks/${NOTEBOOK}/snapshots/${JOB}`
+  const { deps, calls } = service(
+    response(200, { id: JOB, status: 'InProgress', startTimeUtc: '2026-12-12T10:00:00.1234567' }),
+    response(200, {
+      id: JOB,
+      status: 'Failed',
+      startTimeUtc: '2026-12-12T10:00:00',
+      endTimeUtc: '2026-12-12T10:02:00',
+      failureReason: {
+        errorCode: 'JobInstanceStatusFailed',
+        message:
+          "Error name - AnalysisException, Error value - [TABLE_OR_VIEW_NOT_FOUND] The table `orders` can't be found."
+      }
+    }),
+    response(200, {
+      id: JOB,
+      status: 'Failed',
+      properties: {
+        exitValue: null,
+        computeDetails: { monitoringInfo: { executionSnapshotUrl: snapshot } }
+      }
+    }),
+    response(200, { id: JOB, status: 'Completed', endTimeUtc: '2026-12-12T10:05:00' }),
+    response(404, { errorCode: 'NotFound', message: 'No such API.' })
+  )
+  const request = { mode: 'jobStatus', workspaceId: WS, itemId: NOTEBOOK, jobId: JOB }
+  assert.deepEqual(await run(request, deps), {
+    ok: true,
+    status: 'running',
+    jobId: JOB,
+    startTime: '2026-12-12T10:00:00.1234567'
+  })
+  assert.equal(calls[0].url, JOB_URL)
+
+  const failed = await run(request, deps)
+  assert.equal(failed.status, 'failed')
+  assert.equal(failed.error.code, 'JobInstanceStatusFailed')
+  assert.match(failed.error.message, /TABLE_OR_VIEW_NOT_FOUND/)
+  assert.equal(failed.snapshotUrl, snapshot)
+  assert.equal(
+    calls[2].url,
+    `${FABRIC}/workspaces/${WS}/notebooks/${NOTEBOOK}/jobs/execute/instances/${JOB}?beta=true`
+  )
+
+  // The notebook's own job API is a nicety: when it fails, the run's status stands.
+  const done = await run(request, deps)
+  assert.deepEqual(done, {
+    ok: true,
+    status: 'succeeded',
+    jobId: JOB,
+    endTime: '2026-12-12T10:05:00'
+  })
+})
+
+test("jobStatus reads a run's exit value, and opens only Fabric's own pages", async () => {
+  const { deps } = service(
+    response(200, {
+      id: JOB,
+      status: 'Completed',
+      exitValue: '{"tables":[{"name":"sales_by_month","rows":24}]}',
+      properties: {
+        computeDetails: { monitoringInfo: { executionSnapshotUrl: 'https://evil.example.com/x' } }
+      }
+    }),
+    response(200, { id: JOB, status: 'Completed' })
+  )
+  const result = await run(
+    { mode: 'jobStatus', workspaceId: WS, itemId: NOTEBOOK, jobId: JOB },
+    deps
+  )
+  assert.equal(result.exitValue, '{"tables":[{"name":"sales_by_month","rows":24}]}')
+  assert.equal(result.snapshotUrl, undefined)
+})
+
+test('latestJob returns the newest run, one not started yet first, or found:false', async () => {
+  const { deps, calls } = service(
+    response(200, {
+      value: [
+        { id: OP, status: 'Completed', startTimeUtc: '2026-12-10T08:00:00' },
+        { id: JOB, status: 'Failed', startTimeUtc: '2026-12-12T08:00:00' },
+        { id: REFRESH, status: 'Cancelled', startTimeUtc: '2026-12-11T08:00:00' }
+      ]
+    }),
+    response(200, {
+      value: [
+        { id: OP, status: 'Completed', startTimeUtc: '2026-12-10T08:00:00' },
+        { id: JOB, status: 'NotStarted' }
+      ]
+    }),
+    response(200, { value: [] })
+  )
+  const request = { mode: 'latestJob', workspaceId: WS, itemId: NOTEBOOK }
+  const latest = await run(request, deps)
+  assert.equal(calls[0].url, `${FABRIC}/workspaces/${WS}/items/${NOTEBOOK}/jobs/instances`)
+  assert.deepEqual([latest.found, latest.jobId, latest.status], [true, JOB, 'failed'])
+  const queued = await run(request, deps)
+  assert.deepEqual([queued.jobId, queued.status], [JOB, 'notStarted'])
+  assert.deepEqual(await run(request, deps), { ok: true, found: false })
+})
+
+test('tableSchemas reads each table, and says which it could not read', async () => {
+  const schema = JSON.stringify({
+    metaData: { schemaString: JSON.stringify({ fields: [{ name: 'Month', type: 'date' }] }) }
+  })
+  const { deps, calls } = service(
+    response(200, {
+      paths: [{ name: `${LAKE}/Tables/sales_by_month/_delta_log/00000000000000000000.json` }]
+    }),
+    response(200, schema, { 'content-type': 'application/octet-stream' }),
+    response(404, {
+      error: { code: 'PathNotFound', message: 'The specified path does not exist.' }
+    })
+  )
+  const result = await run(
+    { mode: 'tableSchemas', workspaceId: WS, itemId: LAKE, tables: ['sales_by_month', 'gone'] },
+    deps
+  )
+  assert.deepEqual(result, {
+    ok: true,
+    tables: [
+      { name: 'sales_by_month', columns: [{ name: 'Month', type: 'date' }] },
+      { name: 'gone', error: "The table gone isn't in the lakehouse." }
+    ]
+  })
+  assert.equal(calls.length, 3)
+})
+
+// A Spark driver's stdout, as Fabric's driver log gives it: its logging around
+// what IPython printed.
+const driverLog = (...python) =>
+  [
+    'Container: container_1797143483654_0001_01_000001 on vm-29112841_14454',
+    'LogType:stdout',
+    'LogContents:',
+    'Statement0 completed in 177 msec',
+    '2026-12-13T06:35:06.603823585Z Thread-18 INFO WSM appender skipping customer logs: monitoring gate not READY',
+    '[Python] Insert /synfs/nb_resource to sys.path.',
+    'Module chat_magics is not found.',
+    ...python,
+    'Calling LA appender v2 Stop...',
+    '2026-12-13T06:35:52.908141248Z shutdown-hook-0 ERROR Got an InterruptedException. java.lang.InterruptedException',
+    '\tat java.base/java.lang.Object.wait0(Native Method)',
+    'End of LogType:stdout'
+  ].join('\n')
+
+test("runErrorOf reads the error that stopped a run, and the line of its cell, from the driver's output", () => {
+  const traceback = (name, cell, ...rest) => [
+    '---------------------------------------------------------------------------',
+    `${name}                                 Traceback (most recent call last)`,
+    `Cell In[12], line ${cell}`,
+    ...rest
+  ]
+  const nameError = driverLog(
+    ...traceback(
+      'NameError',
+      2,
+      '      1 rows = spark.range(5)',
+      '----> 2 total = rows.count() + missing_value',
+      '      3 print(total)',
+      ''
+    ),
+    "NameError: name 'missing_value' is not defined"
+  )
+  assert.deepEqual(runErrorOf(nameError), {
+    error: "NameError: name 'missing_value' is not defined",
+    line: 2,
+    code: 'total = rows.count() + missing_value'
+  })
+
+  // Spark's errors go on for lines, after pyspark's own frames.
+  const sparkError = driverLog(
+    ...traceback(
+      'AnalysisException',
+      1,
+      '----> 1 orders = spark.read.table("missing_orders")',
+      '      2 orders.write.mode("overwrite").saveAsTable("orders_clean")',
+      '',
+      'File /opt/spark/python/lib/pyspark.zip/pyspark/errors/exceptions/captured.py:269, in capture_sql_exception.<locals>.deco(*a, **kw)',
+      '    268                 # JVM exception message.',
+      '--> 269                 raise converted from None',
+      ''
+    ),
+    'AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `missing_orders` cannot be found.',
+    'If you did not qualify the name with a schema, verify the current_schema() output.',
+    "'UnresolvedRelation [missing_orders], [], false",
+    ''
+  )
+  assert.deepEqual(runErrorOf(sparkError), {
+    error:
+      'AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `missing_orders` cannot be found.\n' +
+      'If you did not qualify the name with a schema, verify the current_schema() output.\n' +
+      "'UnresolvedRelation [missing_orders], [], false",
+    line: 1,
+    code: 'orders = spark.read.table("missing_orders")'
+  })
+
+  // A syntax error has no traceback: IPython shows the line.
+  const syntax = driverLog(
+    '  Cell In[12], line 3',
+    '    print(df.count())',
+    '                     ^',
+    '_IncompleteInputError: incomplete input',
+    ''
+  )
+  assert.deepEqual(runErrorOf(syntax), {
+    error: '_IncompleteInputError: incomplete input',
+    line: 3,
+    code: 'print(df.count())'
+  })
+
+  // A %%sql cell runs as a call to its magic, which isn't the cell's code.
+  const sql = driverLog(
+    ...traceback(
+      'AnalysisException',
+      1,
+      "----> 1 get_ipython().run_cell_magic('sql', '', 'SELECT * FROM nowhere\\n')",
+      ''
+    ),
+    'AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `nowhere` cannot be found.'
+  )
+  assert.deepEqual(runErrorOf(sql), {
+    error:
+      'AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `nowhere` cannot be found.',
+    line: 1
+  })
+
+  // A Java error's frames aren't its message; an error of its own class is found by its traceback's name.
+  const java = driverLog(
+    ...traceback('Boom', 4, '----> 4 raise Boom("the feed is empty")', ''),
+    'Boom: the feed is empty',
+    ': org.apache.spark.SparkException: Job aborted.',
+    '\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.write(FileFormatWriter.scala:1)'
+  )
+  assert.equal(
+    runErrorOf(java).error,
+    'Boom: the feed is empty\n: org.apache.spark.SparkException: Job aborted.'
+  )
+
+  assert.equal(
+    runErrorOf(driverLog()),
+    undefined,
+    'a session cancelled before any cell printed an error'
+  )
+  assert.equal(runErrorOf(''), undefined)
+})
+
+test("runError reads the driver's log of a failed run, pending until Fabric has it", async () => {
+  const LIVY = '99999999-1111-4222-8333-444444444444'
+  const APP = 'application_1797143483654_0001'
+  const beta = () =>
+    response(200, {
+      id: JOB,
+      status: 'Failed',
+      properties: {
+        computeDetails: {
+          livyId: LIVY,
+          monitoringInfo: { activityDetails: { sparkApplicationId: APP } }
+        }
+      }
+    })
+  const log = driverLog(
+    '---------------------------------------------------------------------------',
+    'NameError                                 Traceback (most recent call last)',
+    'Cell In[12], line 2',
+    '----> 2 total = rows.count() + missing_value',
+    '',
+    "NameError: name 'missing_value' is not defined"
+  )
+  const notYet = {
+    ErrorSource: 'User',
+    Message: `There is no available log file for application:${APP}`
+  }
+  const { deps, calls } = service(
+    beta(),
+    response(404, notYet),
+    beta(),
+    response(200, log, { 'content-type': 'application/octet-stream' }),
+    response(200, { id: JOB, status: 'Failed', properties: { computeDetails: {} } })
+  )
+  const request = { mode: 'runError', workspaceId: WS, itemId: NOTEBOOK, jobId: JOB }
+  assert.deepEqual(await run(request, deps), { ok: true, pending: true })
+  assert.equal(
+    calls[0].url,
+    `${FABRIC}/workspaces/${WS}/notebooks/${NOTEBOOK}/jobs/execute/instances/${JOB}?beta=true`
+  )
+  assert.equal(
+    calls[1].url,
+    `${FABRIC}/workspaces/${WS}/notebooks/${NOTEBOOK}/livySessions/${LIVY}/applications/${APP}/logs?type=driver&fileName=stdout&isDownload=true`
+  )
+  assert.deepEqual(await run(request, deps), {
+    ok: true,
+    found: true,
+    error: "NameError: name 'missing_value' is not defined",
+    line: 2,
+    code: 'total = rows.count() + missing_value'
+  })
+  // A run whose session never started has no log to read.
+  assert.deepEqual(await run(request, deps), { ok: true, found: false })
+  assert.equal(calls.length, 5)
 })

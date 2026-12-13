@@ -264,7 +264,8 @@ Fabric sign-in.
   When this chat has Fabricator's supporting items tools, they're the only way to create or change
   a supporting item: follow Fabricator's supporting items instructions. When it has
   `fabricator_turn_on_supporting_items` instead and the user wants a semantic model built for the
-  app, or gives you data files to build a report or model on, call that. If a command says the
+  app, gives you data files to build a report or model on, or wants their data transformed in
+  Fabric, call that. If a command says the
   user is signed out of Fabric, ask them to select
   **Refresh Fabric authentication** in Fabricator's account menu.
 - If the user asks you to publish, deploy or "make it live", get the code ready and tell them to
@@ -542,8 +543,8 @@ deploy you start yourself races Fabricator's, can target the wrong workspace, an
   with commands, scripts or API calls. When this chat has Fabricator's supporting items tools,
   they're the only way to create or change a supporting item: follow Fabricator's supporting items
   instructions. When it has `fabricator_turn_on_supporting_items` instead and the user wants a
-  semantic model built for the app, or gives you data files to build a report or model on, call
-  that.
+  semantic model built for the app, gives you data files to build a report or model on, or wants
+  their data transformed in Fabric, call that.
 - Don't ask the user to choose or confirm a workspace to deploy to, and don't run
   `rayfin login`. Fabricator manages the deployment target and Fabric sign-in. If a command says
   you're signed out, ask the user to select **Refresh Fabric authentication** in Fabricator's
@@ -1129,8 +1130,10 @@ applyTo: '**'
 
 This chat has **supporting items** on. A supporting item is a Microsoft Fabric item the app relies
 on that isn't part of the Rayfin app: a Power BI **semantic model**, such as one over the user's
-Snowflake or SQL data that the app's pages then read, or a **lakehouse** that data is staged in,
-such as CSV files the user gives you, for a Direct Lake model to read. The Rayfin app is what's
+Snowflake or SQL data that the app's pages then read; a **lakehouse** that data is staged in,
+such as CSV files the user gives you, for a Direct Lake model to read; or a **notebook** that
+transforms data on one of those lakehouses (cleans, joins or aggregates its tables, or brings in
+data from outside the app) into the tables a Direct Lake model reads. The Rayfin app is what's
 under `rayfin/` and what publishing deploys from it. Supporting items are separate: publishing
 never creates or changes them, and they're never part of the app's own Fabric items.
 
@@ -1140,11 +1143,20 @@ never creates or changes them, and they're never part of the app's own Fabric it
     TMDL under `definition/`. Follow the **supporting-semantic-models** skill to write one.
   - `supporting-items/<Name>.Lakehouse/` holds `.platform`, `lakehouse.metadata.json`, and a
     `tables.json` that lists the CSV or Parquet files under its `data/` folder to load as tables.
-    Follow the **supporting-lakehouses** skill when the user gives you data files.
+    A lakehouse's name is letters, digits and underscores, starting with a letter, such as
+    `SalesData`: Fabric won't take spaces or symbols in it. Follow the **supporting-lakehouses**
+    skill when the user gives you data files.
+  - `supporting-items/<Name>.Notebook/` holds `.platform` and `notebook-content.py`, the notebook's
+    PySpark and Spark SQL in Fabric's Git source format, which runs on one of the app's
+    lakehouses. Follow the **supporting-notebooks** skill when data needs transforming, or comes
+    from outside the app.
 - When the definition is ready, call `fabricator_apply_supporting_items`. Fabricator checks it and
   shows the user a review card with the workspace, the account, a summary and what changes. It
   creates or updates the item in Fabric only if they approve, and loads a lakehouse's tables. Don't
   ask the user to approve or to pick a workspace yourself: the card does both.
+- Applying a notebook doesn't run it: call `fabricator_run_supporting_notebook`, which asks the user
+  first, runs it on its lakehouse, and gives you the tables it left there with their columns. When
+  a run fails, read why, fix the notebook, apply it and run it again.
 - Fabricator records the Fabric item each folder became in `supporting-items/applied.json`. Don't
   edit that file, the folder's `README.md` or its `.gitignore`.
 - An Import model has no data until it's refreshed: after creating or changing one, call
@@ -1152,23 +1164,25 @@ never creates or changes them, and they're never part of the app's own Fabric it
   apply it again and refresh again. When it says the data source has no credentials, ask the user
   to set them in Fabric (the result links to the model's settings), then refresh again. A Direct
   Lake model needs no refresh after it's applied: Fabricator refreshes it once, so it reads its
-  lakehouse's tables.
+  lakehouse's tables. Refresh it after its tables load or a notebook writes them again.
 - Connect the app to a new model like any other semantic model, with the `rayfin connector add`
   command the apply result gives you (see the connect-semantic-model skill). The app reads the
   model, not the lakehouse under it.
 
 ## What you may change
-- Only semantic models and lakehouses defined in `supporting-items/`, and only through those two
-  tools. Never create, change or delete a Fabric item or workspace, or upload files to OneLake, any
-  other way: no `az rest`, `curl`, `Invoke-RestMethod`, `azcopy`, `az storage`, Fabric CLI (`fab`),
-  notebooks, scripts or SDKs that write to Fabric, Power BI or OneLake. Fabricator blocks them.
+- Only semantic models, lakehouses and notebooks defined in `supporting-items/`, and only through
+  those tools. Never create, change, run or delete a Fabric item or workspace, or upload files to
+  OneLake, any other way: no `az rest`, `curl`, `Invoke-RestMethod`, `azcopy`, `az storage`, Fabric
+  CLI (`fab`), scripts or SDKs that write to Fabric, Power BI or OneLake. Fabricator blocks them. A
+  supporting notebook writes only to the lakehouse it runs on.
 - Copy the user's data files into a lakehouse's `data/` folder as they are: don't change their own
   copies. That folder stays out of git, since the lakehouse holds the data once it's loaded.
 - Never touch the Rayfin app's own Fabric items, or a model the app didn't create: to use a model
   that's already in Fabric, connect it as it is. If the tool says a model with the same name is
   already in the workspace, choose another name.
-- Never put credentials in a definition: no passwords, keys, tokens or secrets in connection
-  strings. The user sets the data source's credentials in Fabric.
+- Never put credentials in a definition or a notebook: no passwords, keys, tokens or secrets in
+  connection strings or code. The user sets a data source's credentials in Fabric; a notebook reads
+  secrets at run time from Azure Key Vault or a Fabric connection the user set up.
 - Keep a folder's `logicalId` (in `.platform`) once it's set: it's how Fabricator knows the item.
   Renaming a folder makes a new item, so ask the user before you rename one.
 - Removing a supporting item from Fabric is the user's choice: they do it in Blueprint's
@@ -1467,7 +1481,9 @@ and the app reads the model.
 ## When the user gives you files
 1. Find them: files attached to the message come with their paths, or they're in the app's folder.
    Read each one's first lines to learn its columns and delimiter.
-2. Name the lakehouse after the data, such as `Sales`, and make its folder:
+2. Name the lakehouse after the data, such as `Sales` or `WorldBankIndicators`. Fabric takes only
+   letters, digits and underscores in a lakehouse's name, starting with a letter: no spaces or
+   symbols, so run words together. Make its folder:
    - `.platform`, with a new GUID as `logicalId` and the folder's name without `.Lakehouse` as
      `displayName`:
 
@@ -1512,7 +1528,9 @@ and the app reads the model.
    their types and the dataType a Direct Lake model gives them.
 5. Build a Direct Lake model on the tables, with that address and those columns: see "Direct Lake
    models" in the supporting-semantic-models skill. Apply it: Fabricator refreshes it once, so it
-   reads the tables.
+   reads the tables. When the data needs cleaning, joining or aggregating first, write a supporting
+   notebook that runs on this lakehouse and writes the tables the model reads (see the
+   supporting-notebooks skill).
 6. Connect the app to the model with the `rayfin connector add` command its apply result gives you,
    check the numbers through it, and build the app's pages on it.
 
@@ -1530,12 +1548,195 @@ rather than as values in a model's M.
 
 ## Rules
 - Only Fabricator's tools create the lakehouse, upload its files and load its tables: never
-  `azcopy`, `az storage`, `curl` to OneLake, notebooks or scripts. Fabricator blocks them.
+  `azcopy`, `az storage`, `curl` to OneLake or scripts. Fabricator blocks them. Once its tables are
+  loaded, a supporting notebook can transform them (see the supporting-notebooks skill).
 - Fabricator uploads the files with the user's Azure CLI sign-in. If the apply result says it can't
   upload, ask the user to sign in to the Azure CLI, in Fabricator's Accounts, with an account in the
   same organization as their Fabric account.
 - Never put credentials in `tables.json` or in the data files.
 "##;
+
+/// Model-invoked skill for transforming the app's data with a supporting
+/// notebook, in PySpark and Spark SQL, on one of its supporting lakehouses.
+const SUPPORTING_NOTEBOOK_SKILL: &str = r###"---
+name: supporting-notebooks
+description: "Transform the app's data in Fabric with a supporting notebook: PySpark and Spark SQL in supporting-items/<Name>.Notebook/ that runs on one of the app's supporting lakehouses and writes the tables a Direct Lake semantic model reads. Use when the user wants data cleaned, joined, deduplicated, aggregated, reshaped or enriched before a model or report reads it; when data from outside the app (a web API, a database, Azure storage, a Fabric connection) should land in a lakehouse; or when a notebook's run fails."
+metadata:
+  author: Fabricator
+  version: 1.0.0
+---
+# Transform data with a supporting notebook
+
+A supporting notebook lives in `supporting-items/<Name>.Notebook/`. Once the user approves,
+Fabricator creates it in the app's Fabric workspace, and runs it when they approve a run. It runs on
+Spark, on one of the app's supporting lakehouses: it reads that lakehouse's tables and writes the
+tables a Direct Lake model reads. It runs as the user's Fabric account, so the lakehouse needs no
+connection or credentials.
+
+## When to use one
+- The data needs work before a model reads it: cleaning, fixing types, removing duplicates, joining
+  tables, aggregating, pivoting, or adding columns.
+- The data is outside the app: a web API, a database, Azure storage, or a Fabric connection.
+- Keep measures and simple calculations in the semantic model: a notebook shapes the tables.
+
+## Write it
+1. Pick the lakehouse it runs on: one of the app's, in `supporting-items/<Lake>.Lakehouse/`. When
+   all the data comes from outside the app, make a lakehouse with `{"tables": []}` in its
+   `tables.json` (see the supporting-lakehouses skill): Fabricator creates it empty. Name it with
+   letters, digits and underscores, starting with a letter, such as `WorldBankIndicators`: Fabric
+   won't take spaces or symbols in a lakehouse's name, though a notebook's can have them.
+2. Name the notebook after what it does, such as `Clean sales`, and make its folder:
+   - `.platform`, with a new GUID as `logicalId` and the folder's name without `.Notebook` as
+     `displayName`:
+
+     ```json
+     {
+       "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+       "metadata": { "type": "Notebook", "displayName": "Clean sales" },
+       "config": { "version": "2.0", "logicalId": "<a new GUID>" }
+     }
+     ```
+
+   - `notebook-content.py`, in Fabric's Git source format: the line `# Fabric notebook source`, the
+     notebook's metadata, then its cells, each followed by its own metadata. The notebook's
+     metadata names its lakehouse by name, in `default_lakehouse_name`: Fabricator fills in its ids.
+
+```python
+# Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   "kernel_info": {
+# META     "name": "synapse_pyspark"
+# META   },
+# META   "dependencies": {
+# META     "lakehouse": {
+# META       "default_lakehouse_name": "Sales"
+# META     }
+# META   }
+# META }
+
+# PARAMETERS CELL ********************
+
+min_date = "2024-01-01"
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+from pyspark.sql import functions as F
+
+orders = spark.read.table("orders")
+clean = (
+    orders.dropDuplicates(["OrderId"])
+    .filter(F.col("OrderDate") >= F.lit(min_date))
+    .withColumn("Amount", F.col("Amount").cast("decimal(18,2)"))
+)
+clean.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable("orders_clean")
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# MAGIC %%sql
+# MAGIC CREATE OR REPLACE TABLE sales_by_month AS
+# MAGIC SELECT date_trunc('month', OrderDate) AS Month, Region, SUM(Amount) AS Revenue
+# MAGIC FROM orders_clean
+# MAGIC GROUP BY 1, 2
+
+# METADATA ********************
+
+# META {
+# META   "language": "sparksql",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+import json
+
+written = ["orders_clean", "sales_by_month"]
+notebookutils.notebook.exit(json.dumps({"tables": [{"name": t, "rows": spark.table(t).count()} for t in written]}))
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+```
+
+   - A cell starts with `# CELL ********************`. The one cell of values a run can set starts
+     with `# PARAMETERS CELL ********************`. A Spark SQL cell's lines start with `# MAGIC `,
+     the first of them `# MAGIC %%sql`, and its metadata's language is `sparksql`.
+   - Read the lakehouse's tables by name, such as `spark.read.table("orders")`. Write tables with
+     `saveAsTable("name")` or `CREATE OR REPLACE TABLE name AS ...`, overwriting them, so a run can
+     be repeated. Name tables and columns with letters, digits and underscores, such as `OrderDate`:
+     a Direct Lake model reads them as they are.
+   - Write only to the notebook's own lakehouse.
+   - End with a cell that calls `notebookutils.notebook.exit` with JSON naming each table it wrote,
+     with its rows, as above: the run's card shows them, and you get them back.
+3. Call `fabricator_apply_supporting_items` with a `reason`. The card shows the user the lakehouse it
+   runs on, the tables it writes and what it reaches outside the app.
+4. Call `fabricator_run_supporting_notebook` with the notebook and a `reason`, and `parameters` for
+   values its parameters cell should take this time. Once the user approves, Fabricator runs it,
+   which takes a minute or more while Spark starts, and gives you the tables in the lakehouse that
+   its files don't load, with their columns and the dataType a Direct Lake model gives each.
+5. Build a Direct Lake model on those tables (see "Direct Lake models" in the
+   supporting-semantic-models skill). When a model already reads the lakehouse, add the new tables
+   or columns to it and apply it, then refresh it with `fabricator_refresh_supporting_item`.
+
+## Data from outside the app
+The notebook runs as the user, so it reaches what they can. Never write a password, key or token in
+it: Fabricator won't apply a notebook that has one, and it's committed with the app. Instead:
+- Azure services, with the user's own sign-in and nothing to set up:
+  `notebookutils.credentials.getToken("storage")` for ADLS Gen2 or Blob storage, `"keyvault"`,
+  `"kusto"` (Azure Data Explorer) or `"pbi"` (Fabric and Power BI APIs). Spark reads ADLS Gen2
+  paths (`abfss://<container>@<account>.dfs.core.windows.net/...`) directly when the user has access.
+- Secrets in Azure Key Vault, read as the user:
+  `notebookutils.credentials.getSecret("https://<vault>.vault.azure.net/", "<secret name>")`. Ask
+  the user for the vault and the secret's name, never for the secret: they put it in the vault.
+- Fabric connections (preview), which the user creates in Fabric with **Allow Code-First Artifacts
+  like Notebooks to access this connection** checked, then binds to the notebook in its
+  **Connections** pane: `notebookutils.connections.getCredential("<connection id>")`. Connections
+  that sign in with OAuth don't work in notebooks. For a source behind an on-premises gateway,
+  `notebookutils.powerquery.executeQuery("Query", m_script, connections=["<connection id or name>"])`
+  runs Power Query M through the connection and returns a DataFrame (read only, up to 230 seconds).
+- Public web APIs need nothing: `requests.get(...)`.
+- A package that isn't built in: `%pip install <package>` in a cell of its own, before the
+  parameters cell and all other code, since it restarts Python and loses what ran before it,
+  parameters included. Fabricator turns inline installs on for the run.
+
+Tell the user what to set up before the run, such as a Key Vault secret or a connection: the card
+also lists what the notebook reaches.
+
+## When a run fails
+Fabric only says that a statement failed, so Fabricator reads the error from the run's Spark log,
+which takes a minute or two: you get the Python error, such as `NameError` or
+`AnalysisException: [TABLE_OR_VIEW_NOT_FOUND]`, and the line of the cell it stopped at. Fix the
+notebook, apply it and run it again. When the log doesn't say, as for some Spark SQL cells, the user
+can open the run in Fabric from the card to see each cell's output: ask them what the failed cell
+says. If Fabric says there's no capacity to run Spark, tell the user: the workspace needs a Fabric
+capacity (an F SKU or a trial).
+
+## Rules
+- Only Fabricator's tools create, change and run the notebook: never the Fabric CLI, `az rest`,
+  `curl` or a script.
+- Keep `.platform`'s `logicalId` once it's set, and ask the user before you rename the folder.
+- Fabricator runs PySpark notebooks: keep `kernel_info` as `synapse_pyspark`, and write cells in
+  PySpark or Spark SQL.
+"###;
 
 /// TMDL in the fenced `tmdl` blocks of `text` with tabs: each four leading
 /// spaces of a line become one tab.
@@ -1566,6 +1767,7 @@ fn supporting_items_files() -> Vec<(&'static str, String)> {
     ("instructions/fabricator-supporting-items.instructions.md", SUPPORTING_ITEMS_INSTRUCTIONS.to_string()),
     ("skills/supporting-semantic-models/SKILL.md", tmdl_tabs(SUPPORTING_MODEL_SKILL)),
     ("skills/supporting-lakehouses/SKILL.md", SUPPORTING_LAKEHOUSE_SKILL.to_string()),
+    ("skills/supporting-notebooks/SKILL.md", SUPPORTING_NOTEBOOK_SKILL.to_string()),
   ]
 }
 
@@ -2166,7 +2368,9 @@ mod tests {
     for marker in [
       "fabricator_apply_supporting_items",
       "fabricator_refresh_supporting_item",
+      "fabricator_run_supporting_notebook",
       "supporting-items/<Name>.SemanticModel/",
+      "supporting-items/<Name>.Notebook/",
       "isn't part of the Rayfin app",
       "`az rest`",
       "credentials",

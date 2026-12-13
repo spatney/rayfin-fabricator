@@ -512,9 +512,13 @@
     "following": "実行中の {{name}} の更新を確認しています…",
     "refreshCancelled": "更新は Fabric で取り消されました。",
     "turnOn": "オンにして続行",
-    "turnOnQuestion": "Copilot がこのアプリ用に、セマンティック モデルやデータ用のレイクハウスなどの Fabric アイテムを作成しようとしています。このアプリで補助アイテムをオンにしますか? オンにすると Copilot が続行し、Fabric を変更する前に毎回確認します。",
-    "turnOnQuestionFor": "Copilot が {{reason}} のために、セマンティック モデルやレイクハウスなどの Fabric アイテムを作成しようとしています。このアプリで補助アイテムをオンにしますか? オンにすると Copilot が続行し、Fabric を変更する前に毎回確認します。",
-    "firstRefreshFailed": "Fabric には作成されましたが、レイクハウスのテーブルを読み取る最初の更新が失敗しました: {{error}}"
+    "turnOnQuestion": "Copilot がこのアプリ用に、セマンティック モデル、データ用のレイクハウス、そのデータを変換するノートブックなどの Fabric アイテムを作成しようとしています。このアプリで補助アイテムをオンにしますか? オンにすると Copilot が続行し、Fabric を変更する前に毎回確認します。",
+    "turnOnQuestionFor": "Copilot が {{reason}} のために、セマンティック モデル、レイクハウス、ノートブックなどの Fabric アイテムを作成しようとしています。このアプリで補助アイテムをオンにしますか? オンにすると Copilot が続行し、Fabric を変更する前に毎回確認します。",
+    "firstRefreshFailed": "Fabric には作成されましたが、レイクハウスのテーブルを読み取る最初の更新が失敗しました: {{error}}",
+    "noLakehouse": "実行先のレイクハウス {{name}} がまだ Fabric にありません。",
+    "followingRun": "実行中の {{name}} の実行を確認しています…",
+    "runDeduped": "ノートブックの別の実行が進行中だったため、Fabric はこの実行を開始しませんでした。",
+    "runCancelled": "実行は Fabric で取り消されました。"
   },
   "toolMaker": {
     "noNode": "作成したツールを実行するには Node.js が必要ですが、このコンピューターにありません。インストールしてから、もう一度お試しください。",

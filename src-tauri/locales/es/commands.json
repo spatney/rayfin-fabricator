@@ -560,7 +560,12 @@
     "deleteFailed": "Fabric no pudo eliminarlo: {{error}}",
     "saveFailed": "Se eliminó de Fabric, pero Fabricator no pudo actualizar supporting-items/applied.json: {{error}}",
     "trashFailed": "Se eliminó de Fabric, pero su carpeta no se pudo mover a la papelera: {{error}}",
-    "notAModel": "{{folder}} es un lakehouse, no un modelo semántico, así que no tiene un modelo que mostrar."
+    "notAModel": "{{folder}} es un lakehouse, no un modelo semántico, así que no tiene un modelo que mostrar.",
+    "workspaceName": "Ponle un nombre al área de trabajo.",
+    "workspaceNameLong": "El nombre de un área de trabajo no puede tener más de {{max}} caracteres.",
+    "chooseCapacity": "Elige una capacidad para el área de trabajo.",
+    "workspaceNameInUse": "Ya hay un área de trabajo llamada “{{name}}”. Elige otro nombre.",
+    "cantCreateWorkspace": "{{error}} Para crear un área de trabajo hace falta el permiso de un administrador de Fabric para crear áreas de trabajo y el rol Administrador o Colaborador en la capacidad."
   },
   "toolMaker": {
     "experimentOff": "Activa primero Crear herramientas con Copilot en Configuración → Experimentos.",

@@ -560,7 +560,12 @@
     "deleteFailed": "Fabric konnte es nicht löschen: {{error}}",
     "saveFailed": "Es wurde aus Fabric gelöscht, aber Fabricator konnte supporting-items/applied.json nicht aktualisieren: {{error}}",
     "trashFailed": "Es wurde aus Fabric gelöscht, aber sein Ordner konnte nicht in den Papierkorb verschoben werden: {{error}}",
-    "notAModel": "{{folder}} ist ein Lakehouse und kein semantisches Modell, daher gibt es kein Modell zum Anzeigen."
+    "notAModel": "{{folder}} ist ein Lakehouse und kein semantisches Modell, daher gibt es kein Modell zum Anzeigen.",
+    "workspaceName": "Gib dem Arbeitsbereich einen Namen.",
+    "workspaceNameLong": "Der Name eines Arbeitsbereichs darf höchstens {{max}} Zeichen lang sein.",
+    "chooseCapacity": "Wähle eine Kapazität für den Arbeitsbereich aus.",
+    "workspaceNameInUse": "Es gibt schon einen Arbeitsbereich namens „{{name}}“. Wähle einen anderen Namen.",
+    "cantCreateWorkspace": "{{error}} Zum Erstellen eines Arbeitsbereichs braucht es die Erlaubnis der Fabric-Verwaltung, Arbeitsbereiche zu erstellen, und die Rolle „Administrator“ oder „Mitwirkender“ für die Kapazität."
   },
   "toolMaker": {
     "experimentOff": "Schalte zuerst „Tools mit Copilot erstellen“ unter „Einstellungen“ → „Experimente“ ein.",

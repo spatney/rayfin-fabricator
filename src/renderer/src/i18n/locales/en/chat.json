@@ -153,7 +153,7 @@
   "plugins": {
     "fabricIq": "Explore the Power BI reports and semantic models you can open.",
     "workIq": "Find your Microsoft 365 email, meetings, files, Teams messages and people.",
-    "supportingItems": "Create, update and refresh the semantic models and lakehouses this app relies on."
+    "supportingItems": "Create, update, refresh and run the semantic models, lakehouses and notebooks this app relies on."
   },
   "markup": {
     "pen": "Pen",

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::analysis::{self, Change, Check, Summary};
 use super::lakehouse::{Format, TableSource};
+use super::notebook;
 use super::{tmdl, Item, Workspace, DIR};
 
 /// The most changes a card lists for one item.
@@ -21,6 +22,8 @@ pub enum ReviewKind {
   Apply,
   /// Load an item's data.
   Refresh,
+  /// Run a notebook.
+  Run,
 }
 
 /// Where a card stands.
@@ -48,6 +51,8 @@ pub enum ItemChange {
   Create,
   Update,
   Refresh,
+  /// Run a notebook.
+  Run,
 }
 
 /// How one item's part of the work went.
@@ -163,6 +168,19 @@ pub struct ReviewItem {
   /// A lakehouse's tables to load.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub tables: Vec<TableLoad>,
+  /// A notebook, at a glance: the lakehouse it runs on, what it writes and
+  /// what it reaches outside the app.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub notebook: Option<notebook::Summary>,
+  /// The values a notebook's run sets, as `name = value`.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub parameters: Vec<String>,
+  /// The tables a notebook's run says it wrote.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub written: Vec<notebook::Reported>,
+  /// A notebook's run in Fabric, with each cell's output.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub run_url: Option<String>,
   /// A Direct Lake model: Fabricator refreshes it once it's applied, so it reads its tables.
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   pub frames: bool,
@@ -171,12 +189,18 @@ pub struct ReviewItem {
   /// When its work started, in epoch ms, for the card's timer.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub started_at: Option<f64>,
+  /// When its work ended, in epoch ms: how long a notebook's run took.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub finished_at: Option<f64>,
   /// What went wrong.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
-  /// What a failed refresh said.
+  /// What a failed refresh or run said.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub errors: Vec<String>,
+  /// Where a notebook's failed run stopped.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub failed_at: Option<FailedAt>,
   /// The refresh needs the data source's credentials, set in Fabric.
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   pub needs_credentials: bool,
@@ -194,6 +218,14 @@ pub struct ReviewItem {
 
 fn is_zero(n: &usize) -> bool {
   *n == 0
+}
+
+/// The line of a notebook's cell its failed run stopped at, as Python said.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedAt {
+  pub line: u32,
+  pub code: String,
 }
 
 /// A review card.
@@ -252,7 +284,13 @@ pub fn create_item(item: &Item) -> ReviewItem {
     Some(definition) => definition.tables.iter().map(|t| TableLoad::of(&item.folder, t, TableChange::Load)).collect(),
     None => Vec::new(),
   };
-  let summary = if item.is_lakehouse() { lakehouse_summary(item) } else { analysis::summary(&item.model) };
+  let summary = if item.is_lakehouse() {
+    lakehouse_summary(item)
+  } else if item.is_notebook() {
+    Summary::default()
+  } else {
+    analysis::summary(&item.model)
+  };
   ReviewItem {
     key: item.key.clone(),
     name: item.name.clone(),
@@ -263,8 +301,17 @@ pub fn create_item(item: &Item) -> ReviewItem {
     summary,
     checks: item.advisory.clone(),
     tables,
+    notebook: item.notebook.clone(),
     ..Default::default()
   }
+}
+
+/// A notebook that's in Fabric, on a card: its code there is replaced.
+pub fn notebook_item(item: &Item, item_id: &str) -> ReviewItem {
+  let mut card = create_item(item);
+  card.change = ItemChange::Update;
+  card.item_id = Some(item_id.to_string());
+  card
 }
 
 /// A lakehouse at a glance: its tables, and their columns where they're known.

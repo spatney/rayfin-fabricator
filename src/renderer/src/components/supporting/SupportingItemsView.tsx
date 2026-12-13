@@ -4,7 +4,8 @@ import type {
   SupportingFabricState,
   SupportingItemsView as SupportingItems,
   SupportingListedItem,
-  SupportingListedTable
+  SupportingListedTable,
+  SupportingListedWritten
 } from '@shared/ipc'
 import { useTranslation } from '../../i18n'
 import { useToast } from '../../toast'
@@ -15,6 +16,7 @@ import ConfirmModal from '../ConfirmModal'
 import { Codicon } from '../icons'
 import { ViewHead } from '../blueprint/ViewHead'
 import SupportingModelDialog from './SupportingModelDialog'
+import { NotebookFacts } from './NotebookFacts'
 import { countsLine, itemIcon, itemTypeLabel, problemText, storageLine, tableLine } from './text'
 import './supporting.css'
 
@@ -79,13 +81,37 @@ function TableList({ tables }: { tables: SupportingListedTable[] }): JSX.Element
   )
 }
 
+/** The tables the app's notebooks' runs left in a lakehouse: each one's notebook, and when. */
+function WrittenList({ written }: { written: SupportingListedWritten[] }): JSX.Element {
+  const { t } = useTranslation('supporting')
+  return (
+    <ul className="sup-tables" aria-label={t('view.written')}>
+      {written.map((table) => (
+        <li key={table.name} className="sup-table">
+          <Codicon name="table" className="sup-table-ico" />
+          <div className="sup-table-main">
+            <div className="sup-table-line">
+              <span className="sup-table-name">{table.name}</span>
+            </div>
+          </div>
+          <span className="sup-table-status">
+            <span className="sup-table-change">
+              {t('view.writtenBy', { notebook: table.notebook, when: ago(table.writtenAt) ?? '' })}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /**
  * Blueprint's Supporting items view: the Fabric items this app relies on that
- * aren't part of the Rayfin app (the semantic models its pages read and the
- * lakehouses their data is staged in), as `supporting-items/` defines them, and
- * where each stands in Fabric. Applying and refreshing go through the chat,
- * where the user approves each change; deleting one from Fabric happens only
- * here.
+ * aren't part of the Rayfin app (the semantic models its pages read, the
+ * lakehouses their data is staged in and the notebooks that transform it), as
+ * `supporting-items/` defines them, and where each stands in Fabric. Applying,
+ * refreshing and running go through the chat, where the user approves each
+ * one; deleting one from Fabric happens only here.
  */
 export default function SupportingItemsView({
   project,
@@ -148,7 +174,9 @@ export default function SupportingItemsView({
       onOpenFile(
         item.type === 'Lakehouse'
           ? `supporting-items/${item.folder}/tables.json`
-          : `supporting-items/${item.folder}/definition/model.tmdl`
+          : item.type === 'Notebook'
+            ? `supporting-items/${item.folder}/notebook-content.py`
+            : `supporting-items/${item.folder}/definition/model.tmdl`
       ),
     [onOpenFile]
   )
@@ -293,6 +321,8 @@ export default function SupportingItemsView({
             {view.items.map((item) => {
               const state = item.key ? fabric?.get(item.key) : undefined
               const lake = item.type === 'Lakehouse'
+              const book = item.type === 'Notebook'
+              const model = !lake && !book
               const status =
                 state?.exists === false
                   ? t('view.status.notInFabric')
@@ -313,15 +343,28 @@ export default function SupportingItemsView({
                       : state?.refresh === 'cancelled'
                         ? [t('view.refresh.cancelled'), 'warn']
                         : null
+              const ranAt = ago(state?.ranAt)
+              const run: [string, Tone] | null =
+                state?.run === 'succeeded'
+                  ? [t('view.run.succeeded', { when: ranAt ?? '' }), 'ok']
+                  : state?.run === 'failed'
+                    ? [t('view.run.failed', { when: ranAt ?? '' }), 'danger']
+                    : state?.run === 'running' || state?.run === 'notStarted'
+                      ? [t('view.run.running'), 'accent']
+                      : state?.run === 'cancelled' || state?.run === 'deduped'
+                        ? [t('view.run.cancelled'), 'warn']
+                        : null
               const inFabric = Boolean(item.itemId) && state?.exists !== false
               const canApply =
                 view.on && (item.status === 'notCreated' || item.status === 'changed')
               const canRefresh =
-                view.on && !lake && inFabric && item.status !== 'removed' && refreshes(item)
-              const canConnect = view.on && !lake && inFabric && !used && item.status !== 'removed'
+                view.on && model && inFabric && item.status !== 'removed' && refreshes(item)
+              const canConnect = view.on && model && inFabric && !used && item.status !== 'removed'
+              const canRun = view.on && book && inFabric && item.status === 'applied'
               const folderPath = `supporting-items/${item.folder}`
-              const storage = !lake && item.summary ? storageLine(item.summary) : ''
+              const storage = model && item.summary ? storageLine(item.summary) : ''
               const tables = item.tables ?? []
+              const written = item.written ?? []
               return (
                 <li key={item.key ?? item.folder} className="sup-row">
                   <div className="sup-item-head">
@@ -342,16 +385,19 @@ export default function SupportingItemsView({
                   </div>
 
                   <div className="sup-item-body">
-                    {!lake && item.summary && item.summary.tables > 0 && (
+                    {model && item.summary && item.summary.tables > 0 && (
                       <div className="sup-meta">
                         <span>{countsLine(item.summary)}</span>
                         {storage && <span>{storage}</span>}
                       </div>
                     )}
+                    {book && item.notebook && <NotebookFacts notebook={item.notebook} />}
                     {lake && tables.length > 0 && <TableList tables={tables} />}
-                    {lake && tables.length === 0 && item.status !== 'unreadable' && (
-                      <p className="sup-note">{t('view.noTables')}</p>
-                    )}
+                    {lake && written.length > 0 && <WrittenList written={written} />}
+                    {lake &&
+                      tables.length === 0 &&
+                      written.length === 0 &&
+                      item.status !== 'unreadable' && <p className="sup-note">{t('view.noTables')}</p>}
 
                     <div className="sup-chips">
                       {item.appliedAt && (
@@ -364,10 +410,14 @@ export default function SupportingItemsView({
                         </Chip>
                       )}
                       {refresh && <Chip tone={refresh[1]}>{refresh[0]}</Chip>}
+                      {run && <Chip tone={run[1]}>{run[0]}</Chip>}
+                      {book && inFabric && fabric !== null && !run && !state?.error && (
+                        <Chip>{t('view.run.never')}</Chip>
+                      )}
                       {lake && state?.tables && (
                         <Chip>{t('view.fabricTables', { count: state.tables.length })}</Chip>
                       )}
-                      {!lake && item.itemId && (
+                      {model && item.itemId && (
                         <Chip tone={used ? 'ok' : 'warn'}>
                           {used ? t('view.usedByApp') : t('view.notUsedByApp')}
                         </Chip>
@@ -429,7 +479,21 @@ export default function SupportingItemsView({
                             <Codicon name="plug" /> {t('view.actions.connect')}
                           </button>
                         )}
-                        {!lake && item.status !== 'removed' && item.status !== 'unreadable' && (
+                        {canRun && (
+                          <button
+                            type="button"
+                            className="btn btn--xs btn--ghost"
+                            onClick={() =>
+                              onSendToChat(
+                                t('view.prompts.runDisplay', { name: item.name }),
+                                t('view.prompts.run', { name: item.name, folder: folderPath })
+                              )
+                            }
+                          >
+                            <Codicon name="play" /> {t('view.actions.run')}
+                          </button>
+                        )}
+                        {model && item.status !== 'removed' && item.status !== 'unreadable' && (
                           <button
                             type="button"
                             className="btn btn--xs btn--ghost"
@@ -454,6 +518,15 @@ export default function SupportingItemsView({
                             onClick={() => void window.api.openExternal(item.url!)}
                           >
                             <Codicon name="link-external" /> {t('view.actions.openInFabric')}
+                          </button>
+                        )}
+                        {book && state?.runUrl && (
+                          <button
+                            type="button"
+                            className="btn btn--xs btn--ghost"
+                            onClick={() => void window.api.openExternal(state.runUrl!)}
+                          >
+                            <Codicon name="output" /> {t('view.actions.openRun')}
                           </button>
                         )}
                       </div>
@@ -510,7 +583,9 @@ export default function SupportingItemsView({
                 {t(
                   deleting.type === 'Lakehouse'
                     ? 'view.delete.messageLakehouse'
-                    : 'view.delete.message',
+                    : deleting.type === 'Notebook'
+                      ? 'view.delete.messageNotebook'
+                      : 'view.delete.message',
                   {
                     name: deleting.name,
                     workspace: view.workspace?.name ?? ''

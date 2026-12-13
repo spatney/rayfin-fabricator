@@ -149,6 +149,33 @@ pub fn valid_table_name(name: &str) -> bool {
   NAME.is_match(name)
 }
 
+/// The longest name Fabric gives a lakehouse.
+const MAX_NAME: usize = 123;
+
+/// A name Fabric gives a lakehouse: a letter, then letters, digits and
+/// underscores, 123 characters at most. Spaces and other symbols aren't allowed.
+pub fn valid_name(name: &str) -> bool {
+  static NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z][A-Za-z0-9_]{0,122}$").unwrap());
+  NAME.is_match(name)
+}
+
+/// A lakehouse name Fabric takes, close to `name`: its words run together, each
+/// starting with a capital, so `World Bank indicators` becomes `WorldBankIndicators`.
+pub fn suggested_name(name: &str) -> String {
+  let mut suggested = String::new();
+  for word in name.split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '_')) {
+    let mut kept = word.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_');
+    if let Some(first) = kept.next() {
+      suggested.push(first.to_ascii_uppercase());
+      suggested.extend(kept);
+    }
+  }
+  if !suggested.starts_with(|c: char| c.is_ascii_alphabetic()) {
+    suggested.insert_str(0, "Lakehouse");
+  }
+  suggested.chars().take(MAX_NAME).collect()
+}
+
 /// `file` as a path in the item's folder, when it's one under [`DATA_DIR`]:
 /// relative, with no `..`, drive or root.
 fn data_path(file: &str) -> Option<String> {
@@ -525,6 +552,26 @@ mod tests {
     assert_eq!(events.files.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["data/events/a.parquet", "data/events/b.parquet"]);
     assert!(definition.fingerprint().contains("data/orders.csv"));
     std::fs::remove_dir_all(root).ok();
+  }
+
+  #[test]
+  fn a_lakehouse_name_is_a_letter_then_letters_digits_and_underscores() {
+    let longest = "a".repeat(123);
+    for good in ["Sales", "WorldBankIndicators", "sales_2026", longest.as_str()] {
+      assert!(valid_name(good), "{good}");
+    }
+    let too_long = "a".repeat(124);
+    for bad in ["World Bank Indicators", "sales-2026", "2026_sales", "_staging", "Données", "", too_long.as_str()] {
+      assert!(!valid_name(bad), "{bad}");
+    }
+    assert_eq!(suggested_name("World Bank indicators"), "WorldBankIndicators");
+    assert_eq!(suggested_name("sales-2026 data (EU)"), "Sales2026DataEU");
+    assert_eq!(suggested_name("2026 sales"), "Lakehouse2026Sales");
+    assert_eq!(suggested_name("Données ventes"), "DonnesVentes");
+    let many = "word ".repeat(40);
+    for name in ["World Bank indicators", "2026 sales", "_staging", "売上", many.as_str()] {
+      assert!(valid_name(&suggested_name(name)), "{name} → {}", suggested_name(name));
+    }
   }
 
   #[test]

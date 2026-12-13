@@ -202,6 +202,25 @@ describe('SupportingReviewCard', () => {
     expect(screen.getByText(/Copilot sees what went wrong too/)).toBeTruthy()
   })
 
+  it('says which items wait their turn while a card of several works', () => {
+    render(
+      <SupportingReviewCard
+        review={review({
+          state: 'working',
+          items: [
+            item({ state: 'working', startedAt: 1_000 }),
+            item({ key: 'k2', name: 'Budget', state: 'pending' })
+          ]
+        })}
+        busy={false}
+        onResolve={vi.fn()}
+      />
+    )
+    expect(screen.getByText('Creating…')).toBeTruthy()
+    expect(screen.getByText('Waiting')).toBeTruthy()
+    expect(screen.queryByText('New')).toBeNull()
+  })
+
   it('says a Direct Lake model reads the app’s lakehouse, and is refreshed once it’s applied', () => {
     render(
       <SupportingReviewCard
@@ -321,6 +340,178 @@ describe('SupportingReviewCard', () => {
     await waitFor(() => expect(approve.disabled).toBe(false))
     fireEvent.click(approve)
     expect(onResolve).toHaveBeenLastCalledWith(true, { id: 'w2', name: 'Sales team' })
+  })
+
+  it('marks the workspaces the card’s items can’t go in, and doesn’t let the user pick them', async () => {
+    vi.stubGlobal('api', {
+      supportingItems: {
+        workspaces: vi.fn(() =>
+          Promise.resolve({
+            recent: [{ id: 'w1', name: 'Apps' }],
+            others: [
+              { id: 'w2', name: 'Pro team', unusable: 'none' },
+              { id: 'w3', name: 'Paused', unusable: 'paused' },
+              { id: 'w4', name: 'PPU', unusable: 'notFabric' }
+            ]
+          })
+        )
+      }
+    })
+    const options = async (items: SupportingReviewItem[]): Promise<[string | null, boolean][]> => {
+      render(
+        <SupportingReviewCard
+          review={review({ workspace: undefined, pickWorkspace: true, projectId: 'p1', items })}
+          busy={false}
+          onResolve={vi.fn()}
+        />
+      )
+      const pick = (await screen.findByRole('combobox', {
+        name: 'Choose a workspace'
+      })) as HTMLSelectElement
+      return [...pick.options].slice(1).map((o) => [o.textContent, o.disabled])
+    }
+    const lake = item({
+      type: 'Lakehouse',
+      name: 'Sales',
+      folder: 'supporting-items/Sales.Lakehouse'
+    })
+    expect(await options([lake])).toEqual([
+      ['Apps', false],
+      ['Pro team (no capacity)', true],
+      ['Paused (capacity paused)', true],
+      ['PPU (Power BI items only)', true]
+    ])
+    expect(screen.getByText(/have no running Fabric capacity/)).toBeTruthy()
+    cleanup()
+
+    // An Import model goes in any of them but the one whose capacity is paused.
+    expect(await options([item()])).toEqual([
+      ['Apps', false],
+      ['Pro team', false],
+      ['Paused (capacity paused)', true],
+      ['PPU', false]
+    ])
+    expect(screen.queryByText(/have no running Fabric capacity/)).toBeNull()
+  })
+
+  it('creates a workspace on a capacity the user chooses, and picks it', async () => {
+    const createWorkspace = vi
+      .fn()
+      .mockRejectedValueOnce('There’s already a workspace named “Sales”. Choose another name.')
+      .mockResolvedValueOnce({ id: 'w9', name: 'Sales data' })
+    vi.stubGlobal('api', {
+      supportingItems: {
+        workspaces: vi.fn(() =>
+          Promise.resolve({ recent: [], others: [{ id: 'w1', name: 'Apps' }] })
+        ),
+        capacities: vi.fn(() =>
+          Promise.resolve([
+            { id: 'c1', displayName: 'Contoso P1', sku: 'P1', region: 'East US' },
+            { id: 'c2', displayName: 'Trial', sku: 'FTL64', region: 'West Europe' },
+            { id: 'c3', displayName: 'Reserved', sku: 'PP3', unusable: 'notFabric' }
+          ])
+        ),
+        createWorkspace
+      }
+    })
+    const onResolve = vi.fn()
+    render(
+      <SupportingReviewCard
+        review={review({ workspace: undefined, pickWorkspace: true, projectId: 'p1' })}
+        busy={false}
+        onResolve={onResolve}
+      />
+    )
+    const approve = screen.getByRole('button', { name: 'Create in Fabric' }) as HTMLButtonElement
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Choose a workspace' }), {
+      target: { value: 'w1' }
+    })
+    await waitFor(() => expect(approve.disabled).toBe(false))
+
+    // Until the new workspace exists, nothing is picked.
+    fireEvent.click(screen.getByRole('button', { name: /New workspace/ }))
+    expect(approve.disabled).toBe(true)
+    const capacity = (await screen.findByRole('combobox', {
+      name: 'Capacity'
+    })) as HTMLSelectElement
+    expect([...capacity.options].map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Choose a capacity', false],
+      ['Contoso P1 · P1 · East US', false],
+      ['Trial · FTL64 · West Europe', false],
+      ['Reserved · PP3 (Power BI items only)', true]
+    ])
+    const create = screen.getByRole('button', { name: 'Create workspace' }) as HTMLButtonElement
+    fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), {
+      target: { value: ' Sales ' }
+    })
+    expect(create.disabled).toBe(true)
+    fireEvent.change(capacity, { target: { value: 'c2' } })
+    fireEvent.click(create)
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'There’s already a workspace named “Sales”. Choose another name.'
+    )
+    expect(createWorkspace).toHaveBeenLastCalledWith('p1', 'Sales', 'c2')
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), {
+      target: { value: 'Sales data' }
+    })
+    fireEvent.click(create)
+    const pick = (await screen.findByRole('combobox', {
+      name: 'Choose a workspace'
+    })) as HTMLSelectElement
+    expect(pick.value).toBe('w9')
+    expect([...pick.options].map((o) => o.textContent)).toEqual([
+      'Choose a workspace',
+      'Sales data',
+      'Apps'
+    ])
+    fireEvent.click(approve)
+    expect(onResolve).toHaveBeenLastCalledWith(true, { id: 'w9', name: 'Sales data' })
+  })
+
+  it('picks the one capacity a new workspace can go on, and offers a trial when there is none', async () => {
+    const capacities = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 'c1', displayName: 'Trial', sku: 'FTL64' },
+        { id: 'c2', displayName: 'Analytics', sku: 'F8', unusable: 'paused' }
+      ])
+      .mockResolvedValueOnce([
+        { id: 'c2', displayName: 'Analytics', sku: 'F8', unusable: 'paused' }
+      ])
+    const open = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('api', {
+      openExternal: open,
+      supportingItems: {
+        workspaces: vi.fn(() => Promise.resolve({ recent: [], others: [] })),
+        capacities
+      }
+    })
+    render(
+      <SupportingReviewCard
+        review={review({ workspace: undefined, pickWorkspace: true, projectId: 'p1' })}
+        busy={false}
+        onResolve={vi.fn()}
+      />
+    )
+    // With no workspace to pick, the user can still make one.
+    expect(await screen.findByText(/Create one with New workspace/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /New workspace/ }))
+    const capacity = (await screen.findByRole('combobox', {
+      name: 'Capacity'
+    })) as HTMLSelectElement
+    expect(capacity.value).toBe('c1')
+    expect([...capacity.options].map((o) => o.textContent)).toContain('Analytics · F8 (paused)')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: /New workspace/ }))
+    expect(await screen.findByText(/Lakehouses and notebooks need a Fabric capacity/)).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Capacity' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Start a free trial' }))
+    expect(open).toHaveBeenCalledWith(
+      'https://learn.microsoft.com/fabric/fundamentals/fabric-trial'
+    )
   })
 
   it('allows the rest of the session’s changes, once a workspace is picked, and says when it didn’t ask', async () => {
@@ -452,6 +643,140 @@ describe('SupportingReviewCard', () => {
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Open its settings/ }))
     expect(open).toHaveBeenCalledWith('https://app.powerbi.com/groups/w1/settings/datasets/i1')
+  })
+
+  const notebook = (over: Partial<SupportingReviewItem> = {}): SupportingReviewItem =>
+    item({
+      key: 'nb',
+      name: 'Clean sales',
+      type: 'Notebook',
+      folder: 'supporting-items/Clean sales.Notebook',
+      summary: { tables: 0, columns: 0, measures: 0, relationships: 0, sources: [] },
+      notebook: {
+        lakehouse: 'Sales',
+        cells: 3,
+        sqlCells: 1,
+        parameters: ['run_date'],
+        writes: ['orders_clean', 'sales_by_month'],
+        sources: [
+          { kind: 'secret', detail: 'snowflake-password (kv-sales)' },
+          { kind: 'token', detail: 'storage' }
+        ]
+      },
+      ...over
+    })
+
+  it('shows where a new notebook runs, what it writes and what it reaches outside the app', () => {
+    render(
+      <SupportingReviewCard
+        review={review({ items: [notebook()] })}
+        busy={false}
+        onResolve={vi.fn()}
+        onViewModel={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('heading', { name: 'Create Clean sales in Fabric?' })).toBeTruthy()
+    expect(screen.getByText('Runs on the Sales lakehouse · 3 cells, 1 in Spark SQL')).toBeTruthy()
+    expect(screen.getByText('Writes orders_clean and sales_by_month')).toBeTruthy()
+    expect(screen.getByText('A run can set run_date')).toBeTruthy()
+    const reaches = screen.getByRole('list', { name: 'Reaches outside the app' })
+    expect(reaches.textContent).toContain('Key Vault secret snowflake-password (kv-sales)')
+    expect(reaches.textContent).toContain('Your sign-in to Azure Storage')
+    expect(screen.getByText(/Creating it doesn’t run it/)).toBeTruthy()
+    // A notebook has no model to view.
+    expect(screen.queryByRole('button', { name: /View model/ })).toBeNull()
+  })
+
+  it('asks before a notebook runs, then says what its run wrote and links to it', () => {
+    const onResolve = vi.fn()
+    const open = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('api', { openExternal: open })
+    const run = (over: Partial<SupportingReviewItem>): SupportingReview =>
+      review({
+        kind: 'run',
+        reason: 'the monthly sales tables',
+        items: [notebook({ change: 'run', parameters: ['run_date = 2026-12-01'], ...over })]
+      })
+    render(<SupportingReviewCard review={run({})} busy={false} onResolve={onResolve} />)
+    expect(screen.getByRole('heading', { name: 'Run Clean sales in Fabric?' })).toBeTruthy()
+    // The values this run sets, rather than every one it could.
+    expect(screen.getByText('With run_date = 2026-12-01')).toBeTruthy()
+    expect(screen.queryByText('A run can set run_date')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Reaches outside the app' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Run in Fabric' }))
+    expect(onResolve).toHaveBeenLastCalledWith(true, undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(onResolve).toHaveBeenLastCalledWith(false)
+    cleanup()
+
+    render(
+      <SupportingReviewCard
+        review={{
+          ...run({
+            state: 'done',
+            startedAt: 1_000,
+            finishedAt: 152_000,
+            written: [{ name: 'sales_by_month', rows: 24 }, { name: 'orders_clean' }],
+            runUrl: 'https://app.fabric.microsoft.com/groups/w1/synapsenotebooks/n1/snapshots/j1'
+          }),
+          state: 'done'
+        }}
+        busy={false}
+        onResolve={onResolve}
+      />
+    )
+    expect(screen.getByRole('heading', { name: 'Ran Clean sales in Fabric' })).toBeTruthy()
+    expect(screen.getByText('Wrote sales_by_month (24 rows) and orders_clean')).toBeTruthy()
+    expect(screen.getByText('Took 2:31')).toBeTruthy()
+    // Its approval showed what it reaches and writes: the record keeps to where it ran.
+    expect(screen.getByText('Runs on the Sales lakehouse · 3 cells, 1 in Spark SQL')).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Reaches outside the app' })).toBeNull()
+    expect(screen.queryByText('Writes orders_clean and sales_by_month')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Open the run in Fabric/ }))
+    expect(open).toHaveBeenCalledWith(
+      'https://app.fabric.microsoft.com/groups/w1/synapsenotebooks/n1/snapshots/j1'
+    )
+  })
+
+  it('says it reads why a run failed, then shows what Python said and the line it stopped at', () => {
+    const failedRun = (
+      over: Partial<SupportingReviewItem>,
+      state: SupportingReview['state']
+    ): SupportingReview =>
+      review({ kind: 'run', state, items: [notebook({ change: 'run', ...over })] })
+    render(
+      <SupportingReviewCard
+        review={failedRun({ state: 'working', phase: 'diagnosing', startedAt: 1_000 }, 'working')}
+        busy={false}
+        onResolve={vi.fn()}
+      />
+    )
+    // The run is over: the card says so while it reads why.
+    expect(
+      screen.getByRole('heading', { name: 'Clean sales didn’t run: reading why…' })
+    ).toBeTruthy()
+    expect(screen.getByText('Reading the error…')).toBeTruthy()
+    expect(screen.getByText(/reads why from the run’s log/)).toBeTruthy()
+    expect(screen.queryByText(/Spark takes a minute/)).toBeNull()
+    cleanup()
+
+    render(
+      <SupportingReviewCard
+        review={failedRun(
+          {
+            state: 'failed',
+            errors: ["NameError: name 'min_amount' is not defined"],
+            failedAt: { line: 2, code: 'print(min_amount)' }
+          },
+          'failed'
+        )}
+        busy={false}
+        onResolve={vi.fn()}
+      />
+    )
+    expect(screen.getByText("NameError: name 'min_amount' is not defined")).toBeTruthy()
+    expect(screen.getByText('At line 2 of the cell that failed:')).toBeTruthy()
+    expect(screen.getByText('print(min_amount)').tagName).toBe('CODE')
   })
 
   it('folds a card the user turned down, or that was never answered, to one line', () => {

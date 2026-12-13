@@ -56,8 +56,8 @@
     "supporting": {
       "title": "Unterstützende Elemente in Fabric",
       "badge": "Endgültig",
-      "desc": "Löscht {{items}} aus {{workspace}}: die semantischen Modelle und Lakehouses, die Copilot für diese App erstellt hat.",
-      "descNoWorkspace": "Löscht {{items}} aus Fabric: die semantischen Modelle und Lakehouses, die Copilot für diese App erstellt hat.",
+      "desc": "Löscht {{items}} aus {{workspace}}: die semantischen Modelle, Lakehouses und Notebooks, die Copilot für diese App erstellt hat.",
+      "descNoWorkspace": "Löscht {{items}} aus Fabric: die semantischen Modelle, Lakehouses und Notebooks, die Copilot für diese App erstellt hat.",
       "warn": "Berichte und Apps, die sie lesen, funktionieren dann nicht mehr. Dies kann nicht rückgängig gemacht werden."
     },
     "note": {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use base64::Engine as _;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::Part;
@@ -154,18 +154,65 @@ pub async fn signed_in(account: &Account) -> Result<SignedIn, Failure> {
   Ok(SignedIn { user: text("user"), tenant: text("tenant") })
 }
 
+/// A shared workspace the user can create items in, as a review card offers it.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ListedWorkspace {
+  pub id: String,
+  #[serde(rename(deserialize = "displayName"))]
+  pub name: String,
+  /// Why lakehouses and notebooks can't go in it: `none` (it has no capacity),
+  /// or its capacity is `paused` or holds Power BI items only (`notFabric`).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unusable: Option<String>,
+}
+
 /// The shared workspaces the user can create items in, by name.
-pub async fn list_workspaces(account: &Account) -> Result<Vec<super::Workspace>, Failure> {
-  #[derive(Deserialize)]
-  #[serde(rename_all = "camelCase")]
-  struct Listed {
-    id: String,
-    display_name: String,
-  }
+pub async fn list_workspaces(account: &Account) -> Result<Vec<ListedWorkspace>, Failure> {
   let reply = call(account, json!({ "mode": "listWorkspaces" }), READ_TIMEOUT_MS).await?;
-  let listed: Vec<Listed> = serde_json::from_value(reply.get("workspaces").cloned().unwrap_or_default())
-    .map_err(|e| Failure::plain(format!("Fabric's list of workspaces can't be read ({e}).")))?;
-  Ok(listed.into_iter().map(|w| super::Workspace { id: w.id, name: w.display_name }).collect())
+  serde_json::from_value(reply.get("workspaces").cloned().unwrap_or_default())
+    .map_err(|e| Failure::plain(format!("Fabric's list of workspaces can't be read ({e}).")))
+}
+
+/// A capacity the user can create a workspace on.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Capacity {
+  pub id: String,
+  pub display_name: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub sku: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub region: Option<String>,
+  /// Why a workspace for supporting items can't go on it: `paused`, or
+  /// `notFabric` (it holds Power BI items only, not lakehouses or notebooks).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unusable: Option<String>,
+}
+
+/// The capacities the user can create workspaces on, the ones a workspace for
+/// supporting items can go on first.
+pub async fn list_capacities(account: &Account) -> Result<Vec<Capacity>, Failure> {
+  let reply = call(account, json!({ "mode": "listCapacities" }), READ_TIMEOUT_MS).await?;
+  serde_json::from_value(reply.get("capacities").cloned().unwrap_or_default())
+    .map_err(|e| Failure::plain(format!("Fabric's list of capacities can't be read ({e}).")))
+}
+
+/// Create the workspace `name` on the capacity `capacity_id`, with the user as
+/// its admin.
+pub async fn create_workspace(
+  account: &Account,
+  name: &str,
+  capacity_id: &str,
+  description: &str,
+) -> Result<super::Workspace, Failure> {
+  let request = json!({ "mode": "createWorkspace", "displayName": name, "capacityId": capacity_id, "description": description });
+  let reply = call(account, request, READ_TIMEOUT_MS).await?;
+  let field = |key: &str| reply.pointer(&format!("/workspace/{key}")).and_then(Value::as_str).map(str::trim);
+  match field("id").filter(|id| super::is_guid(id)) {
+    Some(id) => Ok(super::Workspace { id: id.to_string(), name: field("displayName").unwrap_or(name).to_string() }),
+    None => Err(Failure::plain("Fabric created the workspace but didn't say which it is. Find it in Fabric.".into())),
+  }
 }
 
 /// A refresh Power BI started.
@@ -299,10 +346,18 @@ pub async fn get_definition(account: &Account, workspace_id: &str, item_id: &str
   parts_of(&call(account, request, READ_TIMEOUT_MS).await?)
 }
 
-/// Create a semantic model from `parts`; its id.
-pub async fn create(account: &Account, workspace_id: &str, name: &str, description: &str, parts: &[Part]) -> Result<String, Failure> {
+/// Create an item of `item_type` (a semantic model or a notebook) from `parts`; its id.
+pub async fn create(
+  account: &Account,
+  item_type: &str,
+  workspace_id: &str,
+  name: &str,
+  description: &str,
+  parts: &[Part],
+) -> Result<String, Failure> {
   let request = json!({
     "mode": "create",
+    "type": item_type,
     "workspaceId": workspace_id,
     "displayName": name,
     "description": description,
@@ -314,14 +369,22 @@ pub async fn create(account: &Account, workspace_id: &str, name: &str, descripti
     .and_then(Value::as_str)
     .filter(|id| !id.is_empty())
     .map(str::to_string)
-    .ok_or_else(|| Failure::plain("Fabric created the semantic model but didn't say its id.".into()))
+    .ok_or_else(|| Failure::plain("Fabric created the item but didn't say its id.".into()))
 }
 
-/// Replace a semantic model's definition with `parts`, discarding data it has
-/// loaded that no longer fits only when `allow_purge_data` says so.
-pub async fn update(account: &Account, workspace_id: &str, item_id: &str, parts: &[Part], allow_purge_data: bool) -> Result<(), Failure> {
+/// Replace an item's definition with `parts`, discarding data a semantic model
+/// has loaded that no longer fits only when `allow_purge_data` says so.
+pub async fn update(
+  account: &Account,
+  item_type: &str,
+  workspace_id: &str,
+  item_id: &str,
+  parts: &[Part],
+  allow_purge_data: bool,
+) -> Result<(), Failure> {
   let request = json!({
     "mode": "updateDefinition",
+    "type": item_type,
     "workspaceId": workspace_id,
     "itemId": item_id,
     "parts": wire_parts(parts),
@@ -349,6 +412,129 @@ pub async fn refresh_status(account: &Account, workspace_id: &str, item_id: &str
 /// Delete an item. Already gone counts as deleted.
 pub async fn delete(account: &Account, workspace_id: &str, item_id: &str) -> Result<(), Failure> {
   call(account, json!({ "mode": "delete", "workspaceId": workspace_id, "itemId": item_id }), READ_TIMEOUT_MS).await.map(|_| ())
+}
+
+/* -------------------------------- notebooks -------------------------------- */
+
+/// A value a notebook's run sets in its parameters cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter {
+  pub name: String,
+  /// `Text`, `Number`, `Integer` or `Boolean`.
+  pub kind: &'static str,
+  pub value: Value,
+}
+
+/// How a notebook's run stands.
+#[derive(Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JobStatus {
+  /// `notStarted`, `running`, `succeeded`, `failed`, `cancelled`, `deduped`
+  /// (another run was going, so this one was skipped) or `unknown`.
+  pub status: String,
+  pub job_id: Option<String>,
+  pub start_time: Option<String>,
+  pub end_time: Option<String>,
+  /// Why it failed.
+  pub error: Option<RefreshError>,
+  /// What the notebook gave back with `notebookutils.notebook.exit`.
+  pub exit_value: Option<String>,
+  /// The run in Fabric, with each cell's output.
+  pub snapshot_url: Option<String>,
+}
+
+impl JobStatus {
+  /// It has ended, one way or another.
+  pub fn finished(&self) -> bool {
+    matches!(self.status.as_str(), "succeeded" | "failed" | "cancelled" | "deduped")
+  }
+}
+
+/// Run a notebook on Spark, on the lakehouse `lakehouse_id`, with `parameters`;
+/// with `inline_install`, its `%pip install`s work. The run's id, to follow it.
+pub async fn run_notebook(
+  account: &Account,
+  workspace_id: &str,
+  item_id: &str,
+  lakehouse_id: &str,
+  parameters: &[Parameter],
+  inline_install: bool,
+) -> Result<String, Failure> {
+  let request = json!({
+    "mode": "runNotebook",
+    "workspaceId": workspace_id,
+    "itemId": item_id,
+    "lakehouseId": lakehouse_id,
+    "parameters": parameters.iter().map(|p| json!({ "name": p.name, "type": p.kind, "value": p.value })).collect::<Vec<_>>(),
+    "inlineInstall": inline_install,
+  });
+  let reply = call(account, request, READ_TIMEOUT_MS).await?;
+  reply
+    .get("jobId")
+    .and_then(Value::as_str)
+    .filter(|id| !id.is_empty())
+    .map(str::to_string)
+    .ok_or_else(|| Failure::plain("Fabric started the notebook but didn't say which run to follow.".into()))
+}
+
+/// How the run `job_id` of a notebook stands.
+pub async fn job_status(account: &Account, workspace_id: &str, item_id: &str, job_id: &str) -> Result<JobStatus, Failure> {
+  let request = json!({ "mode": "jobStatus", "workspaceId": workspace_id, "itemId": item_id, "jobId": job_id });
+  let reply = call(account, request, READ_TIMEOUT_MS).await?;
+  serde_json::from_value(reply).map_err(|e| Failure::plain(format!("Fabric's answer about the run can't be read ({e}).")))
+}
+
+/// How a notebook's latest run went: `None` when it hasn't run.
+pub async fn latest_job(account: &Account, workspace_id: &str, item_id: &str) -> Result<Option<JobStatus>, Failure> {
+  let reply = call(account, json!({ "mode": "latestJob", "workspaceId": workspace_id, "itemId": item_id }), READ_TIMEOUT_MS).await?;
+  if reply.get("found").and_then(Value::as_bool) != Some(true) {
+    return Ok(None);
+  }
+  serde_json::from_value(reply)
+    .map(Some)
+    .map_err(|e| Failure::plain(format!("Fabric's answer about the notebook's runs can't be read ({e}).")))
+}
+
+/// Why a notebook's run failed, as its Spark driver printed it.
+#[derive(Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct RunError {
+  /// The exception and its message.
+  pub error: String,
+  /// The line of the cell it stopped at.
+  pub line: Option<u32>,
+  /// That line's code.
+  pub code: Option<String>,
+}
+
+/// What a failed run's driver log says so far.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunLog {
+  /// Fabric doesn't have it yet.
+  Pending,
+  Found(RunError),
+  /// It doesn't say, or there's none.
+  Missing,
+}
+
+/// Why the run `job_id` of a notebook failed, from its Spark driver's log:
+/// Fabric's job says only that a statement failed.
+pub async fn run_error(account: &Account, workspace_id: &str, item_id: &str, job_id: &str) -> Result<RunLog, Failure> {
+  let request = json!({ "mode": "runError", "workspaceId": workspace_id, "itemId": item_id, "jobId": job_id });
+  Ok(run_log_of(call(account, request, READ_TIMEOUT_MS).await?))
+}
+
+fn run_log_of(reply: Value) -> RunLog {
+  if reply.get("pending").and_then(Value::as_bool) == Some(true) {
+    return RunLog::Pending;
+  }
+  if reply.get("found").and_then(Value::as_bool) != Some(true) {
+    return RunLog::Missing;
+  }
+  match serde_json::from_value::<RunError>(reply) {
+    Ok(error) if !error.error.trim().is_empty() => RunLog::Found(error),
+    _ => RunLog::Missing,
+  }
 }
 
 /* ------------------------------- lakehouses ------------------------------- */
@@ -473,6 +659,37 @@ pub async fn table_schema(account: &Account, workspace_id: &str, item_id: &str, 
     .map_err(|e| Failure::plain(format!("The table's columns can't be read ({e}).")))
 }
 
+/// Several tables' columns, by name: each one's, or why it couldn't be read.
+pub async fn table_schemas(
+  account: &Account,
+  workspace_id: &str,
+  item_id: &str,
+  one_lake: Option<&str>,
+  tables: &[String],
+) -> Result<Vec<(String, Result<Vec<super::lakehouse::TableColumn>, String>)>, Failure> {
+  #[derive(Deserialize)]
+  struct Read {
+    name: String,
+    #[serde(default)]
+    columns: Option<Vec<super::lakehouse::TableColumn>>,
+    #[serde(default)]
+    error: Option<String>,
+  }
+  let request = json!({ "mode": "tableSchemas", "workspaceId": workspace_id, "itemId": item_id, "oneLake": one_lake, "tables": tables });
+  let reply = call(account, request, READ_TIMEOUT_MS).await?;
+  let read: Vec<Read> = serde_json::from_value(reply.get("tables").cloned().unwrap_or_default())
+    .map_err(|e| Failure::plain(format!("The tables' columns can't be read ({e}).")))?;
+  Ok(
+    read
+      .into_iter()
+      .map(|r| {
+        let columns = r.columns.ok_or_else(|| r.error.unwrap_or_else(|| "Its columns couldn't be read.".into()));
+        (r.name, columns)
+      })
+      .collect(),
+  )
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -527,6 +744,31 @@ mod tests {
     assert_eq!(status.errors[0].message, "Column 'CustomerKey' has duplicates.");
     let running: RefreshStatus = serde_json::from_value(json!({ "ok": true, "status": "running", "errors": [] })).unwrap();
     assert!(!running.finished());
+  }
+
+  #[test]
+  fn a_listed_workspace_goes_to_the_card_by_name_with_why_lakehouses_cant_go_in_it() {
+    let listed: Vec<ListedWorkspace> = serde_json::from_value(json!([
+      { "id": "w1", "displayName": "Sales", "unusable": "none" },
+      { "id": "w2", "displayName": "Apps" }
+    ]))
+    .unwrap();
+    assert_eq!(
+      serde_json::to_value(&listed).unwrap(),
+      json!([{ "id": "w1", "name": "Sales", "unusable": "none" }, { "id": "w2", "name": "Apps" }])
+    );
+  }
+
+  #[test]
+  fn a_failed_runs_log_is_pending_says_why_or_doesnt() {
+    assert_eq!(run_log_of(json!({ "ok": true, "pending": true })), RunLog::Pending);
+    assert_eq!(run_log_of(json!({ "ok": true, "found": false })), RunLog::Missing);
+    let found = run_log_of(json!({ "ok": true, "found": true, "error": "NameError: name 'x' is not defined", "line": 2, "code": "y = x" }));
+    assert_eq!(
+      found,
+      RunLog::Found(RunError { error: "NameError: name 'x' is not defined".into(), line: Some(2), code: Some("y = x".into()) })
+    );
+    assert_eq!(run_log_of(json!({ "ok": true, "found": true, "error": " " })), RunLog::Missing);
   }
 
   /// The helper's own tests (offline: they stub Fabric and the Azure CLI).
