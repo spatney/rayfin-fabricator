@@ -27,7 +27,6 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
     deploying: false,
     chatBusy: false,
     autoDeploy: true,
-    migrationEnabled: false,
     inGallery: false,
     theme: 'dark',
     uiScale: 1,

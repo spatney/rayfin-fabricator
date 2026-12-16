@@ -222,10 +222,6 @@
       "title": "プロジェクトをインポート",
       "subtitle": "送られてきた .fabricator ファイルを開きます"
     },
-    "migrate": {
-      "title": "Power BI レポートを移行",
-      "subtitle": "レポートをアプリに変換します"
-    },
     "gallery": {
       "title": "アプリ ギャラリー",
       "subtitle": "Fabric で開けるすべてのアプリを参照します"

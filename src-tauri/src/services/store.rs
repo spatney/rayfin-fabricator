@@ -60,7 +60,6 @@ fn default_state() -> ProjectsState {
 fn default_flags() -> ExperimentFlags {
   ExperimentFlags {
     team_workspaces: Some(false),
-    report_migration: Some(false),
     work_iq: Some(false),
     custom_tools: Some(false),
     training_data: Some(false),
@@ -334,7 +333,6 @@ pub fn set_settings(
 fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: ExperimentFlags) {
   let current = experiments.get_or_insert_with(default_flags);
   if let Some(v) = patch.team_workspaces { current.team_workspaces = Some(v); }
-  if let Some(v) = patch.report_migration { current.report_migration = Some(v); }
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
   if let Some(v) = patch.custom_tools { current.custom_tools = Some(v); }
   if let Some(v) = patch.training_data { current.training_data = Some(v); }
@@ -368,17 +366,6 @@ pub fn team_workspaces_enabled() -> bool {
       .experiments
       .as_ref()
       .and_then(|e| e.team_workspaces)
-      .unwrap_or(false)
-  })
-}
-
-/// True when the Migrate Power BI reports experiment is on.
-pub fn report_migration_enabled() -> bool {
-  with_cache(|c| {
-    c.settings
-      .experiments
-      .as_ref()
-      .and_then(|e| e.report_migration)
       .unwrap_or(false)
   })
 }
@@ -795,28 +782,14 @@ mod tests {
   }
 
   #[test]
-  fn report_migration_flag_merges_and_defaults_off() {
-    assert_eq!(default_settings().experiments.unwrap().report_migration, Some(false));
-    let mut flags: Option<ExperimentFlags> =
-      Some(serde_json::from_value(serde_json::json!({"teamWorkspaces":true})).unwrap());
-    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"reportMigration":true})).unwrap());
-    assert_eq!(flags.as_ref().unwrap().report_migration, Some(true));
-    assert_eq!(flags.as_ref().unwrap().team_workspaces, Some(true));
-    assert_eq!(
-      serde_json::to_value(flags.unwrap()).unwrap(),
-      serde_json::json!({"teamWorkspaces":true,"reportMigration":true})
-    );
-  }
-
-  #[test]
   fn work_iq_flag_merges_and_defaults_off() {
     assert_eq!(default_settings().experiments.unwrap().work_iq, Some(false));
     let mut flags: Option<ExperimentFlags> =
-      Some(serde_json::from_value(serde_json::json!({"reportMigration":true})).unwrap());
+      Some(serde_json::from_value(serde_json::json!({"teamWorkspaces":true})).unwrap());
     merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"workIq":true})).unwrap());
     assert_eq!(
       serde_json::to_value(flags.unwrap()).unwrap(),
-      serde_json::json!({"reportMigration":true,"workIq":true})
+      serde_json::json!({"teamWorkspaces":true,"workIq":true})
     );
   }
 
@@ -837,7 +810,8 @@ mod tests {
   #[test]
   fn obsolete_experiment_flags_still_load_and_are_dropped() {
     let flags: ExperimentFlags = serde_json::from_value(serde_json::json!({
-      "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"supportingItems":true,"workIq":true
+      "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"supportingItems":true,
+      "reportMigration":true,"workIq":true
     })).unwrap();
     assert_eq!(serde_json::to_value(flags).unwrap(), serde_json::json!({"workIq":true}));
   }

@@ -218,7 +218,7 @@
       "node": "Installiere Node.js 22.12 oder höher (enthält npm).",
       "npm": "npm ist in Node.js enthalten.",
       "git": "Installiere Git für die Versionskontrolle deiner Apps.",
-      "az": "Optional. Melde dich bei Azure an, um veröffentlichte Apps zu teilen, Fabric-Daten hinzuzufügen und Power BI-Berichte zu migrieren, und damit die Funktionen und Connectors deiner App während der Entwicklung deinen Azure-Zugriff verwenden können.",
+      "az": "Optional. Melde dich bei Azure an, um veröffentlichte Apps zu teilen und Fabric-Daten hinzuzufügen, und damit die Funktionen und Connectors deiner App während der Entwicklung deinen Azure-Zugriff verwenden können.",
       "gh": "Optionales Durchsuchen von Repositorys mit gh – unabhängig von der mitgelieferten GitHub Copilot-Engine."
     },
     "check": {
@@ -376,9 +376,6 @@
   },
   "mcp": {
     "serverGone": "Dieser Server ist nicht mehr in Fabricator."
-  },
-  "migration": {
-    "turnOnFirst": "Aktiviere zuerst „Power BI-Berichte migrieren“ unter „Einstellungen“ → „Experimente“."
   },
   "pick": {
     "lookupFailed": "Die Suche im Quellcode ist fehlgeschlagen: {{error}}"

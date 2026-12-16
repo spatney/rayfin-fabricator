@@ -127,20 +127,9 @@ describe('HomeView project launcher', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('offers to migrate a Power BI report only when the experiment provides it', () => {
-    const props = baseProps()
-    const { rerender } = render(<HomeView {...props} />)
-    expect(screen.queryByRole('button', { name: /migrate a power bi report/i })).toBeNull()
-
-    const onMigrateReport = vi.fn()
-    rerender(<HomeView {...props} onMigrateReport={onMigrateReport} />)
-    fireEvent.click(screen.getByRole('button', { name: /migrate a power bi report/i }))
-    expect(onMigrateReport).toHaveBeenCalledTimes(1)
-  })
-
   it('offers the app gallery to everyone, after the ways to start a project', () => {
     const props = baseProps()
-    render(<HomeView {...props} onMigrateReport={vi.fn()} />)
+    render(<HomeView {...props} />)
 
     const actions = within(screen.getByRole('group', { name: 'Project actions' }))
       .getAllByRole('button')
@@ -148,8 +137,7 @@ describe('HomeView project launcher', () => {
     expect(actions).toEqual([
       'New project',
       'Open existing',
-      'App gallery',
-      'Migrate a Power BI report'
+      'App gallery'
     ])
     fireEvent.click(screen.getByRole('button', { name: /app gallery/i }))
     expect(props.onOpenGallery).toHaveBeenCalledTimes(1)

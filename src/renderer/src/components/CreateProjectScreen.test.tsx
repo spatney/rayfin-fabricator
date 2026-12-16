@@ -378,23 +378,6 @@ describe('CreateProjectScreen starting point', () => {
     )
   })
 
-  it('offers a Copilot model for an app made from a report', async () => {
-    const onChange = vi.fn()
-    await act(async () => {
-      render(
-        <OverlayProvider>
-          <CreateProjectScreen
-            onCancel={() => {}}
-            source={{ label: 'From Power BI', detail: 'Sales · 3 pages' }}
-            model={{ value: { model: '', effort: '', autoTier: '', contextTier: '' }, onChange }}
-          />
-        </OverlayProvider>
-      )
-    })
-    expect(screen.getByText('Copilot model')).toBeTruthy()
-    expect(screen.getByText(/Copilot rebuilds the report with this model/)).toBeTruthy()
-  })
-
   it("creates from the Rayfin CLI's default template without asking for a template", async () => {
     await act(async () => renderCreate())
     expect(screen.queryByText('Featured')).toBeNull()

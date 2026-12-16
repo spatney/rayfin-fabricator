@@ -227,10 +227,6 @@
       "title": "Import a project",
       "subtitle": "Open a .fabricator file someone sent you"
     },
-    "migrate": {
-      "title": "Migrate a Power BI report",
-      "subtitle": "Turn a report into an app"
-    },
     "gallery": {
       "title": "App gallery",
       "subtitle": "Browse every app you can open in Fabric"

@@ -838,206 +838,6 @@ fn connect_model_skill(guidance: Guidance) -> String {
   [CONNECT_MODEL_SKILL, proof, "\n", INVOKE_CONSENT].concat()
 }
 
-/// Model-invoked skill for rebuilding a Power BI report as the app, page by
-/// page, from the material Fabricator's report migration saved in the project
-/// (see `services::report_migration`). [`migrate_report_skill`] puts a set's
-/// way of running queries between the head and the tail.
-const MIGRATE_REPORT_SKILL_HEAD: &str = r#"---
-name: migrate-powerbi-report
-description: "Rebuild a Power BI report as this Rayfin app, page by page, from the migration material Fabricator saved under .fabricator/migration/, with Graphein for the visuals. Use when the message asks to migrate a Power BI report or one of its pages, or names a .fabricator/migration folder."
-metadata:
-  author: Fabricator
-  version: 1.4.0
----
-# Migrate a Power BI report
-
-You are running inside **Fabricator**, rebuilding an existing Power BI report as this Rayfin app.
-The app reads the report's own semantic model **live** through a Rayfin `fabric-semanticmodel`
-connector, so its numbers come from the same measures, with the same row-level security. The goal
-is **faithful**: every page, visual, filter and slicer, in the same arrangement and colors, rebuilt
-with [Graphein](https://github.com/spatney/graphein) visuals.
-
-## The material
-
-Fabricator saved the report under `.fabricator/migration/<report>/` (the message names the
-folder). It's kept out of git because it holds real data: never copy it into the app, commit it, or
-put its values in code or docs.
-
-| File | Use it for |
-| --- | --- |
-| `README.md` | Read it first: the source, the connector command, and every page's visuals with their fields, filters and titles, in reading order |
-| `report.json` | The whole definition, normalized: positions, field roles, aggregations, sorting, top N, filters (readable and raw), slicer selections, buttons, bookmarks |
-| `model.md` | The semantic model: tables, columns, measures with their DAX, relationships |
-| `pages/<page>.png` | What the page looks like. View it: you can read images |
-| `pages/<page>.txt` | The page's text, including the values each visual showed |
-| `theme.json`, `resources/` | The report's colors, and the images it uses, such as logos |
-| `raw/` | The definition as Power BI returned it, for details the rest leaves out |
-
-Work on the page the message names. Open other pages' material only when it matters, such as a
-shared filter or a button that leads there. When a page has no image or text, work from its README
-section and `report.json`.
-
-Your own working files that touch the data go there too, in `checks/` inside the material folder:
-query results you save, rendered chart images, and the scripts that make them. Git ignores that
-folder. Never write them into the app's folders: Fabricator commits those with the app.
-
-## Use the project's own skills
-
-How to add capabilities, connect the model, and write and test DAX is in this project's skills:
-read them rather than guessing, and follow their file layout and conventions. That's `analytics`
-(the connector, the query hook and its workflow), `dax-authoring` and `query-design` (queries,
-filters, several grains), `schema-discovery` and `app-design`. A project without them: use the
-Rayfin docs (`rayfin docs search`). The visuals are the exception: build them with Graphein
-(below). Where those skills say Vega-Lite, `VegaVisual`, `DataGrid` or the `visuals` pack, use
-Graphein instead; their guidance on connectors, DAX and query hooks still applies.
-
-## The first turn: the foundation
-
-1. Turn on the capabilities the `analytics` skill names, except charts (in the Universal App, the
-   `connectors` and `analytics` packs; not the `visuals` pack).
-2. Connect the report's semantic model with the exact `rayfin connector add` command the message
-   gives, install the packages it prints, and prove the connector with one query before building
-   on it (see **Running queries**).
-3. Add Graphein to the frontend package, and save its agent guide next to the material (see
-   **Visuals: Graphein**).
-4. Build the shell: one page (a route or tab) per report page, with the same names in the same
-   order. Hidden drillthrough and tooltip pages become detail views and tooltips, not tabs.
-5. Apply the report-level filters to every query, and put report-wide slicers in a shared filter bar.
-6. Carry the report's colors (`theme.json`, or the page images) into one shared Graphein theme and
-   palette, and the app's own styles, so charts and cards look like the report's.
-7. Start `MIGRATION.md` (below), then migrate the first page.
-
-## Migrating a page
-
-1. Read the page's README section, view its image and read its text.
-2. For each visual, in reading order:
-   - Map it (see the table below).
-   - Write its query with the same fields, aggregations, sorting and top N, and apply **every**
-     filter that reaches it: report, page and visual filters (hidden ones too) and the slicers'
-     saved selections. A missing filter is the most common reason numbers differ.
-   - Run the query (see **Running queries**), and compare the result with the values and
-     labels in the page text, allowing for rounding and display units such as K and M. Fix the
-     query until they match; if they can't, say why in `MIGRATION.md`.
-   - Keep the report's order: time axes in date order (sort on the date or a period number, never
-     on a month name's text), and categories sorted as the report sorts them.
-   - Build it as a Graphein spec (see the mapping and **Visuals: Graphein**), with the report
-     visual's title.
-3. Keep the report's arrangement on a responsive grid: the same order, relative sizes and grouping.
-   Positions in the README are on the page's canvas (its width and height), so a visual half the
-   page wide spans half the row. Cards across the top stay across the top. Check the page at a
-   typical window width: titles, values and axis labels mustn't overlap or clip.
-4. Slicers become Graphein slicers (`dropdown`, `list`, `search`, `range` or `dateRange`, matching
-   the slicer) wired into the DAX queries of the visuals they filter, starting from the saved
-   selection.
-5. Where the report cross-filters (clicking a bar filters the other visuals on the page, Power BI's
-   default), publish the clicked value as a Graphein selection (`params`) and feed it into the
-   other visuals' DAX filters.
-6. Buttons and bookmarks become navigation or saved filter states; a drillthrough becomes a link to
-   its detail view, filtered by the clicked value. Visuals hidden until a bookmark or button shows
-   them (the README says so) belong to the page: build each view a bookmark shows, as a tab or
-   toggle on the page, and wire the buttons that switch between them.
-
-"#;
-
-/// How a Local session runs a migration's queries: through the app's own
-/// connector, with the CLI to read values the answer doesn't show.
-const LOCAL_MIGRATE_QUERIES: &str = r#"## Running queries
-
-Fabricator runs the app and its backend on this computer, so run each query through the app's own
-connector with `fabricator_local_call`: `target: "connector"`, `name: "<alias>"`,
-`as: "developer"`, and the body `{"operation": "executeQuery", "input": {"query": "<DAX>"}}`. A 200
-proves the app can run it; a DAX error or a refusal says what to fix.
-
-That answer can be an Apache Arrow stream, which only the app's SDK decodes. Then read the values
-with `rayfin connector invoke <alias> executeQuery --file <query>.json`, with the query in the file.
-
-"#;
-
-/// How a Fabric-backed session runs a migration's queries.
-const FABRIC_MIGRATE_QUERIES: &str = r#"## Running queries
-
-Run each query with `rayfin connector invoke <alias> executeQuery --file <query>.json`, with the
-query in the file.
-
-"#;
-
-const MIGRATE_REPORT_SKILL_TAIL: &str = r#"## Visuals: Graphein
-
-Build every chart, card, table, matrix and slicer with Graphein: one JSON `ChartSpec` per visual,
-rendered by `<Chart spec={…} />` from `@graphein/react` in a sized container.
-
-1. Install it once, in the frontend package: `npm install graphein @graphein/react`, and
-   `npm install --save-dev @graphein/node` for checking charts without a browser.
-2. Graphein's agent guide is the reference for specs. Download the guide for the installed version
-   (`version` in `node_modules/graphein/package.json`) from
-   `https://raw.githubusercontent.com/spatney/graphein/v<version>/docs/agent-guide.md` into the
-   material folder as `graphein-agent-guide.md`, and read it there in later turns. `listChartTypes()`
-   and `starterSpec(type)` from `graphein` give each type's channels and a minimal spec.
-3. The data comes from the DAX queries, as tidy rows: one row per mark. **Measures don't add up**:
-   never aggregate, filter or re-total measure values in the browser, with Graphein transforms,
-   dashboard auto-wiring or a table's `totals`. Selections (slicers, `params`, `useSelection`) go
-   back into the DAX filters and the queries run again; totals come from the model (a total row
-   in the query, or `subtotals`/`grandTotals` only on additive values).
-4. Give every visual the report's look from one shared module: `theme` (light or dark, with the
-   report's accent) and a `palette` of the report's data colors in their order.
-5. Check each spec before you build on it: `validateSpec` (apply `repairSpec` for the safe fixes),
-   then render it with `renderChart(spec, { width, height })` from `@graphein/node` at the
-   visual's size, from a script in the material folder's `checks/`, writing the PNGs there too.
-   Fix what the `report` diagnoses (overlapping or clipped labels, legend overflow, low
-   contrast), and view the PNG beside the page image.
-
-## Mapping
-
-| Power BI visual (`type`) | Becomes in Graphein |
-| --- | --- |
-| `card`, `cardVisual` | `kpi` |
-| `multiRowCard` | A group of `kpi` tiles, or a one-row `table` |
-| `kpi` | `kpi` with its goal in `comparisons` and its trend as a `sparkline` |
-| `gauge` | `gauge`, with the target |
-| `clusteredColumnChart`, `columnChart`, `clusteredBarChart`, `barChart` | `bar` (`series` for several measures or a legend; `orientation: 'horizontal'` for bar charts) |
-| `stackedColumnChart`, `stackedBarChart`, `hundredPercentStackedColumnChart`, `hundredPercentStackedBarChart` | `bar` with `stack: true`; for 100%, compute each share in DAX first |
-| `lineChart`, `areaChart`, `stackedAreaChart` | `line`, or `area` (`stack: true` when stacked) |
-| `lineClusteredColumnComboChart`, `lineStackedColumnComboChart` | `combo`, with the line layers on `axis: 'right'` when the report has a second axis |
-| `ribbonChart` | `bar` with `stack: true` |
-| `waterfallChart`, `funnel`, `scatterChart`, `treemap` | `waterfall`, `funnel`, `scatter`, `treemap` |
-| `pieChart`, `donutChart` | `pie` (`donut: true` for a donut) |
-| `tableEx` | `table` |
-| `pivotTable` | `matrix`, with the report's row and column groups, expansion (`expandDepth`) and totals |
-| `slicer`, `advancedSlicerVisual`, `listSlicer`, `textSlicer` | `dropdown`, `list`, `search`, `range` or `dateRange` |
-| `textbox`, `image`, `shape`, `basicShape`, `actionButton` | Plain elements: text, images from `resources/`, layout and navigation |
-| `map`, `filledMap`, `azureMap`, `shapeMap` | `choropleth` or `bubbleMap` when the data has the regions or coordinates; otherwise a ranked `bar` by location |
-| Custom visuals (`PBI_CV_…`, named in the README) | The closest Graphein type, such as `bullet` for a bullet chart |
-| `scriptVisual`, `pythonVisual`, `qnaVisual`, `decompositionTreeVisual`, `keyDriversVisual`, `aiNarratives`, Power Apps, Power Automate, paginated report visuals | The closest Graphein visual that shows the same data, or a clearly labelled placeholder |
-
-## `MIGRATION.md`
-
-Keep it at the project root and update it every turn. It's committed with the app, so it never
-holds data values:
-
-- The source report and semantic model, by name, with the report's link.
-- For each page: a table of report visual (type and title), what it became, its file, and notes.
-- **Approximations and gaps**: everything that isn't an exact match, and why.
-
-## Rules
-
-- Never invent numbers or hard-code values from the page text: every value comes from a live query.
-- Keep the report's data out of the app's files: before you finish, run `git status`, and move
-  anything that holds data (saved query results, images of pages or charts, exports) into the
-  material folder's `checks/`.
-- Don't change the semantic model or create Fabric items: the app only reads the model.
-- Don't deploy or publish the app: Fabricator handles that. Finish with what changed, which
-  visuals are approximations, and what to compare with the report in the preview.
-"#;
-
-/// The migrate-powerbi-report skill of a set.
-fn migrate_report_skill(guidance: Guidance) -> String {
-  let queries = match guidance {
-    Guidance::Local => LOCAL_MIGRATE_QUERIES,
-    Guidance::FabricBacked => FABRIC_MIGRATE_QUERIES,
-  };
-  [MIGRATE_REPORT_SKILL_HEAD, queries, INVOKE_CONSENT, "\n", MIGRATE_REPORT_SKILL_TAIL].concat()
-}
-
 /// Every file of a set: its path in the set's folder, and its text.
 fn files(guidance: Guidance) -> Vec<(&'static str, String)> {
   let mut files = match guidance {
@@ -1055,7 +855,6 @@ fn files(guidance: Guidance) -> Vec<(&'static str, String)> {
   };
   files.extend([
     ("skills/connect-semantic-model/SKILL.md", connect_model_skill(guidance)),
-    ("skills/migrate-powerbi-report/SKILL.md", migrate_report_skill(guidance)),
     ("instructions/fabricator-stable-only.instructions.md", stable_only_instructions(guidance)),
     ("instructions/fabricator-chat-style.instructions.md", CHAT_STYLE_INSTRUCTIONS.to_string()),
   ]);
@@ -1908,7 +1707,6 @@ mod tests {
     for shared in [
       "skills/validate-headless/SKILL.md",
       "skills/connect-semantic-model/SKILL.md",
-      "skills/migrate-powerbi-report/SKILL.md",
       "instructions/fabricator-stable-only.instructions.md",
       "instructions/fabricator-chat-style.instructions.md",
     ] {
@@ -2155,46 +1953,6 @@ mod tests {
       assert!(local.contains(marker), "local connect skill should mention {marker}");
     }
     assert!(!connect_model_skill(Guidance::FabricBacked).contains("fabricator_local_"));
-  }
-
-  #[test]
-  fn migrate_skill_guides_faithful_page_by_page_rebuilds() {
-    for guidance in [Guidance::Local, Guidance::FabricBacked] {
-      let skill = migrate_report_skill(guidance);
-      assert!(skill.starts_with("---\n") && skill.contains("name: migrate-powerbi-report"));
-      for marker in [
-        ".fabricator/migration/",
-        "README.md",
-        "report.json",
-        "model.md",
-        "theme.json",
-        "MIGRATION.md",
-        "rayfin connector add",
-        "rayfin connector invoke <alias> executeQuery --file <query>.json",
-        "## Running queries",
-        "## When `rayfin connector invoke` can't sign in",
-        "\"Power BI returned HTTP 401 with an empty body.\" in an app on Rayfin 1.x",
-        "`fabricator_connect_fabric_iq` if its tools aren't listed",
-        "**every**",
-        "saved selections",
-        "holds data values",
-        "Never invent numbers",
-        "Don't deploy or publish the app",
-      ] {
-        assert!(skill.contains(marker), "{guidance:?} migrate skill should mention {marker}");
-      }
-      // The mapping table covers the visuals real reports use most, and the ones it can't rebuild.
-      for visual in ["`kpi`", "`pivotTable`", "`slicer`", "`lineClusteredColumnComboChart`", "`funnel`", "`PBI_CV_…`", "`decompositionTreeVisual`"] {
-        assert!(skill.contains(visual), "{guidance:?} mapping should cover {visual}");
-      }
-      // It defers to the project's own skills for APIs instead of restating them.
-      for project_skill in ["`analytics`", "`visuals`", "`dax-authoring`", "`query-design`"] {
-        assert!(skill.contains(project_skill), "{guidance:?} migrate skill should defer to {project_skill}");
-      }
-    }
-    let local = migrate_report_skill(Guidance::Local);
-    assert!(local.contains("`fabricator_local_call`") && local.contains("`target: \"connector\"`"));
-    assert!(!migrate_report_skill(Guidance::FabricBacked).contains("fabricator_local_"));
   }
 
   #[test]

@@ -12,7 +12,6 @@
     "skills": "/docs/build/skills",
     "secrets": "/docs/build/secrets",
     "apiKeys": "/docs/build/your-own-api-keys",
-    "migrate": "/docs/build/migrate-power-bi",
     "plugins": "/docs/build/fabric-iq-and-work-iq",
     "chatUsage": "/docs/build/chat#see-what-a-chat-has-used",
     "mcpServers": "/docs/build/mcp-servers",

@@ -109,16 +109,6 @@
     "writeFailed": "Die Diagnosedatei konnte nicht geschrieben werden.",
     "exportFailedTitle": "Diagnose konnte nicht exportiert werden"
   },
-  "migration": {
-    "title": "Berichtsmigration",
-    "waitPublish": "Warten, bis die Veröffentlichung abgeschlossen ist.",
-    "waitSave": "Warten auf das Speichern in GitHub.",
-    "waitCopilot": "Warten, bis Copilot fertig ist.",
-    "waitDependencies": "Warten auf die Abhängigkeiten der App.",
-    "modelFailed": "Das Copilot-Modell der Migration konnte nicht festgelegt werden.",
-    "startFailed": "Die Migration des Berichts konnte nicht gestartet werden.",
-    "fromPowerBi": "Aus Power BI"
-  },
   "editor": {
     "openedFolderInstead": "VS Code ist nicht installiert, daher haben wir stattdessen den Projektordner geöffnet.",
     "openFailed": "Fabricator konnte VS Code nicht öffnen.",

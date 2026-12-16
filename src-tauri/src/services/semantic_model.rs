@@ -1,5 +1,5 @@
 //! Read a Power BI / Fabric **semantic model** and the data in a workspace, for
-//! the Model tab, the workspace pickers, and report migrations.
+//! the Model tab and workspace pickers.
 //!
 //! Like [`crate::commands::fabric`], the work runs in a short-lived `node`
 //! child so it can reuse the active project's (or global) Rayfin CLI MSAL token
@@ -35,9 +35,8 @@ use crate::services::store;
 const HELPER_TIMEOUT_MS: u64 = 120_000;
 
 /// The Node helper, embedded at compile time. Written to the app data dir at
-/// runtime (see [`write_helper`]) so the system `node` can execute it; the
-/// report-migration helper imports it too.
-pub(crate) const HELPER_SOURCE: &str = include_str!("semantic_model_helper.mjs");
+/// runtime (see [`write_helper`]) so the system `node` can execute it.
+const HELPER_SOURCE: &str = include_str!("semantic_model_helper.mjs");
 
 /// One table in a semantic model's schema (a node in the Model-tab diagram).
 #[derive(Debug, Default, Serialize, Deserialize)]

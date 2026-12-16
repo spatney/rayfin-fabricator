@@ -109,16 +109,6 @@
     "writeFailed": "The diagnostics file could not be written.",
     "exportFailedTitle": "Couldn't export diagnostics"
   },
-  "migration": {
-    "title": "Report migration",
-    "waitPublish": "Waiting for publishing to finish.",
-    "waitSave": "Waiting for the save to GitHub.",
-    "waitCopilot": "Waiting for Copilot to finish.",
-    "waitDependencies": "Waiting for the app’s dependencies.",
-    "modelFailed": "Could not set the migration’s Copilot model.",
-    "startFailed": "Could not start migrating the report.",
-    "fromPowerBi": "From Power BI"
-  },
   "editor": {
     "openedFolderInstead": "VS Code isn’t installed, so we opened the project folder instead.",
     "openFailed": "Fabricator couldn’t open VS Code.",

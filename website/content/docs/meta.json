@@ -22,7 +22,6 @@
     "build/terminal",
     "build/add-data-and-ai",
     "build/data-model",
-    "build/migrate-power-bi",
     "build/app-gallery",
     "build/fabric-iq-and-work-iq",
     "build/supporting-items",

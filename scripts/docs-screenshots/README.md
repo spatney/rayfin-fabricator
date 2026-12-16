@@ -20,7 +20,7 @@ Everything here is a maintainer tool. It isn't part of the app or of CI.
 | `scrub.js` | Replaces personal details (names, emails, tenant, workspace and repo names, paths) in a page |
 | `capture-window.ps1` | Captures the app window, including the native preview webview a DevTools screenshot can't see |
 | `optimize.mjs` | Crops, resizes and converts a capture to WebP, and its light twin the same way (uses `sharp` from `website/node_modules`) |
-| `harness/` + `capture-harness.ps1` | Renders components with sample data (team overview, publish menu, deployment panel, account menu, Accounts, Create a team workspace dialog, Rayfin update popover, port-conflict dialog, plan card, Skills and Secrets views, setup, Help, Search, Blueprint, its Data model view with related entities and with loose access, its Data view of the sample app's local data, the local preview with the local backend's output (a stand-in without the app, left out of the default list: the docs capture is live), Point & Edit on the sample app (its dashboard in a frame over the preview, with the real in-page agent picking) and drawing on a screenshot of it, deploy screen, failed deploy, the chat's model picker, Accounts → Model providers, the chat's + menu, the chat's Plugins menu, the same menu with MCP servers, Add Fabric data, Fabric data chips in the composer, Settings and its Experiments, Chat defaults, MCP servers, Migrate a Power BI report, the Migration card, New project creating its GitHub repository on a GitHub Enterprise host and adding an account there, left out of the default list) and captures each in both themes with headless Edge. Its local backend runs the sample app with made-up users, rows, secrets and output |
+| `harness/` + `capture-harness.ps1` | Renders components with sample data (team overview, publish menu, deployment panel, account menu, Accounts, Create a team workspace dialog, Rayfin update popover, port-conflict dialog, plan card, Skills and Secrets views, setup, Help, Search, Blueprint, its Data model view with related entities and with loose access, its Data view of the sample app's local data, the local preview with the local backend's output (a stand-in without the app, left out of the default list: the docs capture is live), Point & Edit on the sample app (its dashboard in a frame over the preview, with the real in-page agent picking) and drawing on a screenshot of it, deploy screen, failed deploy, the chat's model picker, Accounts → Model providers, the chat's + menu, the chat's Plugins menu, the same menu with MCP servers, Add Fabric data, Fabric data chips in the composer, Settings and its Experiments, Chat defaults, MCP servers, New project creating its GitHub repository on a GitHub Enterprise host and adding an account there, left out of the default list) and captures each in both themes with headless Edge. Its local backend runs the sample app with made-up users, rows, secrets and output |
 
 ## Before you start
 
@@ -168,8 +168,8 @@ show personal data, real tenant or workspace names, or other people from your di
 This copies `harness/` into the checkout's `src/renderer`, serves it with Vite on port
 1437, captures each `?shot=` with headless Edge in both themes (`&theme=light` for the light
 one), then removes the copied files. Add a shot by adding a case to
-`harness/docs-harness.tsx`. `setup` and `help` are framed in a shorter window (760 and 680
-px high), `settings-experiments`, `training-data`, `chat-defaults` and `supporting-items` in a
+`harness/docs-harness.tsx`. `setup`, `help` and `settings-experiments` are framed in a shorter
+window (760, 680 and 780 px high), `training-data`, `chat-defaults` and `supporting-items` in a
 taller one (1000 px) so the whole dialog or view fits;
 the script picks that height for them unless you pass `-Height`.
 
@@ -211,14 +211,12 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `touch-up-draw` | harness | none |
 | `advisor-finding` | live | `99,191,857,554` |
 | `settings` | harness | `270,40,900,820` |
-| `settings-experiments` | harness, taller window (picked by the script) | `270,90,900,820` |
+| `settings-experiments` | harness, shorter window (picked by the script) | `270,30,900,720` |
 | `training-data` | harness, taller window (picked by the script) | `410,40,620,920` |
 | `supporting-review` | harness | `346,240,748,420` |
 | `supporting-items` | harness | `0,0,1440,935` |
 | `chat-defaults` | harness, taller window (picked by the script) | `410,61,620,878` |
 | `custom-instructions` | harness | `410,187,620,526` |
-| `migrate-report` | harness | `340,12,760,716` |
-| `migration-card` | harness | `0,610,720,290` |
 | `account-menu` | harness | `1040,0,400,229` |
 | `accounts` | harness | `390,40,660,820` |
 | `deployments` | harness | `1000,0,440,392` |

@@ -40,7 +40,6 @@ import type PreviewPane from '../components/PreviewPane'
 import type ChatPanel from '../components/ChatPanel'
 import type AdvisorView from '../components/advisor/AdvisorView'
 import type DeploymentsControl from '../components/DeploymentsControl'
-import type MigrateReportScreen from '../components/migrate/MigrateReportScreen'
 import type AppGalleryView from '../components/gallery/AppGalleryView'
 import type HomeView from '../components/HomeView'
 import type GitControl from '../components/GitControl'
@@ -58,9 +57,6 @@ const deploymentsProps = vi.hoisted(() =>
 )
 const helpProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof HelpView>) => void>())
 const searchProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof Spotlight>) => void>())
-const migrateProps = vi.hoisted(() =>
-  vi.fn<(props: ComponentProps<typeof MigrateReportScreen>) => void>()
-)
 const galleryProps = vi.hoisted(() =>
   vi.fn<(props: ComponentProps<typeof AppGalleryView>) => void>()
 )
@@ -146,13 +142,6 @@ vi.mock('../components/spotlight/Spotlight', () => ({
     searchProps(props)
     return <div role="dialog" aria-label="Search" />
   }
-}))
-vi.mock('../components/migrate/MigrateReportScreen', () => ({
-  default: (props: ComponentProps<typeof MigrateReportScreen>) => {
-    migrateProps(props)
-    return <div role="dialog" aria-label="Migrate a Power BI report" />
-  },
-  describePick: () => ''
 }))
 vi.mock('../components/gallery/AppGalleryView', () => ({
   default: (props: ComponentProps<typeof AppGalleryView>) => {
@@ -476,7 +465,6 @@ beforeEach(() => {
   deploymentsProps.mockClear()
   helpProps.mockClear()
   searchProps.mockClear()
-  migrateProps.mockClear()
   galleryProps.mockClear()
   homeProps.mockClear()
   gitProps.mockClear()
@@ -2273,18 +2261,16 @@ describe('Workbench local backend', () => {
     expect(preview().view).toBe('published')
   })
 
-  it('lets the Power BI migration refresh the accounts after signing in there', async () => {
-    const api = installApi(false)
-    Object.assign(api, { migration: { onState: vi.fn(() => () => {}) } })
-    const props = makeProps({
-      settings: { theme: 'system', experiments: { reportMigration: true } }
-    })
+  it('does not offer retired project actions when an older installation left its flag on', async () => {
+    installApi(false)
+    const experiments = { teamWorkspaces: false, reportMigration: true }
+    const props = makeProps({ settings: { theme: 'system', experiments } })
     render(<Workbench {...props} />, { wrapper: Wrapper })
     await screen.findByTestId('home')
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
-    const migrate = searchProps.mock.lastCall![0].items.find((item) => item.id === 'action:migrate')
-    act(() => migrate!.run())
-    expect(migrateProps.mock.lastCall?.[0].onSignedIn).toBe(props.onAuthChanged)
+    const actions = searchProps.mock.lastCall![0].items.map((item) => item.id)
+    expect(actions).toContain('action:new-project')
+    expect(actions).not.toContain('action:migrate')
   })
 })
 
@@ -2367,22 +2353,6 @@ describe('Workbench chat history', () => {
     await act(async () => completeTurn())
     const saved = api.chat.saveHistory.mock.lastCall?.[1] as { data?: unknown; prompt?: string }[]
     expect(saved[0]).toMatchObject({ data, prompt: 'Chart spending + how to connect' })
-  })
-
-  it('keeps the migration chip a message carried when it saves the transcript', async () => {
-    const api = installApi(true)
-    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
-    await screen.findByLabelText('Chat draft')
-    const migration = { reportName: 'Sales', foundation: true, page: { index: 0, count: 3, name: 'Overview' } }
-    act(() =>
-      chatProps.mock.lastCall![0].onChange(() => [
-        { id: 'u1', role: 'user', text: 'Migrate “Sales” from Power BI', tools: [], pending: false, migration, prompt: 'Migrate…' },
-        { id: 'a1', role: 'assistant', text: 'Done.', tools: [], pending: false }
-      ])
-    )
-    await act(async () => completeTurn())
-    const saved = api.chat.saveHistory.mock.lastCall?.[1] as { migration?: unknown }[]
-    expect(saved[0]).toMatchObject({ migration })
   })
 
   it('keeps what Copilot Fusion chose for a turn when it saves the transcript', async () => {

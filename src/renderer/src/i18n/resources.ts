@@ -19,7 +19,6 @@ import help from './locales/en/help.json'
 import home from './locales/en/home.json'
 import mascot from './locales/en/mascot.json'
 import mcp from './locales/en/mcp.json'
-import migrate from './locales/en/migrate.json'
 import models from './locales/en/models.json'
 import plan from './locales/en/plan.json'
 import preview from './locales/en/preview.json'
@@ -56,7 +55,6 @@ export const en = {
   home,
   mascot,
   mcp,
-  migrate,
   models,
   plan,
   preview,

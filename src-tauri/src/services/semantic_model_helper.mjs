@@ -1,6 +1,6 @@
 // Semantic-model helper for Fabricator: reads a semantic model's schema for the
 // Model tab, and lists the semantic models or the data in a workspace for the
-// pickers. Report migrations import its model and link helpers too.
+// pickers.
 //
 // Reuses the globally-installed Rayfin CLI's MSAL token cache (the same approach
 // as src-tauri/src/commands/fabric.rs) to mint Fabric tokens silently; schema
@@ -22,7 +22,7 @@ const FABRIC_RESOURCE = 'https://api.fabric.microsoft.com'
 const GUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
 // ── Input parsing ─────────────────────────────────────────────────────────--
-export function parseTarget(value) {
+function parseTarget(value) {
   const v = String(value || '').trim()
   const res = { kind: null, id: null, workspace: null, appReport: null }
 
@@ -83,7 +83,7 @@ const tmslBool = (v) => v === true
 
 // Fold a parsed `model.bim` `model` node into the flat friendly schema the Rust
 // layer + renderer consume. Pure — exercised by `--selftest` without any network.
-export function normalizeTmsl(model) {
+function normalizeTmsl(model) {
   const tables = Array.isArray(model && model.tables) ? model.tables : []
   const outTables = []
   const outColumns = []

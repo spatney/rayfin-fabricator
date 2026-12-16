@@ -7,8 +7,6 @@
     "newProjectHint": "説明するだけで Copilot が作成します",
     "gallery": "アプリ ギャラリー",
     "galleryHint": "Fabric のアプリを参照",
-    "migrate": "Power BI レポートを移行",
-    "migrateHint": "レポートをアプリに変換",
     "savedIn": "新しいプロジェクトの保存先",
     "changeFolder": "フォルダーの変更"
   },
@@ -89,9 +87,7 @@
   },
   "create": {
     "title": "新しいプロジェクト",
-    "titleFromReport": "Power BI から新しいアプリ",
     "sub": "名前を付けてください。次に、作りたいものを説明すると Copilot が作成します。",
-    "subFromReport": "アプリに名前を付けてください。Fabricator はアプリの作成中にレポートを読み取り、その後 Copilot がページごとにアプリを再構築します。",
     "settingUp": "{{name}} をセットアップしています…",
     "settingUpApp": "アプリをセットアップしています…",
     "name": "プロジェクト名",
@@ -116,8 +112,6 @@
     "rayfinLine": "Rayfin {{line}}",
     "rayfinLineRecommended": "Rayfin {{line}} (推奨)",
     "rayfinVersionHint": "npm レジストリに最新の Rayfin パッケージがまだない場合は、以前のバージョンを選んでください。",
-    "model": "Copilot モデル",
-    "modelHint": "Copilot はこのモデルでレポートを再構築します。後でチャットで変更できます。",
     "headStart": "手早く始めるには",
     "fromCommunity": "コミュニティのサンプルから開始",
     "fromExample": "サンプルから開始",

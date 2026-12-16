@@ -106,8 +106,7 @@ local.settings.json
 rayfin.config.json
 .rayfin/
 
-# Fabricator's working files for this computer, such as a report migration's
-# page images
+# Fabricator's working files for this computer
 .fabricator/
 ";
 

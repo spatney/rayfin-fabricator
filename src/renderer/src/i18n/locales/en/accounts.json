@@ -98,7 +98,7 @@
       "add": "Add a Fabric account"
     },
     "azure": {
-      "purpose": "Optional. Finds people when you share an app, reads the Power BI reports you migrate, sets up team workspaces, and lets your app read Fabric data while you build it. Shared with your terminal.",
+      "purpose": "Optional. Finds people when you share an app, sets up team workspaces, and lets your app read Fabric data while you build it. Shared with your terminal.",
       "signIn": "Sign in to the Azure CLI",
       "inUseTitle": "The Azure CLI uses this account now.",
       "signOut": "Sign out of the Azure CLI",

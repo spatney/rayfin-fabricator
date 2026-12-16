@@ -109,16 +109,6 @@
     "writeFailed": "診断ファイルを書き込めませんでした。",
     "exportFailedTitle": "診断をエクスポートできませんでした"
   },
-  "migration": {
-    "title": "レポートの移行",
-    "waitPublish": "公開が終わるのを待っています。",
-    "waitSave": "GitHub への保存を待っています。",
-    "waitCopilot": "Copilot が終わるのを待っています。",
-    "waitDependencies": "アプリの依存関係を待っています。",
-    "modelFailed": "移行に使う Copilot のモデルを設定できませんでした。",
-    "startFailed": "レポートの移行を開始できませんでした。",
-    "fromPowerBi": "Power BI から"
-  },
   "editor": {
     "openedFolderInstead": "VS Code がインストールされていないため、代わりにプロジェクト フォルダーを開きました。",
     "openFailed": "Fabricator で VS Code を開けませんでした。",

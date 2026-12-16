@@ -404,28 +404,6 @@
     "addChangesFailed": "Couldn't add the app's changes to its history: {{detail}}",
     "saveFailed": "Couldn't save the version: {{detail}}"
   },
-  "reportMigration": {
-    "didntFinish": "It didn't finish.",
-    "signInAgain": "{{error}} Sign in to the Azure CLI again (az login), then try again.",
-    "helperFailed": "Could not prepare the migration helper: {{error}}",
-    "personalModel": "Its semantic model is in My workspace, and Rayfin apps connect to models in shared workspaces. Publish the report to a workspace first, then migrate it from there.",
-    "saveFailed": "Could not save the migration: {{error}}",
-    "noMigration": "This project has no report migration.",
-    "alreadyMigrating": "This project already has a report migration.",
-    "folderFailed": "Could not create the migration folder: {{error}}",
-    "skipped": "Skipped.",
-    "noPages": "No pages were exported.",
-    "notAPage": "That page isn't part of the migration.",
-    "imageSaveFailed": "Could not save the page image: {{error}}",
-    "textSaveFailed": "Could not save the page text: {{error}}",
-    "notPngDataUrl": "A page image must be a PNG data URL.",
-    "badBase64": "The page image isn't valid base64.",
-    "notPng": "The page image isn't a PNG.",
-    "noSuchPdf": "There's no such exported PDF.",
-    "badPdfPath": "The exported PDF's path isn't valid.",
-    "pdfReadFailed": "Could not read the exported pages: {{error}}",
-    "unknownPageStatus": "Unknown page status: {{status}}"
-  },
   "fabricHelper": {
     "nodeMissing": "Node.js was not found on PATH.",
     "invalidResponse": "The Fabric helper returned an invalid response.",

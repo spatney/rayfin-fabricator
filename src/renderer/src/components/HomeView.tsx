@@ -176,8 +176,6 @@ interface Props {
   onCloneFromGitHub: () => void
   /** Pick a `.fabricator` file someone exported, and import it. */
   onImportProject?: () => void
-  /** Migrate a Power BI report into a new app (experimental); the action shows only when set. */
-  onMigrateReport?: () => void
   /** Browse every Rayfin app you can open in Fabric. */
   onOpenGallery: () => void
   onChangeWorkspaceRoot: () => void
@@ -218,7 +216,6 @@ export default function HomeView({
   onOpenExisting,
   onCloneFromGitHub,
   onImportProject,
-  onMigrateReport,
   onOpenGallery,
   onChangeWorkspaceRoot,
   installedApps,
@@ -277,23 +274,6 @@ export default function HomeView({
               </span>
               {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
             </button>
-            {onMigrateReport && (
-              <button
-                type="button"
-                className="home-action"
-                title={t('homeView.migrateHint')}
-                onClick={onMigrateReport}
-              >
-                <span className="home-action-icon" aria-hidden="true">
-                  <Codicon name="graph" className="home-action-svg" />
-                </span>
-                <span className="home-action-text">
-                  <span className="home-action-label">{t('homeView.migrate')}</span>
-                  <span className="home-action-hint">{t('homeView.migrateHint')}</span>
-                </span>
-                {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
-              </button>
-            )}
           </div>
         </header>
 

@@ -68,10 +68,6 @@ Each app's folder holds its code, its installed packages and its build, and its 
 
 An app with supporting items keeps their definitions in a `supporting-items` folder in its project folder: one folder per semantic model or lakehouse, and `applied.json`, where Fabricator records the Fabric item each one became. The folder is part of the project's code: git tracks it, and it goes to GitHub with the app. A lakehouse's data files, in its `data` folder, are the exception: they stay out of git and out of the app's versions, because the lakehouse holds the data once they're loaded. Publishing doesn't send it to Fabric. Don't edit `applied.json`: Fabricator writes it. See [Supporting items](/docs/build/supporting-items).
 
-## Report migration material
-
-A project you created with **Migrate a Power BI report** keeps what Copilot works from in `.fabricator/migration/` in the project folder: the report's definition, its semantic model's tables and measures, and an image and the text of each page. Fabricator keeps the folder out of git, because the page images and text show real data. The app doesn't use it, so you can delete it once every page is migrated. See [Migrate a Power BI report](/docs/build/migrate-power-bi#where-the-reports-material-lives).
-
 ## Temporary screenshots
 
 Fabricator stores temporary screenshot attachments under the operating system temp folder in a `rayfin-fabricator-shots` directory. It deletes the screenshot files it owns after they are no longer needed.

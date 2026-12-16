@@ -404,28 +404,6 @@
     "addChangesFailed": "No se pudieron agregar los cambios de la aplicación a su historial: {{detail}}",
     "saveFailed": "No se pudo guardar la versión: {{detail}}"
   },
-  "reportMigration": {
-    "didntFinish": "No terminó.",
-    "signInAgain": "{{error}} Vuelve a iniciar sesión en la CLI de Azure (az login) y vuelve a intentarlo.",
-    "helperFailed": "No se pudo preparar el programa auxiliar de la migración: {{error}}",
-    "personalModel": "Su modelo semántico está en Mi área de trabajo, y las aplicaciones de Rayfin se conectan a modelos de áreas de trabajo compartidas. Primero publica el informe en un área de trabajo y luego mígralo desde allí.",
-    "saveFailed": "No se pudo guardar la migración: {{error}}",
-    "noMigration": "Este proyecto no tiene ninguna migración de informe.",
-    "alreadyMigrating": "Este proyecto ya tiene una migración de informe.",
-    "folderFailed": "No se pudo crear la carpeta de la migración: {{error}}",
-    "skipped": "Omitido.",
-    "noPages": "No se exportó ninguna página.",
-    "notAPage": "Esa página no forma parte de la migración.",
-    "imageSaveFailed": "No se pudo guardar la imagen de la página: {{error}}",
-    "textSaveFailed": "No se pudo guardar el texto de la página: {{error}}",
-    "notPngDataUrl": "La imagen de una página debe ser una URL de datos PNG.",
-    "badBase64": "La imagen de la página no es base64 válido.",
-    "notPng": "La imagen de la página no es un PNG.",
-    "noSuchPdf": "No existe ese PDF exportado.",
-    "badPdfPath": "La ruta del PDF exportado no es válida.",
-    "pdfReadFailed": "No se pudieron leer las páginas exportadas: {{error}}",
-    "unknownPageStatus": "Estado de página desconocido: {{status}}"
-  },
   "fabricHelper": {
     "nodeMissing": "No se encontró Node.js en PATH.",
     "invalidResponse": "El programa auxiliar de Fabric devolvió una respuesta no válida.",

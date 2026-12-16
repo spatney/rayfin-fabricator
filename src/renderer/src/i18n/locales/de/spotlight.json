@@ -227,10 +227,6 @@
       "title": "Projekt importieren",
       "subtitle": "Eine .fabricator-Datei öffnen, die dir jemand geschickt hat"
     },
-    "migrate": {
-      "title": "Power BI-Bericht migrieren",
-      "subtitle": "Aus einem Bericht eine App machen"
-    },
     "gallery": {
       "title": "App-Galerie",
       "subtitle": "Alle Apps ansehen, die du in Fabric öffnen kannst"

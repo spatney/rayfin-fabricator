@@ -95,8 +95,6 @@ import { useAdvisor } from '../advisor/store'
 import { fixOutcomes } from '../advisor/lifecycle'
 import { fixPrompt, isVersionFinding } from '../advisor/prompts'
 import BlueprintTab from '../components/blueprint/BlueprintTab'
-import MigrationCard from '../components/migrate/MigrationCard'
-import MigrateReportScreen, { describePick, type ReportPick } from '../components/migrate/MigrateReportScreen'
 import AppGalleryView from '../components/gallery/AppGalleryView'
 import { exampleKey } from '../components/gallery/ExamplesView'
 import {
@@ -105,7 +103,6 @@ import {
   readGalleryOnce,
   searchableApps
 } from '../components/gallery/memory'
-import { useMigration, type MigrationControl } from '../migration/useMigration'
 import { writeCodeTab, type CodeTab } from '../components/codeTab'
 import { useToast } from '../toast'
 import { authErrorMessage } from '../authErrors'
@@ -139,7 +136,6 @@ import {
 import { DeploymentQueue } from '../deploymentQueue'
 import { refusedAfterPublish, workspaceUses } from '../fabric'
 import { useTouchUp, type PickSurface } from '../pick/useTouchUp'
-import { readStoredSelection, selectionArgs, writeStoredSelection, type ModelSelection } from '../modelSelection'
 import { toProjectName } from '../projectName'
 import { ThumbnailCapture } from '../thumbnails'
 import {
@@ -157,8 +153,6 @@ const HELP_ACTIONS_ELSEWHERE = new Set<HelpAction['id']>([
   'export-diagnostics',
   'report-issue'
 ])
-/** The model a report migration's turns use, chosen before it starts and kept for the next one. */
-const MIGRATION_MODEL_KEY = 'fabricator.migration.model'
 /** How long the local backend's rebuild has to settle (an analysis, then the schema
  *  and functions it leads to) before the open page loads again, once. */
 const LOCAL_RELOAD_SETTLE_MS = 500
@@ -169,7 +163,7 @@ const SDK_RECHECK_MS = 15_000
  *  message's session has their tools and guidance, so chat carries on with the request. */
 const SUPPORTING_CONTINUE_PROMPT =
   '[Fabricator: The user turned on Supporting items. Continue with their request: build the semantic model it needs with the supporting items tools, as their instructions say.]'
-/** How long after a turn settles chat continues it, as "Migrate the rest" waits between pages. */
+/** How long after a turn settles chat waits to continue with supporting items. */
 const CONTINUE_DELAY_MS = 400
 
 // Monaco is heavy (~7 MB); only load the code viewer when the Code tab is opened.
@@ -228,7 +222,6 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
       advisor,
       data,
       files,
-      migration,
       prompt,
       fusion,
       turnId
@@ -267,7 +260,6 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         advisor,
         data,
         files,
-        migration,
         prompt,
         fusion,
         // A finished assistant turn keeps its id: Collect training data rates it by it.
@@ -439,12 +431,8 @@ export default function Workbench({
   const [showCreate, setShowCreate] = useState(false)
   /** Fullscreen "Open existing… → Clone from GitHub" flow. */
   const [showClone, setShowClone] = useState(false)
-  /** The Migrate a Power BI report picker is showing (experimental). */
-  const [showMigrate, setShowMigrate] = useState(false)
   /** The app gallery (experimental), when open: over Home, or over the project it was opened from. */
   const [gallery, setGallery] = useState<{ from: 'home' | 'project' } | null>(null)
-  /** The report picked for migration, while its new project is being created. */
-  const [migrationPick, setMigrationPick] = useState<ReportPick | null>(null)
   const [opening, setOpening] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** Lazy-mount the Advisor view on first visit, then keep it mounted (hidden when
@@ -492,8 +480,6 @@ export default function Workbench({
   const [chatOutbound, setChatOutbound] = useState<(OutboundPrompt & { projectId: string }) | null>(
     null
   )
-  /** The open project's report migration, for turn completions (set below). */
-  const migrationRef = useRef<MigrationControl | null>(null)
   /** Project content view: the build loop (chat + preview) or the code browser. */
   const [viewMode, setViewMode] = useState<ProjectView>('build')
   /** A pending request to open a specific file (and line) in the Code tab. */
@@ -1732,17 +1718,12 @@ export default function Workbench({
     ]
   )
 
-  // A report migration follows every turn: its page turns end here, and the
-  // next page waits until the after-turn work (and its deploy) has started.
-  // A turn in which the user turned supporting items on continues the same
-  // way, in a new message, whose session has their tools.
+  // Supporting items enabled during a turn need a new message whose session has their tools.
   const handleTurnComplete = useCallback(
     async (projectId: string, result: ChatTurnResult): Promise<void> => {
-      migrationRef.current?.onTurnComplete(projectId, result.ok)
       try {
         await afterTurn(projectId, result)
       } finally {
-        migrationRef.current?.onTurnSettled(projectId)
         if (result.ok && result.continueWith === 'supporting-items') {
           window.setTimeout(() => {
             if (!mountedRef.current) return
@@ -2474,7 +2455,7 @@ export default function Workbench({
 
   /** The terminal opens on the project's own screen, not under Help or a full-screen flow. */
   const terminalBlocked =
-    showCreate || showClone || showMigrate || signingOut || showHelp || showHelpOffline
+    showCreate || showClone || signingOut || showHelp || showHelpOffline
   /** Back to the open project's own screen, from Home or an overview, for its terminal. */
   function showProjectScreen(): void {
     setShowHome(false)
@@ -2509,7 +2490,7 @@ export default function Workbench({
   newTerminalRef.current = newTerminal
 
   /** Search opens over the workbench, but not over a dialog, Help or a full-screen flow. */
-  const searchBlocked = showCreate || showClone || showMigrate || signingOut
+  const searchBlocked = showCreate || showClone || signingOut
   function openSearch(): boolean {
     if (
       showSearch ||
@@ -2637,7 +2618,6 @@ export default function Workbench({
     !showHome &&
     !showCreate &&
     !showClone &&
-    !showMigrate &&
     !teamMap &&
     !gallery
   // The active team app's status, with the run deploying it from the workspace
@@ -2647,69 +2627,7 @@ export default function Workbench({
     : undefined
   /** Tabs and deploys unlock with the project's dependencies, like the pane below. */
   const projectToolsReady = onProjectScreen && depsReadyId === active?.id
-  const migrationEnabled = Boolean(settings?.experiments?.reportMigration)
-  const activeSyncing = Boolean(active?.team && teamWork.syncing(active.id))
-  /** Why a report migration's next turn can't start in the open project yet. */
-  const migrationWaiting = !active
-    ? undefined
-    : deploys[active.id]?.running
-      ? t('migration.waitPublish')
-      : activeSyncing
-        ? t('migration.waitSave')
-        : activeChatBusy
-          ? t('migration.waitCopilot')
-          : !projectToolsReady
-            ? t('migration.waitDependencies')
-            : undefined
-  const migration = useMigration({
-    enabled: migrationEnabled,
-    project: active ?? null,
-    canStart: Boolean(active) && viewMode === 'build' && !migrationWaiting,
-    send: (projectId, turn) => {
-      setFocusPane(null)
-      setChatOutbound({
-        id: `migration-${Date.now()}`,
-        projectId,
-        display: turn.display,
-        prompt: turn.prompt,
-        shots: turn.shots,
-        migration: turn.migration
-      })
-    },
-    onError: (message) => toast.error(message, { title: t('migration.title') })
-  })
-  migrationRef.current = migration
-  /** The model a report migration uses, chosen on the New app from Power BI step. */
-  const [migrationModel, setMigrationModelState] = useState<ModelSelection>(() =>
-    readStoredSelection(MIGRATION_MODEL_KEY)
-  )
-  const setMigrationModel = useCallback((next: ModelSelection): void => {
-    setMigrationModelState(next)
-    writeStoredSelection(MIGRATION_MODEL_KEY, next)
-  }, [])
-  /** Start migrating a picked report into the project just created for it. */
-  const startMigration = useCallback(
-    async (projectId: string, pick: ReportPick, model: ModelSelection): Promise<void> => {
-      const t = translator('workbench')
-      try {
-        // The project's chat model, so its migration turns use the one chosen.
-        await window.api.chat.setOptions(projectId, selectionArgs(model))
-        void refreshProjects()
-      } catch (reason) {
-        toast.error(authErrorMessage(reason, t('migration.modelFailed')), {
-          title: t('migration.title')
-        })
-      }
-      try {
-        await window.api.migration.start(projectId, pick.source, pick.pages)
-      } catch (reason) {
-        toast.error(authErrorMessage(reason, t('migration.startFailed')), {
-          title: t('migration.title')
-        })
-      }
-    },
-    [toast, refreshProjects]
-  )
+
   // ── The open app's local backend ──────────────────────────────────────────
   // A personal app runs on its local backend (rayfin-local) from the moment it
   // opens, and it stays up between turns: its own Vite takes Copilot's edits as
@@ -2980,7 +2898,6 @@ export default function Workbench({
       chatBusy: activeChatBusy,
       pending: active ? (pending[active.id] ?? undefined) : undefined,
       autoDeploy: !manualDeploy,
-      migrationEnabled,
       terminalOpen: shellShowing && onProjectScreen,
       inGallery: Boolean(gallery),
       teamWorkspaceName: activeTeamWorkspace?.name,
@@ -3055,7 +2972,6 @@ export default function Workbench({
         openFolder: () => void openExisting(),
         cloneFromGitHub: () => setShowClone(true),
         importProject: () => void importProject(),
-        migrateReport: () => setShowMigrate(true),
         openGallery: () => openGallery(onProjectScreen ? 'project' : 'home'),
         manageProject: () => {
           if (active) manageProject(active)
@@ -3150,7 +3066,7 @@ export default function Workbench({
       <header className="app-bar">
         <div className="app-bar-row">
           <div className="app-bar-start">
-            {teamMap && !showCreate && !showClone && !showMigrate ? (
+            {teamMap && !showCreate && !showClone ? (
               <BackToProject
                 name={teamMap.from === 'project' && active ? active.name : undefined}
                 title={
@@ -3160,7 +3076,7 @@ export default function Workbench({
                 }
                 onClick={() => setTeamMap(null)}
               />
-            ) : gallery && !showCreate && !showClone && !showMigrate ? (
+            ) : gallery && !showCreate && !showClone ? (
               <BackToProject
                 name={gallery.from === 'project' && active ? active.name : undefined}
                 title={
@@ -3178,7 +3094,7 @@ export default function Workbench({
                 onSelect={(p) => void selectProject(p)}
                 onShowAll={goHome}
               />
-            ) : active && showHome && !showCreate && !showClone && !showMigrate ? (
+            ) : active && showHome && !showCreate && !showClone ? (
               <BackToProject name={active.name} onClick={() => setShowHome(false)} />
             ) : null}
             {!searchBlocked && (
@@ -3314,19 +3230,7 @@ export default function Workbench({
         )}
       </header>
 
-      {showMigrate ? (
-        <MigrateReportScreen
-          recentWorkspaces={recentDeployWorkspaces}
-          onSignedIn={onAuthChanged}
-          onCancel={() => setShowMigrate(false)}
-          onPicked={(pick) => {
-            setMigrationPick(pick)
-            setShowMigrate(false)
-            setNewAppTeamId(null)
-            setShowCreate(true)
-          }}
-        />
-      ) : showClone ? (
+      {showClone ? (
         <CloneFromGitHubScreen
           onCancel={() => setShowClone(false)}
           onCloned={() => {
@@ -3340,24 +3244,18 @@ export default function Workbench({
           onCancel={() => {
             setShowCreate(false)
             setNewAppTeamId(null)
-            setMigrationPick(null)
             setNewExample(null)
           }}
-          onCreated={(result) => {
-            const pick = migrationPick
+          onCreated={() => {
             void (async () => {
               // Open the new app once the list has it, so the old view doesn't flash first.
               await refreshProjects().catch(() => {})
               setShowCreate(false)
               setNewAppTeamId(null)
-              setMigrationPick(null)
               setNewExample(null)
               setShowHome(false)
               setGallery(null)
               setViewMode('build')
-              if (pick && result.project) {
-                void startMigration(result.project.id, pick, migrationModel)
-              }
             })()
           }}
           teamWorkspaces={teamEnabled ? projects?.teamWorkspaces : undefined}
@@ -3373,28 +3271,10 @@ export default function Workbench({
             setGallery(null)
             setViewMode('build')
             void refreshProjects()
-            if (migrationPick && result.project) void startMigration(result.project.id, migrationPick, migrationModel)
-            setMigrationPick(null)
             if (result.error) toast.error(result.error, { title: t('team.notOnGitHub') })
           }}
-          source={
-            migrationPick
-              ? { label: t('migration.fromPowerBi'), detail: describePick(migrationPick) }
-              : undefined
-          }
-          initialName={
-            migrationPick
-              ? toProjectName(migrationPick.source.reportName)
-              : newExample
-                ? toProjectName(newExample.name)
-                : undefined
-          }
-          initialExample={migrationPick ? undefined : newExample?.key}
-          model={
-            migrationPick
-              ? { value: migrationModel, onChange: setMigrationModel, onManageKeys: openModelProviders }
-              : undefined
-          }
+          initialName={newExample ? toProjectName(newExample.name) : undefined}
+          initialExample={newExample?.key}
         />
       ) : (
         <div className="workbench">
@@ -3511,22 +3391,6 @@ export default function Workbench({
                             buildPickTurn={touchUp.buildTurn}
                             onPicksSent={touchUp.finishSend}
                             onPickShot={touchUp.setShot}
-                            banner={
-                              migration.state ? (
-                                <MigrationCard
-                                  state={migration.state}
-                                  drawing={migration.drawing}
-                                  chaining={migration.chaining}
-                                  waiting={migrationWaiting}
-                                  onNext={migration.migrateNext}
-                                  onRest={migration.migrateRest}
-                                  onStopRest={migration.stopRest}
-                                  onRetry={migration.retry}
-                                  onSkipImages={migration.skipImages}
-                                  onDismiss={migration.dismiss}
-                                />
-                              ) : undefined
-                            }
                           />
                         </AdvisorFixContext.Provider>
                       </section>
@@ -3706,7 +3570,6 @@ export default function Workbench({
                   onOpenExisting={openExisting}
                   onCloneFromGitHub={() => setShowClone(true)}
                   onImportProject={() => void importProject()}
-                  onMigrateReport={migrationEnabled ? () => setShowMigrate(true) : undefined}
                   onOpenGallery={() => openGallery('home')}
                   onChangeWorkspaceRoot={changeWorkspaceRoot}
                   installedApps={{

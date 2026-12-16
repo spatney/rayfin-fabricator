@@ -398,28 +398,6 @@
     "addChangesFailed": "アプリの変更を履歴に追加できませんでした: {{detail}}",
     "saveFailed": "バージョンを保存できませんでした: {{detail}}"
   },
-  "reportMigration": {
-    "didntFinish": "完了しませんでした。",
-    "signInAgain": "{{error}} Azure CLI にもう一度サインイン (az login) してから、もう一度お試しください。",
-    "helperFailed": "移行ヘルパーを準備できませんでした: {{error}}",
-    "personalModel": "このレポートのセマンティック モデルはマイ ワークスペースにありますが、Rayfin アプリは共有ワークスペースのモデルに接続します。まずレポートをワークスペースに発行してから、そこから移行してください。",
-    "saveFailed": "移行を保存できませんでした: {{error}}",
-    "noMigration": "このプロジェクトにはレポートの移行がありません。",
-    "alreadyMigrating": "このプロジェクトには既にレポートの移行があります。",
-    "folderFailed": "移行用のフォルダーを作成できませんでした: {{error}}",
-    "skipped": "スキップしました。",
-    "noPages": "エクスポートされたページはありません。",
-    "notAPage": "そのページは移行の対象ではありません。",
-    "imageSaveFailed": "ページの画像を保存できませんでした: {{error}}",
-    "textSaveFailed": "ページのテキストを保存できませんでした: {{error}}",
-    "notPngDataUrl": "ページの画像は PNG のデータ URL である必要があります。",
-    "badBase64": "ページの画像が有効な base64 ではありません。",
-    "notPng": "ページの画像が PNG ではありません。",
-    "noSuchPdf": "そのエクスポート済み PDF はありません。",
-    "badPdfPath": "エクスポートされた PDF のパスが無効です。",
-    "pdfReadFailed": "エクスポートされたページを読み取れませんでした: {{error}}",
-    "unknownPageStatus": "不明なページの状態です: {{status}}"
-  },
   "fabricHelper": {
     "nodeMissing": "PATH に Node.js が見つかりませんでした。",
     "invalidResponse": "Fabric ヘルパーから無効な応答が返されました。",

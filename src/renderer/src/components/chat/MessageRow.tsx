@@ -9,7 +9,7 @@ import { Codicon, ImageIcon } from '../icons'
 import { AgentStatus } from './AgentStatus'
 import { AgentQuestionBlock, AssistantBody } from './AssistantBody'
 import { CopyButton } from './CopyButton'
-import { SentData, SentMigration } from './DataTray'
+import { SentData } from './DataTray'
 import { SentFiles } from './FileTray'
 import { formatClock, formatFullDate } from './format'
 import { ShotStrip, useImageViewer } from './ImageViewer'
@@ -70,7 +70,6 @@ function UserMessage({
           <SentData data={m.data} models={m.models} />
         )}
         {m.files && m.files.length > 0 && <SentFiles files={m.files} />}
-        {m.migration && <SentMigration migration={m.migration} />}
         {hasText && !m.advisor && (
           <div className="msg-text user-bubble">
             <MentionText text={text} onOpen={onOpenMention} />

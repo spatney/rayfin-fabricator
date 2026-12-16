@@ -218,7 +218,7 @@
       "node": "Instale o Node.js 22.12 ou posterior (inclui o npm).",
       "npm": "O npm vem com o Node.js.",
       "git": "Instale o Git para controlar as versões dos seus aplicativos.",
-      "az": "Opcional. Entre no Azure para compartilhar aplicativos publicados, adicionar dados do Fabric e migrar relatórios do Power BI, e para permitir que as funções e os conectores do seu aplicativo usem seu acesso ao Azure enquanto você desenvolve.",
+      "az": "Opcional. Entre no Azure para compartilhar aplicativos publicados e adicionar dados do Fabric, e para permitir que as funções e os conectores do seu aplicativo usem seu acesso ao Azure enquanto você desenvolve.",
       "gh": "Navegação opcional em repositórios com o gh — independente do mecanismo do GitHub Copilot que vem com o Fabricator."
     },
     "check": {
@@ -376,9 +376,6 @@
   },
   "mcp": {
     "serverGone": "Esse servidor não está mais no Fabricator."
-  },
-  "migration": {
-    "turnOnFirst": "Primeiro, ative Migrar relatórios do Power BI em Configurações → Experimentos."
   },
   "pick": {
     "lookupFailed": "Falha ao localizar o código-fonte: {{error}}"

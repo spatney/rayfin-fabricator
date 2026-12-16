@@ -109,16 +109,6 @@
     "writeFailed": "Não foi possível gravar o arquivo de diagnóstico.",
     "exportFailedTitle": "Não foi possível exportar o diagnóstico"
   },
-  "migration": {
-    "title": "Migração de relatório",
-    "waitPublish": "Aguardando a publicação terminar.",
-    "waitSave": "Aguardando o salvamento no GitHub.",
-    "waitCopilot": "Aguardando o Copilot terminar.",
-    "waitDependencies": "Aguardando as dependências do aplicativo.",
-    "modelFailed": "Não foi possível definir o modelo do Copilot para a migração.",
-    "startFailed": "Não foi possível começar a migrar o relatório.",
-    "fromPowerBi": "Do Power BI"
-  },
   "editor": {
     "openedFolderInstead": "O VS Code não está instalado, então abrimos a pasta do projeto.",
     "openFailed": "O Fabricator não conseguiu abrir o VS Code.",

@@ -38,7 +38,6 @@ pub mod project_mutation;
 pub mod quicklook;
 pub mod rayfin_telemetry;
 pub mod redirect_uris;
-pub mod report_migration;
 pub mod semantic_model;
 pub mod source_hints;
 pub mod store;

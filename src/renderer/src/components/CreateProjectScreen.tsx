@@ -10,10 +10,8 @@ import type {
 import { Trans, useTranslation } from '../i18n'
 import { useSuppressPreview } from '../overlay'
 import { useToast } from '../toast'
-import type { ModelSelection } from '../modelSelection'
 import { funnyProjectName, projectNameProblem } from '../projectName'
 import { useMascotInstall } from './mascot/stage'
-import { ModelPicker } from './models/ModelPicker'
 import { displayPath } from './projectDisplay'
 import { rememberIdeaMode } from './chat/suggestions'
 import { ArrowRightIcon, Codicon } from './icons'
@@ -40,14 +38,10 @@ interface Props {
   initialTeamWorkspaceId?: string
   /** A team app was created; its pipeline deploys it. */
   onTeamCreated?: (result: TeamActionResult) => void
-  /** Creating an app from something else (a Power BI report): shown in place of the examples. */
-  source?: { label: string; detail: string }
   /** The project name to start with. */
   initialName?: string
   /** Start from this community example (its `path`, or its name): the gallery's Examples offer it. */
   initialExample?: string
-  /** The Copilot model the new app's first turns use, chosen here (a report migration's). */
-  model?: { value: ModelSelection; onChange: (next: ModelSelection) => void; onManageKeys?: () => void }
   /** The projects folder, where a new project goes unless another folder is chosen. */
   projectsFolder?: string
   /** Other folders earlier new projects went in, most recent first. */
@@ -171,10 +165,8 @@ export default function CreateProjectScreen({
   teamWorkspaces,
   initialTeamWorkspaceId,
   onTeamCreated,
-  source,
   initialName,
   initialExample,
-  model,
   projectsFolder,
   recentLocations,
   onReviewSetup
@@ -451,7 +443,7 @@ export default function CreateProjectScreen({
         ...(customLocation ? { location: customLocation } : {}),
         ...(start === 'scratch' && rayfinLine ? { rayfinLine } : {})
       }
-      const blank = start === 'scratch' && !source
+      const blank = start === 'scratch'
       if (destination) {
         const teamResult = await window.api.team.createProject(destination, input)
         if (teamResult.project) {
@@ -591,22 +583,19 @@ export default function CreateProjectScreen({
   /** The fields step aside while the app is created, and while the workbench opens it. */
   const hideFields = busy || done
 
-  const heading = source ? t('create.titleFromReport') : t('create.title')
   const sub = hideFields
     ? name.trim()
       ? t('create.settingUp', { name: name.trim() })
       : t('create.settingUpApp')
-    : source
-      ? t('create.subFromReport')
-      : t('create.sub')
+    : t('create.sub')
 
   const head = (
     <header className="create-head" data-mascot-avoid="">
       <span className="create-mark">
-        <Codicon name={source ? 'graph' : start === 'example' ? 'library' : 'new-file'} />
+        <Codicon name={start === 'example' ? 'library' : 'new-file'} />
       </span>
       <div className="create-head-text">
-        <h1 className="create-title">{heading}</h1>
+        <h1 className="create-title">{t('create.title')}</h1>
         <p className="create-sub">{sub}</p>
       </div>
     </header>
@@ -796,29 +785,7 @@ export default function CreateProjectScreen({
           )}
 
           <div className={`field${hideFields ? ' create-field-hidden' : ''}`}>
-            {source ? (
-              <>
-                <div className="create-source">
-                  <span className="field-label">{source.label}</span>
-                  <span className="create-source-detail">{source.detail}</span>
-                </div>
-                {model && (
-                  <div className="create-model">
-                    <span className="field-label">{t('create.model')}</span>
-                    <ModelPicker
-                      value={model.value}
-                      disabled={busy}
-                      onChange={model.onChange}
-                      tiers
-                      placement="down"
-                      onManageKeys={model.onManageKeys}
-                      label={t('create.model')}
-                    />
-                    <span className="field-hint">{t('create.modelHint')}</span>
-                  </div>
-                )}
-              </>
-            ) : start === 'scratch' ? (
+            {start === 'scratch' ? (
               <p className="create-start">
                 {t('create.headStart')}{' '}
                 <button

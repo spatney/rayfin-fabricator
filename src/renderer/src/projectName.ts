@@ -16,7 +16,7 @@ export function projectNameProblem(name: string): string | null {
   return null
 }
 
-/** A valid project name from any text, such as a report's name: accents dropped, other characters made spaces. */
+/** Turn a gallery example's title into a project name the Rayfin CLI accepts. */
 export function toProjectName(text: string): string {
   return text
     .normalize('NFD')

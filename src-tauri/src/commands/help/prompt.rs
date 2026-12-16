@@ -29,7 +29,7 @@ this computer and is separate from any published app's data.\n\
 to be published to build or try an app.\n\
 - **Signing in to Azure and Microsoft Fabric is optional.** To build and run apps, Fabricator \
 needs only GitHub Copilot and its tools (Node.js, npm and Git). Publishing asks for a Microsoft \
-Fabric sign-in when it's used; sharing an app, adding Fabric data, migrating Power BI reports and \
+Fabric sign-in when it's used; sharing an app, adding Fabric data and \
 connectors use the Azure sign-in. When there is one, the local backend uses it too: to sign the \
 app in as the user, and for its connectors and the functions that ask for tokens.\n\
 - **Publishing is optional.** **Publish** (called Deploy in earlier versions) copies the app to a \

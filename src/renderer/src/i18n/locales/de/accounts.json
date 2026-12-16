@@ -98,7 +98,7 @@
       "add": "Fabric-Konto hinzufügen"
     },
     "azure": {
-      "purpose": "Optional. Findet Personen, wenn du eine App freigibst, liest die Power BI-Berichte, die du migrierst, richtet Team-Arbeitsbereiche ein und lässt deine App Fabric-Daten lesen, während du sie erstellst. Wird mit deinem Terminal geteilt.",
+      "purpose": "Optional. Findet Personen, wenn du eine App freigibst, richtet Team-Arbeitsbereiche ein und lässt deine App Fabric-Daten lesen, während du sie erstellst. Wird mit deinem Terminal geteilt.",
       "signIn": "Bei der Azure CLI anmelden",
       "inUseTitle": "Die Azure CLI verwendet jetzt dieses Konto.",
       "signOut": "Von der Azure CLI abmelden",

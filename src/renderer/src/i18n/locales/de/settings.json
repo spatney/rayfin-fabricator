@@ -88,10 +88,6 @@
       "title": "Team-Arbeitsbereiche",
       "desc": "Erstelle Apps mit deinem Team in einem privaten GitHub-Repository. Alle arbeiten an ihrer eigenen Kopie, und eine Pipeline veröffentlicht in Fabric mit einer Bereitstellungsidentität, die Fabricator einrichtet. Team-Apps werden nie von diesem Computer aus bereitgestellt. Erfordert die GitHub CLI."
     },
-    "reportMigration": {
-      "title": "Power BI-Berichte migrieren",
-      "desc": "Mach unter „Start“ aus einem Power BI-Bericht eine neue App. Die App liest das semantische Modell des Berichts live, und Copilot baut die Seiten, Visuals und Filter des Berichts Seite für Seite nach. Erfordert die Azure CLI."
-    },
     "workIq": {
       "title": "Work IQ",
       "desc": "Fügt Work IQ zu den Plug-Ins des Chats hinzu. In einem Chat eingeschaltet, kann der Chat mit Work IQ von Microsoft deine Microsoft 365-E-Mails, Besprechungen, Dateien, Teams-Nachrichten und Personen nachschlagen und das Gefundene beim Erstellen verwenden. Nur Lesezugriff. Du meldest dich in deinem Browser mit deinem Geschäftskonto an. Erfordert eine Microsoft 365 Copilot-Lizenz und die Zustimmung deiner Organisation."

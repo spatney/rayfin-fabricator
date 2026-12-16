@@ -19,7 +19,6 @@ export interface ActionHandlers {
   openFolder(): void
   cloneFromGitHub(): void
   importProject(): void
-  migrateReport(): void
   openGallery(): void
   manageProject(): void
   exportProject(): void
@@ -64,7 +63,6 @@ export interface ActionContext {
   pending?: { changed: boolean; files?: number }
   /** Publish after each chat turn. */
   autoDeploy: boolean
-  migrationEnabled: boolean
   /** The open project's terminal is showing. */
   terminalOpen?: boolean
   /** The App gallery is showing. */
@@ -332,16 +330,6 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
     icon: { kind: 'codicon', name: 'package' },
     run: run.importProject
   })
-  if (ctx.migrationEnabled) {
-    add({
-      id: 'action:migrate',
-      title: t('act.migrate.title'),
-      subtitle: t('act.migrate.subtitle'),
-      keywords: ['power bi', 'report', 'convert'],
-      icon: { kind: 'codicon', name: 'graph' },
-      run: run.migrateReport
-    })
-  }
   if (!ctx.inGallery) {
     add({
       id: 'action:gallery',
@@ -558,7 +546,7 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
 function hueOf(id: string): number {
   const name = id.replace(/^action:/, '')
   if (/^(view-|code-|home$|terminal$|new-terminal$)/.test(name)) return HUE.blue
-  if (/^(new-project|open-folder|clone|migrate|manage-project|overview)$/.test(name)) {
+  if (/^(new-project|open-folder|clone|manage-project|overview)$/.test(name)) {
     return HUE.violet
   }
   if (/^(deploy|share|auto-deploy)$/.test(name)) return HUE.green

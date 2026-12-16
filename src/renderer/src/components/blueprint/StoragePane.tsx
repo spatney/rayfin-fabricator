@@ -2,7 +2,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import type { LocalFile, LocalFiles, LocalStorageFolder, LocalUser } from '@shared/ipc'
 import { translator, useTranslation } from '../../i18n'
 import { toLocalBackendError, type LocalBackendError } from '../../localBackend'
-import { drawPdfPages } from '../../migration/pdfPages'
+import { drawPdfPages } from './pdfPreview'
 import { useToast } from '../../toast'
 import { Codicon } from '../icons'
 import { Empty, Pager, Problem } from './dataParts'
@@ -318,8 +318,8 @@ function FilePreview({
           try {
             const total = await drawPdfPages(
               bytes,
-              async (page, _index, count) => {
-                pages.push(page.png)
+              (png, count) => {
+                pages.push(png)
                 if (alive) setShown({ kind, pages: [...pages], total: count })
               },
               () => !alive || pages.length >= MAX_PDF_PAGES

@@ -404,28 +404,6 @@
     "addChangesFailed": "Die Änderungen der App konnten nicht zu ihrem Verlauf hinzugefügt werden: {{detail}}",
     "saveFailed": "Die Version konnte nicht gespeichert werden: {{detail}}"
   },
-  "reportMigration": {
-    "didntFinish": "Der Vorgang wurde nicht abgeschlossen.",
-    "signInAgain": "{{error}} Melde dich erneut bei der Azure CLI an (az login), und versuche es dann noch einmal.",
-    "helperFailed": "Das Hilfsprogramm für die Migration konnte nicht vorbereitet werden: {{error}}",
-    "personalModel": "Sein semantisches Modell liegt in „Mein Arbeitsbereich“, und Rayfin-Apps verbinden sich mit Modellen in freigegebenen Arbeitsbereichen. Veröffentliche den Bericht zuerst in einem Arbeitsbereich, und migriere ihn dann von dort.",
-    "saveFailed": "Die Migration konnte nicht gespeichert werden: {{error}}",
-    "noMigration": "Dieses Projekt hat keine Berichtsmigration.",
-    "alreadyMigrating": "Dieses Projekt hat bereits eine Berichtsmigration.",
-    "folderFailed": "Der Ordner für die Migration konnte nicht erstellt werden: {{error}}",
-    "skipped": "Übersprungen.",
-    "noPages": "Es wurden keine Seiten exportiert.",
-    "notAPage": "Diese Seite gehört nicht zur Migration.",
-    "imageSaveFailed": "Das Bild der Seite konnte nicht gespeichert werden: {{error}}",
-    "textSaveFailed": "Der Text der Seite konnte nicht gespeichert werden: {{error}}",
-    "notPngDataUrl": "Das Bild einer Seite muss eine PNG-Daten-URL sein.",
-    "badBase64": "Das Bild der Seite ist kein gültiges Base64.",
-    "notPng": "Das Bild der Seite ist kein PNG.",
-    "noSuchPdf": "Dieses exportierte PDF gibt es nicht.",
-    "badPdfPath": "Der Pfad des exportierten PDFs ist ungültig.",
-    "pdfReadFailed": "Die exportierten Seiten konnten nicht gelesen werden: {{error}}",
-    "unknownPageStatus": "Unbekannter Seitenstatus: {{status}}"
-  },
   "fabricHelper": {
     "nodeMissing": "Node.js wurde in PATH nicht gefunden.",
     "invalidResponse": "Das Fabric-Hilfsprogramm hat eine ungültige Antwort zurückgegeben.",

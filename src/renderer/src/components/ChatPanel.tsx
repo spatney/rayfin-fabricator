@@ -7,14 +7,12 @@ import {
   type KeyboardEvent,
   type ChangeEvent,
   type ClipboardEvent,
-  type JSX,
-  type ReactNode,
+  type JSX
 } from 'react'
 import {
   type ChatAdvisorSummary,
   type ChatDataRef,
   type ChatFileRef,
-  type ChatMigrationRef,
   type ChatModelRef,
   type ChatMode,
   type ChatPathInfo,
@@ -120,37 +118,26 @@ function rerunPrompt(user: UIChatMessage): string | null {
 }
 
 /** What a user message carries beyond its text: the elements it picked in the
- *  preview, an Advisor card, the Fabric data and the files it added, the
- *  migration page it builds, and the prompt reruns re-send. */
+ *  preview, an Advisor card, the Fabric data and the files it added, and
+ *  the prompt reruns re-send. */
 interface TurnExtra {
   picks?: ChatPickRef[]
   advisor?: ChatAdvisorSummary
   data?: ChatDataRef[]
   models?: ChatModelRef[]
   files?: ChatFileRef[]
-  migration?: ChatMigrationRef
   storedPrompt?: string
 }
 
 /** A message's chips, card and prompt, carried to its rerun (without the
  *  pictures: those were deleted once the original turn used them). */
 function rerunExtra(user: UIChatMessage): TurnExtra | undefined {
-  if (
-    !user.prompt &&
-    !user.picks &&
-    !user.advisor &&
-    !user.data &&
-    !user.files &&
-    !user.migration
-  ) {
-    return undefined
-  }
+  if (!user.prompt && !user.picks && !user.advisor && !user.data && !user.files) return undefined
   return {
     picks: user.picks?.map(({ n, label }) => ({ n, label })),
     advisor: user.advisor,
     data: user.data,
     files: user.files,
-    migration: user.migration,
     storedPrompt: user.prompt
   }
 }
@@ -238,8 +225,6 @@ interface Props {
   recentWorkspaces?: readonly WorkspaceUse[]
   /** Open Accounts (Add data and AI's AI models switch the Azure CLI's account there). */
   onOpenAccounts?: () => void
-  /** Shown above the composer, such as a report migration's progress card. */
-  banner?: ReactNode
   /** The experiments that are on, for the plugins they add to chat (Work IQ). */
   experiments?: ExperimentFlags
   /** Open the MCP servers dialog, adding a server when `add` is set. */
@@ -287,7 +272,6 @@ export default function ChatPanel({
   onCopilotAuthChanged,
   recentWorkspaces,
   onOpenAccounts,
-  banner,
   experiments,
   onManageMcpServers,
   onMakeTool
@@ -1229,7 +1213,6 @@ export default function ChatPanel({
       data: extra?.data,
       models: extra?.models,
       files: extra?.files,
-      migration: extra?.migration,
       prompt: extra?.storedPrompt
     }
     const assistantMsg: UIChatMessage = {
@@ -1854,12 +1837,9 @@ export default function ChatPanel({
       taRef.current?.focus()
     } else {
       // Keep the full prompt when the bubble shows a short label, so Retry,
-      // Try again, and Resume re-send what Copilot actually received. A model
-      // that can't read images gets the prompt alone (it names the files).
-      const shots = imageNote ? [] : [...(outbound.shots ?? [])]
-      void dispatch(outbound.display, outbound.prompt, shots, undefined, undefined, {
+      // Try again, and Resume re-send what Copilot actually received.
+      void dispatch(outbound.display, outbound.prompt, [], undefined, undefined, {
         advisor: outbound.advisor,
-        migration: outbound.migration,
         storedPrompt: outbound.prompt !== outbound.display ? outbound.prompt : undefined
       })
     }
@@ -2027,7 +2007,6 @@ export default function ChatPanel({
       </div>
 
       <div className={`composer${sending ? ' composer--busy' : ''}`}>
-        {banner}
         <div
           ref={boxRef}
           className={`composer-box${dragOver ? ' composer-box--drag' : ''}${picks.length > 0 ? ' composer-box--picks' : ''}`}

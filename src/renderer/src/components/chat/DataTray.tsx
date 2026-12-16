@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import type { ChatDataRef, ChatMigrationRef, ChatModelRef, DataUse } from '@shared/ipc'
+import type { ChatDataRef, ChatModelRef, DataUse } from '@shared/ipc'
 import { kindOfItem, usesOf, type DataSource } from '@renderer/fabricData'
 import { keyOf, logoModel, type ModelSource } from '@renderer/foundryModels'
 import { translator, useTranslation } from '../../i18n'
@@ -153,32 +153,6 @@ export function SentData({
           <span className="data-chip-ws">{m.resource}</span>
         </li>
       ))}
-    </ul>
-  )
-}
-
-/** "Page 2 of 5: Regional sales", or "Setup and page 1 of 5: Overview" for the first turn. */
-export function migrationChipLabel(migration: ChatMigrationRef): string {
-  const t = translator('chat')
-  const page = migration.page
-  if (!page) return migration.foundation ? t('dataTray.setup') : t('dataTray.wrapUp')
-  const where = { index: page.index + 1, total: page.count, name: page.name }
-  return migration.foundation ? t('dataTray.setupAndPage', where) : t('dataTray.page', where)
-}
-
-/** The report-migration page a sent message asked Copilot to build, as a chip in the transcript. */
-export function SentMigration({ migration }: { migration: ChatMigrationRef }): JSX.Element {
-  const { t } = useTranslation('chat')
-  return (
-    <ul className="msg-data" aria-label={t('dataTray.migration')}>
-      <li
-        className="data-chip data-chip--sent"
-        title={t('dataTray.migrating', { report: migration.reportName })}
-      >
-        <Codicon name="graph" className="data-chip-ico" />
-        <span className="data-chip-name">{migration.reportName}</span>
-        <span className="data-chip-ws">{migrationChipLabel(migration)}</span>
-      </li>
     </ul>
   )
 }

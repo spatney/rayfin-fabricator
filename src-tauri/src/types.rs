@@ -838,11 +838,6 @@ pub struct ExperimentFlags {
   /// default); turning it off hides team workspaces without deleting anything.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub team_workspaces: Option<bool>,
-  /// Migrate Power BI reports: Home offers to turn a report into a new app,
-  /// connected live to the report's semantic model, which Copilot then builds
-  /// page by page. Opt-in (off by default).
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub report_migration: Option<bool>,
   /// Work IQ: Build chat offers the Work IQ plugin, which looks up the user's
   /// Microsoft 365 email, meetings, files, Teams messages and people,
   /// read-only, through Microsoft's Work IQ MCP server. Opt-in (off by
@@ -3803,11 +3798,6 @@ pub struct ChatMessage {
   /// round-trip or it is dropped when the renderer persists history.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub files: Option<serde_json::Value>,
-  /// The report-migration page a user message asked Copilot to build
-  /// (`ChatMigrationRef`), rendered as a chip in the transcript. Opaque to Rust;
-  /// must round-trip or it is dropped when the renderer persists history.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub migration: Option<serde_json::Value>,
   /// The prompt Copilot received when it differs from `text` (picked elements'
   /// details, or a hand-off's full instructions); re-sent by Retry / Try again /
   /// Resume.
@@ -4764,7 +4754,6 @@ mod tests {
       data: None,
       models: None,
       files: None,
-      migration: None,
       prompt: None,
       fusion: None,
       turn_id: None,
@@ -4809,7 +4798,6 @@ mod tests {
       data: None,
       models: None,
       files: None,
-      migration: None,
       prompt: None,
       fusion: None,
       turn_id: None,
@@ -4824,7 +4812,7 @@ mod tests {
   }
 
   #[test]
-  fn chat_message_round_trips_a_migration_chip() {
+  fn chat_message_keeps_older_messages_without_retired_chips() {
     let raw = serde_json::json!({
       "id": "u1",
       "role": "user",
@@ -4833,7 +4821,10 @@ mod tests {
       "prompt": "[Fabricator: migrate…]"
     });
     let msg: ChatMessage = serde_json::from_value(raw.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&msg).unwrap()["migration"], raw["migration"]);
+    let saved = serde_json::to_value(msg).unwrap();
+    assert_eq!(saved["text"], raw["text"]);
+    assert_eq!(saved["prompt"], raw["prompt"]);
+    assert!(saved.get("migration").is_none());
   }
 
   #[test]

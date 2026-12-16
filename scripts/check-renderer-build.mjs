@@ -10,7 +10,7 @@
 //     http://ipc.localhost on Windows). Blocked, Tauri sends every call through its
 //     slower postMessage fallback, which turns large replies into script to evaluate.
 //   - Every Monaco web worker is bundled, so the editors work offline.
-//   - pdf.js's worker is bundled, so a report migration can draw its pages offline.
+//   - pdf.js's worker is bundled, so Data explorer can preview PDFs offline.
 
 import fs from 'node:fs'
 import path from 'node:path'

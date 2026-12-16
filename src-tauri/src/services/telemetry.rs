@@ -175,14 +175,6 @@ pub fn track_team(identity: Option<&TelemetryIdentity>, action: &str, success: b
   track("team", identity, &[("action", action.to_string()), ("success", success.to_string())]);
 }
 
-/// Record a report-migration step (`start`, `extract`, `page`) with counts,
-/// formats and outcomes. No report, workspace, model or page names are sent.
-pub fn track_migration(identity: Option<&TelemetryIdentity>, step: &str, props: &[(&str, String)]) {
-  let mut all = vec![("step", step.to_string())];
-  all.extend(props.iter().map(|(k, v)| (*k, v.clone())));
-  track("migration", identity, &all);
-}
-
 /// Record what happened to a supporting items card: `shown`, `approved` or
 /// `declined` (with its kind, `apply` or `refresh`), and how an apply or a
 /// refresh went (`succeeded` or `failed`, with Fabric's error code when it
@@ -224,7 +216,7 @@ mod tests {
       instrumentation_key: "00000000-0000-0000-0000-000000000000".into(),
       ingestion_endpoint: "http://127.0.0.1:9".into(),
     };
-    std::thread::spawn(move || send(&conn, "migration", "user".into(), Map::new()))
+    std::thread::spawn(move || send(&conn, "deploy", "user".into(), Map::new()))
       .join()
       .expect("sending telemetry panicked");
   }

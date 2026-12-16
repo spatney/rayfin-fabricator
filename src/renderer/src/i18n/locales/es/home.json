@@ -7,8 +7,6 @@
     "newProjectHint": "Descríbelo y Copilot lo crea",
     "gallery": "Galería de aplicaciones",
     "galleryHint": "Explora las aplicaciones de Fabric",
-    "migrate": "Migrar un informe de Power BI",
-    "migrateHint": "Convierte un informe en una aplicación",
     "savedIn": "Los proyectos nuevos se guardan en",
     "changeFolder": "Cambiar carpeta"
   },
@@ -92,9 +90,7 @@
   },
   "create": {
     "title": "Nuevo proyecto",
-    "titleFromReport": "Nueva aplicación desde Power BI",
     "sub": "Ponle un nombre. Después, describe lo que quieres y Copilot lo crea.",
-    "subFromReport": "Ponle nombre a tu aplicación. Fabricator lee el informe mientras crea la aplicación y luego Copilot la reconstruye página por página.",
     "settingUp": "Configurando {{name}}…",
     "settingUpApp": "Configurando tu aplicación…",
     "name": "Nombre del proyecto",
@@ -119,8 +115,6 @@
     "rayfinLine": "Rayfin {{line}}",
     "rayfinLineRecommended": "Rayfin {{line}} (recomendada)",
     "rayfinVersionHint": "Elige una versión anterior si tu registro de npm aún no tiene los paquetes de Rayfin más recientes.",
-    "model": "Modelo de Copilot",
-    "modelHint": "Copilot reconstruye el informe con este modelo. Puedes cambiarlo más adelante en el chat.",
     "headStart": "¿Quieres empezar con ventaja?",
     "fromCommunity": "Empezar desde un ejemplo de la comunidad",
     "fromExample": "Empezar desde un ejemplo",

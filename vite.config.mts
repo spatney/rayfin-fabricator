@@ -23,8 +23,7 @@ export default defineConfig({
   },
   // Prevent Vite from obscuring Rust compiler errors during `tauri dev`.
   clearScreen: false,
-  // pdf.js is only imported lazily (a report migration's pages), so Vite would
-  // find it on first use and reload the page mid-migration to optimize it.
+  // Avoid a Vite reload the first time Data explorer previews a PDF.
   optimizeDeps: {
     include: ['pdfjs-dist/legacy/build/pdf.mjs']
   },

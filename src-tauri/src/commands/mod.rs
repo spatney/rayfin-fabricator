@@ -24,7 +24,6 @@ pub mod github;
 pub mod github_repo;
 pub mod help;
 pub mod mcp;
-pub mod migration;
 pub mod misc;
 pub mod pick;
 pub mod projects;

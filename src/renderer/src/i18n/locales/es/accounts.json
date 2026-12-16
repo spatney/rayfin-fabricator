@@ -98,7 +98,7 @@
       "add": "Agregar una cuenta de Fabric"
     },
     "azure": {
-      "purpose": "Opcional. Busca personas cuando compartes una aplicación, lee los informes de Power BI que migras, configura áreas de trabajo de equipo y permite que tu aplicación lea datos de Fabric mientras la creas. Se comparte con tu terminal.",
+      "purpose": "Opcional. Busca personas cuando compartes una aplicación, configura áreas de trabajo de equipo y permite que tu aplicación lea datos de Fabric mientras la creas. Se comparte con tu terminal.",
       "signIn": "Iniciar sesión en la CLI de Azure",
       "inUseTitle": "La CLI de Azure usa ahora esta cuenta.",
       "signOut": "Cerrar sesión en la CLI de Azure",

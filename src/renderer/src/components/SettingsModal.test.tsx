@@ -73,7 +73,7 @@ describe('Settings navigation', () => {
       description: /off by default/
     })
     expect(within(experiments).getByRole('heading', { name: 'Experiments' })).toBeTruthy()
-    expect(within(experiments).getAllByRole('checkbox')).toHaveLength(5)
+    expect(within(experiments).getAllByRole('checkbox')).toHaveLength(4)
     expect(screen.queryByRole('button', { name: /Experiments/ })).toBeNull()
     const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
     const appearance = nav.getByRole('link', { name: 'Appearance' })
@@ -194,29 +194,6 @@ describe('SettingsModal team workspaces experiment', () => {
   })
 })
 
-describe('SettingsModal report migration experiment', () => {
-  function migrationCheckbox(): HTMLInputElement {
-    const label = screen.getByText('Migrate Power BI reports').closest('label')
-    if (!label) throw new Error('Migrate Power BI reports label not found')
-    return label.querySelector('input[type="checkbox"]') as HTMLInputElement
-  }
-
-  it('is off by default and turns on through the experiment flags', async () => {
-    installApi()
-    const { onChange } = await renderModal()
-    const checkbox = migrationCheckbox()
-    expect(checkbox.checked).toBe(false)
-    fireEvent.click(checkbox)
-    expect(onChange).toHaveBeenCalledWith({ experiments: { reportMigration: true } })
-  })
-
-  it('reflects the persisted flag', async () => {
-    installApi()
-    await renderModal({ settings: { theme: 'system', experiments: { reportMigration: true } } })
-    expect(migrationCheckbox().checked).toBe(true)
-  })
-})
-
 describe('SettingsModal Work IQ experiment', () => {
   function checkbox(label: string): HTMLInputElement {
     const row = screen.getByText(label).closest('label')
@@ -297,6 +274,7 @@ describe('SettingsModal retired controls', () => {
           parallelUi: enabled,
           supportingItems: enabled,
           proWorkspaces: enabled,
+          reportMigration: enabled,
           teamWorkspaces: true
         }
       }
@@ -317,15 +295,15 @@ describe('SettingsModal retired controls', () => {
         'Check for updates',
         'Parallel UI builder',
         'Supporting items',
-        'Publish to Pro workspaces'
+        'Publish to Pro workspaces',
+        'Migrate Power BI reports'
       ]) {
         expect(screen.queryByText(label)).toBeNull()
       }
       expect(screen.queryByRole('dialog', { name: 'Restart required' })).toBeNull()
       expect(screen.queryByRole('checkbox', { name: /^MCP servers/ })).toBeNull()
-      expect(screen.getAllByRole('checkbox')).toHaveLength(6)
+      expect(screen.getAllByRole('checkbox')).toHaveLength(5)
       expect(screen.getByText('Team workspaces')).toBeTruthy()
-      expect(screen.getByText('Migrate Power BI reports')).toBeTruthy()
       expect(screen.getByText('Work IQ')).toBeTruthy()
       expect(screen.getByText('Make tools with Copilot')).toBeTruthy()
       expect(screen.getByText('Collect training data')).toBeTruthy()
