@@ -128,8 +128,11 @@
     "title": "Lass uns {{name}} erstellen",
     "sub": "Beschreibe in einfachen Worten, was du möchtest. Ich schreibe den Code und zeige ihn dir in der Vorschau in Aktion – ganz ohne Programmieren.",
     "tailoring": "Ideen werden auf deine App zugeschnitten…",
-    "ideas": "Ideen für den Anfang",
-    "refreshTitle": "Neue Ideen aus dem Code deiner App generieren",
+    "apps": "Apps, die du erstellen kannst",
+    "ideas": "Ideen für deine App",
+    "generate": "Ideen generieren",
+    "usage": "Copilot schlägt anhand des Codes deiner App Änderungen vor. Dabei können KI-Credits oder Premiumanfragen verbraucht werden.",
+    "failed": "Ideen konnten nicht generiert werden. Versuche es erneut oder gib deine eigene Anfrage ein.",
     "tips": "Tipps",
     "tipScreenshot": "Füge einen Screenshot ein oder ziehe ihn hierher",
     "tipMention": "Gib <kbd>@</kbd> ein, um auf eine Datei zu verweisen",
@@ -319,13 +322,10 @@
     "caution": "Vorsicht"
   },
   "suggestions": {
-    "list": "Zeige alle meine {{things}} auf einer übersichtlichen Seite",
-    "create": "Füge ein Formular zum Erstellen und Bearbeiten von {{thing}}-Einträgen hinzu",
-    "search": "Füge Suche und Filter für meine {{things}} hinzu",
-    "chart": "Füge ein Dashboard mit Diagrammen zu meinen {{things}} hinzu",
-    "auth": "Verlange eine Anmeldung, damit alle ihre eigenen {{things}} bekommen",
-    "photo": "Lass mich an jeden {{thing}}-Eintrag ein Foto anhängen",
-    "design": "Gib der ganzen App einen frischen, modernen Look"
+    "expenses": "Erstelle eine App zum Erfassen von Ausgaben mit Belegfotos und Monatssummen",
+    "tasks": "Erstelle ein Aufgabenboard für mein Team mit Zuständigkeiten und Fälligkeitsterminen",
+    "rooms": "Erstelle eine App für Raumbuchungen, die Doppelbuchungen verhindert",
+    "inventory": "Erstelle eine App zur Bestandsverwaltung, die bei niedrigen Lagerbeständen warnt"
   },
   "panel": {
     "exitFocusTitle": "Fokus beenden – Vorschau wieder anzeigen",

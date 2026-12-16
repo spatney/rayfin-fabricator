@@ -30,6 +30,7 @@ function OpenExisting({
   onImportProject?: () => void
 }): JSX.Element {
   const { t } = useTranslation('home')
+  const hint = onImportProject ? t('openExisting.hintWithFile') : t('openExisting.hint')
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -76,6 +77,7 @@ function OpenExisting({
         ref={triggerRef}
         type="button"
         className={`home-action${open ? ' is-open' : ''}`}
+        title={hint}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={opening}
@@ -88,9 +90,7 @@ function OpenExisting({
           <span className="home-action-label">
             {opening ? t('openExisting.opening') : t('openExisting.label')}
           </span>
-          <span className="home-action-hint">
-            {onImportProject ? t('openExisting.hintWithFile') : t('openExisting.hint')}
-          </span>
+          <span className="home-action-hint">{hint}</span>
         </span>
         <Codicon name="chevron-down" className="home-action-caret" />
       </button>
@@ -226,22 +226,24 @@ export default function HomeView({
 }: Props): JSX.Element {
   const { t } = useTranslation('home')
   const teamNames = new Map((team?.workspaces ?? []).map((w) => [w.id, w.name]))
+  const empty = projects.length === 0
 
   return (
     <div className="home">
       <div className="home-inner">
-        <header className="home-head">
+        <header className={`home-head${empty ? ' home-head--welcome' : ''}`}>
           <div className="home-brand">
             <FabricatorMark className="home-mark" />
             <div className="home-brand-text">
               <h1 className="home-title">{t('homeView.title')}</h1>
-              <p className="home-sub">{t('homeView.sub')}</p>
+              {empty && <p className="home-sub">{t('homeView.sub')}</p>}
             </div>
           </div>
           <div className="home-actions" role="group" aria-label={t('homeView.projectActions')}>
             <button
               type="button"
               className="home-action home-action--primary"
+              title={t('homeView.newProjectHint')}
               onClick={onNewProject}
             >
               <span className="home-action-icon" aria-hidden="true">
@@ -258,7 +260,12 @@ export default function HomeView({
               onClone={onCloneFromGitHub}
               onImportProject={onImportProject}
             />
-            <button type="button" className="home-action" onClick={onOpenGallery}>
+            <button
+              type="button"
+              className="home-action"
+              title={t('homeView.galleryHint')}
+              onClick={onOpenGallery}
+            >
               <span className="home-action-icon" aria-hidden="true">
                 <Codicon name="library" className="home-action-svg" />
               </span>
@@ -268,7 +275,12 @@ export default function HomeView({
               </span>
             </button>
             {onMigrateReport && (
-              <button type="button" className="home-action" onClick={onMigrateReport}>
+              <button
+                type="button"
+                className="home-action"
+                title={t('homeView.migrateHint')}
+                onClick={onMigrateReport}
+              >
                 <span className="home-action-icon" aria-hidden="true">
                   <Codicon name="graph" className="home-action-svg" />
                 </span>

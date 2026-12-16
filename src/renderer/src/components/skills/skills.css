@@ -14,12 +14,13 @@
 
 .skl-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 6px 16px;
   flex: none;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 43px;
+  padding: 6px 12px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
 }
@@ -39,8 +40,6 @@
   flex: none;
   font-size: 14px;
   color: var(--text-dim);
-  background: var(--bg-elev-2);
-  border-radius: 6px;
 }
 
 .skl-title {
@@ -61,9 +60,10 @@
 
 .skl-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: none;
+  max-width: 100%;
 }
 
 .skl-tools .model-tool-btn:disabled {
@@ -81,8 +81,9 @@
   align-items: center;
   gap: 6px;
   width: 220px;
-  padding: 4px 8px;
-  background: var(--bg);
+  height: 30px;
+  padding: 0 9px;
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -125,35 +126,35 @@
 
 .skl-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
-  padding: 2px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .skl-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
+  padding: 5px 10px;
   font: inherit;
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text-dim);
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
 .skl-tab:hover {
   color: var(--text);
+  background: var(--hover);
 }
 
-.skl-tab--on {
-  color: var(--text);
-  background: var(--bg-elev-2);
+.skl-tab--on,
+.skl-tab--on:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
 }
 
 .skl-tab-count {
@@ -223,11 +224,9 @@
 .skl-lane h3 {
   flex: none;
   margin: 0;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text);
 }
 
 .skl-lane-count {
@@ -249,8 +248,8 @@
 
 .skl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 6px 14px;
 }
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
@@ -259,17 +258,13 @@
   display: flex;
   align-items: flex-start;
   min-width: 0;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   animation: skl-fade 0.2s ease both;
-  transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+  transition: background 0.12s ease;
 }
 
 .skl-card:hover {
-  border-color: color-mix(in srgb, var(--text-faint) 55%, var(--border));
+  background: var(--hover);
 }
 
 .skl-card:has(.skl-card-main:focus-visible) {
@@ -279,8 +274,7 @@
 
 .skl-card--selected,
 .skl-card--selected:hover {
-  background: var(--bg-elev-2);
-  border-color: var(--text-dim);
+  background: var(--accent-soft);
 }
 
 .skl-card-main {
@@ -295,7 +289,7 @@
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 10px 0 0 10px;
+  border-radius: inherit;
   outline: none;
   cursor: pointer;
 }
@@ -303,7 +297,6 @@
 /* Skills added in this app have nothing on the right. */
 .skl-card-main:last-child {
   padding-right: 12px;
-  border-radius: 10px;
 }
 
 .skl-card-text {

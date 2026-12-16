@@ -128,8 +128,11 @@
     "title": "Vamos a crear {{name}}",
     "sub": "Describe lo que quieres con tus propias palabras. Escribiré el código y te lo mostraré funcionando en la vista previa, sin necesidad de programar.",
     "tailoring": "Adaptando ideas a tu aplicación…",
-    "ideas": "Ideas para empezar",
-    "refreshTitle": "Generar nuevas ideas a partir del código de tu aplicación",
+    "apps": "Aplicaciones que puedes crear",
+    "ideas": "Ideas para tu aplicación",
+    "generate": "Generar ideas",
+    "usage": "Copilot usa el código de tu aplicación para sugerir cambios. Esto puede consumir créditos de IA o solicitudes prémium.",
+    "failed": "No se pudieron generar ideas. Puedes volver a intentarlo o escribir tu propia solicitud.",
     "tips": "Consejos",
     "tipScreenshot": "Pega o suelta una captura de pantalla",
     "tipMention": "Escribe <kbd>@</kbd> para hacer referencia a un archivo",
@@ -319,13 +322,10 @@
     "caution": "Precaución"
   },
   "suggestions": {
-    "list": "Muestra mis {{things}} en una página limpia",
-    "create": "Agrega un formulario para crear y editar cada {{thing}}",
-    "search": "Agrega búsqueda y filtros a mis {{things}}",
-    "chart": "Agrega un panel que muestre mis {{things}} en gráficos",
-    "auth": "Exige iniciar sesión para que cada persona tenga sus {{things}} por separado",
-    "photo": "Permíteme adjuntar una foto a cada {{thing}}",
-    "design": "Dale a toda la aplicación un aspecto nuevo y moderno"
+    "expenses": "Crea una aplicación para registrar gastos con fotos de recibos y totales mensuales",
+    "tasks": "Crea un tablero de tareas para el equipo con responsables y fechas de entrega",
+    "rooms": "Crea una aplicación para reservar salas que evite las reservas duplicadas",
+    "inventory": "Crea una aplicación de inventario que indique qué productos están por agotarse"
   },
   "panel": {
     "exitFocusTitle": "Salir del enfoque: volver a mostrar la vista previa",

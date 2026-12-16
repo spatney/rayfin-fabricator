@@ -16,7 +16,6 @@ import { useProjectFacts } from '../projectFacts'
 import { removalStatus, type ProjectRemoval } from '../projectRemovals'
 import { useThumbnails } from '../thumbnails'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
-import { FabricatorMark } from './FabricatorMark'
 import { Codicon, GearIcon } from './icons'
 import { displayPath } from './projectDisplay'
 import { ProjectTile } from './ProjectTile'
@@ -356,14 +355,6 @@ export default function RecentProjects({
                   displayPath(project.path)
                 )}
               </span>
-              {publish && (
-                <span
-                  className={`home-project-publish home-project-publish--${publish.kind}`}
-                  title={publish.title}
-                >
-                  {publish.label}
-                </span>
-              )}
               {update && (
                 <span
                   className="home-project-version"
@@ -389,6 +380,14 @@ export default function RecentProjects({
                   )}
                 </span>
               )}
+            </span>
+          )}
+          {publish && (
+            <span
+              className={`home-project-publish home-project-publish--${publish.kind}`}
+              title={publish.title}
+            >
+              {publish.label}
             </span>
           )}
         </div>
@@ -467,16 +466,16 @@ export default function RecentProjects({
                     <Codicon name={project.pinned ? 'pinned' : 'pin'} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="home-project-manage home-project-control"
-                  aria-label={t('recent.manageLabel', { name: project.name })}
-                  title={t('recent.manage')}
-                  onClick={() => onManageProject(project)}
-                >
-                  <GearIcon className="home-project-manage-icon" />
-                </button>
               </span>
+              <button
+                type="button"
+                className="home-project-manage home-project-control"
+                aria-label={t('recent.manageLabel', { name: project.name })}
+                title={t('recent.manage')}
+                onClick={() => onManageProject(project)}
+              >
+                <GearIcon className="home-project-manage-icon" />
+              </button>
             </div>
           )
         )}
@@ -494,6 +493,7 @@ export default function RecentProjects({
       <div className="home-section-heading">
         <h2 id={headingId}>{t('recent.title')}</h2>
         <span className="home-recents-tools">
+          <span className="home-project-count">{count}</span>
           {offerFilter && (
             <label className="home-filter">
               <Codicon name="filter" className="home-filter-ico" />
@@ -524,15 +524,12 @@ export default function RecentProjects({
               )}
             </label>
           )}
-          <span className="home-project-count">{count}</span>
         </span>
       </div>
 
       {projects.length === 0 ? (
         <div className="home-empty">
-          <div className="home-empty-mark" aria-hidden="true">
-            <FabricatorMark />
-          </div>
+          <Codicon name="folder-opened" className="home-empty-mark" />
           <p className="home-empty-title">{t('recent.empty')}</p>
           <p className="home-empty-sub">{t('recent.emptyDesc')}</p>
         </div>

@@ -27,18 +27,20 @@
 
 .bp-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 16px;
   flex: none;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 43px;
+  padding: 6px 12px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
 }
 
-.bp-seg {
-  flex: none;
+.seg.bp-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
   margin-bottom: 0;
 }
 
@@ -46,7 +48,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   white-space: nowrap;
 }
 
@@ -72,6 +74,10 @@
   gap: 16px;
   min-width: 0;
   overflow: hidden;
+}
+
+.bp-head-slot:empty {
+  display: none;
 }
 
 .bp-tab-body {
@@ -187,7 +193,7 @@
   color: var(--text);
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 [data-node][role='button'] {
@@ -210,8 +216,8 @@
 
 .bp-is-selected,
 .bp-is-selected:hover {
-  background: var(--bg-elev-2);
-  border-color: var(--text-dim);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
+  border-color: var(--accent);
 }
 
 .bp-is-dim {
@@ -431,7 +437,7 @@
   gap: 10px;
   min-width: 0;
   padding: 12px;
-  border-radius: 9px 9px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   transition: background 0.12s ease;
 }
 
@@ -456,7 +462,7 @@
 }
 
 .bp-app.bp-is-selected .bp-app-head {
-  background: var(--bg-elev-2);
+  background: var(--accent-soft);
 }
 
 .bp-section {
@@ -663,7 +669,7 @@
   gap: 6px;
   padding: 10px;
   border: 1px dashed color-mix(in srgb, var(--text-faint) 50%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 /* Lined up with the cards below it: the mark over their tiles, the names over theirs. */
@@ -1577,7 +1583,7 @@
 }
 
 .bp-data-item:hover {
-  background: var(--bg-elev-2);
+  background: var(--hover);
 }
 
 .bp-data-item:focus-visible {
@@ -1585,20 +1591,10 @@
   outline-offset: -2px;
 }
 
-/* Selected: a solid fill a step above hover, as the view tabs above show theirs. Light
-   surfaces darken as they recess, so there the step is --bg-elev-2 and hover a half step. */
 .bp-data-item--on,
 .bp-data-item--on:hover {
-  background: var(--bg-elev-3);
-}
-
-[data-theme='light'] .bp-data-item:hover {
-  background: color-mix(in srgb, var(--bg-elev-2) 55%, transparent);
-}
-
-[data-theme='light'] .bp-data-item--on,
-[data-theme='light'] .bp-data-item--on:hover {
-  background: var(--bg-elev-2);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .bp-data-item .codicon[class*='codicon-'] {

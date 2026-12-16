@@ -1,12 +1,11 @@
-//! Starter suggestions: Copilot-generated "what to build next" ideas for the
-//! empty Build chat, grounded in the app's actual code (entities, routes,
-//! `package.json`) instead of guessing from the project name.
+//! On-demand "what to build next" ideas for a changed app after New chat.
+//! Only the user's Generate ideas action requests these.
 //!
 //! Like the Advisor, this runs on a *transient* Copilot session (a throwaway
 //! session id, disconnected after the run) so it never lands in the project's
 //! chat history, and asks the model for a single fenced JSON block we parse into
 //! a [`SuggestionSet`]. Results are cached per project and reused until the
-//! source tree changes (same fingerprint scheme the Advisor uses for `stale`).
+//! source tree changes.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -16,27 +15,24 @@ use github_copilot_sdk::MessageOptions;
 use serde_json::Value;
 use tauri::State;
 
-use crate::services::fingerprint::fingerprint;
+use crate::services::fingerprint::fingerprint_parts;
+use crate::services::project_layout::ProjectLayout;
 use crate::services::{paths, store};
 use crate::state::AppState;
 use crate::types::{SuggestionRaw, SuggestionSet};
 
-/// 90-second ceiling for a single suggestion-generation run. The UI is never
-/// blocked on this (it shows instant heuristic suggestions and only swaps in the
-/// generated set once it lands), so this just bounds how long the throwaway
-/// session may live before we give up and keep the heuristics.
+/// Bound the lifetime of the throwaway session.
 const RUN_TIMEOUT_MS: u64 = 90_000;
 
-/// How many suggestions we keep (the welcome screen shows a 2x2 grid).
 const MAX_SUGGESTIONS: usize = 4;
 
 /// The instruction handed to Copilot. Read-only; ends with a strict JSON
 /// contract we can parse out of the assistant's final message.
 const SUGGEST_PROMPT: &str = r#"You are helping a NON-CODER decide what to build next in their Rayfin app (a TypeScript/React frontend plus a Rayfin backend configured in `rayfin/rayfin.yml`, which the user publishes to Microsoft Fabric). Perform a READ-ONLY look at the app in this directory. DO NOT modify, create, or delete any files, DO NOT start the app or any server (such as `npm run dev`, `vite` or `rayfin dev`), and DO NOT run `rayfin up` or anything else that publishes or deploys the app.
 
-Read enough of the code to understand what the app currently does and what it manages: look at the data entities/models (registered in `rayfin/data/schema.ts`, or, when `rayfin.yml` names a data package with `services.data.path`, in that package's `src/index.ts`, such as `packages/data/src/index.ts`), the frontend pages and routes (under `src/`, or the frontend package's `src/` that `services.staticHosting.path` names, such as `packages/frontend/src/App.tsx`), and `package.json`. Identify the main "thing" the app is about (e.g. slides, tasks, plants, recipes).
+Read enough of the code to understand what the app currently does and what it manages: look at the data entities/models (registered in `rayfin/data/schema.ts`, or, when `rayfin.yml` names a data package with `services.data.path`, in that package's `src/index.ts`, such as `packages/data/src/index.ts`), the frontend pages and routes (under `src/`, or the frontend package's `src/` that `services.staticHosting.path` names, such as `packages/frontend/src/App.tsx`), and `package.json`. Never infer the app's purpose from the project name or folder name. These may have been randomly assigned.
 
-Then propose exactly 4 short, concrete NEXT-STEP ideas the user could ask for, tailored to THIS app — a mix of things that are missing and natural improvements. Write each as a single plain-language sentence in the user's own voice, the way they would type it (imperative, friendly, no jargon, ideally 4-9 words). Examples of the right voice: "Show all my slides on a clean page", "Add a form to create and edit a slide", "Let people sign in to see their own slides", "Give the whole app a fresh, modern look".
+Propose up to 4 short, concrete next steps. Ground every suggestion in a specific screen, data field or workflow you found in the code. Don't suggest features that already exist or generic improvements like "modernize the app". Write each as a single plain-language request in the user's voice. If the code doesn't give you enough information, return an empty suggestions array instead of guessing.
 
 Only propose things Rayfin natively provides:
 - data: lists/tables, create/edit forms, search & filters, dashboards & charts
@@ -46,17 +42,14 @@ Only propose things Rayfin natively provides:
 
 NEVER propose anything that needs an external service (payments, sending email or SMS, third-party APIs).
 
-Pick 4 DIFFERENT ideas (do not propose two variations of the same thing). Give each a single relevant emoji.
+Keep the ideas distinct. Give each a single relevant emoji.
 
 When you are done, the FINAL thing in your reply must be a single fenced ```json code block (and nothing after it) exactly matching this schema:
 
 ```json
 {
   "suggestions": [
-    { "icon": "📋", "text": "Show all my slides on a clean page" },
-    { "icon": "✏️", "text": "Add a form to create and edit a slide" },
-    { "icon": "📊", "text": "Add a dashboard that charts my slides" },
-    { "icon": "🎨", "text": "Give the whole app a fresh, modern look" }
+    { "icon": "📊", "text": "<a concrete change grounded in this app's code>" }
   ]
 }
 ```"#;
@@ -168,10 +161,16 @@ fn load_set(project_id: &str) -> Option<SuggestionSet> {
   serde_json::from_str(&text).ok()
 }
 
-/// Generate (or return cached) starter suggestions for a project. Returns a set
-/// with `ok: true` when Copilot produced usable suggestions; `ok: false` (with
-/// an empty list) tells the renderer to fall back to its built-in heuristics.
-/// A successful, fresh set is cached and reused until the project's code changes.
+/// Include workspace sources: the Universal App's frontend isn't under `src/`.
+fn code_fingerprint(path: &str) -> String {
+  let layout = ProjectLayout::read(std::path::Path::new(path));
+  fingerprint_parts(path, &[
+    "src".into(), "rayfin".into(), "packages".into(), "package.json".into(), "index.html".into(),
+    layout.frontend_src(), layout.functions_src(), layout.data_dir,
+  ])
+}
+
+/// Generate or reuse ideas only in response to Generate ideas.
 #[tauri::command]
 pub async fn chat_suggest(
   state: State<'_, AppState>,
@@ -181,24 +180,41 @@ pub async fn chat_suggest(
     return Err(t!("commands.shared.projectNotFound"));
   };
 
-  let current_fp = fingerprint(&project.path);
+  if project.copilot_session_id.is_some() || state.is_chat_running(&project_id) {
+    return Ok(SuggestionSet::default());
+  }
+  let Some(token) = state.try_begin_suggest(&project_id) else {
+    return Err(t!("commands.suggest.busy"));
+  };
+  let result = requested_ideas(&state, &project_id, &project.path, &token).await;
+  state.end_suggest(&project_id, &token);
+  result
+}
+
+async fn requested_ideas(
+  state: &AppState,
+  project_id: &str,
+  path: &str,
+  token: &crate::services::exec::CancelToken,
+) -> Result<SuggestionSet, String> {
+  // Recheck before using Copilot: the app may have been restored since New chat.
+  if !crate::commands::git::app_code_changed(path).await || token.is_cancelled() {
+    return Ok(SuggestionSet::default());
+  }
+  let current_fp = code_fingerprint(path);
 
   // Reuse a cached set when it matches the current code.
-  if let Some(set) = load_set(&project_id) {
+  if let Some(set) = load_set(project_id) {
     if set.ok && !set.fingerprint.is_empty() && set.fingerprint == current_fp {
       return Ok(set);
     }
   }
 
-  let Some(token) = state.try_begin_suggest(&project_id) else {
-    return Err(t!("commands.suggest.busy"));
-  };
-
   // A transient, uncached session keeps this out of the project's chat history.
-  let session = match state.copilot.transient_session(&project.path, Default::default()).await {
+  let session = match state.copilot.transient_session(path, Default::default()).await {
     Ok(s) => s,
-    Err(_) => {
-      state.end_suggest(&project_id, &token);
+    Err(error) => {
+      log::warn!("Couldn't open an idea generation session: {error}");
       return Ok(SuggestionSet::default());
     }
   };
@@ -214,7 +230,7 @@ pub async fn chat_suggest(
 
   // Subscribe before sending so no events are missed.
   let mut sub = session.subscribe();
-  let send_ok = session.send(MessageOptions::new(SUGGEST_PROMPT)).await.is_ok();
+  let send_ok = !token.is_cancelled() && session.send(MessageOptions::new(SUGGEST_PROMPT)).await.is_ok();
 
   if send_ok {
     let drain = async {
@@ -259,9 +275,8 @@ pub async fn chat_suggest(
 
   // The suggestion session is one-shot; disconnect it so it never accumulates.
   let _ = session.disconnect().await;
-  state.end_suggest(&project_id, &token);
 
-  if cancelled {
+  if cancelled || token.is_cancelled() {
     return Ok(SuggestionSet::default());
   }
 
@@ -284,7 +299,7 @@ pub async fn chat_suggest(
   };
 
   if set.ok {
-    save_set(&project_id, &set);
+    save_set(project_id, &set);
   }
   Ok(set)
 }

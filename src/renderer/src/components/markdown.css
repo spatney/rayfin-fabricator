@@ -98,7 +98,7 @@
 
 .md img {
   max-width: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 /* Tables scroll inside their own frame. */
@@ -106,7 +106,7 @@
   margin: 0 0 12px;
   overflow-x: auto;
   border: 1px solid var(--border-soft);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .md table {
@@ -184,7 +184,7 @@
   margin: 0 0 12px;
   padding: 10px 14px;
   background: color-mix(in srgb, var(--callout) 9%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .md-callout--tip {
@@ -223,8 +223,7 @@
   margin: 0 0 12px;
   overflow: hidden;
   background: var(--code-surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .md-codeblock-head {

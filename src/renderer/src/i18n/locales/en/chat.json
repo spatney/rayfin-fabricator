@@ -128,8 +128,11 @@
     "title": "Let’s build {{name}}",
     "sub": "Describe what you want in plain language. I’ll write the code and show it running in the preview — no coding required.",
     "tailoring": "Tailoring ideas to your app…",
-    "ideas": "Ideas to start with",
-    "refreshTitle": "Generate fresh ideas from your app's code",
+    "apps": "Apps you can build",
+    "ideas": "Ideas for your app",
+    "generate": "Generate ideas",
+    "usage": "Copilot uses your app’s code to suggest changes. This may use AI credits or premium requests.",
+    "failed": "Couldn’t generate ideas. You can try again or type your own request.",
     "tips": "Tips",
     "tipScreenshot": "Paste or drop a screenshot",
     "tipMention": "Type <kbd>@</kbd> to reference a file",
@@ -319,13 +322,10 @@
     "caution": "Caution"
   },
   "suggestions": {
-    "list": "Show all my {{things}} on a clean page",
-    "create": "Add a form to create and edit a {{thing}}",
-    "search": "Add search and filters to my {{things}}",
-    "chart": "Add a dashboard that charts my {{things}}",
-    "auth": "Require sign-in so everyone gets their own {{things}}",
-    "photo": "Let me attach a photo to each {{thing}}",
-    "design": "Give the whole app a fresh, modern look"
+    "expenses": "Build an expense tracker with receipt photos and monthly totals",
+    "tasks": "Create a team task board with assignees and due dates",
+    "rooms": "Build a room booking app that prevents double bookings",
+    "inventory": "Create an inventory tracker that flags low stock"
   },
   "panel": {
     "exitFocusTitle": "Exit focus — show the preview again",

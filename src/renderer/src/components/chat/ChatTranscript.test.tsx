@@ -1,8 +1,9 @@
 import { useState, type JSX } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ChatToolCall } from '@shared/ipc'
+import type { ChatToolCall, SuggestionSet } from '@shared/ipc'
 import { makeProject } from '../../../test/harness'
+import { deferred } from '../../../test/deferred'
 import ChatPanel, { type UIChatMessage } from '../ChatPanel'
 
 vi.mock('../../monaco', () => ({}))
@@ -23,7 +24,7 @@ function installApi(): { send: ReturnType<typeof vi.fn> } {
       listModels: vi.fn(() => Promise.resolve([])),
       send,
       steer: vi.fn(() => Promise.resolve({ steered: true })),
-      reset: vi.fn(() => Promise.resolve(undefined))
+      reset: vi.fn(() => Promise.resolve(false))
     },
     mcp: { list: vi.fn(() => Promise.resolve([])) },
     projects: {
@@ -435,5 +436,57 @@ describe('chat transcript', () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'New chat' }).pop()!)
     )
     expect(api.chat.reset).toHaveBeenCalledWith('p1')
+    expect(screen.queryByRole('button', { name: 'Generate ideas' })).toBeNull()
+    expect(window.api.chat.suggest).not.toHaveBeenCalled()
+  })
+
+  it('only requests ideas after edits, confirmed New chat and a click with a usage notice', async () => {
+    installApi()
+    const request = deferred<SuggestionSet>()
+    vi.mocked(window.api.chat.reset).mockResolvedValue(true)
+    vi.mocked(window.api.chat.suggest).mockReturnValue(request.promise)
+    render(<Harness initial={finishedTurn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'New chat' }))
+    })
+    expect(window.api.chat.suggest).not.toHaveBeenCalled()
+    const generate = screen.getByRole('button', {
+      name: 'Generate ideas',
+      description: /AI credits or premium requests/
+    })
+    fireEvent.click(generate)
+    fireEvent.click(generate)
+    expect(window.api.chat.suggest).toHaveBeenCalledTimes(1)
+    expect(window.api.chat.suggest).toHaveBeenCalledWith('p1')
+    const text = 'Group expenses by category'
+    await act(async () => request.resolve({ ok: true, suggestions: [{ icon: '📊', text }] }))
+    fireEvent.click(screen.getByRole('button', { name: text }))
+    expect(screen.getByDisplayValue(text)).toBe(document.activeElement)
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+  })
+
+  it('never falls back to name-based prompts or retries on its own, and cancels on leaving', async () => {
+    installApi()
+    vi.mocked(window.api.chat.reset).mockResolvedValue(true)
+    const request = deferred<SuggestionSet>()
+    vi.mocked(window.api.chat.suggest)
+      .mockResolvedValueOnce({ ok: false, suggestions: [] })
+      .mockReturnValueOnce(request.promise)
+    const { unmount } = render(<Harness initial={finishedTurn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'New chat' }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Generate ideas' }))
+    })
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t generate ideas')
+    expect(document.querySelector('.chat-suggestion')).toBeNull()
+    expect(window.api.chat.suggest).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Generate ideas' }))
+    unmount()
+    expect(window.api.chat.cancelSuggest).toHaveBeenCalledWith('p1')
+    request.resolve({ ok: false, suggestions: [] })
   })
 })

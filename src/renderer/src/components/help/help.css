@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  min-height: 43px;
   padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);
@@ -67,10 +67,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elev-2);
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-dim);
   font: inherit;
   font-size: 11px;
@@ -78,7 +78,7 @@
 }
 
 .help-bar-new:hover {
-  border-color: var(--accent);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -108,10 +108,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elev-2);
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-dim);
   font: inherit;
   font-size: 11px;
@@ -119,7 +119,7 @@
 }
 
 .help-ground:hover {
-  border-color: var(--text-faint);
+  background: var(--hover);
   color: var(--text);
 }
 

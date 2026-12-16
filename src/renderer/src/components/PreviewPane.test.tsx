@@ -829,6 +829,9 @@ describe('PreviewPane local preview', () => {
     expect(reveal!.url).toBe(LOCAL)
     // Its address shows straight away, before the page reports where it is.
     expect(screen.getByText('localhost:5173')).toBeTruthy()
+    const open = screen.getByRole('button', { name: 'localhost:5173' })
+    fireEvent.click(open)
+    expect(window.api.openExternal).toHaveBeenCalledWith(LOCAL)
   })
 
   it('reloads the local preview once, hidden, when a turn that changed files ends', async () => {

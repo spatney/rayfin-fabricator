@@ -31,7 +31,8 @@ import {
   DesktopIcon,
   TabletIcon,
   PhoneIcon,
-  CloudIcon
+  CloudIcon,
+  Codicon
 } from './icons'
 import DeployStage from './DeployStage'
 import DeployStrip from './DeployStrip'
@@ -1184,30 +1185,34 @@ export default function PreviewPane({
             </span>
           )}
           {shownUrl && (
-            <button
-              className="preview-url"
-              title={
-                localView
-                  ? t('pane.url.local', { url: localAppUrl ?? '' })
-                  : isLocal
-                    ? team
-                      ? t(
-                          localBackend === 'production'
-                            ? 'pane.url.teamPublishedData'
-                            : localBackend === 'none'
-                              ? 'pane.url.teamNoData'
-                              : 'pane.url.teamOwnData',
-                          { url: localPreviewUrl ?? '' }
-                        )
-                      : manualDeploy
-                        ? t('pane.url.manual', { url: localPreviewUrl ?? '' })
-                        : t('pane.url.published', { url: localPreviewUrl ?? '' })
-                    : shownUrl
-              }
-              onClick={openExternal}
-            >
-              {prettyUrl(shownUrl)}
-            </button>
+            <div className="preview-address">
+              <button
+                className="preview-url"
+                aria-description={t('actions.openInBrowser')}
+                title={
+                  localView
+                    ? t('pane.url.local', { url: localAppUrl ?? '' })
+                    : isLocal
+                      ? team
+                        ? t(
+                            localBackend === 'production'
+                              ? 'pane.url.teamPublishedData'
+                              : localBackend === 'none'
+                                ? 'pane.url.teamNoData'
+                                : 'pane.url.teamOwnData',
+                            { url: localPreviewUrl ?? '' }
+                          )
+                        : manualDeploy
+                          ? t('pane.url.manual', { url: localPreviewUrl ?? '' })
+                          : t('pane.url.published', { url: localPreviewUrl ?? '' })
+                      : shownUrl
+                }
+                onClick={openExternal}
+              >
+                <Codicon name="link-external" />
+                <span className="preview-url-label">{prettyUrl(shownUrl)}</span>
+              </button>
+            </div>
           )}
         </div>
         <div className="preview-toolbar-right">

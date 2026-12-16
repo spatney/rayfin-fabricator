@@ -111,6 +111,19 @@ describe('HomeView project launcher', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('keeps the entry points and their hints when the welcome copy gives way to projects', () => {
+    const props = baseProps()
+    const { rerender } = render(<HomeView {...props} />)
+    expect(screen.getByText(/start a new rayfin app/i)).toBeTruthy()
+
+    rerender(<HomeView {...props} projects={[makeProject('p1')]} />)
+    expect(screen.queryByText(/start a new rayfin app/i)).toBeNull()
+    fireEvent.click(screen.getByTitle('From a folder or GitHub'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /clone from github/i }))
+    expect(props.onCloneFromGitHub).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('offers to migrate a Power BI report only when the experiment provides it', () => {
     const props = baseProps()
     const { rerender } = render(<HomeView {...props} />)

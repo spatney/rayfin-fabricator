@@ -36,7 +36,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 13px 15px 14px;
-  background: var(--bg-elev-2);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -257,7 +257,7 @@
 
 /* On the card's surface, soft borders vanish: tiles and hairlines use the card's own border. */
 .sup-card .sup-tile {
-  background: var(--bg-elev);
+  background: var(--bg-elev-2);
   border-color: var(--border);
 }
 
@@ -793,11 +793,9 @@
 
 /* As the Advisor labels its groups. */
 .sup-group-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .sup-group-name {
@@ -818,7 +816,6 @@
 .sup-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -828,16 +825,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px 12px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
 }
 
 .sup-row .sup-tile {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .sup-row .sup-item-body {
@@ -852,7 +847,7 @@
 .sup-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 16px;
 }
 
 .sup-chips:empty {
@@ -864,12 +859,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  font-size: 11.5px;
-  font-weight: 550;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-dim);
-  background: var(--bg-elev-2);
-  border-radius: 6px;
 }
 
 .sup-chip::before {

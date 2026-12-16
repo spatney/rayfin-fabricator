@@ -414,6 +414,48 @@ pub async fn git_log(id: String) -> GitHistory {
   GitHistory { is_repo: true, no_commits: None, commits: parse_log(&log.stdout), working_changes, head, live_differs }
 }
 
+/// New chat offers code-based ideas only if the app differs from its initial
+/// version. The commit adding its config is the baseline even when it lives
+/// inside a much older repository with other apps. Compare the actual working
+/// tree, not the number of commits, so restoring the starter counts as no change.
+pub(crate) async fn app_code_changed(cwd: &str) -> bool {
+  let initial = git(cwd, &["log", "-1", "--format=%H", "--diff-filter=A", "--", "rayfin/rayfin.yml"]).await;
+  let base = initial.stdout.trim();
+  if !initial.ok || base.is_empty() {
+    log::debug!("No initial app version for idea generation: {}", initial.stderr.trim());
+    return false;
+  }
+
+  let diff = git(cwd, &["diff", "--relative", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, "--", "."]).await;
+  if !diff.ok {
+    log::warn!("Couldn't compare the app with its initial version: {}", diff.stderr.trim());
+    return false;
+  }
+  if diff.stdout.split('\0').any(app_source) {
+    return true;
+  }
+
+  // A file just created in the editor may not be in the index yet.
+  let new = git(cwd, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]).await;
+  if !new.ok {
+    log::warn!("Couldn't check the app for new source files: {}", new.stderr.trim());
+    return false;
+  }
+  new.stdout.split('\0').any(app_source)
+}
+
+fn app_source(path: &str) -> bool {
+  // Running the app, installing packages, editing instructions or renaming
+  // the project doesn't give Copilot any new app code to work with.
+  if path.split('/').any(|part| part.starts_with('.') || matches!(part, "node_modules" | "dist" | "build" | "out" | "coverage" | "target")) {
+    return false;
+  }
+  !path.ends_with(".d.ts") && matches!(
+    path.rsplit_once('.').map(|(_, ext)| ext),
+    Some("tsx" | "ts" | "jsx" | "js" | "mts" | "mjs" | "cts" | "cjs" | "vue" | "svelte" | "html" | "css" | "scss" | "less" | "sql")
+  )
+}
+
 /// Files that only guide the coding agent (skills, Copilot instructions, MCP
 /// settings). They never ship, so changing them doesn't make the live app stale.
 const AGENT_ONLY: &[&str] = &[":(exclude).agents", ":(exclude).github", ":(exclude)AGENTS.md", ":(exclude).mcp.json"];
@@ -1198,6 +1240,34 @@ mod tests {
 
   fn read(dir: &Path, path: &str) -> String {
     std::fs::read_to_string(dir.join(path)).unwrap()
+  }
+
+  #[tokio::test]
+  async fn idea_generation_requires_changes_to_this_apps_initial_code() {
+    let origin = Origin::with(&[("other.ts", "original\n")]);
+    let repo = origin.clone_as("ideas");
+    let app = repo.join("apps/notes");
+    std::fs::create_dir_all(app.join("rayfin")).unwrap();
+    std::fs::create_dir_all(app.join("packages/frontend/src")).unwrap();
+    let cwd = app.to_str().unwrap();
+    let page = "packages/frontend/src/App.tsx";
+    assert!(!app_code_changed(cwd).await, "no baseline");
+    origin.commit(&app, &[("rayfin/rayfin.yml", "name: Notes\n"), (page, "starter\n")], "Create Notes");
+    assert!(!app_code_changed(cwd).await);
+    origin.commit(&repo, &[("other.ts", "changed\n")], "Another app");
+    std::fs::create_dir_all(app.join(".rayfin-local")).unwrap();
+    std::fs::write(app.join(".rayfin-local/runtime.js"), "generated").unwrap();
+    std::fs::write(app.join("README.md"), "notes").unwrap();
+    assert!(!app_code_changed(cwd).await, "activity is not a code edit");
+    std::fs::write(app.join("src.ts"), "new").unwrap();
+    assert!(app_code_changed(cwd).await, "new file");
+    std::fs::remove_file(app.join("src.ts")).unwrap();
+    std::fs::write(app.join(page), "changed\n").unwrap();
+    assert!(app_code_changed(cwd).await, "working tree");
+    origin.commit(&app, &[(page, "changed\n")], "Build the app");
+    assert!(app_code_changed(cwd).await, "saved version");
+    origin.commit(&app, &[(page, "starter\n")], "Restore");
+    assert!(!app_code_changed(cwd).await, "back to the initial code");
   }
 
   #[tokio::test]

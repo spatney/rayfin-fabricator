@@ -29,7 +29,7 @@
 
 .gallery-head {
   flex: none;
-  padding: 24px 28px 14px;
+  padding: min(var(--page-top), 32px) 28px 16px;
   background: var(--bg);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -64,8 +64,9 @@
 .gallery-title {
   margin: 2px 0 0;
   color: var(--text);
-  font-size: 25px;
-  letter-spacing: -0.3px;
+  font-size: var(--page-title-size);
+  font-weight: 600;
+  letter-spacing: -0.025em;
   line-height: 1.15;
 }
 
@@ -196,8 +197,8 @@
   font-size: 12.5px;
   color: var(--text);
   background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -586,9 +587,9 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   cursor: pointer;
   transition:
     background 0.12s ease,
@@ -597,7 +598,7 @@
 
 .gcard:hover,
 .gcard-item:hover .gcard {
-  background: var(--bg-elev-2);
+  background: var(--hover);
 }
 
 .gcard:focus-visible {
@@ -608,6 +609,7 @@
 .gcard--selected,
 .gcard--selected:hover {
   border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .gcard--skeleton {
@@ -1181,21 +1183,16 @@
   width: 100%;
   overflow: hidden;
   font-size: 12.5px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   border-collapse: separate;
   border-spacing: 0;
 }
 
 .gtable th {
   padding: 9px 12px;
-  color: var(--text-faint);
-  font-size: 11px;
+  color: var(--text-dim);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
   text-align: left;
-  text-transform: uppercase;
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }

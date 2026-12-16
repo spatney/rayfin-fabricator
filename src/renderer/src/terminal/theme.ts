@@ -26,22 +26,22 @@ type Palette = Required<
 >
 
 const DARK: Palette = {
-  black: '#1a1f2b',
+  black: '#25292f',
   red: '#f0716a',
   green: '#7fd49a',
   yellow: '#e8c069',
   blue: '#5aa4f0',
   magenta: '#c39af0',
   cyan: '#56c2c7',
-  white: '#c7d0e0',
-  brightBlack: '#6b7488',
+  white: '#d2d7df',
+  brightBlack: '#98a2b0',
   brightRed: '#ff8f87',
   brightGreen: '#a3e6b7',
   brightYellow: '#f5d58b',
   brightBlue: '#8cc2ff',
   brightMagenta: '#dabcff',
   brightCyan: '#86dde0',
-  brightWhite: '#eceff5'
+  brightWhite: '#f1f3f5'
 }
 
 const LIGHT: Palette = {
@@ -81,24 +81,25 @@ function cssVar(name: string, fallback: string): string {
 
 export function terminalTheme(): ITheme {
   const light = isLightTheme()
-  const background = cssVar('--code-bg', light ? '#f6f8fa' : '#0a0d13')
-  const accent = cssVar('--accent', light ? '#0f6cbd' : '#35a3ea')
+  const background = cssVar('--code-bg', light ? '#f6f7f9' : '#101215')
+  const accent = cssVar('--accent', light ? '#075fb8' : '#60b7ff')
+  const thumb = cssVar('--text-faint', light ? '#5d6775' : '#98a2b0')
   return {
     ...(light ? LIGHT : DARK),
     background,
-    foreground: cssVar('--code-text', light ? '#1f2328' : '#c7d0e0'),
+    foreground: cssVar('--code-text', light ? '#1f2328' : '#d2d7df'),
     cursor: accent,
     cursorAccent: background,
-    selectionBackground: light ? '#0f6cbd33' : '#35a3ea4d',
-    selectionInactiveBackground: light ? '#0f6cbd1f' : '#35a3ea2b',
-    scrollbarSliderBackground: light ? '#767f9140' : '#6b748840',
-    scrollbarSliderHoverBackground: light ? '#767f9170' : '#6b748870',
-    scrollbarSliderActiveBackground: light ? '#767f9190' : '#6b748890'
+    selectionBackground: accent + (light ? '33' : '4d'),
+    selectionInactiveBackground: accent + (light ? '1f' : '2b'),
+    scrollbarSliderBackground: thumb + '40',
+    scrollbarSliderHoverBackground: thumb + '70',
+    scrollbarSliderActiveBackground: thumb + '90'
   }
 }
 
 export function searchColors(): SearchColors {
   return isLightTheme()
-    ? { match: '#cfe3f7', active: '#8fc0ef', ruler: '#0f6cbd' }
-    : { match: '#203b52', active: '#2f6c9e', ruler: '#35a3ea' }
+    ? { match: '#cfe3f7', active: '#8fc0ef', ruler: '#075fb8' }
+    : { match: '#294967', active: '#2f6c9e', ruler: '#60b7ff' }
 }

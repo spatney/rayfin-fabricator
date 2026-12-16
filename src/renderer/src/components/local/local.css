@@ -99,8 +99,8 @@
   padding: 12px 14px 13px;
   color: var(--text);
   background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   animation: local-pop-in 0.12s ease both;
 }

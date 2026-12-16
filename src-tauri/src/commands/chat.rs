@@ -1082,6 +1082,7 @@ pub(crate) async fn run_turn(
       ..Default::default()
     });
   };
+  state.cancel_suggest(&project_id);
 
   // Diagnostics context, captured once per turn (cheap): a monotonic start for
   // duration, whether the user opted into full (content) capture, and the app
@@ -1753,16 +1754,26 @@ pub async fn chat_steer(
 }
 
 #[tauri::command]
-pub async fn chat_reset(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+pub async fn chat_reset(state: State<'_, AppState>, project_id: String) -> Result<bool, String> {
   // Stop any in-flight turn first (mirrors chat.ts resetSession → cancelMessage).
   state.cancel_chat(&project_id);
+  state.cancel_suggest(&project_id);
   // Drop the cached SDK session so the next turn starts a brand-new conversation.
   state.copilot.forget(&project_id).await;
   history::clear_history(&project_id);
   store::mutate_project(&project_id, |p| p.copilot_session_id = None);
   // Changes to supporting items it allowed were for that session only.
   crate::services::supporting_items::tools::set_allowed(&project_id, false);
-  Ok(())
+  // This is only a local eligibility check. Starting a chat never requests ideas.
+  let Some(project) = store::find_project(&project_id) else { return Ok(false) };
+  // A slow repository must not hold up clearing the conversation.
+  match tokio::time::timeout(Duration::from_secs(3), crate::commands::git::app_code_changed(&project.path)).await {
+    Ok(changed) => Ok(changed),
+    Err(_) => {
+      log::warn!("Timed out checking for app edits after New chat");
+      Ok(false)
+    }
+  }
 }
 
 /// Runs off the main thread: a long transcript is a large file to read and parse,

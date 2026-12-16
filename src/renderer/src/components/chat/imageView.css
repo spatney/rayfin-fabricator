@@ -20,8 +20,7 @@
   display: block;
   max-width: 100%;
   max-height: 100%;
-  border-radius: 8px;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  border-radius: var(--radius);
   animation: imageViewerIn 0.18s ease-out both;
 }
 
@@ -118,8 +117,7 @@
   overflow: hidden;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-xl);
   outline: none;
   animation: markupIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -176,10 +174,8 @@
   position: relative;
   flex: none;
   overflow: hidden;
-  border-radius: 6px;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
-    0 12px 40px rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--border-strong);
   animation: markupSheetIn 0.24s ease-out both;
 }
 

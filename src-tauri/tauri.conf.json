@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Rayfin Fabricator",
-  "version": "1.79.0",
+  "version": "1.80.0",
   "identifier": "com.rayfin.fabricator",
   "build": {
     "frontendDist": "../dist",
@@ -23,7 +23,7 @@
         "fullscreen": false,
         "center": true,
         "visible": false,
-        "backgroundColor": "#0b0e14"
+        "backgroundColor": "#141619"
       }
     ],
     "security": {

@@ -36,6 +36,7 @@
 }
 
 .gh-repo .seg {
+  flex-wrap: wrap;
   margin-bottom: 0;
 }
 
@@ -121,6 +122,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
 }
 
 .create-github-check {

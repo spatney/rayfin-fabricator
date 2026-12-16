@@ -4597,8 +4597,7 @@ pub struct Suggestion {
 }
 
 /// A generated (or cached) set of starter suggestions for one project. `ok` is
-/// set by us based on whether generation produced any usable suggestions; the
-/// renderer falls back to its built-in heuristics when `ok` is false.
+/// set by us based on whether generation produced any usable suggestions.
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestionSet {

@@ -15,6 +15,7 @@ import { funnyProjectName, projectNameProblem } from '../projectName'
 import { useMascotInstall } from './mascot/stage'
 import { ModelPicker } from './models/ModelPicker'
 import { displayPath } from './projectDisplay'
+import { rememberIdeaMode } from './chat/suggestions'
 import GithubRepoFields, { NEW_GITHUB_REPO, type GithubRepoChoice } from './github/GithubRepoFields'
 
 /** `scratch` = the Rayfin CLI's Universal App that grows into anything; `example` = a community template. */
@@ -449,9 +450,11 @@ export default function CreateProjectScreen({
         ...(customLocation ? { location: customLocation } : {}),
         ...(start === 'scratch' && rayfinLine ? { rayfinLine } : {})
       }
+      const blank = start === 'scratch' && !source
       if (destination) {
         const teamResult = await window.api.team.createProject(destination, input)
         if (teamResult.project) {
+          if (blank) rememberIdeaMode(teamResult.project.id, 'apps')
           setDone(true)
           // The screen closes in the same moment, so tell Ray directly.
           mascot.succeed()
@@ -464,6 +467,7 @@ export default function CreateProjectScreen({
       }
       const result = await window.api.projects.create(input)
       if (result.ok) {
+        if (blank && result.project) rememberIdeaMode(result.project.id, 'apps')
         if (wantsGithub && result.project) await createRepo(result.project.id, slug)
         setDone(true)
         // The workbench opens in the same moment, so tell Ray directly.

@@ -115,7 +115,7 @@
   align-items: center;
   height: 26px;
   color: var(--text-dim);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   transition:
     background 0.12s ease,
     color 0.12s ease;
@@ -127,8 +127,8 @@
 }
 
 .terminal-tab--active {
-  color: var(--text);
-  background: var(--bg-elev-2);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .terminal-tab-main {
@@ -142,7 +142,7 @@
   color: inherit;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 

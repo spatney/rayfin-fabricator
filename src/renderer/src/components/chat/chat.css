@@ -10,8 +10,8 @@
   container: chat / inline-size;
   /* Readable line length when the chat is wide (focus mode). */
   --chat-measure: 780px;
-  --user-bubble: color-mix(in srgb, var(--accent) 14%, var(--bg-elev));
-  --user-bubble-border: color-mix(in srgb, var(--accent) 26%, var(--border));
+  --chat-gutter: clamp(12px, 3cqi, 24px);
+  --user-bubble: var(--accent-soft);
   --stat-add: #4ac26b;
   --stat-del: #ff7b72;
   /* Diffs sit on the code surface, which follows the theme. */
@@ -22,8 +22,6 @@
 }
 
 [data-theme='light'] .chat {
-  --user-bubble: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
-  --user-bubble-border: color-mix(in srgb, var(--accent) 22%, var(--border));
   --stat-add: #1a7f37;
   --stat-del: #cf222e;
   --diff-add-bg: rgba(46, 160, 67, 0.14);
@@ -59,12 +57,12 @@
   gap: 6px;
   padding: 0 7px;
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-dim);
   background: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition:
     color 0.12s ease,
@@ -73,7 +71,7 @@
 
 .chat-tool:hover:not(:disabled) {
   color: var(--text);
-  background: var(--bg-elev-2);
+  background: var(--hover);
 }
 
 .chat-tool:disabled {
@@ -83,6 +81,7 @@
 
 .chat-tool.is-on {
   color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .chat-tool svg {
@@ -110,16 +109,14 @@
   max-width: 100%;
   gap: 7px;
   padding: 0 8px 0 9px;
-  color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
-  border-radius: 9px;
+  color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
 
 .usage-chip.chat-tool:hover:not(:disabled),
 .usage-chip.chat-tool.is-open {
-  background: var(--bg-elev-2);
-  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+  background: var(--hover);
+  color: var(--text);
 }
 
 .usage-chip-label {
@@ -158,8 +155,8 @@
   padding: 14px 14px 12px;
   overflow-y: auto;
   background: var(--bg-elev);
-  border-color: color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: 12px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-lg);
   outline: none;
 }
 
@@ -524,7 +521,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 14px 10px;
+  padding: 20px var(--chat-gutter) 14px;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -540,69 +537,37 @@
 .chat-welcome {
   margin: auto;
   width: 100%;
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 6px;
-  text-align: center;
-  animation: welcomeIn 0.45s ease both;
-}
-
-@keyframes welcomeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* The mark floats in a soft halo that slowly breathes. */
-.chat-welcome-mark {
-  width: 64px;
-  height: 64px;
+  max-width: 520px;
   display: grid;
-  place-items: center;
-  margin-bottom: 2px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--accent) 24%, transparent) 0%,
-    transparent 68%
-  );
-  animation: haloBreathe 4s ease-in-out infinite;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 16px;
+}
+
+.chat-welcome-sub,
+.chat-ideas,
+.chat-welcome-tips {
+  grid-column: 1 / -1;
 }
 
 .chat-welcome-mark .fab-mark {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
-}
-
-@keyframes haloBreathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.06);
-  }
 }
 
 .chat-welcome-title {
   margin: 0;
   font-size: 22px;
-  font-weight: 680;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .chat-welcome-sub {
   margin: 0;
-  max-width: 420px;
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--text-dim);
@@ -612,8 +577,8 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 4px;
+  margin-top: 16px;
   text-align: left;
 }
 
@@ -622,120 +587,97 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 2px;
-  font-size: 11px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text);
 }
 
-.chat-ideas-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+.chat-ideas-manual {
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.chat-ideas-manual .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+}
+
+.chat-ideas-manual p {
+  margin: 0;
+  font-size: 12.5px;
   color: var(--text-dim);
-  background: none;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-  transition:
-    color 0.12s ease,
-    background 0.12s ease;
 }
 
-.chat-ideas-refresh:hover {
-  color: var(--accent);
-  background: var(--accent-soft);
+.chat-ideas-manual [role='alert'] {
+  color: var(--danger);
 }
 
 .chat-suggestions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .chat-suggestion {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 12px;
+  min-height: 44px;
+  gap: 12px;
+  padding: 9px 8px;
   font: inherit;
   font-size: 13px;
   text-align: left;
   color: var(--text);
-  background: var(--bg-elev);
+  background: transparent;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius);
   cursor: pointer;
-  animation: welcomeIn 0.4s ease both;
-  transition:
-    background 0.14s ease,
-    transform 0.14s ease;
+  transition: background 0.12s ease;
 }
 
-.chat-suggestion:nth-child(2) {
-  animation-delay: 0.05s;
-}
-
-.chat-suggestion:nth-child(3) {
-  animation-delay: 0.1s;
-}
-
-.chat-suggestion:nth-child(4) {
-  animation-delay: 0.15s;
-}
-
-.chat-suggestion:hover {
-  background: var(--bg-elev-2);
-  transform: translateY(-1px);
+.chat-suggestion:hover,
+.chat-suggestion:focus-visible {
+  background: var(--hover);
 }
 
 .chat-suggestion-icon {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   font-size: 15px;
-  border-radius: 9px;
-  background: var(--accent-soft);
 }
 
 .chat-suggestion-text {
   flex: 1;
   min-width: 0;
-  line-height: 1.35;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .chat-suggestion-arrow {
   flex: none;
-  color: var(--accent);
-  opacity: 0;
-  transform: translateX(-4px);
-  transition:
-    opacity 0.14s ease,
-    transform 0.14s ease;
+  color: var(--text-faint);
 }
 
-.chat-suggestion:hover .chat-suggestion-arrow {
-  opacity: 1;
-  transform: none;
+.chat-suggestion:hover .chat-suggestion-arrow,
+.chat-suggestion:focus-visible .chat-suggestion-arrow {
+  color: var(--accent);
 }
 
 .chat-welcome-tips {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 6px 18px;
-  margin: 16px 0 0;
-  padding: 0;
+  margin: 4px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--border-soft);
   list-style: none;
   font-size: 12px;
   color: var(--text-faint);
@@ -753,7 +695,7 @@
   font-size: 10.5px;
   color: var(--text-dim);
   background: var(--bg-elev-2);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 /* ── Transcript ───────────────────────────────────────────────────────────────
@@ -768,8 +710,7 @@
   align-self: flex-end;
   max-width: 85%;
   padding: 7px 12px 8px;
-  border: 1px solid var(--user-bubble-border);
-  border-radius: 14px 14px 5px 14px;
+  border-radius: var(--radius-lg);
   background: var(--user-bubble);
 }
 
@@ -803,7 +744,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  animation: turnIn 0.22s ease both;
+  animation: turnIn 0.15s ease both;
 }
 
 .turn-main {
@@ -874,13 +815,12 @@
 }
 
 .user-bubble {
-  padding: 9px 14px;
+  padding: 10px 14px;
   white-space: pre-wrap;
   line-height: 1.55;
   color: var(--text);
   background: var(--user-bubble);
-  border: 1px solid var(--user-bubble-border);
-  border-radius: 18px 18px 6px 18px;
+  border-radius: var(--radius-lg);
 }
 
 .turn--user .msg-shots,
@@ -949,7 +889,7 @@
   color: var(--text-faint);
   background: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition:
     background 0.14s ease,
@@ -958,7 +898,7 @@
 
 .worklog-head:hover {
   color: var(--text-dim);
-  background: var(--bg-elev);
+  background: var(--hover);
 }
 
 .worklog-icon {
@@ -1109,11 +1049,7 @@
 }
 
 .worklog--live .worklog-body::before {
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--text-faint) 34%, transparent),
-    color-mix(in srgb, var(--accent) 60%, transparent)
-  );
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .step {
@@ -1270,33 +1206,11 @@ button.step-line:hover .step-base,
   color: var(--danger);
 }
 
-/* A soft light sweeps across live text ("Running", "Working", "Thinking"). */
+/* Live labels stay readable while the spinner and progress line move. */
 .shimmer-text,
 .step--running .step-verb,
-.worklog--live .worklog-title,
 .agent-status:not(.agent-status--notice):not(.agent-status--await) .agent-status-label {
-  color: transparent;
-  background: linear-gradient(
-      90deg,
-      var(--text-dim) 0%,
-      var(--text-dim) 38%,
-      var(--text) 50%,
-      var(--text-dim) 62%,
-      var(--text-dim) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: textShimmer 1.8s linear infinite;
-}
-
-@keyframes textShimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
+  color: var(--text);
 }
 
 .step-spin {
@@ -1760,13 +1674,11 @@ button.thinking-head:hover {
   height: 6px;
   border-radius: 50%;
   background: var(--accent-2);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-2) 60%, transparent);
   animation: thinkPulse 1.4s ease-in-out infinite;
 }
 
 .thinking-dot--done::before {
   opacity: 0.6;
-  box-shadow: none;
   animation: none;
 }
 
@@ -1877,9 +1789,9 @@ button.thinking-head:hover {
   font: inherit;
   font-size: 12px;
   color: var(--text);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  background: var(--bg-elev-2);
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
     background 0.12s ease,
@@ -2088,21 +2000,10 @@ button.thinking-head:hover {
 
 .agent-status-orb {
   flex: none;
-  position: relative;
   width: 14px;
   height: 14px;
   display: grid;
   place-items: center;
-}
-
-.agent-status-orb::before {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
-  animation: orbRing 1.5s ease-out infinite;
 }
 
 .agent-status-orb-core {
@@ -2110,29 +2011,7 @@ button.thinking-head:hover {
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 6px 0 color-mix(in srgb, var(--accent) 70%, transparent);
-  animation: orbCore 1.5s ease-in-out infinite;
-}
-
-@keyframes orbRing {
-  0% {
-    transform: scale(0.5);
-    opacity: 0.7;
-  }
-  100% {
-    transform: scale(1.5);
-    opacity: 0;
-  }
-}
-
-@keyframes orbCore {
-  0%,
-  100% {
-    transform: scale(0.82);
-  }
-  50% {
-    transform: scale(1.12);
-  }
+  animation: thinkPulse 1.5s ease-in-out infinite;
 }
 
 .agent-status-label {
@@ -2161,11 +2040,6 @@ button.thinking-head:hover {
 
 .agent-status--notice .agent-status-orb-core {
   background: var(--pending);
-  box-shadow: 0 0 6px 0 color-mix(in srgb, var(--pending) 70%, transparent);
-}
-
-.agent-status--notice .agent-status-orb::before {
-  background: color-mix(in srgb, var(--pending) 42%, transparent);
 }
 
 .agent-status--notice .agent-status-label {
@@ -2183,8 +2057,6 @@ button.thinking-head:hover {
   height: 7px;
   border-radius: 50%;
   background: var(--pending);
-  box-shadow: 0 0 6px 0 color-mix(in srgb, var(--pending) 55%, transparent);
-  animation: awaitBreathe 2.4s ease-in-out infinite;
 }
 
 .agent-status-await-label {
@@ -2194,23 +2066,11 @@ button.thinking-head:hover {
   color: var(--pending);
 }
 
-@keyframes awaitBreathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .turn,
   .step,
   .agent-status,
-  .agent-status-orb::before,
   .agent-status-orb-core,
-  .agent-status-await-dot,
   .thinking-dot::before {
     animation: none;
   }
@@ -2218,77 +2078,54 @@ button.thinking-head:hover {
     animation: none;
     opacity: 0.8;
   }
-  .shimmer-text,
-  .step--running .step-verb,
-  .worklog--live .worklog-title,
-  .agent-status:not(.agent-status--notice):not(.agent-status--await) .agent-status-label {
-    animation: none;
-    color: var(--text);
-    background: none;
-  }
 }
 
-/* ── Composer ──
-   Flat: the box floats on the chat background (no band), with ghost controls
-   and a round send button that lights up once there's something to send. */
+/* ── Composer ── */
 .composer {
   position: relative;
-  padding: 4px 14px 14px;
+  padding: 4px var(--chat-gutter) 16px;
   container-type: inline-size;
 }
 
 .composer > * {
   width: 100%;
-  max-width: calc(var(--chat-measure) + 2px);
+  max-width: var(--chat-measure);
   margin-inline: auto;
 }
 
 .composer-box {
   position: relative;
-  padding: 9px 8px 8px 14px;
+  padding: 10px 10px 8px 14px;
   background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  transition: border-color 0.12s ease;
 }
 
-.composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
+.composer-box:focus-within,
 .composer-box--drag {
   border-color: var(--accent);
 }
 
-/* Picks from Point & Edit wait here: the box glows in the accent, so the next
-   step, saying what to change, stands out even when the app being picked looks
-   like Fabricator. */
-.composer-box--picks,
-.composer-box--picks:focus-within {
+/* Keep Point & Edit visible even when focus is back in the preview. */
+.composer-box--picks {
   border-color: var(--accent);
-  box-shadow:
-    0 0 0 3px var(--accent-soft),
-    0 0 24px 2px color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-elev));
 }
 
-/* Each new pick sends a ripple around the box. */
+/* A short, in-place highlight acknowledges each new pick. */
 .composer-ripple {
   position: absolute;
-  inset: -1px;
+  inset: 0;
+  border: 1px solid var(--accent);
   border-radius: inherit;
   pointer-events: none;
-  animation: composer-ripple 0.9s ease-out 2;
+  animation: composer-ripple 0.45s ease-out forwards;
 }
 
 @keyframes composer-ripple {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
-  }
   to {
-    box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent);
+    opacity: 0;
   }
 }
 
@@ -2302,9 +2139,9 @@ button.thinking-head:hover {
 .composer-busyline {
   position: absolute;
   top: -1px;
-  left: 18px;
-  right: 18px;
-  height: 1.5px;
+  left: var(--radius-lg);
+  right: var(--radius-lg);
+  height: 2px;
   overflow: hidden;
   border-radius: 2px;
   pointer-events: none;
@@ -2315,21 +2152,15 @@ button.thinking-head:hover {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 40%;
+  width: 30%;
   border-radius: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--accent) 35%,
-    var(--accent-2) 65%,
-    transparent
-  );
+  background: var(--accent);
   animation: busySlide 1.3s ease-in-out infinite;
 }
 
 @keyframes busySlide {
   0% {
-    left: -40%;
+    left: -30%;
   }
   100% {
     left: 100%;
@@ -2360,7 +2191,7 @@ button.thinking-head:hover {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--bg-elev));
   border: 1.5px dashed var(--accent);
-  border-radius: 16px;
+  border-radius: inherit;
   pointer-events: none;
 }
 
@@ -2379,9 +2210,9 @@ button.thinking-head:hover {
   max-height: 280px;
   overflow-y: auto;
   padding: 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--bg-elev-3);
+  background: var(--bg-elev);
   box-shadow: var(--shadow-md);
   animation: mentionIn 0.12s ease;
 }
@@ -2522,7 +2353,7 @@ button.thinking-head:hover {
   border: none;
   background: none;
   color: transparent;
-  caret-color: var(--text);
+  caret-color: var(--accent);
   position: relative;
   z-index: 1;
   font: inherit;
@@ -2584,8 +2415,7 @@ button.thinking-head:hover {
   background: color-mix(in srgb, var(--accent) 26%, transparent);
 }
 .chat-mention--link:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: 2px solid var(--accent-ring);
 }
 
 .composer-actions {
@@ -2593,7 +2423,7 @@ button.thinking-head:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 .composer-left {
@@ -2663,7 +2493,7 @@ button.thinking-head:hover {
   color: var(--text-dim);
   background: none;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition:
     color 0.12s ease,
@@ -2680,7 +2510,7 @@ button.thinking-head:hover {
   max-width: 220px;
   gap: 6px;
   padding: 0 9px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 
@@ -2712,7 +2542,7 @@ button.thinking-head:hover {
   text-transform: capitalize;
   color: var(--accent);
   background: var(--accent-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 .composer-pill-caret {
@@ -3059,8 +2889,7 @@ button.thinking-head:hover {
   font-size: 12px;
   color: var(--text);
   background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 
 .data-chip--sent {
@@ -3079,7 +2908,7 @@ button.thinking-head:hover {
   color: inherit;
   background: none;
   border: 0;
-  border-radius: 7px 0 0 7px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
   cursor: pointer;
 }
 
@@ -3104,8 +2933,8 @@ button.thinking-head:hover {
   font-weight: 600;
   line-height: 15px;
   color: var(--text-dim);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  background: var(--bg-elev);
+  border-radius: var(--radius-sm);
 }
 
 .data-chip-name,
@@ -3135,7 +2964,7 @@ button.thinking-head:hover {
   color: var(--text-faint);
   background: none;
   border: 0;
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   cursor: pointer;
 }
 
@@ -3161,7 +2990,7 @@ button.thinking-head:hover {
   color: var(--text-faint);
 }
 
-/* Send: a round accent button that brightens once there's something to send. */
+/* Reserve the accent for a message that's ready to send. */
 .composer-send {
   flex: none;
   width: 32px;
@@ -3171,25 +3000,20 @@ button.thinking-head:hover {
   color: var(--on-accent);
   background: var(--accent);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius);
   cursor: pointer;
   transition:
-    opacity 0.15s ease,
-    transform 0.12s ease,
-    filter 0.12s ease,
+    color 0.15s ease,
     background 0.15s ease;
 }
 
 .composer-send:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.composer-send:active:not(:disabled) {
-  transform: scale(0.93);
+  background: var(--accent-hover);
 }
 
 .composer-send:disabled {
-  opacity: 0.32;
+  color: var(--text-faint);
+  background: var(--bg-elev-2);
   cursor: not-allowed;
 }
 
@@ -3205,8 +3029,7 @@ button.thinking-head:hover {
 }
 
 .composer-send--stop:hover:not(:disabled) {
-  filter: none;
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger);
 }
 
@@ -3419,7 +3242,7 @@ button.thinking-head:hover {
 
 /* ── Chat polish: jump-to-latest, copy answer, syntax theme ──────────────────── */
 
-/* Floating "Jump to latest" pill — sticky to the bottom of the scroll viewport,
+/* "Jump to latest" — sticky to the bottom of the scroll viewport,
    shown only when the user scrolled up while a turn is streaming. */
 .chat-jump {
   position: sticky;
@@ -3435,9 +3258,9 @@ button.thinking-head:hover {
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
-  background: var(--bg-elev-3);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  border-radius: 999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   cursor: pointer;
   animation: statusIn 0.16s ease both;
@@ -3458,7 +3281,7 @@ button.thinking-head:hover {
 }
 
 .chat-jump--new:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #000);
+  background: var(--accent-hover);
   border-color: transparent;
 }
 

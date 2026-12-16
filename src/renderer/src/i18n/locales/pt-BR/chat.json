@@ -128,8 +128,11 @@
     "title": "Vamos criar {{name}}",
     "sub": "Descreva o que você quer em linguagem simples. Eu escrevo o código e mostro o resultado funcionando na visualização — sem precisar programar.",
     "tailoring": "Adaptando ideias ao seu aplicativo…",
-    "ideas": "Ideias para começar",
-    "refreshTitle": "Gerar novas ideias a partir do código do seu aplicativo",
+    "apps": "Aplicativos que você pode criar",
+    "ideas": "Ideias para o seu aplicativo",
+    "generate": "Gerar ideias",
+    "usage": "O Copilot usa o código do aplicativo para sugerir alterações. Isso pode consumir créditos de IA ou solicitações premium.",
+    "failed": "Não foi possível gerar ideias. Tente novamente ou digite sua própria solicitação.",
     "tips": "Dicas",
     "tipScreenshot": "Cole ou solte uma captura de tela",
     "tipMention": "Digite <kbd>@</kbd> para referenciar um arquivo",
@@ -319,13 +322,10 @@
     "caution": "Cuidado"
   },
   "suggestions": {
-    "list": "Mostre todos os meus {{things}} em uma página limpa",
-    "create": "Adicione um formulário para criar e editar um {{thing}}",
-    "search": "Adicione pesquisa e filtros aos meus {{things}}",
-    "chart": "Adicione um painel com gráficos dos meus {{things}}",
-    "auth": "Exija que cada pessoa entre com a própria conta e tenha seus próprios {{things}}",
-    "photo": "Permita anexar uma foto a cada {{thing}}",
-    "design": "Dê ao aplicativo todo um visual novo e moderno"
+    "expenses": "Crie um aplicativo de controle de despesas com fotos dos recibos e totais mensais",
+    "tasks": "Crie um quadro de tarefas para a equipe com responsáveis e prazos",
+    "rooms": "Crie um aplicativo de reserva de salas que evite reservas no mesmo horário",
+    "inventory": "Crie um aplicativo de controle de estoque que avise quando um produto estiver acabando"
   },
   "panel": {
     "exitFocusTitle": "Sair do foco — mostrar a visualização novamente",

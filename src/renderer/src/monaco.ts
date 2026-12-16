@@ -37,17 +37,17 @@ monaco.editor.defineTheme('rayfin-dark', {
   inherit: true,
   rules: [],
   colors: {
-    'editor.background': '#0f1115',
-    'editorGutter.background': '#0f1115',
-    'editorLineNumber.foreground': '#566074',
-    'editorLineNumber.activeForeground': '#9aa3b4',
-    'editor.lineHighlightBackground': '#161922',
+    'editor.background': '#141619',
+    'editorGutter.background': '#141619',
+    'editorLineNumber.foreground': '#8993a1',
+    'editorLineNumber.activeForeground': '#d2d7df',
+    'editor.lineHighlightBackground': '#1b1e22',
     'editor.lineHighlightBorder': '#00000000',
-    'editorWidget.background': '#161922',
-    'editorWidget.border': '#262b3a',
-    'editorIndentGuide.background1': '#1c2030',
-    'editor.selectionBackground': '#2c4a73',
-    'scrollbarSlider.background': '#262b3a80'
+    'editorWidget.background': '#1b1e22',
+    'editorWidget.border': '#373c43',
+    'editorIndentGuide.background1': '#2b2f35',
+    'editor.selectionBackground': '#294967',
+    'scrollbarSlider.background': '#98a2b040'
   }
 })
 
@@ -58,15 +58,15 @@ monaco.editor.defineTheme('rayfin-light', {
   colors: {
     'editor.background': '#ffffff',
     'editorGutter.background': '#ffffff',
-    'editorLineNumber.foreground': '#9aa3b2',
-    'editorLineNumber.activeForeground': '#4a5361',
-    'editor.lineHighlightBackground': '#f3f5f9',
+    'editorLineNumber.foreground': '#697584',
+    'editorLineNumber.activeForeground': '#191d24',
+    'editor.lineHighlightBackground': '#f6f7f9',
     'editor.lineHighlightBorder': '#00000000',
     'editorWidget.background': '#ffffff',
-    'editorWidget.border': '#d5dce6',
-    'editorIndentGuide.background1': '#e7ebf2',
+    'editorWidget.border': '#dce0e5',
+    'editorIndentGuide.background1': '#e8ebef',
     'editor.selectionBackground': '#cfe3f7',
-    'scrollbarSlider.background': '#9aa3b280'
+    'scrollbarSlider.background': '#5d677540'
   }
 })
 

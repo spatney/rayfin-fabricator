@@ -6,6 +6,7 @@
    carry an extra class. */
 
 .modal.cn-modal {
+  container: connect / inline-size;
   max-width: 1040px;
 }
 
@@ -13,9 +14,11 @@
 
 .cn-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 14px 20px 0;
+  gap: 8px 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .seg.cn-tabs {
@@ -46,9 +49,9 @@
   font-weight: 600;
   line-height: 16px;
   text-align: center;
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
 }
 
 .modal-sub.cn-lead {
@@ -133,15 +136,15 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
+  height: 32px;
   padding: 0 9px;
-  background: var(--bg-elev-2);
-  border: 1px solid transparent;
-  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .cn-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: var(--accent);
 }
 
 .cn-search .codicon[class*='codicon-'] {
@@ -181,12 +184,10 @@
 
 .cn-heading {
   flex: none;
-  padding: 8px 8px 4px;
-  font-size: 10.5px;
+  padding: 12px 8px 4px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .cn-list .cn-heading:first-child,
@@ -212,22 +213,26 @@
   color: var(--text);
   background: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
-.cn-option:hover,
+.cn-option:hover {
+  background: var(--hover);
+}
+
 .cn-option:focus-visible {
-  outline: none;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  outline: 2px solid var(--accent-ring);
+  outline-offset: -2px;
 }
 
 .cn-option[aria-selected='true'],
 .cn-option[aria-selected='true']:hover {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--accent-soft);
 }
 
 .cn-option[aria-selected='true'] .cn-option-name {
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -275,9 +280,8 @@
   font-weight: 600;
   line-height: 16px;
   text-align: center;
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: 999px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Filter chips ────────────────────────────────────────────────────── */
@@ -286,29 +290,30 @@
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .cn-kind {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 9px;
   font: inherit;
   font-size: 12px;
   color: var(--text-dim);
   background: none;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
 .cn-kind:hover {
   color: var(--text);
+  background: var(--hover);
 }
 
 .cn-kind[aria-pressed='true'] {
-  color: var(--text);
-  background: var(--bg-elev-2);
-  border-color: color-mix(in srgb, var(--text) 35%, var(--border));
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
 }
 
 /* ── Item rows: checkbox and icon on the name's line, more below ────── */
@@ -317,23 +322,24 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .cn-item:hover,
 .cn-item--focus {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: var(--hover);
 }
 
 .cn-item--on,
 .cn-item--on:hover,
 .cn-item--on.cn-item--focus {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--accent-soft);
 }
 
 /* The model the details are about. */
 .cn-body--models .cn-item--focus {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
 }
 
 .cn-row {
@@ -410,8 +416,7 @@
   line-height: 17px;
   color: var(--text-dim);
   background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 /* A picked semantic model's uses, under it. */
@@ -426,14 +431,14 @@
 }
 
 .cn-use {
-  height: 22px;
+  height: 24px;
   padding: 0 9px;
   font: inherit;
   font-size: 11.5px;
   color: var(--text-dim);
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -454,12 +459,11 @@
   align-items: flex-start;
   gap: 8px;
   margin: auto 0 0;
-  padding: 9px 10px;
-  font-size: 11.5px;
+  padding: 10px 0 0;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--text-dim);
-  background: var(--bg-elev-2);
-  border-radius: 8px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .cn-detail .codicon[class*='codicon-'] {
@@ -637,9 +641,9 @@
   width: 340px;
   max-height: min(380px, calc(62vh / var(--ui-scale, 1) - 64px));
   padding: 6px;
-  background: var(--bg-elev-3);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   animation: cnPop 0.12s ease both;
 }
@@ -726,6 +730,7 @@
 
 .cn-md-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -737,7 +742,9 @@
 }
 
 .cn-md-title {
-  flex: 1;
+  /* Move a long translated action to the next line before it can squeeze
+     the model name down to a character at a time. */
+  flex: 1 1 112px;
   min-width: 0;
 }
 
@@ -757,7 +764,7 @@
 }
 
 .cn-md-model > span {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cn-md-model > span + span::before {
@@ -768,6 +775,10 @@
 .cn-md-head .btn {
   flex: none;
   gap: 5px;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
 }
 
 .cn-section {
@@ -783,11 +794,9 @@
 .cn-section-title {
   margin: 0;
   padding: 0;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 /* A fieldset's legend sits outside its flex layout. */
@@ -832,12 +841,11 @@ fieldset.cn-section > legend {
   font-size: 12px;
   line-height: 1.5;
   background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .cn-card--warn {
-  border-color: color-mix(in srgb, var(--pending) 50%, var(--border));
+  background: color-mix(in srgb, var(--pending) 9%, transparent);
 }
 
 .cn-card-line {
@@ -880,13 +888,13 @@ fieldset.cn-section > legend {
   align-items: flex-end;
   gap: 8px;
   padding: 8px 8px 8px 11px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
 }
 
 .cn-try-box:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: var(--accent);
 }
 
 .cn-try-box textarea {
@@ -916,19 +924,18 @@ fieldset.cn-section > legend {
   color: var(--on-accent);
   background: var(--accent);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition:
-    opacity 0.15s ease,
-    filter 0.12s ease;
+  transition: background 0.12s ease;
 }
 
 .cn-try-send:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--accent-hover);
 }
 
 .cn-try-send:disabled:not(.is-running) {
-  opacity: 0.32;
+  color: var(--text-faint);
+  background: var(--bg-elev-2);
   cursor: not-allowed;
 }
 
@@ -953,7 +960,7 @@ fieldset.cn-section > legend {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--bg-elev-2);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 
 .cn-answer-stats {
@@ -1087,14 +1094,44 @@ fieldset.cn-section > legend {
   }
 }
 
-@media (max-width: 980px) {
+@container connect (max-width: 932px) {
+  .cn-body {
+    grid-template-columns: min(32%, 236px) minmax(0, 1fr);
+  }
+
   .cn-body--models {
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) min(48%, 320px);
   }
 
   .cn-bar {
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+  }
+
+  .modal-sub.cn-lead {
+    flex: none;
+  }
+}
+
+@container connect (max-width: 720px) {
+  .cn-bar {
+    gap: 4px;
+    padding-block: 8px;
+  }
+
+  .cn-body {
+    padding-block: 8px;
+  }
+
+  .cn-pane {
+    gap: 6px;
+  }
+
+  .cn-md {
+    gap: 14px;
+  }
+
+  .cn-md-head .btn {
+    margin-left: auto;
   }
 }

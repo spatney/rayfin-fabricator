@@ -12,6 +12,7 @@
 
 .team-section-actions {
   display: flex;
+  margin-left: auto;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -20,24 +21,22 @@
 
 .team-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: 16px 24px;
 }
 
 .team-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  container: workspace / inline-size;
 }
 
 .team-card-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 12px 12px 14px;
+  padding: 10px 8px;
 }
 
 .team-card-mark {
@@ -104,18 +103,15 @@
   background: var(--bg-elev-2);
 }
 
-/* "2 deploying": a quiet pill with a blinking dot. */
+/* "2 deploying": a count with a live dot. */
 .team-live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: none;
-  padding: 2px 8px;
   font-size: 11.5px;
-  font-weight: 550;
-  color: var(--text);
-  background: var(--bg-elev-2);
-  border-radius: 6px;
+  font-weight: 500;
+  color: var(--text-dim);
   white-space: nowrap;
 }
 
@@ -148,9 +144,9 @@
   flex-direction: column;
   gap: 2px;
   margin: 0;
-  padding: 4px;
+  padding: 4px 0;
   list-style: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-soft);
 }
 
 .team-card-note {
@@ -168,7 +164,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px 8px;
   font: inherit;
   color: var(--text);
   text-align: left;
@@ -180,7 +176,14 @@
 }
 
 .team-card-app:hover:not(:disabled) {
-  background: var(--bg-elev-2);
+  background: var(--hover);
+}
+
+@container workspace (max-width: 520px) {
+  .team-card-app {
+    grid-template-columns: 32px minmax(0, 1fr) 22% 26% 16px;
+    gap: 8px;
+  }
 }
 
 .team-card-app:disabled {
@@ -966,7 +969,7 @@
   display: flex;
   flex-direction: column;
   width: 340px;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh / var(--ui-scale, 1) - 120px);
   overflow: auto;
   background: var(--bg-elev);
   border: 1px solid var(--border);

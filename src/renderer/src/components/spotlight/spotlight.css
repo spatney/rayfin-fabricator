@@ -8,12 +8,11 @@
  */
 
 .spotlight {
-  --sl-sel: color-mix(in srgb, var(--text) 8%, transparent);
+  --sl-sel: var(--accent-soft);
   --sl-fill: color-mix(in srgb, var(--text) 9%, transparent);
   --sl-key: color-mix(in srgb, var(--text) 10%, transparent);
-  --sl-foot: color-mix(in srgb, var(--bg) 50%, var(--bg-elev));
-  --sl-pop: var(--bg-elev-2);
-  --sl-scrim: rgb(5 7 12 / 0.42);
+  --sl-foot: var(--bg);
+  --sl-pop: var(--bg-elev);
   --sl-tint-bg: 0.17;
   --sl-tint-l: 70%;
   /* The list keeps one height, so the window never jumps as you type. `zoom`
@@ -33,12 +32,8 @@
 }
 
 [data-theme='light'] .spotlight {
-  --sl-sel: color-mix(in srgb, var(--text) 6.5%, transparent);
   --sl-fill: color-mix(in srgb, var(--text) 6%, transparent);
   --sl-key: color-mix(in srgb, var(--text) 7%, transparent);
-  --sl-foot: var(--bg-elev-3);
-  --sl-pop: var(--bg-elev);
-  --sl-scrim: rgb(16 22 34 / 0.18);
   --sl-tint-bg: 0.13;
   --sl-tint-l: 38%;
 }
@@ -46,7 +41,7 @@
 .sl-scrim {
   position: absolute;
   inset: 0;
-  background: var(--sl-scrim);
+  background: var(--scrim);
   animation: slFade 0.12s ease both;
 }
 
@@ -58,8 +53,7 @@
   overflow: hidden;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-xl);
   container: sl / inline-size;
   animation: slIn 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
@@ -169,7 +163,7 @@
   bottom: 0;
   left: 0;
   width: 30%;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background: var(--accent);
   content: '';
   animation: slSweep 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
@@ -224,7 +218,7 @@
   gap: 10px;
   height: 40px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   user-select: none;
 }
@@ -525,8 +519,8 @@
   max-height: calc(100% - 112px);
   overflow: hidden;
   background: var(--sl-pop);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   animation: slPop 0.12s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }

@@ -44,8 +44,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 9px 12px 10px 54px;
-  border-top: 1px solid var(--border);
+  margin-left: var(--account-inset);
+  padding: 9px 0 10px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .byok-models-head {

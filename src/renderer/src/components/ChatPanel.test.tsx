@@ -11,11 +11,13 @@ import type {
 } from '@shared/ipc'
 import { makeProject } from '../../test/harness'
 import { deferred } from '../../test/deferred'
+import { OverlayProvider } from '../overlay'
 import type { PickedElement, PickTurn } from '../pick/useTouchUp'
 import type { PendingShot } from './PreviewPane'
 import type { FixOutcome } from '../advisor/lifecycle'
 import { AdvisorFixContext, type AdvisorFixLinks } from './advisor/AdvisorFixSummary'
 import ChatPanel, { reduceChatMessage, type OutboundPrompt, type UIChatMessage } from './ChatPanel'
+import CreateProjectScreen from './CreateProjectScreen'
 import { tryAgainPrompt } from './chat/prompts'
 import { invalidateCopilotModels } from '../copilotModels'
 import { setPendingData } from '../fabricData'
@@ -94,7 +96,7 @@ function installApi(): InstalledApi {
       resolvePlan: vi.fn(() => Promise.resolve(undefined)),
       resolveQuestion: vi.fn(() => Promise.resolve(undefined)),
       exportPlan: vi.fn(() => Promise.resolve(null)),
-      reset: vi.fn(() => Promise.resolve(undefined))
+      reset: vi.fn(() => Promise.resolve(false))
     },
     mcp: { list: vi.fn(() => Promise.resolve([])) },
     projects: { files: { tree: vi.fn(() => Promise.resolve({ path: '', name: '', children: [] })) } },
@@ -228,6 +230,67 @@ function AuthHarness({ onAuthChanged }: { onAuthChanged?: () => Promise<void> })
       draft={draft} onDraftChange={setDraft} onCopilotAuthChanged={onAuthChanged} />
   )
 }
+
+describe('ChatPanel first build', () => {
+  it('offers free app ideas on a blank project, including after a chat without any edits', async () => {
+    const project = makeProject('blank', { name: 'Bashful Badger', lastDeploy: undefined })
+    Object.assign(window.api.projects, {
+      checkName: vi.fn().mockResolvedValue({ ok: true }),
+      rayfinLines: vi.fn().mockResolvedValue([]),
+      create: vi.fn().mockResolvedValue({ ok: true, project })
+    })
+    vi.mocked(window.api.chat.reset).mockResolvedValue(false)
+    const create = render(
+      <OverlayProvider>
+        <CreateProjectScreen initialName={project.name} onCancel={() => {}} />
+      </OverlayProvider>
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    })
+    create.unmount()
+
+    const chat = (messages: UIChatMessage[]) => (
+      <ChatPanel project={project} messages={messages} onChange={() => {}} />
+    )
+    const welcome = render(chat([]))
+    expect(screen.getByText('Apps you can build')).toBeTruthy()
+    const ideas = screen.getAllByRole('button', { name: /^(Build|Create) / })
+    expect(ideas).toHaveLength(4)
+    expect(ideas.every((idea) => !/badger/i.test(idea.textContent ?? ''))).toBe(true)
+    const expense = screen.getByRole('button', { name: /build an expense tracker/i })
+    fireEvent.click(expense)
+    const draft = screen.getByPlaceholderText(PLACEHOLDER) as HTMLTextAreaElement
+    expect(draft.value).toMatch(/^Build an expense tracker/)
+    expect(document.activeElement).toBe(draft)
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    welcome.unmount()
+
+    // Switching tabs remounts the chat. Picking an idea isn't sending it.
+    const { rerender } = render(chat([]))
+    expect(screen.getByText('Apps you can build')).toBeTruthy()
+    expect(window.api.chat.suggest).not.toHaveBeenCalled()
+    rerender(chat([{ id: 'u1', role: 'user', text: 'What can I build?', tools: [], pending: false }]))
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'New chat' }))
+    })
+    rerender(chat([]))
+    expect(screen.getByText('Apps you can build')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Generate ideas' })).toBeNull()
+    expect(window.api.chat.suggest).not.toHaveBeenCalled()
+  })
+
+  it('neither guesses from a project name nor requests ideas when opening an existing app', async () => {
+    const project = makeProject('existing', { name: 'Bashful Badger', template: 'universal-app' })
+    await act(async () => {
+      render(<ChatPanel project={project} messages={[]} onChange={() => {}} />)
+    })
+    expect(screen.getByText('Let’s build Bashful Badger')).toBeTruthy()
+    expect(document.querySelector('.chat-ideas')).toBeNull()
+    expect(window.api.chat.suggest).not.toHaveBeenCalled()
+  })
+})
 
 describe('ChatPanel authentication recovery', () => {
   it('does not ask for a Copilot sign-in while the launch check is still running', async () => {
@@ -1968,7 +2031,7 @@ describe('ChatPanel Touch Up', () => {
     expect(exit).toHaveBeenCalledOnce()
   })
 
-  it('makes the composer glow while picks wait, with a ripple for each new one', () => {
+  it('highlights the composer while picks wait, acknowledging each new one', () => {
     installApi()
     const { rerender } = render(<PickHarness picks={[]} />)
     const box = screen.getByPlaceholderText(PLACEHOLDER).closest('.composer-box')!

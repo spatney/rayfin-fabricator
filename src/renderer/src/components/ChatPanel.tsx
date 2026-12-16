@@ -68,7 +68,7 @@ import {
   setPlanSubmitting
 } from '../chatPlan'
 import type { OutboundPrompt, UIChatMessage } from './chat/types'
-import { suggestionsFor, useGeneratedSuggestions } from './chat/suggestions'
+import { ideaMode, rememberIdeaMode, type IdeaMode } from './chat/suggestions'
 import { SendIcon } from './chat/icons'
 import { AddMenu, PluginsMenu } from './chat/ComposerMenus'
 import { composerActionsClass, useComposerFit } from './chat/composerFit'
@@ -358,7 +358,7 @@ export default function ChatPanel({
   const [supportingBusyId, setSupportingBusyId] = useState<string | null>(null)
   /** The supporting item whose model is open for review. */
   const [supportingModel, setSupportingModel] = useState<SupportingReviewItem | null>(null)
-  const [confirmNewChat, setConfirmNewChat] = useState(false)
+  const [confirmNewChat, setConfirmNewChat] = useState<'confirm' | 'resetting' | null>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
   // Referentially-stable wrappers for the per-row callbacks so memoized
@@ -537,9 +537,7 @@ export default function ChatPanel({
       .finally(() => taRef.current?.focus())
   }, [stagedCount])
 
-  // Picks glow in the box while they wait, and each new one sends a ripple
-  // around it, so the eye follows the keyboard here even when the app being
-  // picked looks like Fabricator. The ripple remounts on each pick (its key).
+  // Remount the brief composer highlight for each new Point & Edit pick.
   const [pickRipple, setPickRipple] = useState(0)
   const seenPicks = useRef(picks.length)
   useEffect(() => {
@@ -627,19 +625,6 @@ export default function ChatPanel({
     },
     []
   )
-  const fallbackSuggestions = useMemo(
-    () => suggestionsFor(project),
-    [project.id, project.name, project.template, t]
-  )
-
-  // Copilot-generated starter prompts grounded in the app's code. Only generated
-  // while the empty state is shown; falls back to the heuristics above otherwise.
-  const {
-    suggestions: generatedSuggestions,
-    loading: suggestionsLoading,
-    refresh: refreshSuggestions
-  } = useGeneratedSuggestions(project.id, messages.length === 0)
-  const suggestions = generatedSuggestions ?? fallbackSuggestions
 
   // Persist a model choice (the picker already drops an effort or window the
   // new model can't use).
@@ -1602,12 +1587,18 @@ export default function ChatPanel({
   }
 
   async function newChat(): Promise<void> {
-    setConfirmNewChat(false)
-    await window.api.chat.reset(project.id)
-    // A new chat asks before changing supporting items again.
-    setSupportingAllowed(false)
-    onChange(() => [])
-    onClearHistory?.()
+    setConfirmNewChat('resetting')
+    try {
+      const changed = await window.api.chat.reset(project.id)
+      const next: IdeaMode = changed ? 'manual' : ideaMode(project.id) === 'apps' ? 'apps' : 'none'
+      rememberIdeaMode(project.id, next)
+      // A new chat asks before changing supporting items again.
+      setSupportingAllowed(false)
+      onChange(() => [])
+      onClearHistory?.()
+    } finally {
+      setConfirmNewChat(null)
+    }
   }
 
   function applySuggestion(text: string): void {
@@ -1982,7 +1973,7 @@ export default function ChatPanel({
         <button
           type="button"
           className="chat-tool chat-tool--label"
-          onClick={() => setConfirmNewChat(true)}
+          onClick={() => setConfirmNewChat('confirm')}
           disabled={sending || messages.length === 0}
           title={t('panel.newChatTitle')}
         >
@@ -2009,12 +2000,10 @@ export default function ChatPanel({
         )}
         {messages.length === 0 && (
           <Welcome
+            key={project.id}
+            projectId={project.id}
             projectName={project.name}
-            suggestions={suggestions}
-            tailoring={suggestionsLoading && !generatedSuggestions}
-            generated={Boolean(generatedSuggestions)}
             onPick={applySuggestion}
-            onRefresh={refreshSuggestions}
           />
         )}
 
@@ -2384,8 +2373,9 @@ export default function ChatPanel({
           title={t('panel.newChatConfirm')}
           message={t('panel.newChatMessage')}
           confirmLabel={t('panel.newChat')}
+          busy={confirmNewChat === 'resetting'}
           onConfirm={() => void newChat()}
-          onCancel={() => setConfirmNewChat(false)}
+          onCancel={() => setConfirmNewChat(null)}
         />
       )}
       {supportingModel && (
