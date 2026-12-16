@@ -22,6 +22,7 @@ function installApi(): { send: ReturnType<typeof vi.fn> } {
       cancelSuggest: vi.fn(() => Promise.resolve(true)),
       setOptions: vi.fn(() => Promise.resolve(undefined)),
       listModels: vi.fn(() => Promise.resolve([])),
+      autoTiers: vi.fn(async () => null),
       send,
       steer: vi.fn(() => Promise.resolve({ steered: true })),
       reset: vi.fn(() => Promise.resolve(false))

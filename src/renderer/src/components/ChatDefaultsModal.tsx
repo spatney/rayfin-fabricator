@@ -11,6 +11,7 @@ import { useModalFocus } from '../modalFocus'
 import { selectionArgs, selectionOf, type ModelSelection } from '../modelSelection'
 import { useSuppressPreview } from '../overlay'
 import { mcpPluginId, offeredPlugins } from './chat/plugins'
+import { Codicon } from './icons'
 import { serverSummary } from './mcp/mcpConfig'
 import { ModelPicker } from './models/ModelPicker'
 import { Item, Section, ToggleRow } from './SettingsModal'
@@ -103,7 +104,7 @@ export default function ChatDefaultsModal({
             onClick={onClose}
             aria-label={t('chatDefaults.close')}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

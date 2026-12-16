@@ -6,6 +6,7 @@ import type {
   TeamManifest
 } from '@shared/ipc'
 import { translator, useTranslation } from '../../i18n'
+import { moveTabFocus } from '../../menuFocus'
 import { emptyDataModel, parseProjectDataModel, type DataModel } from '../../model/parseSchema'
 import { loadProjectFabricConfig } from '../../model/fabricConfig'
 import {
@@ -438,11 +439,12 @@ export default function BlueprintTab({
   return (
     <div className="bp-tab">
       <div className="bp-head">
-        <div className="seg bp-seg" role="tablist" aria-label={t('tab.views')}>
+        <div className="seg bp-seg" role="tablist" aria-label={t('tab.views')} onKeyDown={moveTabFocus}>
           {tabs.map((tab) => (
             <button
               key={tab.id}
               role="tab"
+              tabIndex={active === tab.id ? 0 : -1}
               aria-selected={active === tab.id}
               className={`seg-btn${active === tab.id ? ' seg-btn--active' : ''}`}
               onClick={() => pick(tab.id)}

@@ -126,7 +126,9 @@
   },
   "welcome": {
     "title": "Vamos a crear {{name}}",
-    "sub": "Describe lo que quieres con tus propias palabras. Escribiré el código y te lo mostraré funcionando en la vista previa, sin necesidad de programar.",
+    "resume": "¿Qué sigue para {{name}}?",
+    "start": "Describe tu aplicación o elige un ejemplo para editarlo antes de enviarlo.",
+    "sub": "Dime qué quieres crear o cambiar. Te mostraré el resultado en la vista previa.",
     "tailoring": "Adaptando ideas a tu aplicación…",
     "apps": "Aplicaciones que puedes crear",
     "ideas": "Ideas para tu aplicación",
@@ -135,8 +137,8 @@
     "failed": "No se pudieron generar ideas. Puedes volver a intentarlo o escribir tu propia solicitud.",
     "tips": "Consejos",
     "tipScreenshot": "Pega o suelta una captura de pantalla",
-    "tipMention": "Escribe <kbd>@</kbd> para hacer referencia a un archivo",
-    "tipData": "Usa <kbd>+</kbd> para conectar datos"
+    "tipMention": "<kbd>@</kbd> Mencionar un archivo",
+    "tipData": "<kbd>+</kbd> Agregar datos o IA"
   },
   "paths": {
     "projectFolder": "carpeta del proyecto"
@@ -322,12 +324,21 @@
     "caution": "Precaución"
   },
   "suggestions": {
+    "expensesTitle": "Control de gastos",
+    "expensesDetail": "Guarda recibos y consulta los totales mensuales.",
+    "tasksTitle": "Tablero de tareas del equipo",
+    "tasksDetail": "Asigna tareas y controla las fechas de entrega.",
+    "roomsTitle": "Reserva de salas",
+    "roomsDetail": "Reserva salas sin conflictos de horarios.",
+    "inventoryTitle": "Control de inventario",
+    "inventoryDetail": "Consulta las existencias y detecta qué productos se agotan.",
     "expenses": "Crea una aplicación para registrar gastos con fotos de recibos y totales mensuales",
     "tasks": "Crea un tablero de tareas para el equipo con responsables y fechas de entrega",
     "rooms": "Crea una aplicación para reservar salas que evite las reservas duplicadas",
     "inventory": "Crea una aplicación de inventario que indique qué productos están por agotarse"
   },
   "panel": {
+    "title": "Chat",
     "exitFocusTitle": "Salir del enfoque: volver a mostrar la vista previa",
     "focusTitle": "Enfocar el chat: ocultar la vista previa",
     "exitFocus": "Salir del enfoque",

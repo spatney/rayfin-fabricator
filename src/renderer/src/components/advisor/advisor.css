@@ -32,7 +32,7 @@
 
 /* ── Top bar (same band as the chat and preview toolbars) ── */
 .adv-bar {
-  min-height: 43px;
+  min-height: var(--toolbar-height);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

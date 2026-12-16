@@ -96,7 +96,8 @@ describe('HistoryView uncommitted diffs', () => {
     expect(git.fileDiff).toHaveBeenCalledWith('p1', 'WORKING', 'package.json', undefined)
     expect(editorProps.mock.lastCall?.[0].options?.renderSideBySide).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Side by side' }))
+    fireEvent.keyDown(screen.getByRole('tab', { selected: true }), { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Side by side', selected: true }))
     expect(editorProps.mock.lastCall?.[0].options?.renderSideBySide).toBe(true)
     expect(screen.getByTestId('modified').textContent).toBe(after)
     fireEvent.click(screen.getByTitle('See every change to this file'))

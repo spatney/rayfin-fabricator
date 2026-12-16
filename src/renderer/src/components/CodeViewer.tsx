@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } f
 import Editor, { type OnMount } from '@monaco-editor/react'
 import type { FileContent, FileNode, StudioProject } from '@shared/ipc'
 import { currentLanguage, formatLocale, translator, useTranslation } from '../i18n'
+import { moveTabFocus } from '../menuFocus'
 import { monacoLanguage } from '../monaco'
 import { Codicon, EditorIcon } from './icons'
 import { ImagePreview, scales, type ImageInfo } from './ImagePreview'
@@ -46,6 +47,13 @@ function formatBytes(n: number): string {
 
 /** Project-relative paths (lowercased) opened by default on first entry to Files. */
 const DEFAULT_FILES = ['rayfin/rayfin.yml', 'rayfin/rayfin.yaml']
+
+const CODE_TABS = [
+  { id: 'files', icon: 'files', label: 'viewer.files' },
+  { id: 'history', icon: 'history', label: 'viewer.history' },
+  { id: 'skills', icon: 'sparkle', label: 'viewer.skills' },
+  { id: 'secrets', icon: 'key', label: 'viewer.secrets' }
+] as const satisfies ReadonlyArray<{ id: CodeTab; icon: string; label: string }>
 
 const codeFileKey = (projectId: string): string => `rayfin.code.file.${projectId}`
 
@@ -359,10 +367,11 @@ function FilesView({
             </span>
             <span className="code-head-spacer" />
             {svgHasCode && (
-              <div className="hist-seg" role="tablist" aria-label={t('files.showAs')}>
+              <div className="hist-seg" role="tablist" aria-label={t('files.showAs')} onKeyDown={moveTabFocus}>
                 <button
                   type="button"
                   role="tab"
+                  tabIndex={svgCode ? -1 : 0}
                   aria-selected={!svgCode}
                   className={`hist-seg-btn${svgCode ? '' : ' hist-seg-btn--on'}`}
                   onClick={() => setSvgCode(false)}
@@ -372,6 +381,7 @@ function FilesView({
                 <button
                   type="button"
                   role="tab"
+                  tabIndex={svgCode ? 0 : -1}
                   aria-selected={svgCode}
                   className={`hist-seg-btn${svgCode ? ' hist-seg-btn--on' : ''}`}
                   onClick={() => setSvgCode(true)}
@@ -528,39 +538,21 @@ export default function CodeViewer({
   return (
     <div className="code-shell">
       <div className="code-toolbar">
-        <div className="code-seg" role="tablist" aria-label={t('viewer.views')}>
-          <button
-            className={`code-seg-btn${tab === 'files' ? ' code-seg-btn--on' : ''}`}
-            role="tab"
-            aria-selected={tab === 'files'}
-            onClick={() => setTabState({ projectId: project.id, tab: 'files' })}
-          >
-            {t('viewer.files')}
-          </button>
-          <button
-            className={`code-seg-btn${tab === 'history' ? ' code-seg-btn--on' : ''}`}
-            role="tab"
-            aria-selected={tab === 'history'}
-            onClick={() => setTabState({ projectId: project.id, tab: 'history' })}
-          >
-            {t('viewer.history')}
-          </button>
-          <button
-            className={`code-seg-btn${tab === 'skills' ? ' code-seg-btn--on' : ''}`}
-            role="tab"
-            aria-selected={tab === 'skills'}
-            onClick={() => setTabState({ projectId: project.id, tab: 'skills' })}
-          >
-            {t('viewer.skills')}
-          </button>
-          <button
-            className={`code-seg-btn${tab === 'secrets' ? ' code-seg-btn--on' : ''}`}
-            role="tab"
-            aria-selected={tab === 'secrets'}
-            onClick={() => setTabState({ projectId: project.id, tab: 'secrets' })}
-          >
-            {t('viewer.secrets')}
-          </button>
+        <div className="code-seg" role="tablist" aria-label={t('viewer.views')} onKeyDown={moveTabFocus}>
+          {CODE_TABS.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`code-seg-btn${tab === id ? ' code-seg-btn--on' : ''}`}
+              role="tab"
+              tabIndex={tab === id ? 0 : -1}
+              aria-selected={tab === id}
+              onClick={() => setTabState({ projectId: project.id, tab: id })}
+            >
+              <Codicon name={icon} />
+              {t(label)}
+            </button>
+          ))}
         </div>
         {tab === 'history' && <span className="code-toolbar-hint">{t('viewer.historyHint')}</span>}
         <span className="code-toolbar-spacer" />

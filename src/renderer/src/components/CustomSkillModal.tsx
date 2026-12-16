@@ -6,6 +6,8 @@ import '../monaco'
 import { Trans, useTranslation } from '../i18n'
 import { useSuppressPreview } from '../overlay'
 import { useModalFocus } from '../modalFocus'
+import { moveTabFocus } from '../menuFocus'
+import { Codicon } from './icons'
 import type { CustomSkillActionResult, CustomSkillPreview } from '@shared/ipc'
 
 /** The library skill being edited, or absent when creating a new one. */
@@ -215,14 +217,20 @@ export default function CustomSkillModal({
             aria-label={t('actions.close')}
             disabled={busy}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 
         {!editing && (
-          <div className="custom-skill-tabs" role="tablist" aria-label={t('custom.tabs')}>
+          <div
+            className="custom-skill-tabs"
+            role="tablist"
+            aria-label={t('custom.tabs')}
+            onKeyDown={moveTabFocus}
+          >
             <button
               role="tab"
+              tabIndex={tab === 'author' ? 0 : -1}
               aria-selected={tab === 'author'}
               className={`custom-skill-tab${tab === 'author' ? ' custom-skill-tab--on' : ''}`}
               onClick={() => setTab('author')}
@@ -231,6 +239,7 @@ export default function CustomSkillModal({
             </button>
             <button
               role="tab"
+              tabIndex={tab === 'upload' ? 0 : -1}
               aria-selected={tab === 'upload'}
               className={`custom-skill-tab${tab === 'upload' ? ' custom-skill-tab--on' : ''}`}
               onClick={() => setTab('upload')}

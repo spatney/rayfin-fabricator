@@ -73,7 +73,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   max-height: var(--mp-max-h, 520px);
   padding: 6px;
   background: var(--bg-elev);
@@ -108,13 +108,14 @@
 
 .mp-item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 34px;
+  padding: 7px 10px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.3;
   text-align: left;
   color: var(--text);
@@ -127,6 +128,10 @@
 .mp-item:hover:not(:disabled),
 .mp-item.is-open {
   background: var(--hover);
+}
+
+.mp-item[aria-checked='true'] {
+  color: var(--accent);
 }
 
 .mp-item:focus-visible {
@@ -186,11 +191,9 @@
 }
 
 .mp-heading {
-  padding: 8px 10px 4px;
-  font-size: 10.5px;
+  padding: 10px 10px 5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--text-faint);
 }
 
@@ -358,13 +361,15 @@
   height: 32px;
   margin-bottom: 4px;
   padding: 0 10px;
-  background: var(--bg-elev-2);
-  border: 1px solid transparent;
-  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .mp-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: var(--accent);
+  outline: 1px solid var(--accent-ring);
+  outline-offset: -2px;
 }
 
 .mp-search .codicon[class*='codicon-'].mp-search-icon {
@@ -372,7 +377,7 @@
   color: var(--text-faint);
 }
 
-.mp-search-input {
+.mp-search .mp-search-input {
   flex: 1;
   min-width: 0;
   height: 100%;

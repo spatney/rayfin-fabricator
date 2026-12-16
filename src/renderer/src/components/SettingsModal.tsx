@@ -50,14 +50,107 @@ const THEMES = [
   { value: 'light', label: 'appearance.theme.light' }
 ] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>
 
-/** A group of settings: a quiet heading over a card of rows. */
-export function Section({ title, children }: { title: string; children: ReactNode }): JSX.Element {
+const SECTIONS = [
+  { key: 'general', icon: 'settings' },
+  { key: 'appearance', icon: 'color-mode' },
+  { key: 'diagnostics', icon: 'pulse' },
+  { key: 'experiments', icon: 'beaker' },
+  { key: 'about', icon: 'info' }
+] as const
+
+function SettingsContents({ prefix, children }: { prefix: string; children: ReactNode }): JSX.Element {
+  const { t } = useTranslation('settings')
+  const [current, setCurrent] = useState(`${prefix}-general`)
+
+  function jump(id: string): void {
+    const target = document.getElementById(id)
+    if (!target) return
+    setCurrent(id)
+    target.focus({ preventScroll: true })
+    target.scrollIntoView?.({ block: 'start' })
+  }
+
+  function followScroll(body: HTMLDivElement): void {
+    const sections = Array.from(body.children)
+    const { top, bottom } = body.getBoundingClientRect()
+    const lastPage = body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 1
+    let active = sections[0]
+    for (const section of sections) {
+      const y = section.getBoundingClientRect().top
+      // The last few sections may all fit at the bottom. Keep a jump to
+      // one of those sections selected while its heading stays in view.
+      if (lastPage && section.matches(':focus-within') && y >= top && y < bottom) {
+        active = section
+        break
+      }
+      if (lastPage || y <= top + 40) active = section
+    }
+    if (active) setCurrent(active.id)
+  }
+
+  return (
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label={t('title')}>
+        {SECTIONS.map(({ key, icon }) => {
+          const id = `${prefix}-${key}`
+          return (
+            <a
+              key={key}
+              href={`#${id}`}
+              aria-current={current === id ? 'location' : undefined}
+              onClick={(event) => {
+                event.preventDefault()
+                jump(id)
+              }}
+            >
+              <Codicon name={icon} />
+              {t(`${key}.title`)}
+            </a>
+          )
+        })}
+      </nav>
+      <div
+        className="modal-body settings-body"
+        onScroll={(event) => followScroll(event.currentTarget)}
+        onFocusCapture={(event) => {
+          const section = event.target.closest('.set-section')
+          if (section) setCurrent(section.id)
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Section({
+  title,
+  anchor,
+  desc,
+  children
+}: {
+  title: string
+  anchor?: string
+  desc?: string
+  children: ReactNode
+}): JSX.Element {
   const id = useId()
   return (
-    <section className="set-section" aria-labelledby={id}>
+    <section
+      className="set-section"
+      id={anchor}
+      tabIndex={anchor ? -1 : undefined}
+      aria-labelledby={id}
+      aria-describedby={desc ? `${id}-desc` : undefined}
+    >
       <h3 className="set-section-title" id={id}>
         {title}
       </h3>
+      {desc && (
+        <p className="set-item-desc" id={`${id}-desc`}>
+          {desc}
+        </p>
+      )}
       <div className="set-card">{children}</div>
     </section>
   )
@@ -254,13 +347,9 @@ export default function SettingsModal({
 }: Props): JSX.Element {
   useSuppressPreview()
   const { t } = useTranslation('settings')
-  const [showExperiments, setShowExperiments] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
   const titleId = useId()
-  const experimentsId = useId()
-  const experimentsTitleId = useId()
-  const experimentsDescId = useId()
   const dialogRef = useModalFocus<HTMLDivElement>()
 
   useEffect(() => {
@@ -316,7 +405,7 @@ export default function SettingsModal({
     <>
       <div className="modal-backdrop" onClick={onClose}>
         <div
-          className="modal settings-modal"
+          className="modal settings-modal settings-hub"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -326,12 +415,12 @@ export default function SettingsModal({
           <div className="modal-header">
             <h2 id={titleId}>{t('title')}</h2>
             <button className="btn btn--sm btn--ghost" onClick={onClose} aria-label={t('close')}>
-              ✕
+              <Codicon name="close" />
             </button>
           </div>
 
-          <div className="modal-body settings-body">
-            <Section title={t('general.title')}>
+          <SettingsContents prefix={titleId}>
+            <Section anchor={`${titleId}-general`} title={t('general.title')}>
               {onManageAccounts && (
                 <Item title={t('general.accounts.title')} desc={t('general.accounts.desc')}>
                   <button type="button" className="btn btn--sm" onClick={onManageAccounts}>
@@ -403,7 +492,7 @@ export default function SettingsModal({
               </Item>
             </Section>
 
-            <Section title={t('appearance.title')}>
+            <Section anchor={`${titleId}-appearance`} title={t('appearance.title')}>
               <Item title={t('appearance.theme.title')} desc={t('appearance.theme.desc')}>
                 <div className="seg" role="group" aria-label={t('appearance.theme.title')}>
                   {THEMES.map((theme) => (
@@ -414,6 +503,10 @@ export default function SettingsModal({
                       aria-pressed={settings.theme === theme.value}
                       onClick={() => pickTheme(theme.value)}
                     >
+                      <span
+                        className={`set-theme-swatch set-theme-swatch--${theme.value}`}
+                        aria-hidden="true"
+                      />
                       {t(theme.label)}
                     </button>
                   ))}
@@ -439,7 +532,7 @@ export default function SettingsModal({
               </Item>
             </Section>
 
-            <Section title={t('diagnostics.title')}>
+            <Section anchor={`${titleId}-diagnostics`} title={t('diagnostics.title')}>
               <Item title={t('diagnostics.usage.title')} desc={t('diagnostics.usage.desc')} />
               <ToggleRow
                 label={t('diagnostics.full.title')}
@@ -466,67 +559,44 @@ export default function SettingsModal({
               </Item>
             </Section>
 
-            <section className="set-section">
-              <div
-                className={`set-card set-expander${showExperiments ? ' set-expander--open' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="set-item set-expander-head"
-                  aria-expanded={showExperiments}
-                  aria-controls={showExperiments ? experimentsId : undefined}
-                  aria-labelledby={experimentsTitleId}
-                  aria-describedby={experimentsDescId}
-                  onClick={() => setShowExperiments((s) => !s)}
-                >
-                  <span className="set-item-text">
-                    <span className="set-item-title" id={experimentsTitleId}>
-                      {t('experiments.title')}
-                    </span>
-                    <span className="set-item-desc" id={experimentsDescId}>
-                      {t('experiments.desc')}
-                    </span>
-                  </span>
-                  <Codicon name="chevron-down" className="set-expander-caret" />
-                </button>
-                {showExperiments && (
-                  <div className="set-expander-body" id={experimentsId}>
-                    <ToggleRow
-                      label={t('experiments.teamWorkspaces.title')}
-                      hint={t('experiments.teamWorkspaces.desc')}
-                      checked={Boolean(settings.experiments?.teamWorkspaces)}
-                      onChange={(v) => onChange({ experiments: { teamWorkspaces: v } })}
-                    />
-                    <ToggleRow
-                      label={t('experiments.reportMigration.title')}
-                      hint={t('experiments.reportMigration.desc')}
-                      checked={Boolean(settings.experiments?.reportMigration)}
-                      onChange={(v) => onChange({ experiments: { reportMigration: v } })}
-                    />
-                    <ToggleRow
-                      label={t('experiments.workIq.title')}
-                      hint={t('experiments.workIq.desc')}
-                      checked={Boolean(settings.experiments?.workIq)}
-                      onChange={(v) => onChange({ experiments: { workIq: v } })}
-                    />
-                    <ToggleRow
-                      label={t('experiments.customTools.title')}
-                      hint={t('experiments.customTools.desc')}
-                      checked={Boolean(settings.experiments?.customTools)}
-                      onChange={(v) => onChange({ experiments: { customTools: v } })}
-                    />
-                    <ToggleRow
-                      label={t('experiments.trainingData.title')}
-                      hint={t('experiments.trainingData.desc')}
-                      checked={Boolean(settings.experiments?.trainingData)}
-                      onChange={(v) => onChange({ experiments: { trainingData: v } })}
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
+            <Section
+              anchor={`${titleId}-experiments`}
+              title={t('experiments.title')}
+              desc={t('experiments.desc')}
+            >
+              <ToggleRow
+                label={t('experiments.teamWorkspaces.title')}
+                hint={t('experiments.teamWorkspaces.desc')}
+                checked={Boolean(settings.experiments?.teamWorkspaces)}
+                onChange={(v) => onChange({ experiments: { teamWorkspaces: v } })}
+              />
+              <ToggleRow
+                label={t('experiments.reportMigration.title')}
+                hint={t('experiments.reportMigration.desc')}
+                checked={Boolean(settings.experiments?.reportMigration)}
+                onChange={(v) => onChange({ experiments: { reportMigration: v } })}
+              />
+              <ToggleRow
+                label={t('experiments.workIq.title')}
+                hint={t('experiments.workIq.desc')}
+                checked={Boolean(settings.experiments?.workIq)}
+                onChange={(v) => onChange({ experiments: { workIq: v } })}
+              />
+              <ToggleRow
+                label={t('experiments.customTools.title')}
+                hint={t('experiments.customTools.desc')}
+                checked={Boolean(settings.experiments?.customTools)}
+                onChange={(v) => onChange({ experiments: { customTools: v } })}
+              />
+              <ToggleRow
+                label={t('experiments.trainingData.title')}
+                hint={t('experiments.trainingData.desc')}
+                checked={Boolean(settings.experiments?.trainingData)}
+                onChange={(v) => onChange({ experiments: { trainingData: v } })}
+              />
+            </Section>
 
-            <Section title={t('about.title')}>
+            <Section anchor={`${titleId}-about`} title={t('about.title')}>
               {versions && <VersionInfo versions={versions} />}
               <Item title={t('about.help.title')} desc={t('about.help.desc')}>
                 <button type="button" className="btn btn--sm" onClick={() => openDocs('home')}>
@@ -543,7 +613,7 @@ export default function SettingsModal({
                 </button>
               </Item>
             </Section>
-          </div>
+          </SettingsContents>
 
           <div className="modal-footer">
             <button className="btn btn--primary" onClick={onClose}>

@@ -9,6 +9,7 @@ import type {
   TeamWorkspace
 } from '@shared/ipc'
 import { formatList, useTranslation } from '../../../i18n'
+import { moveTabFocus } from '../../../menuFocus'
 import ConfirmModal from '../../ConfirmModal'
 import { Codicon } from '../../icons'
 import { GithubAccountField, ProblemView, StepList, teamError, useStepProgress } from '../common'
@@ -305,12 +306,13 @@ export default function WorkspacePanel({
         </div>
       </header>
 
-      <div className="tmap-tabs" role="tablist" aria-label={t('workspace.label')}>
+      <div className="tmap-tabs" role="tablist" aria-label={t('workspace.label')} onKeyDown={moveTabFocus}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            tabIndex={tab === item.id ? 0 : -1}
             aria-selected={tab === item.id}
             className={`tmap-tab${tab === item.id ? ' tmap-tab--active' : ''}`}
             onClick={() => setTab(item.id)}

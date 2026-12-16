@@ -12,6 +12,7 @@ import { useAzureSignIn, type AzureSignIn } from '../../azureAuth'
 import { authErrorMessage } from '../../authErrors'
 import type { WorkspaceUse } from '../../fabric'
 import { formatLocale, Trans, translator, useTranslation } from '../../i18n'
+import { moveTabFocus } from '../../menuFocus'
 import { useProjectFacts } from '../../projectFacts'
 import { useThumbnails } from '../../thumbnails'
 import { FabricatorMark } from '../FabricatorMark'
@@ -616,7 +617,7 @@ export default function AppGalleryView({
             </div>
 
             {onUseExample && (
-              <div className="gallery-tabs" role="tablist" aria-label={t('tabs.label')}>
+              <div className="gallery-tabs" role="tablist" aria-label={t('tabs.label')} onKeyDown={moveTabFocus}>
                 {(
                   [
                     ['apps', 'tabs.apps'],
@@ -627,6 +628,7 @@ export default function AppGalleryView({
                     key={value}
                     type="button"
                     role="tab"
+                    tabIndex={tab === value ? 0 : -1}
                     aria-selected={tab === value}
                     className={`gallery-tab${tab === value ? ' is-on' : ''}`}
                     onClick={() => setTab(value)}

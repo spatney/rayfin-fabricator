@@ -2405,40 +2405,9 @@ function AiModelsShot({ access = false }: { access?: boolean }): JSX.Element {
   )
 }
 
-/**
- * Settings, with the sample settings: its Theme set to the capture's theme, and Local
- * development on. `experiments` opens Experiments and scrolls it into view, the way the Team
- * workspaces docs show it.
- */
+/** Settings, either as it opens or at the Experiments section with all its switches off. */
 function SettingsShot({ experiments = false }: { experiments?: boolean }): JSX.Element {
-  useEffect(() => {
-    const body = (): HTMLElement | null => document.querySelector<HTMLElement>('.settings-body')
-    // Experiments ends at the bottom of the dialog's body, with Diagnostics above it. Placed
-    // again when the body resizes: headless Edge sizes the window for the capture afterwards.
-    const place = (): void => {
-      const card = document.querySelector<HTMLElement>('.set-expander')
-      const b = body()
-      if (experiments && b && card) {
-        b.scrollTop += card.getBoundingClientRect().bottom - (b.getBoundingClientRect().bottom - 20)
-      }
-    }
-    const resized = new ResizeObserver(place)
-    const open = window.setTimeout(() => {
-      if (experiments) document.querySelector<HTMLElement>('.set-expander-head')?.click()
-    }, 300)
-    const settle = window.setTimeout(() => {
-      place()
-      const b = body()
-      if (b) resized.observe(b)
-      ;(document.activeElement as HTMLElement | null)?.blur()
-    }, 900)
-    return () => {
-      window.clearTimeout(open)
-      window.clearTimeout(settle)
-      resized.disconnect()
-    }
-  }, [experiments])
-  return (
+  const modal = (
     <SettingsModal
       settings={sampleSettings()}
       versions={{ app: '1.21.0', tauri: '2.11.3', webview2: '154.0.4258.62', copilot: '1.0.96' }}
@@ -2451,6 +2420,11 @@ function SettingsShot({ experiments = false }: { experiments?: boolean }): JSX.E
       onManageCustomInstructions={noop}
       onReviewSetup={noop}
     />
+  )
+  return experiments ? (
+    <Steps clicks={['.settings-nav a[href$="-experiments"]']}>{modal}</Steps>
+  ) : (
+    <Unfocused>{modal}</Unfocused>
   )
 }
 

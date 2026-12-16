@@ -126,7 +126,9 @@
   },
   "welcome": {
     "title": "Lass uns {{name}} erstellen",
-    "sub": "Beschreibe in einfachen Worten, was du möchtest. Ich schreibe den Code und zeige ihn dir in der Vorschau in Aktion – ganz ohne Programmieren.",
+    "resume": "Wie geht es mit {{name}} weiter?",
+    "start": "Beschreibe deine App oder wähle ein Beispiel. Du kannst es vor dem Senden bearbeiten.",
+    "sub": "Sag mir, was ich erstellen oder ändern soll. Das Ergebnis siehst du in der Vorschau.",
     "tailoring": "Ideen werden auf deine App zugeschnitten…",
     "apps": "Apps, die du erstellen kannst",
     "ideas": "Ideen für deine App",
@@ -134,9 +136,9 @@
     "usage": "Copilot schlägt anhand des Codes deiner App Änderungen vor. Dabei können KI-Credits oder Premiumanfragen verbraucht werden.",
     "failed": "Ideen konnten nicht generiert werden. Versuche es erneut oder gib deine eigene Anfrage ein.",
     "tips": "Tipps",
-    "tipScreenshot": "Füge einen Screenshot ein oder ziehe ihn hierher",
-    "tipMention": "Gib <kbd>@</kbd> ein, um auf eine Datei zu verweisen",
-    "tipData": "Verbinde Daten mit <kbd>+</kbd>"
+    "tipScreenshot": "Screenshot einfügen oder ablegen",
+    "tipMention": "<kbd>@</kbd> Datei referenzieren",
+    "tipData": "<kbd>+</kbd> Daten oder KI hinzufügen"
   },
   "paths": {
     "projectFolder": "Projektordner"
@@ -322,12 +324,21 @@
     "caution": "Vorsicht"
   },
   "suggestions": {
+    "expensesTitle": "Ausgabenübersicht",
+    "expensesDetail": "Belege speichern und Monatssummen anzeigen.",
+    "tasksTitle": "Aufgabenboard fürs Team",
+    "tasksDetail": "Aufgaben zuweisen und Fristen im Blick behalten.",
+    "roomsTitle": "Raumbuchung",
+    "roomsDetail": "Räume ohne Terminüberschneidungen reservieren.",
+    "inventoryTitle": "Bestandsverwaltung",
+    "inventoryDetail": "Bestände verfolgen und knappe Artikel markieren.",
     "expenses": "Erstelle eine App zum Erfassen von Ausgaben mit Belegfotos und Monatssummen",
     "tasks": "Erstelle ein Aufgabenboard für mein Team mit Zuständigkeiten und Fälligkeitsterminen",
     "rooms": "Erstelle eine App für Raumbuchungen, die Doppelbuchungen verhindert",
     "inventory": "Erstelle eine App zur Bestandsverwaltung, die bei niedrigen Lagerbeständen warnt"
   },
   "panel": {
+    "title": "Chat",
     "exitFocusTitle": "Fokus beenden – Vorschau wieder anzeigen",
     "focusTitle": "Chat fokussieren – Vorschau ausblenden",
     "exitFocus": "Fokus beenden",

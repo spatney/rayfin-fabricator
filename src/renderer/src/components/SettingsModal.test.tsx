@@ -64,6 +64,29 @@ afterEach(() => {
   delete (window as unknown as { api?: unknown }).api
 })
 
+describe('Settings navigation', () => {
+  it('keeps experiments visible and moves focus between sections without changing settings', async () => {
+    installApi()
+    const { onChange } = await renderModal()
+    const experiments = screen.getByRole('region', {
+      name: 'Experiments',
+      description: /off by default/
+    })
+    expect(within(experiments).getByRole('heading', { name: 'Experiments' })).toBeTruthy()
+    expect(within(experiments).getAllByRole('checkbox')).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: /Experiments/ })).toBeNull()
+    const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
+    const appearance = nav.getByRole('link', { name: 'Appearance' })
+    fireEvent.click(appearance)
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Appearance' }))
+    expect(appearance.getAttribute('aria-current')).toBe('location')
+    fireEvent.click(nav.getByRole('link', { name: 'Experiments' }))
+    expect(document.activeElement).toBe(experiments)
+    expect(appearance.hasAttribute('aria-current')).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
 describe('SettingsModal accounts and setup', () => {
   it('opens Accounts and setup when the workbench offers them', async () => {
     installApi()
@@ -150,7 +173,6 @@ describe('SettingsModal help links', () => {
 
 describe('SettingsModal team workspaces experiment', () => {
   function teamCheckbox(): HTMLInputElement {
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
     const label = screen.getByText('Team workspaces').closest('label')
     if (!label) throw new Error('Team workspaces label not found')
     return label.querySelector('input[type="checkbox"]') as HTMLInputElement
@@ -174,7 +196,6 @@ describe('SettingsModal team workspaces experiment', () => {
 
 describe('SettingsModal report migration experiment', () => {
   function migrationCheckbox(): HTMLInputElement {
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
     const label = screen.getByText('Migrate Power BI reports').closest('label')
     if (!label) throw new Error('Migrate Power BI reports label not found')
     return label.querySelector('input[type="checkbox"]') as HTMLInputElement
@@ -206,7 +227,6 @@ describe('SettingsModal Work IQ experiment', () => {
   it('is off by default and turns on through its own flag', async () => {
     installApi()
     const { onChange } = await renderModal()
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
     expect(checkbox('Work IQ').checked).toBe(false)
     fireEvent.click(checkbox('Work IQ'))
     expect(onChange).toHaveBeenCalledWith({ experiments: { workIq: true } })
@@ -215,14 +235,12 @@ describe('SettingsModal Work IQ experiment', () => {
   it('reflects the persisted flag', async () => {
     installApi()
     await renderModal({ settings: { theme: 'system', experiments: { workIq: true } } })
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
     expect(checkbox('Work IQ').checked).toBe(true)
   })
 })
 
 describe('SettingsModal training data experiment', () => {
   function checkbox(): HTMLInputElement {
-    fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
     const row = screen.getByText('Collect training data').closest('label')
     if (!row) throw new Error('Collect training data label not found')
     return row.querySelector('input[type="checkbox"]') as HTMLInputElement
@@ -283,7 +301,6 @@ describe('SettingsModal retired controls', () => {
         }
       }
       await renderModal({ settings: legacySettings })
-      fireEvent.click(screen.getByRole('button', { name: /Experiments/ }))
 
       for (const label of [
         'Compatibility rendering',

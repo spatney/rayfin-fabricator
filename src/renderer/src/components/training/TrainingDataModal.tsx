@@ -12,6 +12,7 @@ import { formatLocale, useTranslation } from '../../i18n'
 import { useModalFocus } from '../../modalFocus'
 import { useSuppressPreview } from '../../overlay'
 import { formatBytes } from '../blueprint/localData'
+import { Codicon } from '../icons'
 import { ProjectFileProgress } from '../projectFile'
 import { Item, Section, ToggleRow } from '../SettingsModal'
 import {
@@ -218,7 +219,7 @@ export default function TrainingDataModal({ onClose }: { onClose: () => void }):
             onClick={onClose}
             aria-label={t('close')}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

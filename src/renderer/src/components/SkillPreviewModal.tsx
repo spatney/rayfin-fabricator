@@ -7,6 +7,8 @@ import Editor from '@monaco-editor/react'
 import '../monaco'
 import type { SkillInfo, SkillSource } from '@shared/ipc'
 import { useTranslation } from '../i18n'
+import { useModalFocus } from '../modalFocus'
+import { Codicon } from './icons'
 import { SkillMark } from './skills/presentation'
 import './skills/skills.css'
 
@@ -38,6 +40,7 @@ export default function SkillPreviewModal({ projectId, skill, onClose }: Props):
   const [source, setSource] = useState<SkillSource | null>(null)
   const theme = useEditorTheme()
   const titleId = useId()
+  const dialogRef = useModalFocus()
 
   useEffect(() => {
     let alive = true
@@ -61,6 +64,7 @@ export default function SkillPreviewModal({ projectId, skill, onClose }: Props):
     <div className="modal-backdrop" onClick={onClose}>
       <div
         className="modal modal--code"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -77,8 +81,8 @@ export default function SkillPreviewModal({ projectId, skill, onClose }: Props):
               </p>
             </div>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label={t('preview.close')}>
-            ✕
+          <button className="btn btn--sm btn--ghost" onClick={onClose} aria-label={t('preview.close')}>
+            <Codicon name="close" />
           </button>
         </div>
         <div className="modal-body skill-preview-body">

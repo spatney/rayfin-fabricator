@@ -53,7 +53,7 @@ function OpenExisting({
 
   function close(): void {
     setOpen(false)
-    requestAnimationFrame(() => triggerRef.current?.focus())
+    triggerRef.current?.focus()
   }
 
   function choose(action: () => void): void {
@@ -227,11 +227,12 @@ export default function HomeView({
   const { t } = useTranslation('home')
   const teamNames = new Map((team?.workspaces ?? []).map((w) => [w.id, w.name]))
   const empty = projects.length === 0
+  const firstVisit = empty && !team && !installedApps?.apps.length
 
   return (
     <div className="home">
-      <div className="home-inner">
-        <header className={`home-head${empty ? ' home-head--welcome' : ''}`}>
+      <div className={`home-inner${firstVisit ? ' home-inner--welcome' : ''}`}>
+        <header className="home-head">
           <div className="home-brand">
             <FabricatorMark className="home-mark" />
             <div className="home-brand-text">
@@ -253,6 +254,7 @@ export default function HomeView({
                 <span className="home-action-label">{t('homeView.newProject')}</span>
                 <span className="home-action-hint">{t('homeView.newProjectHint')}</span>
               </span>
+              {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
             </button>
             <OpenExisting
               opening={opening}
@@ -273,6 +275,7 @@ export default function HomeView({
                 <span className="home-action-label">{t('homeView.gallery')}</span>
                 <span className="home-action-hint">{t('homeView.galleryHint')}</span>
               </span>
+              {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
             </button>
             {onMigrateReport && (
               <button
@@ -288,6 +291,7 @@ export default function HomeView({
                   <span className="home-action-label">{t('homeView.migrate')}</span>
                   <span className="home-action-hint">{t('homeView.migrateHint')}</span>
                 </span>
+                {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
               </button>
             )}
           </div>
@@ -303,21 +307,23 @@ export default function HomeView({
           />
         )}
 
-        <RecentProjects
-          projects={projects}
-          activeId={activeId}
-          teamNames={teamNames}
-          removals={removals}
-          onRetryRemoval={onRetryRemoval}
-          onDismissRemoval={onDismissRemoval}
-          onSelect={onSelect}
-          onManageProject={onManageProject}
-          onPin={onPinProject}
-          onReveal={onRevealProject}
-          onOpenUrl={onOpenUrl}
-          onUpdateRayfin={onUpdateRayfin}
-          publishing={publishing}
-        />
+        {!firstVisit && (
+          <RecentProjects
+            projects={projects}
+            activeId={activeId}
+            teamNames={teamNames}
+            removals={removals}
+            onRetryRemoval={onRetryRemoval}
+            onDismissRemoval={onDismissRemoval}
+            onSelect={onSelect}
+            onManageProject={onManageProject}
+            onPin={onPinProject}
+            onReveal={onRevealProject}
+            onOpenUrl={onOpenUrl}
+            onUpdateRayfin={onUpdateRayfin}
+            publishing={publishing}
+          />
+        )}
 
         {installedApps && (
           <InstalledApps
@@ -329,6 +335,7 @@ export default function HomeView({
 
         {workspaceRoot && (
           <section className="home-workspace" aria-labelledby="home-workspace-title">
+            <FolderIcon className="home-workspace-icon" />
             <span id="home-workspace-title" className="home-workspace-label">
               {t('homeView.savedIn')}
             </span>

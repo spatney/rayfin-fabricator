@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 43px;
+  min-height: var(--toolbar-height);
   padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);

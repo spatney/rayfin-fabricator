@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { TeamWorkspace } from '@shared/ipc'
 import { OverlayProvider, usePreviewSuppressed } from '../overlay'
 import { makeProject } from '../../test/harness'
-import { ProjectSwitcher } from './AppBar'
+import { ProjectSwitcher, ProjectTabs } from './AppBar'
 
 type Props = ComponentProps<typeof ProjectSwitcher>
 
@@ -57,6 +57,28 @@ async function frame(): Promise<void> {
 }
 
 afterEach(cleanup)
+
+describe('ProjectTabs', () => {
+  it('moves focus and selection together without intercepting modified arrows', () => {
+    const onChange = vi.fn()
+    render(<ProjectTabs view="build" onChange={onChange} advisorBadge={null} />)
+    const [build, code, blueprint, advisor] = screen.getAllByRole('tab')
+    expect([build, code, blueprint, advisor].filter((t) => t.tabIndex === 0)).toEqual([build])
+    build.focus()
+    fireEvent.keyDown(build, { key: 'ArrowRight', altKey: true })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(build, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(advisor)
+    expect(onChange).toHaveBeenLastCalledWith('advisor')
+    fireEvent.keyDown(advisor, { key: 'Home' })
+    expect(document.activeElement).toBe(build)
+    fireEvent.keyDown(build, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(code)
+    expect(onChange).toHaveBeenLastCalledWith('code')
+    fireEvent.keyDown(code, { key: 'End' })
+    expect(document.activeElement).toBe(advisor)
+  })
+})
 
 describe('ProjectSwitcher', () => {
   it('shows every project on Home in one click from the project’s name', () => {

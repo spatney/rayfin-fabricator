@@ -339,7 +339,7 @@ export default function McpServersModal({
         <div className="modal-header">
           <h2 id={titleId}>{title}</h2>
           <button className="btn btn--sm btn--ghost" onClick={requestClose} aria-label={t('close')}>
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

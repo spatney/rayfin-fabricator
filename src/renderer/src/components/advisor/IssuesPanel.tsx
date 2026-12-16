@@ -4,6 +4,7 @@ import { normalizeSeverity } from '@shared/advisor/catalog'
 import type { FindingItem, FindingStatus } from '../../advisor/lifecycle'
 import { categoryTitle, findingTitle } from '../../advisor/ruleText'
 import { useTranslation } from '../../i18n'
+import { moveTabFocus } from '../../menuFocus'
 import { ChevronRightIcon, Codicon } from '../icons'
 import { CategoryIcon, CodeText, plainText, relativeTime } from './format'
 
@@ -224,12 +225,13 @@ export function IssuesPanel({
   return (
     <section className="adv-card adv-issues" aria-label={t('issues.label')}>
       <header className="adv-card-head adv-issues-head">
-        <div className="adv-seg" role="tablist" aria-label={t('issues.show')}>
+        <div className="adv-seg" role="tablist" aria-label={t('issues.show')} onKeyDown={moveTabFocus}>
           {TABS.map((option) => (
             <button
               key={option.key}
               type="button"
               role="tab"
+              tabIndex={tab === option.key ? 0 : -1}
               aria-selected={tab === option.key}
               className={`adv-seg-btn${tab === option.key ? ' is-on' : ''}`}
               onClick={() => onTab(option.key)}

@@ -126,7 +126,9 @@
   },
   "welcome": {
     "title": "Vamos criar {{name}}",
-    "sub": "Descreva o que você quer em linguagem simples. Eu escrevo o código e mostro o resultado funcionando na visualização — sem precisar programar.",
+    "resume": "Qual é o próximo passo para {{name}}?",
+    "start": "Descreva seu aplicativo ou escolha um exemplo para editar antes de enviar.",
+    "sub": "Diga o que você quer criar ou alterar. Vou mostrar o resultado na visualização.",
     "tailoring": "Adaptando ideias ao seu aplicativo…",
     "apps": "Aplicativos que você pode criar",
     "ideas": "Ideias para o seu aplicativo",
@@ -135,8 +137,8 @@
     "failed": "Não foi possível gerar ideias. Tente novamente ou digite sua própria solicitação.",
     "tips": "Dicas",
     "tipScreenshot": "Cole ou solte uma captura de tela",
-    "tipMention": "Digite <kbd>@</kbd> para referenciar um arquivo",
-    "tipData": "Use <kbd>+</kbd> para conectar dados"
+    "tipMention": "<kbd>@</kbd> Referenciar arquivo",
+    "tipData": "<kbd>+</kbd> Adicionar dados ou IA"
   },
   "paths": {
     "projectFolder": "pasta do projeto"
@@ -322,12 +324,21 @@
     "caution": "Cuidado"
   },
   "suggestions": {
+    "expensesTitle": "Controle de despesas",
+    "expensesDetail": "Salve recibos e confira os totais mensais.",
+    "tasksTitle": "Quadro de tarefas da equipe",
+    "tasksDetail": "Atribua tarefas e acompanhe os prazos.",
+    "roomsTitle": "Reserva de salas",
+    "roomsDetail": "Reserve salas sem conflitos de horário.",
+    "inventoryTitle": "Controle de estoque",
+    "inventoryDetail": "Monitore o estoque e veja quais produtos estão acabando.",
     "expenses": "Crie um aplicativo de controle de despesas com fotos dos recibos e totais mensais",
     "tasks": "Crie um quadro de tarefas para a equipe com responsáveis e prazos",
     "rooms": "Crie um aplicativo de reserva de salas que evite reservas no mesmo horário",
     "inventory": "Crie um aplicativo de controle de estoque que avise quando um produto estiver acabando"
   },
   "panel": {
+    "title": "Chat",
     "exitFocusTitle": "Sair do foco — mostrar a visualização novamente",
     "focusTitle": "Focar no chat — ocultar a visualização",
     "exitFocus": "Sair do foco",

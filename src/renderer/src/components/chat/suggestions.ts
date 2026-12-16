@@ -32,14 +32,23 @@ export function ideaMode(projectId: string): IdeaMode {
   }
 }
 
-export function appIdeas(): Suggestion[] {
+const STARTERS = [
+  { id: 'expenses', glyph: 'credit-card' },
+  { id: 'tasks', glyph: 'checklist' },
+  { id: 'rooms', glyph: 'calendar' },
+  { id: 'inventory', glyph: 'package' }
+] as const
+
+/** The row describes an app. Its prompt is a complete editable request. */
+export function appIdeas() {
   const t = translator('chat')
-  return [
-    { icon: '🧾', text: t('suggestions.expenses') },
-    { icon: '📋', text: t('suggestions.tasks') },
-    { icon: '📅', text: t('suggestions.rooms') },
-    { icon: '📦', text: t('suggestions.inventory') }
-  ]
+  return STARTERS.map(({ id, glyph }) => ({
+    id,
+    glyph,
+    title: t(`suggestions.${id}Title`),
+    detail: t(`suggestions.${id}Detail`),
+    text: t(`suggestions.${id}`)
+  }))
 }
 
 type Generation = 'idle' | 'loading' | 'failed' | Suggestion[]

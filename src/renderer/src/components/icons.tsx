@@ -147,6 +147,16 @@ export function PenIcon(props: IconProps): JSX.Element {
   )
 }
 
+/** Laptop — the local app, distinct from the desktop viewport. */
+export function LaptopIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <rect x="4" y="4" width="16" height="12" rx="1.5" />
+      <path d="M2 19h20" />
+    </Icon>
+  )
+}
+
 /** Monitor — the full-width (desktop) preview. */
 export function DesktopIcon(props: IconProps): JSX.Element {
   return (

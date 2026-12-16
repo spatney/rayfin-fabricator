@@ -16,6 +16,7 @@ import { useMascotInstall } from './mascot/stage'
 import { ModelPicker } from './models/ModelPicker'
 import { displayPath } from './projectDisplay'
 import { rememberIdeaMode } from './chat/suggestions'
+import { ArrowRightIcon, Codicon } from './icons'
 import GithubRepoFields, { NEW_GITHUB_REPO, type GithubRepoChoice } from './github/GithubRepoFields'
 
 /** `scratch` = the Rayfin CLI's Universal App that grows into anything; `example` = a community template. */
@@ -601,6 +602,9 @@ export default function CreateProjectScreen({
 
   const head = (
     <header className="create-head" data-mascot-avoid="">
+      <span className="create-mark">
+        <Codicon name={source ? 'graph' : start === 'example' ? 'library' : 'new-file'} />
+      </span>
       <div className="create-head-text">
         <h1 className="create-title">{heading}</h1>
         <p className="create-sub">{sub}</p>
@@ -677,6 +681,7 @@ export default function CreateProjectScreen({
                 {t('create.location')}
               </label>
               <div className="create-location">
+                <Codicon name="folder" className="create-location-icon" />
                 <input
                   id={locationId}
                   className="field-input"
@@ -1038,7 +1043,9 @@ export default function CreateProjectScreen({
             onClick={create}
             disabled={busy || done || !canCreate}
           >
+            {(busy || done) && <span className="btn-spin" aria-hidden="true" />}
             {busy ? t('create.creating') : done ? t('create.opening') : t('create.create')}
+            {!busy && !done && <ArrowRightIcon />}
           </button>
         </footer>
       </div>

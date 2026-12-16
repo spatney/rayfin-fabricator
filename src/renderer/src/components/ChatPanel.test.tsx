@@ -89,6 +89,7 @@ function installApi(): InstalledApi {
       cancelSuggest: vi.fn(() => Promise.resolve(true)),
       setOptions: vi.fn(() => Promise.resolve(undefined)),
       listModels: vi.fn(() => Promise.resolve([])),
+      autoTiers: vi.fn(async () => null),
       send: vi.fn(() =>
         Promise.resolve({ ok: true, filesModified: [], ranDeploy: false })
       ),
@@ -255,13 +256,13 @@ describe('ChatPanel first build', () => {
     )
     const welcome = render(chat([]))
     expect(screen.getByText('Apps you can build')).toBeTruthy()
-    const ideas = screen.getAllByRole('button', { name: /^(Build|Create) / })
+    const ideas = screen.getAllByRole('button', { description: /^(Build|Create) / })
     expect(ideas).toHaveLength(4)
     expect(ideas.every((idea) => !/badger/i.test(idea.textContent ?? ''))).toBe(true)
-    const expense = screen.getByRole('button', { name: /build an expense tracker/i })
+    const expense = screen.getByRole('button', { name: /expense tracker/i })
     fireEvent.click(expense)
     const draft = screen.getByPlaceholderText(PLACEHOLDER) as HTMLTextAreaElement
-    expect(draft.value).toMatch(/^Build an expense tracker/)
+    expect(draft.value).toBe('Build an expense tracker with receipt photos and monthly totals')
     expect(document.activeElement).toBe(draft)
     expect(window.api.chat.send).not.toHaveBeenCalled()
     welcome.unmount()

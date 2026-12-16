@@ -1,16 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type JSX,
-  type KeyboardEvent
-} from 'react'
+import { useCallback, useEffect, useId, useState, type JSX } from 'react'
 import type { DataUse, StudioProject } from '@shared/ipc'
 import { openDocs } from '../../docsLinks'
 import { useSuppressPreview } from '../../overlay'
 import { useModalFocus } from '../../modalFocus'
+import { moveTabFocus } from '../../menuFocus'
 import { formatList, useTranslation } from '../../i18n'
 import type { WorkspaceUse } from '../../fabric'
 import { rememberConnectedFrom, type DataKind, type DataSource } from '../../fabricData'
@@ -85,7 +78,6 @@ export default function ConnectDialog({
     () => new Map((initialModels ?? []).map((m) => [keyOf(m), m]))
   )
   const [busy, setBusy] = useState(false)
-  const tabRefs = useRef<Record<ConnectTab, HTMLButtonElement | null>>({ data: null, models: null })
   const hadPicks = (initialPicked?.length ?? 0) + (initialModels?.length ?? 0) > 0
   const count = data.size + models.size
   const names = [
@@ -104,24 +96,6 @@ export default function ConnectDialog({
   function show(next: ConnectTab): void {
     setTab(next)
     setVisited((v) => (v[next] ? v : { ...v, [next]: true }))
-  }
-
-  function onTabsKey(event: KeyboardEvent<HTMLDivElement>): void {
-    const at = TABS.indexOf(tab)
-    const next =
-      event.key === 'ArrowRight'
-        ? TABS[(at + 1) % TABS.length]
-        : event.key === 'ArrowLeft'
-          ? TABS[(at + TABS.length - 1) % TABS.length]
-          : event.key === 'Home'
-            ? TABS[0]
-            : event.key === 'End'
-              ? TABS[TABS.length - 1]
-              : null
-    if (!next) return
-    event.preventDefault()
-    show(next)
-    tabRefs.current[next]?.focus()
   }
 
   const toggleData = useCallback((source: DataSource): void => {
@@ -193,7 +167,7 @@ export default function ConnectDialog({
             onClick={onClose}
             aria-label={t('actions.close')}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 
@@ -202,16 +176,13 @@ export default function ConnectDialog({
             className="seg cn-tabs"
             role="tablist"
             aria-label={t('connect.tabs')}
-            onKeyDown={onTabsKey}
+            onKeyDown={moveTabFocus}
           >
             {TABS.map((id) => {
               const n = id === 'data' ? data.size : models.size
               return (
                 <button
                   key={id}
-                  ref={(el) => {
-                    tabRefs.current[id] = el
-                  }}
                   type="button"
                   role="tab"
                   id={`${tabsId}-${id}`}

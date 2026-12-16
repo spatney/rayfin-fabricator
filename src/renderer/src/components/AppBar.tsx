@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from
 import type { StudioProject, TeamWorkspace } from '@shared/ipc'
 import type { DerivedAdvisor } from '../advisor/lifecycle'
 import { useSuppressPreview } from '../overlay'
-import { moveMenuFocus } from '../menuFocus'
+import { moveMenuFocus, moveTabFocus } from '../menuFocus'
 import { useTranslation } from '../i18n'
 import { Codicon } from './icons'
 import { initials, markHue } from './gallery/model'
@@ -12,11 +12,11 @@ import { displayPath } from './projectDisplay'
 export type ProjectView = 'build' | 'code' | 'blueprint' | 'advisor'
 
 const TABS = [
-  { id: 'build', label: 'appBar.tabs.build' },
-  { id: 'code', label: 'appBar.tabs.code' },
-  { id: 'blueprint', label: 'appBar.tabs.blueprint' },
-  { id: 'advisor', label: 'appBar.tabs.advisor' }
-] as const satisfies ReadonlyArray<{ id: ProjectView; label: string }>
+  { id: 'build', label: 'appBar.tabs.build', icon: 'layout-panel-left' },
+  { id: 'code', label: 'appBar.tabs.code', icon: 'code' },
+  { id: 'blueprint', label: 'appBar.tabs.blueprint', icon: 'layers' },
+  { id: 'advisor', label: 'appBar.tabs.advisor', icon: 'shield' }
+] as const satisfies ReadonlyArray<{ id: ProjectView; label: string; icon: string }>
 
 /** Other projects the switcher lists; Home lists every one. */
 const SWITCH_LIMIT = 6
@@ -246,14 +246,16 @@ export function ProjectTabs({
 }): JSX.Element {
   const { t } = useTranslation('app')
   return (
-    <div className="project-tabs" role="tablist" aria-label={t('appBar.views')}>
+    <div className="project-tabs" role="tablist" aria-label={t('appBar.views')} onKeyDown={moveTabFocus}>
       {TABS.map((tab) => {
         const badge = tab.id === 'advisor' ? advisorBadge : null
         return (
           <button
             key={tab.id}
+            type="button"
             className={`project-tab${view === tab.id ? ' project-tab--active' : ''}`}
             role="tab"
+            tabIndex={view === tab.id ? 0 : -1}
             aria-selected={view === tab.id}
             onClick={() => onChange(tab.id)}
             title={
@@ -264,6 +266,7 @@ export function ProjectTabs({
                 : undefined
             }
           >
+            <Codicon name={tab.icon} className="project-tab-icon" />
             {t(tab.label)}
             {badge && (
               <span

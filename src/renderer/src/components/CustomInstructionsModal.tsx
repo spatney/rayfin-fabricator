@@ -3,6 +3,7 @@ import { CUSTOM_INSTRUCTIONS_MAX } from '@shared/ipc'
 import { formatLocale, useTranslation } from '../i18n'
 import { useModalFocus } from '../modalFocus'
 import { useSuppressPreview } from '../overlay'
+import { Codicon } from './icons'
 
 /**
  * Custom instructions: your own guidance for every app you build, such as "Use
@@ -68,7 +69,7 @@ export default function CustomInstructionsModal({
             onClick={onClose}
             aria-label={t('instructions.close')}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

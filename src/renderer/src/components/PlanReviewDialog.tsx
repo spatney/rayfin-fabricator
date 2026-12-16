@@ -127,7 +127,7 @@ export default function PlanReviewDialog({
               aria-label={t('actions.close')}
               disabled={busy}
             >
-              ✕
+              <Codicon name="close" />
             </button>
           </div>
         </div>

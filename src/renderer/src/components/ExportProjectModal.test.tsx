@@ -191,7 +191,10 @@ describe('ExportProjectModal', () => {
       const api = installApi()
       renderModal()
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Export…' }))
+      // Export is visible but disabled until the preview has loaded.
+      await screen.findByRole('radio', { name: 'Project' })
+      fireEvent.click(screen.getByRole('button', { name: 'Export…' }))
+      expect(api.projects.exportProject).toHaveBeenCalledOnce()
       await api.finish({ ok: true, path: '/Users/amy/sales.fabricator', bytes: 10, files: 3 })
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Copy the install link' }))

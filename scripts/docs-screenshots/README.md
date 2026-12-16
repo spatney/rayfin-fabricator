@@ -210,8 +210,8 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `touch-up`, `touch-up-chips` | harness, both from the `touch-up` capture | `601,0,809,805` and `0,700,600,200` |
 | `touch-up-draw` | harness | none |
 | `advisor-finding` | live | `99,191,857,554` |
-| `settings` | harness | `410,40,620,820` |
-| `settings-experiments` | harness, taller window (picked by the script) | `410,40,620,920` |
+| `settings` | harness | `270,40,900,820` |
+| `settings-experiments` | harness, taller window (picked by the script) | `270,90,900,820` |
 | `training-data` | harness, taller window (picked by the script) | `410,40,620,920` |
 | `supporting-review` | harness | `346,240,748,420` |
 | `supporting-items` | harness | `0,0,1440,935` |

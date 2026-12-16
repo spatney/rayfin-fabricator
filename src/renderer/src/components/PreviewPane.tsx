@@ -28,6 +28,7 @@ import {
   FabricIcon,
   ExpandIcon,
   CollapseIcon,
+  LaptopIcon,
   DesktopIcon,
   TabletIcon,
   PhoneIcon,
@@ -1137,7 +1138,7 @@ export default function PreviewPane({
                   onClick={() => switchView('local')}
                   title={t('pane.views.localTitle')}
                 >
-                  <DesktopIcon />
+                  <LaptopIcon />
                   <span className="seg-btn-label">{t('pane.views.local')}</span>
                 </button>
                 <button

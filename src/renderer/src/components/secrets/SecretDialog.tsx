@@ -191,7 +191,7 @@ export default function SecretDialog({
             aria-label={t('actions.close')}
             disabled={busy}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

@@ -413,7 +413,11 @@ export default function RecentProjects({
         ) : (
           !removing && (
             <div className="home-project-side">
-              {opened && <span className="home-project-when">{opened}</span>}
+              {opened && (
+                <span className="home-project-when" title={opened}>
+                  {opened}
+                </span>
+              )}
               <span className="home-project-actions">
                 {links.app && onOpenUrl && (
                   <button
@@ -496,11 +500,12 @@ export default function RecentProjects({
           <span className="home-project-count">{count}</span>
           {offerFilter && (
             <label className="home-filter">
-              <Codicon name="filter" className="home-filter-ico" />
+              <Codicon name="search" className="home-filter-ico" />
               <input
                 ref={filterRef}
                 className="home-filter-input"
                 type="search"
+                aria-keyshortcuts="/"
                 value={text}
                 spellCheck={false}
                 placeholder={t('recent.filter')}

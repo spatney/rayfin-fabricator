@@ -24,10 +24,15 @@ export function Welcome({
       <div className="chat-welcome-mark" aria-hidden="true">
         <FabricatorMark />
       </div>
-      <h2 className="chat-welcome-title">{t('welcome.title', { name: projectName })}</h2>
-      <p className="chat-welcome-sub">{t('welcome.sub')}</p>
+      <h2 className="chat-welcome-title">
+        {t(mode === 'manual' ? 'welcome.resume' : 'welcome.title', { name: projectName })}
+      </h2>
+      <p className="chat-welcome-sub">
+        {t(mode === 'apps' ? 'welcome.start' : 'welcome.sub')}
+      </p>
       {mode === 'manual' && !suggestions && (
         <div className="chat-ideas chat-ideas-manual">
+          <p id={noticeId}>{t('welcome.usage')}</p>
           <button
             type="button"
             className="btn btn--sm"
@@ -35,30 +40,48 @@ export function Welcome({
             disabled={result === 'loading'}
             onClick={generate}
           >
-            {result === 'loading' ? <span className="btn-spin" aria-hidden="true" /> : <Codicon name="sparkle" />}
+            {result === 'loading' ? (
+              <span className="btn-spin" aria-hidden="true" />
+            ) : (
+              <Codicon name="sparkle" />
+            )}
             {result === 'loading' ? t('welcome.tailoring') : t('welcome.generate')}
           </button>
-          <p id={noticeId}>{t('welcome.usage')}</p>
           {result === 'failed' && <p role="alert">{t('welcome.failed')}</p>}
         </div>
       )}
       {suggestions && (
         <div className="chat-ideas">
-          <div className="chat-ideas-head">
+          <h3 className="chat-ideas-head">
             {mode === 'apps' ? t('welcome.apps') : t('welcome.ideas')}
-          </div>
+          </h3>
           <div className="chat-suggestions">
             {suggestions.map((s) => (
               <button
                 key={s.text}
                 type="button"
                 className="chat-suggestion"
+                title={'glyph' in s ? s.text : undefined}
                 onClick={() => onPick(s.text)}
               >
-                <span className="chat-suggestion-icon" aria-hidden="true">
-                  {s.icon}
-                </span>
-                <span className="chat-suggestion-text">{s.text}</span>
+                {'glyph' in s ? (
+                  <>
+                    <span className={`chat-starter-icon chat-starter-icon--${s.id}`}>
+                      <Codicon name={s.glyph} />
+                    </span>
+                    <span className="chat-suggestion-text">
+                      <strong>{s.title}</strong>
+                      <span className="chat-starter-detail">{s.detail}</span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="chat-suggestion-icon" aria-hidden="true">
+                      {s.icon}
+                    </span>
+                    <span className="chat-suggestion-text">{s.text}</span>
+                  </>
+                )}
                 <Codicon name="arrow-right" className="chat-suggestion-arrow" />
               </button>
             ))}
@@ -70,11 +93,9 @@ export function Welcome({
           <Codicon name="device-camera" /> {t('welcome.tipScreenshot')}
         </li>
         <li>
-          <Codicon name="mention" />{' '}
           <Trans t={t} i18nKey="welcome.tipMention" components={{ kbd: <kbd /> }} />
         </li>
         <li>
-          <Codicon name="add" />{' '}
           <Trans t={t} i18nKey="welcome.tipData" components={{ kbd: <kbd /> }} />
         </li>
       </ul>

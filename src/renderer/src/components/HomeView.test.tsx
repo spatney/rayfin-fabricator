@@ -90,6 +90,7 @@ describe('HomeView project launcher', () => {
     fireEvent.click(existing)
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Open existing' }), { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(existing)
 
     fireEvent.click(existing)
     fireEvent.click(screen.getByRole('menuitem', { name: /clone from github/i }))
@@ -115,9 +116,11 @@ describe('HomeView project launcher', () => {
     const props = baseProps()
     const { rerender } = render(<HomeView {...props} />)
     expect(screen.getByText(/start a new rayfin app/i)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Recent projects' })).toBeNull()
 
     rerender(<HomeView {...props} projects={[makeProject('p1')]} />)
     expect(screen.queryByText(/start a new rayfin app/i)).toBeNull()
+    expect(screen.getByRole('region', { name: 'Recent projects' })).toBeTruthy()
     fireEvent.click(screen.getByTitle('From a folder or GitHub'))
     fireEvent.click(screen.getByRole('menuitem', { name: /clone from github/i }))
     expect(props.onCloneFromGitHub).toHaveBeenCalledTimes(1)

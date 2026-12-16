@@ -19,6 +19,7 @@ import type {
 } from '@shared/ipc'
 import { GIT_WORKING_REF } from '@shared/ipc'
 import { Trans, currentLanguage, formatLocale, useTranslation } from '../i18n'
+import { moveTabFocus } from '../menuFocus'
 import { monacoLanguage } from '../monaco'
 import { ChatIcon, CompareIcon, CopyIcon, HistoryIcon, SearchIcon } from './icons'
 import ConfirmModal from './ConfirmModal'
@@ -878,14 +879,25 @@ export default function HistoryView({
               )}
 
               <span className="hist-diff-divider" />
-              <div className="hist-seg" role="tablist" aria-label={t('history.diffLayout')}>
+              <div
+                className="hist-seg"
+                role="tablist"
+                aria-label={t('history.diffLayout')}
+                onKeyDown={moveTabFocus}
+              >
                 <button
+                  role="tab"
+                  tabIndex={sideBySide ? 0 : -1}
+                  aria-selected={sideBySide}
                   className={`hist-seg-btn${sideBySide ? ' hist-seg-btn--on' : ''}`}
                   onClick={() => setSideBySide(true)}
                 >
                   {t('history.sideBySide')}
                 </button>
                 <button
+                  role="tab"
+                  tabIndex={sideBySide ? -1 : 0}
+                  aria-selected={!sideBySide}
                   className={`hist-seg-btn${sideBySide ? '' : ' hist-seg-btn--on'}`}
                   onClick={() => setSideBySide(false)}
                 >

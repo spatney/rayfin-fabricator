@@ -431,7 +431,7 @@ export default function AccountsModal({
             onClick={onClose}
             aria-label={t('modal.close')}
           >
-            ✕
+            <Codicon name="close" />
           </button>
         </div>
 

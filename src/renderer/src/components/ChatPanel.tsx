@@ -1961,6 +1961,7 @@ export default function ChatPanel({
             {focused ? <CollapseIcon /> : <ExpandIcon />}
           </button>
         )}
+        <span className="chat-toolbar-title">{t('panel.title')}</span>
         <span className="chat-toolbar-spacer" />
         <UsageMeter
           key={project.id}
@@ -1977,7 +1978,8 @@ export default function ChatPanel({
           disabled={sending || messages.length === 0}
           title={t('panel.newChatTitle')}
         >
-          <Codicon name="add" /> {t('panel.newChat')}
+          <Codicon name="add" />
+          <span>{t('panel.newChat')}</span>
         </button>
       </div>
 

@@ -126,7 +126,9 @@
   },
   "welcome": {
     "title": "Let’s build {{name}}",
-    "sub": "Describe what you want in plain language. I’ll write the code and show it running in the preview — no coding required.",
+    "resume": "What’s next for {{name}}?",
+    "start": "Describe your app, or pick an example to edit before sending.",
+    "sub": "Tell me what to build or change. I’ll show the result in the preview.",
     "tailoring": "Tailoring ideas to your app…",
     "apps": "Apps you can build",
     "ideas": "Ideas for your app",
@@ -135,8 +137,8 @@
     "failed": "Couldn’t generate ideas. You can try again or type your own request.",
     "tips": "Tips",
     "tipScreenshot": "Paste or drop a screenshot",
-    "tipMention": "Type <kbd>@</kbd> to reference a file",
-    "tipData": "Use <kbd>+</kbd> to connect data"
+    "tipMention": "<kbd>@</kbd> Reference a file",
+    "tipData": "<kbd>+</kbd> Add data or AI"
   },
   "paths": {
     "projectFolder": "project folder"
@@ -322,12 +324,21 @@
     "caution": "Caution"
   },
   "suggestions": {
+    "expensesTitle": "Expense tracker",
+    "expensesDetail": "Save receipts and see monthly totals.",
+    "tasksTitle": "Team task board",
+    "tasksDetail": "Assign tasks and track due dates.",
+    "roomsTitle": "Room booking",
+    "roomsDetail": "Reserve rooms without scheduling conflicts.",
+    "inventoryTitle": "Inventory tracker",
+    "inventoryDetail": "Track stock levels and flag items running low.",
     "expenses": "Build an expense tracker with receipt photos and monthly totals",
     "tasks": "Create a team task board with assignees and due dates",
     "rooms": "Build a room booking app that prevents double bookings",
     "inventory": "Create an inventory tracker that flags low stock"
   },
   "panel": {
+    "title": "Chat",
     "exitFocusTitle": "Exit focus — show the preview again",
     "focusTitle": "Focus the chat — hide the preview",
     "exitFocus": "Exit focus",

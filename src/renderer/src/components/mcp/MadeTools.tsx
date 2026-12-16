@@ -23,6 +23,7 @@ import { authErrorMessage } from '../../authErrors'
 import { useCopilotModels } from '../../copilotModels'
 import { openDocs } from '../../docsLinks'
 import { formatList, useTranslation } from '../../i18n'
+import { moveTabFocus } from '../../menuFocus'
 import {
   readStoredSelection,
   selectionArgs,
@@ -856,7 +857,12 @@ export function ToolCodeView({
     <>
       <div className="modal-body mcp-body">
         {changed && onUndone && (
-          <div className="seg mcp-kind" role="tablist" aria-label={t('tools.code.view')}>
+          <div
+            className="seg mcp-kind"
+            role="tablist"
+            aria-label={t('tools.code.view')}
+            onKeyDown={moveTabFocus}
+          >
             {tabs.map((item) => (
               <button
                 key={item.id}
@@ -864,6 +870,7 @@ export function ToolCodeView({
                 role="tab"
                 id={`${tabsId}-${item.id}`}
                 className={`seg-btn${tab === item.id ? ' seg-btn--active' : ''}`}
+                tabIndex={tab === item.id ? 0 : -1}
                 aria-selected={tab === item.id}
                 onClick={() => setTab(item.id)}
               >

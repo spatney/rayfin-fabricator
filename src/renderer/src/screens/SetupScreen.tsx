@@ -622,10 +622,7 @@ export default function SetupScreen({
               onClick={() => onEnter()}
             >
               {t('finish.enter')}
-              <span className="setup-enter-arrow" aria-hidden="true">
-                <ArrowRightIcon className="setup-enter-arrow-ico" />
-                <ArrowRightIcon className="setup-enter-arrow-ico setup-enter-arrow-next" />
-              </span>
+              <ArrowRightIcon className="setup-enter-arrow" />
             </button>
           </div>
         </div>
