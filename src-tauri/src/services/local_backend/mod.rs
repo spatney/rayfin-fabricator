@@ -8,9 +8,10 @@
 //! it builds a status from the process's events and emits it on `local:state`,
 //! streams its output on `local:log` (and keeps it in a ring and a rolling file
 //! under the logs folder, credentials masked), restarts it after a crash or a
-//! configuration change that needs one, and stops it by closing its stdin. At
-//! most two projects run at once: the one in use and the previous one. Every
-//! run gets a fresh control token, which never appears in a log.
+//! configuration change that needs one, and stops it by closing its stdin.
+//! Project backends stay running while open or busy; switching away stops idle ones
+//! before releasing their window ownership. Every run gets a fresh control
+//! token, which never appears in a log.
 //!
 //! Other modules use [`snapshot`], [`recent_logs`] and [`control`]; the IPC is
 //! `commands::local`. The output files are named by [`log_files`].
@@ -53,6 +54,7 @@ use supervisor::{Command, HostEnv, Stream, Supervisor};
 
 use crate::services::journal::{self, Area, Level};
 use crate::services::project_layout::ProjectLayout;
+use crate::services::project_locks::{self, ProjectLease, ProjectLocks};
 use crate::services::store;
 use crate::types::{LocalCommandError, LocalIdentity, LocalLogEvent, LocalProblem, LocalSecret, LocalStartOptions, LocalStatus, ServeMode};
 use crate::types::LocalBackendState as State;
@@ -397,6 +399,7 @@ struct Inner {
   generation: AtomicU64,
   /// The last binary that passed the contract check, its file's stamp, and what it said it is.
   probed: Mutex<Option<(Binary, Option<(SystemTime, u64)>, VersionInfo)>>,
+  windows: Mutex<Option<&'static ProjectLocks>>,
 }
 
 /// Every project's local backend (Tauri managed state).
@@ -421,6 +424,7 @@ impl LocalBackends {
         closing: AtomicBool::new(false),
         generation: AtomicU64::new(0),
         probed: Mutex::new(None),
+        windows: Mutex::new(None),
       }),
     }
   }
@@ -442,6 +446,7 @@ impl LocalBackends {
   /// Send state and output to the renderer, and milestones to the activity
   /// journal and telemetry (started, or failed with the problem's code).
   pub fn attach_app(&self, app: &AppHandle) {
+    *self.inner.windows.lock().unwrap() = Some(project_locks::shared());
     if self.inner.sink.read().unwrap().is_some() {
       return;
     }
@@ -480,6 +485,11 @@ impl LocalBackends {
 
   fn policy(&self) -> &Policy {
     &self.inner.settings.policy
+  }
+
+  fn project_lease(&self, project_id: &str) -> Result<Option<ProjectLease<'static>>, String> {
+    let windows = *self.inner.windows.lock().unwrap();
+    windows.map(|windows| windows.lease(project_id)).transpose()
   }
 
   fn closing(&self) -> bool {
@@ -551,6 +561,13 @@ impl LocalBackends {
   /// status comes back as is). Problems show in the status, not as errors.
   pub async fn start(&self, project_id: &str, dir: PathBuf, options: LocalStartOptions) -> LocalStatus {
     let rt = self.runtime(project_id);
+    let _project = match self.project_lease(project_id) {
+      Ok(lease) => lease,
+      Err(message) => {
+        rt.fail(binary::problem("project-closed", message, None));
+        return rt.snapshot();
+      }
+    };
     let _lifecycle = rt.lifecycle.lock().await;
     rt.touch();
     if rt.is_live() || self.closing() {
@@ -562,6 +579,13 @@ impl LocalBackends {
   /// Stop the project's backend if it runs, and start it with `options`.
   pub async fn restart(&self, project_id: &str, dir: PathBuf, options: LocalStartOptions) -> LocalStatus {
     let rt = self.runtime(project_id);
+    let _project = match self.project_lease(project_id) {
+      Ok(lease) => lease,
+      Err(message) => {
+        rt.fail(binary::problem("project-closed", message, None));
+        return rt.snapshot();
+      }
+    };
     let _lifecycle = rt.lifecycle.lock().await;
     rt.touch();
     self.restart_locked(&rt, dir, options).await
@@ -668,6 +692,14 @@ impl LocalBackends {
     rt.snapshot()
   }
 
+  pub(crate) async fn stop_for_release(&self, project_id: &str) -> Result<(), String> {
+    self.stop(project_id).await;
+    if self.existing(project_id).is_some_and(|rt| rt.is_live()) {
+      return Err(t!("services.projectLocks.stillStopping"));
+    }
+    Ok(())
+  }
+
   async fn stop_runtime(&self, rt: &Runtime) {
     match rt.commands() {
       Some(commands) => {
@@ -704,6 +736,7 @@ impl LocalBackends {
   /// there when the backend still wouldn't find `@microsoft/rayfin-core` (see
   /// [`hoist_rayfin_core`]). npm's output goes to the project's output.
   pub async fn install_packages(&self, project_id: &str, project: &Path) -> Result<(), LocalCommandError> {
+    let _project = self.project_lease(project_id).map_err(|message| error("project-closed", message, None))?;
     let rt = self.runtime(project_id);
     let output = install_output(rt.clone());
     let details = rt.snapshot().error.filter(|e| e.code == "packages-missing").and_then(|e| e.details);
@@ -757,6 +790,7 @@ impl LocalBackends {
   /// Windows it can't otherwise), and starts again after, even when npm fails:
   /// the packages it had may still do.
   pub async fn reinstall_packages(&self, project_id: &str, project: &Path) -> Result<(), LocalCommandError> {
+    let _project = self.project_lease(project_id).map_err(|message| error("project-closed", message, None))?;
     let rt = self.runtime(project_id);
     let was_live = rt.is_live();
     if was_live {

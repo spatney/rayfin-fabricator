@@ -428,7 +428,10 @@
     "unavailable": "プロジェクトの変更ロックを利用できません。"
   },
   "projectLocks": {
-    "openElsewhere": "このプロジェクトは別の Fabricator ウィンドウで開いています。そのウィンドウに切り替えて作業してください。"
+    "openElsewhere": "このプロジェクトは別の Fabricator ウィンドウで開いています。そのウィンドウに切り替えて作業してください。",
+    "closing": "Fabricator がこのプロジェクトのローカルプロセスを終了しています。しばらくしてからもう一度お試しください。",
+    "notOpen": "このプロジェクトはこの Fabricator ウィンドウでは開かれていません。作業するには、もう一度開いてください。",
+    "stillStopping": "このプロジェクトのローカルバックエンドはまだ停止中です。プロジェクトのロックは解除されていません。"
   },
   "launch": {
     "anotherWindowFailed": "別の Fabricator ウィンドウを開けませんでした: {{error}}"

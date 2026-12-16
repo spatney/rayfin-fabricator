@@ -35,6 +35,8 @@ fn checked(options: Option<LocalStartOptions>) -> LocalResult<LocalStartOptions>
 /// status (`starting`); `local:state` follows its progress.
 #[tauri::command]
 pub async fn local_start(app: AppHandle, project_id: String, options: Option<LocalStartOptions>) -> LocalResult<LocalStatus> {
+  let _project = crate::services::project_locks::shared().lease(&project_id)
+    .map_err(|message| error("project-closed", message, None))?;
   let options = checked(options)?;
   let dir = project_dir(&project_id)?;
   Ok(local_backend::state(&app).start(&project_id, dir, options).await)
@@ -49,6 +51,8 @@ pub async fn local_stop(app: AppHandle, project_id: String) -> LocalResult<Local
 /// Stop the project's local backend if it runs, and start it with `options`.
 #[tauri::command]
 pub async fn local_restart(app: AppHandle, project_id: String, options: Option<LocalStartOptions>) -> LocalResult<LocalStatus> {
+  let _project = crate::services::project_locks::shared().lease(&project_id)
+    .map_err(|message| error("project-closed", message, None))?;
   let options = checked(options)?;
   let dir = project_dir(&project_id)?;
   Ok(local_backend::state(&app).restart(&project_id, dir, options).await)

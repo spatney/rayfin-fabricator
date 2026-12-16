@@ -246,7 +246,7 @@ pub fn run() {
     builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
       let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
       let cwd = std::path::Path::new(&cwd);
-      match later_launch(&args, Some(cwd), app.get_webview_window("main").is_some()) {
+      match later_launch(&args, Some(cwd), commands::misc::has_main_window(app)) {
         LaterLaunch::Open(opened) => open_requested(app, opened, true),
         LaterLaunch::ShowWindow => open_requested(app, Vec::new(), true),
         LaterLaunch::AnotherWindow => open_another_window(app, cwd),
@@ -279,6 +279,7 @@ pub fn run() {
       }
     })
     .setup(|app| {
+      services::project_locks::watch(app.handle());
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()
@@ -787,6 +788,22 @@ mod tests {
     assert_eq!(later_launch(&command_line(&["--unknown"]), None, true), LaterLaunch::AnotherWindow);
     // Running only installed apps, Fabricator shows its own window instead.
     assert_eq!(later_launch(&command_line(&[]), None, false), LaterLaunch::ShowWindow);
+  }
+
+  #[test]
+  fn a_project_preview_does_not_turn_a_new_window_launch_into_focusing_the_existing_one() {
+    let app = tauri::test::mock_app();
+    let launch = || later_launch(&command_line(&[]), None, commands::misc::has_main_window(app.handle()));
+    assert_eq!(launch(), LaterLaunch::ShowWindow);
+    tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().unwrap();
+    assert_eq!(launch(), LaterLaunch::AnotherWindow);
+    app.get_window("main").unwrap().add_child(
+      tauri::webview::WebviewBuilder::new("preview", tauri::WebviewUrl::default()),
+      tauri::LogicalPosition::new(0.0, 0.0),
+      tauri::LogicalSize::new(640.0, 480.0),
+    ).unwrap();
+    assert!(app.get_webview_window("main").is_none(), "a preview makes the main window a multi-webview window");
+    assert_eq!(launch(), LaterLaunch::AnotherWindow);
   }
 
   #[test]

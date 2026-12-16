@@ -25,6 +25,7 @@ use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, Master
 use tauri::ipc::Channel;
 
 use crate::services::local_backend::process;
+use crate::services::project_locks::{self, ProjectLease};
 use crate::types::{TerminalEvent, TerminalInfo};
 
 pub mod env;
@@ -66,6 +67,7 @@ pub struct Terminals {
 impl Terminals {
   /// Start `launch.shell`, streaming what it prints, then how it ended, to `events`.
   pub fn spawn(&self, launch: Launch, events: Channel<TerminalEvent>) -> Result<TerminalInfo, String> {
+    let project = project_locks::shared().lease(&launch.project_id)?;
     if self.sessions.lock().unwrap().contains_key(&launch.id) {
       return Err(t!("services.terminal.alreadyOpen"));
     }
@@ -103,6 +105,7 @@ impl Terminals {
 
     let (input, keystrokes) = mpsc::channel::<Vec<u8>>();
     let session = Arc::new(Session {
+      _project: project,
       project_id: launch.project_id,
       input: Mutex::new(Some(input)),
       master: Mutex::new(Some(pair.master)),
@@ -244,6 +247,7 @@ fn windows_build() -> Option<u32> {
 }
 
 struct Session {
+  _project: ProjectLease<'static>,
   project_id: String,
   /// Keystrokes for the input thread, until the shell ends.
   input: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
