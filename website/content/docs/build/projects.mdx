@@ -131,7 +131,7 @@ The menu lists up to six of your most recently opened projects. A project whose 
 
 To see every project, select the project name itself, or **All projects** in the menu. The project you had open keeps running behind **Your projects**, and the `Back to <project name>` button returns you to it.
 
-Each Fabricator window runs at most two project apps on this computer at once: the project you have open and the one you had open before it. When you open a third, it stops the app you used longest ago, and starts it again when you go back to it.
+When you switch projects, Fabricator stops the previous app on this computer once its work has finished. Opening it again starts it again, with its local data unchanged. A chat turn, publish, package install or open terminal can keep the previous project busy in the background.
 
 ## Work in more than one window
 
@@ -140,7 +140,9 @@ On Windows, you can open more than one Fabricator window, each with its own proj
 1. While Fabricator is open, launch it again. For example, right-click its taskbar icon and select **Rayfin Fabricator**.
 2. In the new window, open a project.
 
-A project is open in one window at a time. Opening it in another window shows "This project is open in another Fabricator window. Switch to that window to work on it." A window keeps the project it shows, and the one it showed before, whose app keeps running, until it opens a third project or closes. While another window has a project open, you can't remove the project or point it at another folder.
+A project is open in one window at a time. Opening it in another window shows "This project is open in another Fabricator window. Switch to that window to work on it." Switching away from an idle project stops its local app and makes the project available to another window; you don't need to open a third project or close Fabricator. While another window has a project open, you can't remove the project or point it at another folder.
+
+Work already running in the previous project finishes before it is released. Open terminals keep the project reserved too: close them in that window before opening the project elsewhere. During cleanup, "Fabricator is closing this project's local processes. Try again shortly." means its local app is still stopping. Wait a moment, then try again.
 
 The windows share your settings, accounts and projects. Opening a `.fabricator` or `.rayfin` file, or an installed app's shortcut, goes to the window you opened first, or to a new window if you closed that one.
 

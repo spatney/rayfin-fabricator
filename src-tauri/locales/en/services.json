@@ -434,7 +434,10 @@
     "unavailable": "Project mutation ownership is unavailable."
   },
   "projectLocks": {
-    "openElsewhere": "This project is open in another Fabricator window. Switch to that window to work on it."
+    "openElsewhere": "This project is open in another Fabricator window. Switch to that window to work on it.",
+    "closing": "Fabricator is closing this project's local processes. Try again shortly.",
+    "notOpen": "This project is no longer open in this Fabricator window. Open it again to work on it.",
+    "stillStopping": "This project's local backend is still stopping. Its project lock has not been released."
   },
   "launch": {
     "anotherWindowFailed": "Couldn't open another Fabricator window: {{error}}"

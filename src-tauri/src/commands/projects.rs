@@ -140,6 +140,10 @@ fn record_project(result: &ProjectActionResult, ok_event: &str, fail_event: &str
 
 #[tauri::command]
 pub async fn projects_prepare_dependencies(id: String) -> ProjectActionResult {
+  let _project = match crate::services::project_locks::shared().lease(&id) {
+    Ok(lease) => lease,
+    Err(error) => return ProjectActionResult { ok: false, error: Some(error), project: None },
+  };
   crate::commands::projects_impl::prepare_project_dependencies(id).await
 }
 

@@ -327,6 +327,22 @@ pub struct DevServers {
 }
 
 impl DevServers {
+    pub async fn stop(&self, project_id: &str) -> AppResult<()> {
+        let _lifecycle = self.lifecycle.lock().await;
+        if !self.inner.lock().unwrap().contains_key(project_id) {
+            return Ok(());
+        }
+        stop_project(self, project_id);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while self.inner.lock().unwrap().contains_key(project_id) {
+            if tokio::time::Instant::now() >= deadline {
+                return Err(AppError::Msg(t!("services.devServer.stillStopping")));
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Ok(())
+    }
+
     /// Whether `token`'s server is still this project's live server.
     fn is_current(&self, project_id: &str, token: &CancelToken) -> bool {
         self.inner
@@ -481,6 +497,7 @@ fn record_preview(project_id: &str, result: &AppResult<DevServerResult>) {
 }
 
 async fn start_server(app: AppHandle, state: DevServers, project_id: String, requested: Option<u16>) -> AppResult<DevServerResult> {
+    let _project = crate::services::project_locks::shared().lease(&project_id).map_err(AppError::Msg)?;
     let _lifecycle = state.lifecycle.lock().await;
     // Idempotent: if a server is already up for this project, return its URL.
     {
@@ -799,19 +816,7 @@ async fn watch(app: AppHandle, state: DevServers, launch: Launch, mut token: Can
 /// unconditionally at turn end. Never touches an untracked process.
 #[tauri::command]
 pub async fn dev_stop(state: State<'_, DevServers>, project_id: String) -> AppResult<()> {
-    let _lifecycle = state.lifecycle.lock().await;
-    if !state.inner.lock().unwrap().contains_key(&project_id) {
-        return Ok(());
-    }
-    stop_project(&state, &project_id);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while state.inner.lock().unwrap().contains_key(&project_id) {
-        if tokio::time::Instant::now() >= deadline {
-            return Err(AppError::Msg(t!("services.devServer.stillStopping")));
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    Ok(())
+    state.stop(&project_id).await
 }
 
 /// Where the project's live preview would start: a free, sign-in-ready port, or
@@ -1046,15 +1051,13 @@ setInterval(() => {}, 1000)
         assert!(!serving(port), "the first run stopped serving");
         assert!(state.is_current("p", &first), "but it's still running");
 
-        stop_project(&state, "p");
-        state.wait_until_gone("p", Duration::from_secs(10)).await;
+        state.stop("p").await.unwrap();
         let (_, second) = spawn_vite(&state, &launch).await.unwrap();
         assert!(serving(port));
         assert!(state.is_current("p", &second) && !state.is_current("p", &first));
         assert_eq!(std::fs::read_to_string(dir.join("starts")).unwrap(), "2");
 
-        stop_project(&state, "p");
-        state.wait_until_gone("p", Duration::from_secs(10)).await;
+        state.stop("p").await.unwrap();
         assert!(!serving(port));
         let _ = std::fs::remove_dir_all(&dir);
     }

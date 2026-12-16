@@ -126,6 +126,38 @@ fn args_of(dir: &Path, start: u32) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn switching_windows_stops_the_idle_backend_before_unlocking_and_rejects_late_starts() {
+  let Some(h) = harness(fast()) else { panic!("node is required for the project-release regression test") };
+  let windows = Box::leak(Box::new(ProjectLocks::at(Some(h.root.join("project-locks")))));
+  let other = ProjectLocks::at(Some(h.root.join("project-locks")));
+  *h.backends.inner.windows.lock().unwrap() = Some(windows);
+  windows.open(Some("a")).unwrap();
+  let dir = h.project("a", "ok");
+  h.backends.start("a", dir.clone(), LocalStartOptions::default()).await;
+  let pid = h.running("a").await.pid.unwrap();
+  let busy = windows.lease("a").unwrap();
+  windows.open(Some("b")).unwrap();
+  assert!(!windows.release_idle("a", || async { panic!("work still needs the backend") }).await.unwrap());
+  assert_eq!(h.backends.status("a").state, State::Running);
+  drop(busy);
+  assert!(windows.release_idle("a", || async {
+    assert!(other.open(Some("a")).is_err());
+    h.backends.stop_for_release("a").await?;
+    assert!(process::wait_for_exit(&[pid], Duration::from_secs(5)).is_empty());
+    assert!(other.open(Some("a")).is_err(), "the lock outlives the process");
+    Ok(())
+  }).await.unwrap());
+  other.open(Some("a")).unwrap();
+  let late = h.backends.start("a", dir.clone(), LocalStartOptions::default()).await;
+  assert_eq!(late.state, State::Error);
+  assert_eq!(late.error.unwrap().code, "project-closed");
+  let late_restart = h.backends.restart("a", dir.clone(), LocalStartOptions::default()).await;
+  assert_eq!(late_restart.state, State::Error);
+  assert_eq!(starts(&dir), 1, "late requests must not launch another backend");
+  windows.forget("b");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn runs_a_project_answers_its_control_api_and_stops_it_by_closing_stdin() {
   let Some(h) = harness(fast()) else { return };
   let dir = h.project("notes", "ok");

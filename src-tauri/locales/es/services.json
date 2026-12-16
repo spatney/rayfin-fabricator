@@ -434,7 +434,10 @@
     "unavailable": "El bloqueo de modificaciones del proyecto no está disponible."
   },
   "projectLocks": {
-    "openElsewhere": "Este proyecto está abierto en otra ventana de Fabricator. Cambia a esa ventana para trabajar en él."
+    "openElsewhere": "Este proyecto está abierto en otra ventana de Fabricator. Cambia a esa ventana para trabajar en él.",
+    "closing": "Fabricator está cerrando los procesos locales de este proyecto. Vuelve a intentarlo en unos instantes.",
+    "notOpen": "Este proyecto ya no está abierto en esta ventana de Fabricator. Ábrelo de nuevo para trabajar en él.",
+    "stillStopping": "El backend local de este proyecto aún se está deteniendo. El bloqueo del proyecto no se ha liberado."
   },
   "launch": {
     "anotherWindowFailed": "No se pudo abrir otra ventana de Fabricator: {{error}}"

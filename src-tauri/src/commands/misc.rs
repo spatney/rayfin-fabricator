@@ -180,7 +180,7 @@ pub fn bring_forward(app: &AppHandle) {
 /// open its projects.
 pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   use tauri::Manager;
-  if app.get_webview_window("main").is_some() {
+  if has_main_window(app) {
     return Ok(());
   }
   let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else {
@@ -210,6 +210,12 @@ pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
     reveal(&shown);
   });
   Ok(())
+}
+
+pub(crate) fn has_main_window<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
+  use tauri::Manager;
+  // Adding a preview makes this a multi-webview window, not a WebviewWindow.
+  app.get_window("main").is_some()
 }
 
 fn parse_hex_color(value: &str) -> Option<tauri::window::Color> {

@@ -434,7 +434,10 @@
     "unavailable": "Die Sperre für Projektänderungen ist nicht verfügbar."
   },
   "projectLocks": {
-    "openElsewhere": "Dieses Projekt ist in einem anderen Fabricator-Fenster geöffnet. Wechsle zu diesem Fenster, um daran zu arbeiten."
+    "openElsewhere": "Dieses Projekt ist in einem anderen Fabricator-Fenster geöffnet. Wechsle zu diesem Fenster, um daran zu arbeiten.",
+    "closing": "Fabricator beendet gerade die lokalen Prozesse dieses Projekts. Versuche es gleich noch einmal.",
+    "notOpen": "Dieses Projekt ist in diesem Fabricator-Fenster nicht mehr geöffnet. Öffne es erneut, um daran zu arbeiten.",
+    "stillStopping": "Das lokale Backend dieses Projekts wird noch beendet. Die Projektsperre wurde nicht freigegeben."
   },
   "launch": {
     "anotherWindowFailed": "Es konnte kein weiteres Fabricator-Fenster geöffnet werden: {{error}}"
