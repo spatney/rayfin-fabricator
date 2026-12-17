@@ -25,6 +25,9 @@ import {
   type AdvisorFinding,
   type AdvisorRunRequest,
   type AdvisorUiState,
+  type AskEventEnvelope,
+  type AskIndexStatus,
+  type AskPrepared,
   type ChatEventEnvelope,
   type ChatMessage,
   type ChatMode,
@@ -273,6 +276,29 @@ export const api: RayfinStudioApi = {
       setBounds: (bounds: PreviewBounds) => invoke('quicklook_set_bounds', { bounds }),
       close: () => invoke('quicklook_close')
     }
+  },
+
+  ask: {
+    listIndex: () => invoke('ask_index_list'),
+    putIndex: (projectId, facts) => invoke('ask_index_put', { projectId, facts }),
+    ask: (request) => invoke('ask_ask', { request }),
+    cancel: () => invoke('ask_cancel'),
+    approve: (approvalId: string, approved: boolean) =>
+      invoke('ask_approve', { approvalId, approved }),
+    loadHistory: () => invoke('ask_history_load'),
+    saveHistory: (data: unknown) => invoke('ask_history_save', { data }),
+    clearHistory: (keep?: string[]) => invoke('ask_history_clear', { keep }),
+    openMedia: (url: string, reveal: boolean) => invoke('ask_media_open', { url, reveal }),
+    pickFiles: () => invoke('ask_files_pick'),
+    addFiles: (paths: string[]) => invoke('ask_files_add', { paths }),
+    addFileBytes: (name: string, data: string) => invoke('ask_files_add_bytes', { name, data }),
+    prepareFile: (id: string, prepared: AskPrepared) =>
+      invoke('ask_files_prepare', { id, prepared }),
+    removeFiles: (ids: string[]) => invoke('ask_files_remove', { ids }),
+    onIndex: (cb: (status: AskIndexStatus) => void) =>
+      subscribe<AskIndexStatus>(IpcChannels.askIndex, cb),
+    onEvent: (cb: (envelope: AskEventEnvelope) => void) =>
+      subscribe<AskEventEnvelope>(IpcChannels.askEvent, cb)
   },
 
   projects: {

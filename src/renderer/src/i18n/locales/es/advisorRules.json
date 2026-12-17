@@ -477,7 +477,7 @@
     "platform/connector-fabric-only": {
       "title": "El conector solo se ejecuta en Fabric",
       "summary": "Todos los conectores se ejecutan en la vista previa local",
-      "why": "Fabricator ejecuta la aplicación en este dispositivo, donde los conectores de modelo semántico y SQL (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) se ejecutan con tu identidad. Otros tipos, como Eventhouse (`eventhouse`, o `kusto` antes de Rayfin 2.0) y Fabric IQ (`fabriciqmcp`), solo se ejecutan en Fabric. Hasta que la aplicación se publica, sus llamadas a ellos fallan en la vista previa. Una vez publicada, la vista previa usa el back-end de la aplicación publicada en lugar del de este dispositivo, así que los cambios en el modelo de datos, las funciones y los conectores solo se ven ahí después de publicar.",
+      "why": "El back-end local no puede ejecutar algunos conectores, como Eventhouse (`eventhouse`, o `kusto` antes de Rayfin 2.0). Hasta que la aplicación se publica, sus llamadas a ellos fallan en la vista previa. Una vez publicada, la vista previa usa el back-end de la aplicación publicada en lugar del de este dispositivo, así que los cambios en el modelo de datos, las funciones y los conectores solo se ven ahí después de publicar.",
       "fix": "Mantén el conector si la aplicación necesita estos datos y publica para probar los cambios que lo usan. Si los mismos datos también están en un modelo semántico, un almacén o una base de datos SQL, un conector de ese tipo se ejecuta en la vista previa local."
     },
     "platform/connector-orphaned-dir": {

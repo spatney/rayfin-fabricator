@@ -315,6 +315,10 @@
     "addDataAi": {
       "title": "Daten und KI hinzufügen",
       "subtitle": "Wähle Fabric-Daten und Microsoft Foundry-Modelle für {{name}} aus"
+    },
+    "askApps": {
+      "title": "Frag deine Apps",
+      "subtitle": "Eine Frage stellen, beantwortet aus den Daten deiner Apps"
     }
   }
 }

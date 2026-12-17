@@ -26,6 +26,10 @@ const CONNECTOR_TIMEOUT: Duration = Duration::from_secs(300);
 const RELOAD_TIMEOUT: Duration = Duration::from_secs(180);
 /// Loading seed data copies its files; exporting reads every row.
 const SEED_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long putting a file into the app's storage may take.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
+/// Where the app's storage signs its upload and download URLs.
+const SIGNED_URLS: &str = "/.rayfin-local/storage/";
 /// The most rows the control API returns at once.
 pub const MAX_ROWS: u64 = 500;
 /// The most files the control API lists at once.
@@ -102,11 +106,28 @@ pub struct AppCall {
 }
 
 /// What the app answered, whatever the status.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AppResponse {
   pub status: u16,
   pub content_type: Option<String>,
   pub body: String,
+  /// The id of the user the call was made as, the way the app reads it from
+  /// the token (`session.user.id`, and `claims.sub` in its policies).
+  pub user_id: Option<String>,
+}
+
+/// The user id in an access token: its `sub`, or the last segment of a
+/// managed hosting token's `.../users/<id>`, as Rayfin's client reads it.
+pub fn user_id_of(token: &str) -> Option<String> {
+  use base64::Engine;
+  let payload = token.split('.').nth(1)?;
+  let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+  let claims: Value = serde_json::from_slice(&bytes).ok()?;
+  let sub = claims.get("sub")?.as_str().filter(|s| !s.is_empty())?;
+  if claims.get("idtyp").and_then(Value::as_str) == Some("fmi") || sub.contains("/users/") {
+    return sub.split('/').filter(|s| !s.is_empty()).last().map(String::from);
+  }
+  Some(sub.to_string())
 }
 
 /// The local data as seed data (`GET /seed/export`), for
@@ -416,6 +437,9 @@ impl ControlClient {
       CallAs::Developer => Some(self.token(None, false).await?),
       CallAs::User { user, create } => Some(self.token(Some(user), *create).await?),
     };
+    let user_id = token
+      .as_ref()
+      .and_then(|token| user_id_of(&token.access_token).or_else(|| token.user.as_ref().map(|user| user.id.clone())));
     if let Some(token) = token {
       request = request.bearer_auth(token.access_token);
     }
@@ -426,7 +450,32 @@ impl ControlClient {
     let status = response.status().as_u16();
     let content_type = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(String::from);
     let body = response.text().await.map_err(transport)?;
-    Ok(AppResponse { status, content_type, body })
+    Ok(AppResponse { status, content_type, body, user_id })
+  }
+
+  /// Put `bytes` at the signed upload URL the app's storage gave
+  /// (`/.rayfin-local/storage/u/<token>`), as its client does: with no
+  /// credentials, the token in the URL being one. Only on the backend itself.
+  pub async fn transfer(&self, signed_url: &str, bytes: Vec<u8>, content_type: &str) -> Result<u16, LocalCommandError> {
+    let url = self.base.join(signed_url).map_err(|e| error("invalid", e.to_string(), None))?;
+    let own = url.scheme() == self.base.scheme()
+      && url.host_str() == self.base.host_str()
+      && url.port_or_known_default() == self.base.port_or_known_default()
+      && url.username().is_empty()
+      && url.password().is_none();
+    if !own || !url.path().starts_with(SIGNED_URLS) {
+      return Err(error("invalid", t!("services.localBackend.notStorageUrl"), None));
+    }
+    let response = HTTP
+      .put(url)
+      .header("x-ms-blob-type", "BlockBlob")
+      .header(reqwest::header::CONTENT_TYPE, content_type)
+      .body(bytes)
+      .timeout(TRANSFER_TIMEOUT)
+      .send()
+      .await
+      .map_err(transport)?;
+    Ok(response.status().as_u16())
   }
 }
 
@@ -518,6 +567,20 @@ mod tests {
   }
 
   #[test]
+  fn a_tokens_user_id_is_read_as_the_app_reads_it() {
+    use base64::Engine;
+    let token = |claims: Value| {
+      let part = |value: &Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string());
+      format!("{}.{}.sig", part(&json!({ "alg": "HS256" })), part(&claims))
+    };
+    assert_eq!(user_id_of(&token(json!({ "sub": "u-1" }))).as_deref(), Some("u-1"));
+    assert_eq!(user_id_of(&token(json!({ "sub": "t/w/users/u-2", "idtyp": "fmi" }))).as_deref(), Some("u-2"));
+    assert_eq!(user_id_of(&token(json!({ "sub": "/apps/a/users/u-3/" }))).as_deref(), Some("u-3"));
+    assert_eq!(user_id_of(&token(json!({ "sub": "" }))), None);
+    assert_eq!(user_id_of("not-a-jwt"), None);
+  }
+
+  #[test]
   fn reads_the_control_api_errors() {
     let conflict = api_error(StatusCode::CONFLICT, r#"{"error":{"code":"user-exists","message":"ana@example.com exists.","hint":"Pick another username."}}"#);
     assert_eq!((conflict.code.as_str(), conflict.status), ("user-exists", Some(409)));
@@ -533,6 +596,25 @@ mod tests {
     for path in ["graphql", "//evil.example/x", "/.rayfin-local/control/users"] {
       let call = AppCall { method: Method::POST, path: path.into(), body: None, call_as: CallAs::Anonymous };
       assert_eq!(client.call_app(call).await.unwrap_err().code, "invalid", "{path}");
+    }
+  }
+
+  #[tokio::test]
+  async fn files_are_put_only_at_the_backends_own_signed_urls() {
+    let client = ControlClient::new("http://localhost:1", ControlToken::generate()).unwrap();
+    for url in [
+      "https://evil.example/.rayfin-local/storage/u/t",
+      "http://127.0.0.1:1/.rayfin-local/storage/u/t",
+      "http://localhost:2/.rayfin-local/storage/u/t",
+      "http://me@localhost:1/.rayfin-local/storage/u/t",
+      "/.rayfin-local/control/users",
+      "/api/storage/upload",
+    ] {
+      assert_eq!(client.transfer(url, vec![1], "text/plain").await.unwrap_err().code, "invalid", "{url}");
+    }
+    // Its own URLs get as far as sending (nothing listens on port 1).
+    for url in ["http://localhost:1/.rayfin-local/storage/u/t", "/.rayfin-local/storage/u/t"] {
+      assert_eq!(client.transfer(url, vec![1], "text/plain").await.unwrap_err().code, "unreachable", "{url}");
     }
   }
 }

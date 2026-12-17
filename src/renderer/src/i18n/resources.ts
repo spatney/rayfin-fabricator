@@ -7,6 +7,7 @@ import advisor from './locales/en/advisor.json'
 import advisorChecks from './locales/en/advisorChecks.json'
 import advisorRules from './locales/en/advisorRules.json'
 import app from './locales/en/app.json'
+import ask from './locales/en/ask.json'
 import blueprint from './locales/en/blueprint.json'
 import chat from './locales/en/chat.json'
 import code from './locales/en/code.json'
@@ -43,6 +44,7 @@ export const en = {
   advisorChecks,
   advisorRules,
   app,
+  ask,
   blueprint,
   chat,
   code,

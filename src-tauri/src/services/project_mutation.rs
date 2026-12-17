@@ -111,9 +111,9 @@ impl ProjectMutations {
     self.acquire(project_id, Owner::Relocate)
   }
 
-  #[cfg(test)]
+  /// Whether a chat turn, publish or other change runs in the project.
   pub fn busy(&self, project_id: &str) -> bool {
-    self.inner.lock().unwrap().contains_key(project_id)
+    self.inner.lock().unwrap_or_else(|e| e.into_inner()).contains_key(project_id)
   }
 
   #[cfg(test)]

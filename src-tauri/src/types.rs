@@ -858,6 +858,18 @@ pub struct ExperimentFlags {
   /// recording and keeps what was recorded until the user deletes it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub training_data: Option<bool>,
+  /// Ask your apps: Fabricator keeps an index of the projects on this
+  /// computer, and a read-only agent answers questions from the apps that fit,
+  /// reading their data as the user (see `services::ask`). Opt-in (off by
+  /// default); turning it off hides it and keeps the index.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ask_apps: Option<bool>,
+  /// The flags of experiments a newer Fabricator added, which this one doesn't
+  /// know: kept, so that saving the settings here doesn't turn them off there.
+  /// Retired experiments' flags are dropped when the store is read
+  /// (`services::store`).
+  #[serde(flatten)]
+  pub newer: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -4351,6 +4363,9 @@ pub struct AdvisorProjectSnapshot {
   /// apps.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub local_sdk_range: Option<String>,
+  /// What the current sidecar reported for the connectors in this app.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub local_connectors: Vec<LocalConnector>,
 }
 
 /// `advisor_load` result: the saved deep review and the renderer-owned

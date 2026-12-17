@@ -73,7 +73,7 @@ describe('Settings navigation', () => {
       description: /off by default/
     })
     expect(within(experiments).getByRole('heading', { name: 'Experiments' })).toBeTruthy()
-    expect(within(experiments).getAllByRole('checkbox')).toHaveLength(4)
+    expect(within(experiments).getAllByRole('checkbox')).toHaveLength(5)
     expect(screen.queryByRole('button', { name: /Experiments/ })).toBeNull()
     const nav = within(screen.getByRole('navigation', { name: 'Settings' }))
     const appearance = nav.getByRole('link', { name: 'Appearance' })
@@ -302,10 +302,11 @@ describe('SettingsModal retired controls', () => {
       }
       expect(screen.queryByRole('dialog', { name: 'Restart required' })).toBeNull()
       expect(screen.queryByRole('checkbox', { name: /^MCP servers/ })).toBeNull()
-      expect(screen.getAllByRole('checkbox')).toHaveLength(5)
+      expect(screen.getAllByRole('checkbox')).toHaveLength(6)
       expect(screen.getByText('Team workspaces')).toBeTruthy()
       expect(screen.getByText('Work IQ')).toBeTruthy()
       expect(screen.getByText('Make tools with Copilot')).toBeTruthy()
+      expect(screen.getByText('Ask your apps')).toBeTruthy()
       expect(screen.getByText('Collect training data')).toBeTruthy()
       expect(screen.getByText('Full diagnostics')).toBeTruthy()
     }

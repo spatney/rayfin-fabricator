@@ -8,7 +8,9 @@
     "gallery": "Galería de aplicaciones",
     "galleryHint": "Explora las aplicaciones de Fabric",
     "savedIn": "Los proyectos nuevos se guardan en",
-    "changeFolder": "Cambiar carpeta"
+    "changeFolder": "Cambiar carpeta",
+    "askApps": "Pregunta a tus aplicaciones",
+    "askAppsHint": "Preguntas sobre tus datos"
   },
   "openExisting": {
     "label": "Abrir proyecto existente",

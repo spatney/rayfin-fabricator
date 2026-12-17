@@ -20,6 +20,8 @@ export interface ActionHandlers {
   cloneFromGitHub(): void
   importProject(): void
   openGallery(): void
+  /** Open Ask your apps (experimental). */
+  openAskApps(): void
   manageProject(): void
   exportProject(): void
   openOverview(): void
@@ -67,6 +69,8 @@ export interface ActionContext {
   terminalOpen?: boolean
   /** The App gallery is showing. */
   inGallery: boolean
+  /** Ask your apps is on, and not already showing. */
+  askApps?: boolean
   /** The open team app's workspace. */
   teamWorkspaceName?: string
   theme: ThemePreference
@@ -338,6 +342,16 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
       keywords: ['fabric apps', 'published apps', 'browse', 'catalog', 'shared with me'],
       icon: { kind: 'codicon', name: 'library' },
       run: run.openGallery
+    })
+  }
+  if (ctx.askApps) {
+    add({
+      id: 'action:ask-apps',
+      title: t('act.askApps.title'),
+      subtitle: t('act.askApps.subtitle'),
+      keywords: ['question', 'data', 'query', 'answer', 'report', 'how many'],
+      icon: { kind: 'codicon', name: 'comment-discussion' },
+      run: run.openAskApps
     })
   }
   if (project) {

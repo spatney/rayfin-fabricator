@@ -99,6 +99,10 @@
     "trainingData": {
       "title": "Coletar dados de treinamento",
       "desc": "Grave cada turno do chat, com a sua avaliação, para exportar um conjunto de dados que ajusta um modelo menor, como o Gemma 4, com o trabalho de modelos mais capazes. As gravações ficam neste computador até você exportá-las."
+    },
+    "askApps": {
+      "title": "Pergunte aos seus aplicativos",
+      "desc": "Faça perguntas sobre seus dados com suas próprias palavras, na tela Início. O Fabricator conhece os aplicativos neste computador, encontra os que podem responder e lê os dados deles como você: os dados de um aplicativo publicado no Fabric, ou os dados neste computador de um aplicativo que você não publicou. Ele só adiciona ou altera os dados de um aplicativo, e executa as funções dele, quando você aprova."
     }
   },
   "about": {

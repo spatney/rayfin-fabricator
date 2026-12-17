@@ -4,6 +4,7 @@
 pub mod agent_skills;
 pub mod agent_tools;
 pub mod apps;
+pub mod ask;
 pub mod byok;
 pub mod copilot;
 pub mod crashlog;

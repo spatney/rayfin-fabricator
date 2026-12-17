@@ -97,6 +97,9 @@ import { fixPrompt, isVersionFinding } from '../advisor/prompts'
 import BlueprintTab from '../components/blueprint/BlueprintTab'
 import AppGalleryView from '../components/gallery/AppGalleryView'
 import { exampleKey } from '../components/gallery/ExamplesView'
+import AskView, { ASK_MODEL_KEY } from '../components/ask/AskView'
+import { ASK_FIX_PROMPT } from '../ask/fix'
+import { indexProjects, useAskIndexer } from '../ask/indexer'
 import {
   noteOpened,
   onGallerySnapshot,
@@ -136,6 +139,7 @@ import {
 import { DeploymentQueue } from '../deploymentQueue'
 import { refusedAfterPublish, workspaceUses } from '../fabric'
 import { useTouchUp, type PickSurface } from '../pick/useTouchUp'
+import { readStoredSelection, selectionOf, type ModelSelection } from '../modelSelection'
 import { toProjectName } from '../projectName'
 import { ThumbnailCapture } from '../thumbnails'
 import {
@@ -433,6 +437,16 @@ export default function Workbench({
   const [showClone, setShowClone] = useState(false)
   /** The app gallery (experimental), when open: over Home, or over the project it was opened from. */
   const [gallery, setGallery] = useState<{ from: 'home' | 'project' } | null>(null)
+  /** Ask your apps (experimental), when open: over Home, or over the project it was opened from. */
+  const [askScreen, setAskScreen] = useState<{ from: 'home' | 'project' } | null>(null)
+  /** The model Ask answers with, when one was picked there; else the chat default. */
+  const [askModel, setAskModel] = useState<ModelSelection | null>(() => {
+    try {
+      return localStorage.getItem(ASK_MODEL_KEY) ? readStoredSelection(ASK_MODEL_KEY) : null
+    } catch {
+      return null
+    }
+  })
   const [opening, setOpening] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** Lazy-mount the Advisor view on first visit, then keep it mounted (hidden when
@@ -948,13 +962,14 @@ export default function Workbench({
   const mapWorkspace = teamMap ? projects?.teamWorkspaces?.find((w) => w.id === teamMap.workspaceId) : undefined
   // What the active team app's pipeline is doing, for the app bar's overview button.
   const teamRuns = useTeamActivity(
-    teamEnabled && active?.team && !showHome && !teamMap && !gallery
+    teamEnabled && active?.team && !showHome && !teamMap && !gallery && !askScreen
       ? active.team.workspaceId
       : null
   )
   const openTeamMap = useCallback(
     (workspaceId: string, from: 'home' | 'project', folder?: string, manage?: boolean): void => {
       setGallery(null)
+      setAskScreen(null)
       setTeamMap({ workspaceId, folder, from, manage })
     },
     []
@@ -966,9 +981,24 @@ export default function Workbench({
 
   const openGallery = useCallback((from: 'home' | 'project'): void => {
     setTeamMap(null)
+    setAskScreen(null)
     setGallery({ from })
   }, [])
   const closeGallery = useCallback((): void => setGallery(null), [])
+
+  /** Ask your apps (experimental): an index of the projects here, kept current while it's on. */
+  const askEnabled = Boolean(settings?.experiments?.askApps)
+  useAskIndexer(askEnabled, projects?.projects)
+  const openAsk = useCallback((from: 'home' | 'project'): void => {
+    setTeamMap(null)
+    setGallery(null)
+    setAskScreen({ from })
+  }, [])
+  const closeAsk = useCallback((): void => setAskScreen(null), [])
+  // Ask closes when its experiment is turned off.
+  useEffect(() => {
+    if (!askEnabled) setAskScreen(null)
+  }, [askEnabled])
 
   const openMcpServers = useCallback((adding = false): void => setMcpDialog({ adding }), [])
   const openToolMaker = useCallback((): void => setMcpDialog({ adding: false, making: true }), [])
@@ -1185,6 +1215,8 @@ export default function Workbench({
           void Promise.resolve()
             .then(() => window.api.gallery.describe(projectId))
             .catch(() => undefined)
+          // Ask your apps now reads the published app.
+          indexProjects([projectId])
         }
         try {
           await refreshProjects()
@@ -1724,6 +1756,8 @@ export default function Workbench({
       try {
         await afterTurn(projectId, result)
       } finally {
+        // What the turn changed in the app is what Ask your apps reads.
+        if (result.ok) indexProjects([projectId])
         if (result.ok && result.continueWith === 'supporting-items') {
           window.setTimeout(() => {
             if (!mountedRef.current) return
@@ -2107,6 +2141,7 @@ export default function Workbench({
     }
     setNotice(null)
     setGallery(null)
+    setAskScreen(null)
     // Re-opening the project that's already active just closes the launcher and
     // returns to it exactly as it was left — nothing is torn down or reloaded.
     if (p.id === active?.id) {
@@ -2125,11 +2160,40 @@ export default function Workbench({
     }
   }
 
+  /** Ask your apps' "Open in Fabricator". */
+  function openFromAsk(projectId: string): void {
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (project) void selectProject(project)
+    else toast.error(t('project.gone'))
+  }
+
+  /**
+   * Ask your apps' Fix: open the app with a chat message, ready to send, that
+   * turns on the setting its published app needs to accept Fabricator's sign-in.
+   */
+  function fixForAsk(projectId: string): void {
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (!project) {
+      toast.error(t('project.gone'))
+      return
+    }
+    setViewMode('build')
+    setChatOutbound({
+      id: `ask-fix-${Date.now()}`,
+      projectId,
+      display: translator('ask')('fix.display'),
+      prompt: ASK_FIX_PROMPT,
+      stage: true
+    })
+    void selectProject(project)
+  }
+
   /** Home's "Update": open the project, and hand its Rayfin update to Copilot. */
   function updateRayfinFromHome(p: StudioProject): void {
     if (p.id === activeIdRef.current && versionInfo && rayfinVerForRef.current === p.id) {
       setNotice(null)
       setGallery(null)
+      setAskScreen(null)
       setShowHome(false)
       if (!requestRayfinUpdate(versionInfo)) {
         toast.info(t('rayfin.noUpdate', { name: p.name }))
@@ -2171,6 +2235,7 @@ export default function Workbench({
   function goHome(): void {
     setNotice(null)
     setGallery(null)
+    setAskScreen(null)
     remindUnpublished()
     setShowHome(true)
   }
@@ -2206,6 +2271,7 @@ export default function Workbench({
   /** A project was imported and is open now: show it. */
   async function showImported(project: StudioProject): Promise<void> {
     setGallery(null)
+    setAskScreen(null)
     await refreshProjects()
     toast.success(t('project.importedWhere', { path: displayPath(project.path) }), {
       title: t('project.imported', { name: project.name })
@@ -2461,6 +2527,7 @@ export default function Workbench({
     setShowHome(false)
     setTeamMap(null)
     setGallery(null)
+    setAskScreen(null)
   }
   /**
    * Show the open project's shells, or move the keyboard into them, or put the
@@ -2619,7 +2686,8 @@ export default function Workbench({
     !showCreate &&
     !showClone &&
     !teamMap &&
-    !gallery
+    !gallery &&
+    !askScreen
   // The active team app's status, with the run deploying it from the workspace
   // activity until its own status catches up (that's read right after a save).
   const activeTeamStatus = active?.team
@@ -2873,7 +2941,7 @@ export default function Workbench({
       deployFailed: Boolean(active && lastDeployFailed(active, deploys[active.id]))
     })
   ]
-  const helpSurface = showHome || !active || gallery ? 'home' : 'project'
+  const helpSurface = showHome || !active || gallery || askScreen ? 'home' : 'project'
 
   // Search's results run what the app's own controls do. Moving to a part of the
   // open project leaves Home, a workspace overview or the gallery for it.
@@ -2882,6 +2950,7 @@ export default function Workbench({
       setShowHome(false)
       setTeamMap(null)
       setGallery(null)
+      setAskScreen(null)
     }
     const toolsReady = Boolean(active && depsReadyId === active.id)
     const search = workbenchSearch({
@@ -2891,7 +2960,7 @@ export default function Workbench({
       galleryApps: searchableApps(),
       toolsReady,
       onProjectScreen,
-      onHome: (showHome || !active) && !teamMap && !gallery,
+      onHome: (showHome || !active) && !teamMap && !gallery && !askScreen,
       view: viewMode,
       deployed: Boolean(active && (active.lastDeploy?.url || active.workspace)),
       deploying: activeDeploying,
@@ -2900,6 +2969,7 @@ export default function Workbench({
       autoDeploy: !manualDeploy,
       terminalOpen: shellShowing && onProjectScreen,
       inGallery: Boolean(gallery),
+      askApps: askEnabled && !askScreen,
       teamWorkspaceName: activeTeamWorkspace?.name,
       theme: settings?.theme ?? 'system',
       uiScale: settings?.uiScale ?? 1,
@@ -2973,6 +3043,7 @@ export default function Workbench({
         cloneFromGitHub: () => setShowClone(true),
         importProject: () => void importProject(),
         openGallery: () => openGallery(onProjectScreen ? 'project' : 'home'),
+        openAskApps: () => openAsk(onProjectScreen ? 'project' : 'home'),
         manageProject: () => {
           if (active) manageProject(active)
         },
@@ -3085,6 +3156,16 @@ export default function Workbench({
                     : t('appBar.returnToProjects')
                 }
                 onClick={() => setGallery(null)}
+              />
+            ) : askScreen && !showCreate && !showClone ? (
+              <BackToProject
+                name={askScreen.from === 'project' && active ? active.name : undefined}
+                title={
+                  askScreen.from === 'project' && active
+                    ? t('appBar.returnTo', { name: active.name })
+                    : t('appBar.returnToProjects')
+                }
+                onClick={closeAsk}
               />
             ) : active && onProjectScreen ? (
               <ProjectSwitcher
@@ -3237,6 +3318,7 @@ export default function Workbench({
             void refreshProjects()
             setShowClone(false)
             setGallery(null)
+            setAskScreen(null)
           }}
         />
       ) : showCreate ? (
@@ -3255,6 +3337,7 @@ export default function Workbench({
               setNewExample(null)
               setShowHome(false)
               setGallery(null)
+              setAskScreen(null)
               setViewMode('build')
             })()
           }}
@@ -3269,6 +3352,7 @@ export default function Workbench({
             setNewExample(null)
             setShowHome(false)
             setGallery(null)
+            setAskScreen(null)
             setViewMode('build')
             void refreshProjects()
             if (result.error) toast.error(result.error, { title: t('team.notOnGitHub') })
@@ -3290,11 +3374,11 @@ export default function Workbench({
               <ProjectDependencyGuard
                 project={active}
                 onSwitchProjects={goHome}
-                hidden={showHome || Boolean(teamMap) || Boolean(gallery)}
+                hidden={showHome || Boolean(teamMap) || Boolean(gallery) || Boolean(askScreen)}
                 onReadyChange={onDepsReadyChange}
               >
                 <div
-                  className={`project-pane${showHome || teamMap || gallery ? ' project-pane--hidden' : ''}`}
+                  className={`project-pane${showHome || teamMap || gallery || askScreen ? ' project-pane--hidden' : ''}`}
                 >
                   {viewMode === 'code' ? (
                     <Suspense fallback={<div className="code-empty">{t('editor.loading')}</div>}>
@@ -3546,6 +3630,16 @@ export default function Workbench({
                 }}
                 onSignedIn={onAuthChanged}
               />
+            ) : askScreen ? (
+              <AskView
+                projects={projects?.projects ?? []}
+                model={askModel ?? selectionOf(settings?.chatDefaults ?? {})}
+                onModelChange={setAskModel}
+                onOpenProject={openFromAsk}
+                onFix={fixForAsk}
+                onManageKeys={openModelProviders}
+                onClose={closeAsk}
+              />
             ) : showHome || !active ? (
               <>
                 {/* Project stays mounted underneath; hide the native preview (it paints
@@ -3571,6 +3665,7 @@ export default function Workbench({
                   onCloneFromGitHub={() => setShowClone(true)}
                   onImportProject={() => void importProject()}
                   onOpenGallery={() => openGallery('home')}
+                  onAskApps={askEnabled ? () => openAsk('home') : undefined}
                   onChangeWorkspaceRoot={changeWorkspaceRoot}
                   installedApps={{
                     apps: installedApps,

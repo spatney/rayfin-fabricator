@@ -62,9 +62,10 @@ export const SDK_FAMILY = [
   '@microsoft/rayfin-local-dev'
 ]
 const CONNECTOR_PACKAGE = /^@microsoft\/rayfin-connector(s|-.+)$/
-/** Connector types Fabricator's local backend runs, as the developer; every other type runs only on Fabric. */
+/** Fallback for connectors the local backend hasn't reported yet. */
 const LOCAL_CONNECTOR_TYPES = new Set([
   'fabric-semanticmodel',
+  'fabriciqmcp',
   'fabric-sqldatabase',
   'fabric-warehouse',
   'fabric-sqlanalytics'
@@ -735,7 +736,8 @@ export const platformRules: QuickRuleImpl[] = [
       const hits: QuickHit[] = []
       for (const c of connectorsList(ctx)) {
         const type = String(c.type ?? '').trim()
-        if (!type || LOCAL_CONNECTOR_TYPES.has(type.toLowerCase())) continue
+        const reported = ctx.snapshot.localConnectors?.find((entry) => entry.type === type)?.supported
+        if (!type || (reported ?? LOCAL_CONNECTOR_TYPES.has(type.toLowerCase()))) continue
         const name = String(c.name ?? type)
         hits.push({
           file: ctx.yml.path,

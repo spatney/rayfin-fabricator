@@ -32,13 +32,14 @@ Each Fabricator window runs at most two apps at once: the one you have open and 
 - **Sign-in.** The app signs in as you: your Microsoft Entra account from the Azure CLI or, when the Azure CLI isn't signed in, the Fabric account in use. When neither is signed in, it signs in as a local account, `developer@example.com`. When you switch the Azure CLI to another account, the local backend starts again and the app signs in as the new one. To try it as someone else, use [Preview as](/docs/build/preview#preview-as-someone-else).
 - **Connectors, and functions that ask for tokens,** run as you, with your Azure sign-in. That's true even for connections set to application access, which run as the [app identity](/docs/build/data-model#whose-credentials-the-app-identity-uses) once the app is published. So a call that works on this computer can still fail in the published app, when the app identity can't reach the data.
 - **Semantic models** are queried with your Azure sign-in too. When Power BI turns it down, the local backend uses your Rayfin CLI sign-in instead, and the first time, a browser window can open for you to sign in and let the Rayfin CLI query Power BI for you. See [Power BI turned down your sign-in](/docs/troubleshooting/preview#power-bi-turned-down-your-sign-in).
+- **Questions (Fabric IQ)** in your app use the online Fabric IQ service. In Fabricator 1.83.0 and later, you can ask before publishing. Sign in to the app and to Azure. Fabric IQ reads Power BI as you, even when you use **Preview as** with a test user. Publishing lets you check each person's own access.
 - **Without an Azure sign-in,** the app still runs, but its connectors and those functions can't get a token. To sign in, see [Manage your accounts](/docs/start/accounts).
 
 ## What runs only on Fabric
 
 A few things don't run on this computer:
 
-- **Eventhouse (formerly KQL database or Kusto) and Fabric IQ connectors.** Until the app is published, its calls to them fail in the preview.
+- **Eventhouse (formerly KQL database or Kusto) connectors.** Until the app is published, its calls to them fail in the preview. In Fabricator 1.82.0 and earlier, this also applies to Fabric IQ connectors.
 - **Rayfin releases older than the lines Fabricator runs**, such as 1.36.x, 2.0.x and 2.1.x. An app on an older release can misbehave here. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
 
 Two Rayfin 2.x features don't run here either, and the preview doesn't switch to the published backend for them: users who sign in on this computer don't get an app's dynamic auth claims, so requests whose policies read them fail, and functions' raw SQL (`ctx.sql`) fails. The [Advisor](/docs/ship/advisor#checks-for-apps-that-run-on-this-computer) notes both. Try them once the app is published.

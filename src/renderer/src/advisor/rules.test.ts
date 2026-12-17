@@ -823,6 +823,17 @@ describe('platform rules', () => {
     expect(notLocal.status('platform/connector-fabric-only')).toBe('na')
   })
 
+  it('uses the local backend’s Fabric IQ support, including older backends that still return 501', async () => {
+    const files = { 'rayfin/rayfin.yml': `${YML}connectors:\n  - name: assistant\n    type: fabriciqmcp\n` }
+    const rule = 'platform/connector-fabric-only'
+    expect((await check(files)).status(rule)).toBe('pass')
+    for (const supported of [true, false]) {
+      const localConnectors = [{ name: 'assistant', type: 'fabriciqmcp', supported }]
+      const result = await check(files, { localConnectors })
+      expect(Boolean(result.finding(rule))).toBe(!supported)
+    }
+  })
+
   it('flags SDK packages installed at different versions', async () => {
     const out = await check(
       {},

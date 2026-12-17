@@ -328,6 +328,7 @@ fn collect_blocking(root: &Path, ignores: &Ignores, is_git_repo: bool) -> Adviso
     is_git_repo,
     packages: rayfin_packages(root).into_iter().chain(tool_packages(root, &layout)).collect(),
     local_sdk_range: None,
+    local_connectors: Vec::new(),
   }
 }
 

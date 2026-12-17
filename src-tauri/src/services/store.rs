@@ -63,8 +63,34 @@ fn default_flags() -> ExperimentFlags {
     work_iq: Some(false),
     custom_tools: Some(false),
     training_data: Some(false),
+    ask_apps: Some(false),
+    newer: serde_json::Map::new(),
   }
 }
+
+/// The flags of experiments that ended, which no Fabricator reads anymore.
+const RETIRED_FLAGS: &[&str] = &[
+  "advisorAutoRun",
+  "compatibilityRendering",
+  "chatModeSelector",
+  "localDevPreview",
+  "designStudio",
+  "manualDeploy",
+  "byok",
+  "localDevelopment",
+  "fabricIq",
+  "proWorkspaces",
+  "appGallery",
+  "mcpServers",
+  "appExport",
+  "goals",
+  "mascot",
+  "parallelUi",
+  "previewDesignMode",
+  "reportMigration",
+  "sideThreads",
+  "supportingItems",
+];
 
 fn default_settings() -> AppSettings {
   AppSettings {
@@ -98,11 +124,41 @@ struct RawStore {
 }
 
 /// The saved settings. Settings that can't be read fall back to the defaults
-/// without losing the projects; retired experiment flags are dropped as unknown.
+/// without losing the projects. Retired experiments' flags are dropped, and
+/// the flags of experiments a newer Fabricator added are kept.
 fn settings_from(saved: Option<Value>) -> AppSettings {
-  saved
-    .and_then(|settings| serde_json::from_value(settings).ok())
-    .unwrap_or_else(default_settings)
+  let mut settings: AppSettings =
+    saved.and_then(|settings| serde_json::from_value(settings).ok()).unwrap_or_else(default_settings);
+  if let Some(flags) = settings.experiments.as_mut() {
+    flags.newer.retain(|flag, on| on.is_boolean() && !RETIRED_FLAGS.contains(&flag.as_str()));
+  }
+  settings
+}
+
+/// Add to `theirs`, the experiment flags in the store another window saved,
+/// the ones in `ours` it leaves out. A window that knows a flag saves it, on
+/// or off, so one that's gone was dropped by an older Fabricator that doesn't
+/// know it, such as an installed release beside a newer one. Whether any was.
+fn keep_dropped_flags(ours: Option<&ExperimentFlags>, theirs: &mut Option<ExperimentFlags>) -> bool {
+  let Some(Value::Object(ours)) = ours.and_then(|flags| serde_json::to_value(flags).ok()) else { return false };
+  let mut flags = match theirs.as_ref().and_then(|flags| serde_json::to_value(flags).ok()) {
+    Some(Value::Object(flags)) => flags,
+    _ => serde_json::Map::new(),
+  };
+  let mut kept = false;
+  for (flag, on) in ours {
+    if !flags.contains_key(&flag) {
+      flags.insert(flag, on);
+      kept = true;
+    }
+  }
+  if kept {
+    match serde_json::from_value(Value::Object(flags)) {
+      Ok(flags) => *theirs = Some(flags),
+      Err(_) => return false,
+    }
+  }
+  kept
 }
 
 /// The projects a saved store holds. The project that was open when
@@ -141,18 +197,25 @@ impl Cache {
   }
 
   /// Take in the store another window changed. The project open in this window
-  /// stays open, unless the other window removed it. A store that can't be read
-  /// for a moment keeps this copy, and is read again on the next use.
+  /// stays open, unless the other window removed it, and so do the experiments
+  /// on here that an older Fabricator, which doesn't know them, left out: they
+  /// go back into the store. A store that can't be read for a moment keeps this
+  /// copy, and is read again on the next use.
   fn reload(&mut self, seen: Seen) {
-    let Some((mut state, settings)) = read(&self.path) else {
+    let Some((mut state, mut settings)) = read(&self.path) else {
       log::warn!("couldn't read the project store at {} again", self.path.display());
       return;
     };
     let open = self.state.active_project_id.take();
     state.active_project_id = open.filter(|id| state.projects.iter().any(|p| &p.id == id));
+    let kept = keep_dropped_flags(self.settings.experiments.as_ref(), &mut settings.experiments);
     self.state = state;
     self.settings = settings;
     self.seen = seen;
+    if kept {
+      log::info!("kept the experiment flags another Fabricator window left out of the project store");
+      persist(self);
+    }
   }
 }
 
@@ -336,6 +399,7 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
   if let Some(v) = patch.custom_tools { current.custom_tools = Some(v); }
   if let Some(v) = patch.training_data { current.training_data = Some(v); }
+  if let Some(v) = patch.ask_apps { current.ask_apps = Some(v); }
 }
 
 /// Each provider's models and the ones shown in the model pickers.
@@ -378,6 +442,11 @@ pub fn custom_tools_enabled() -> bool {
 /// True when the Collect training data experiment is on.
 pub fn training_data_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.training_data).unwrap_or(false))
+}
+
+/// True when the Ask your apps experiment is on.
+pub fn ask_apps_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.ask_apps).unwrap_or(false))
 }
 
 
@@ -805,15 +874,23 @@ mod tests {
     );
   }
 
+  #[test]
+  fn ask_apps_flag_merges() {
+    let mut flags: Option<ExperimentFlags> =
+      Some(serde_json::from_value(serde_json::json!({"workIq":true})).unwrap());
+    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"askApps":true})).unwrap());
+    assert_eq!(serde_json::to_value(flags.unwrap()).unwrap(), serde_json::json!({"workIq":true,"askApps":true}));
+  }
+
   /// Settings saved with flags for graduated or removed experiments still load,
   /// and the obsolete flags are gone once they're saved.
   #[test]
   fn obsolete_experiment_flags_still_load_and_are_dropped() {
-    let flags: ExperimentFlags = serde_json::from_value(serde_json::json!({
+    let settings = settings_from(Some(serde_json::json!({ "experiments": {
       "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"supportingItems":true,
       "reportMigration":true,"workIq":true
-    })).unwrap();
-    assert_eq!(serde_json::to_value(flags).unwrap(), serde_json::json!({"workIq":true}));
+    } })));
+    assert_eq!(serde_json::to_value(settings.experiments.unwrap()).unwrap(), serde_json::json!({"workIq":true}));
   }
 
   #[test]
@@ -876,9 +953,9 @@ mod tests {
   }
 
   #[test]
-  fn retired_experiment_flags_are_ignored_on_load() {
+  fn retired_experiment_flags_are_dropped_and_newer_ones_kept() {
     for enabled in [false, true] {
-      let settings: AppSettings = serde_json::from_value(serde_json::json!({
+      let settings = settings_from(Some(serde_json::json!({
         "theme":"dark",
         "uiScale":1.25,
         "fullDiagnostics":true,
@@ -892,15 +969,51 @@ mod tests {
           "localDevelopment":enabled,
           "fabricIq":enabled,
           "proWorkspaces":enabled,
-          "teamWorkspaces":true
+          "appGallery":enabled,
+          "supportingItems":enabled,
+          "teamWorkspaces":true,
+          "aNewerExperiment":enabled,
+          "notAFlag":"on"
         }
-      })).unwrap();
+      })));
       assert_eq!(serde_json::to_value(settings).unwrap(), serde_json::json!({
         "theme":"dark",
         "uiScale":1.25,
         "fullDiagnostics":true,
-        "experiments":{"teamWorkspaces":true}
+        "experiments":{"teamWorkspaces":true,"aNewerExperiment":enabled}
       }));
     }
+  }
+
+  #[test]
+  fn a_window_keeps_the_experiments_an_older_fabricator_left_out() {
+    let folder = Folder::new();
+    let path = folder.store();
+    let a = window();
+    with_store(&a, &path, |c| {
+      merge_experiments(&mut c.settings.experiments, serde_json::from_value(serde_json::json!({"askApps":true})).unwrap());
+      c.settings.experiments.as_mut().unwrap().newer.insert("aNewerExperiment".into(), serde_json::json!(true));
+      persist(c)
+    });
+    // An older Fabricator, which knows neither flag, changes a setting and saves the store without them.
+    let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let flags = saved["settings"]["experiments"].as_object_mut().unwrap();
+    flags.remove("askApps");
+    flags.remove("aNewerExperiment");
+    saved["settings"]["theme"] = serde_json::json!("dark");
+    std::fs::write(&path, serde_json::to_string_pretty(&saved).unwrap()).unwrap();
+
+    let (ask, theme) = with_store(&a, &path, |c| (c.settings.experiments.as_ref().and_then(|e| e.ask_apps), c.settings.theme.clone()));
+    assert_eq!((ask, theme.as_str()), (Some(true), "dark"), "its change is taken in, and the flags stay");
+    let flags = read(&path).unwrap().1.experiments.unwrap();
+    assert_eq!((flags.ask_apps, flags.newer.get("aNewerExperiment")), (Some(true), Some(&serde_json::json!(true))), "and go back into the store");
+
+    // A window that knows the flag turning it off is another matter.
+    let b = window();
+    with_store(&b, &path, |c| {
+      merge_experiments(&mut c.settings.experiments, serde_json::from_value(serde_json::json!({"askApps":false})).unwrap());
+      persist(c)
+    });
+    assert_eq!(with_store(&a, &path, |c| c.settings.experiments.as_ref().and_then(|e| e.ask_apps)), Some(false));
   }
 }

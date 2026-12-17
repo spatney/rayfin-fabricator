@@ -20,6 +20,7 @@
     "addDataAndAi": "/docs/build/add-data-and-ai",
     "supportingItems": "/docs/build/supporting-items",
     "teamAdmins": "/docs/team/administrators",
-    "install": "/docs/start/install"
+    "install": "/docs/start/install",
+    "askApps": "/docs/build/ask-your-apps"
   }
 }

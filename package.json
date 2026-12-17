@@ -1,6 +1,6 @@
 {
   "name": "rayfin-fabricator",
-  "version": "1.82.0",
+  "version": "1.83.0",
   "description": "Fabricator — a desktop app for building Rayfin apps via chat, wrapping the GitHub Copilot CLI and the Rayfin CLI.",
   "author": "Sachin Patney (https://github.com/spatney)",
   "license": "MIT",
@@ -53,6 +53,7 @@
     "i18next": "^26.7.2",
     "monaco-editor": "^0.57.0",
     "pdfjs-dist": "^6.4.299",
+    "pluralize": "^8.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^17.1.13",
@@ -66,6 +67,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.2",
+    "@types/pluralize": "^0.0.33",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

@@ -111,6 +111,12 @@ impl ProjectLocks {
     Ok(())
   }
 
+  /// The project this window shows, if any: the one it had open last, also
+  /// while Home or another screen covers it.
+  pub fn shown(&self) -> Option<String> {
+    self.open.lock().unwrap().first().cloned()
+  }
+
   /// Close every project, as Fabricator's own window closes. A change still
   /// running in one keeps it.
   pub fn close_all(&self) {

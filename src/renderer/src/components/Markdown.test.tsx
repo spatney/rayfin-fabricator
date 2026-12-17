@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import Markdown, { MarkdownLinksContext } from './Markdown'
+import Markdown, { MarkdownLinksContext, MarkdownMediaContext } from './Markdown'
 import { MentionText, splitMentions } from './MentionText'
 import PlanQuestionCard from './PlanQuestionCard'
 
@@ -37,6 +37,33 @@ describe('Markdown', () => {
   it('renders paths as plain code without a resolver (Advisor, Plan cards)', () => {
     render(<Markdown>{'See `src/App.tsx`.'}</Markdown>)
     expect(screen.getByText('src/App.tsx').tagName).toBe('CODE')
+  })
+
+  it('shows what an Ask answer shows in place, and other pictures as links', () => {
+    const shown = vi.fn((id: string, alt: string) =>
+      id === 'm1' ? <figure data-testid="media">{alt}</figure> : null
+    )
+    const { container } = render(
+      <MarkdownMediaContext.Provider value={{ render: shown }}>
+        <Markdown>
+          {
+            'West led.\n\n![Deals by stage](attachment:m1)\n\n![Logo](https://example.com/logo.png) ![x](attachment:gone)'
+          }
+        </Markdown>
+      </MarkdownMediaContext.Provider>
+    )
+    expect(screen.getByTestId('media').textContent).toBe('Deals by stage')
+    expect(screen.getByTestId('media').closest('p'), 'a block, so not in a <p>').toBeNull()
+    expect(screen.getByRole('link', { name: 'Logo' }).getAttribute('href')).toBe(
+      'https://example.com/logo.png'
+    )
+    expect(shown).toHaveBeenCalledWith('gone', 'x')
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('leaves attachment links alone without the media (chat)', () => {
+    const { container } = render(<Markdown>{'![x](attachment:m1)'}</Markdown>)
+    expect(container.querySelector('img')?.getAttribute('src') ?? '').not.toContain('attachment')
   })
 
   it('collapses long code blocks behind "Show all" and wraps on demand', async () => {

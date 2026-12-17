@@ -1,0 +1,321 @@
+---
+title: Ask your apps
+description: Ask a question in your own words, and Fabricator finds the apps on this computer that can answer it and reads their data as you. Attach files, and ask it to add or change data, too. An experiment.
+---
+
+Ask your apps answers questions from your own apps' data. Ask "Which region closed the most deals this
+quarter?" or "How many questions are still open in the AMA room?", and Fabricator finds the apps on
+this computer that can answer, reads their data as you, and answers with the apps it read.
+
+Ask can also add or change an app's data when you ask, such as "Add 'pick up my car' to my tasks".
+Attach files to a question, such as a spreadsheet to compare with an app's data or a receipt to put
+into an app. Ask changes data, puts files into apps, and runs an app's functions only after you
+approve each call.
+
+> [!WARNING]
+> Ask your apps is an experiment. Turn it on in **Settings → Experiments**. It may change or be
+> removed in a future update.
+
+```prompt title="Questions you can ask"
+Which customers ordered more than $10,000 last month?
+How many open support tickets does each team have, and which is the oldest?
+Compare this quarter's revenue by region with last quarter's.
+```
+
+## Turn on Ask your apps
+
+1. Open **Settings**.
+2. Under **Experiments**, turn on **Ask your apps**.
+
+Fabricator starts reading the projects on this computer: what data each app keeps, its functions and
+connectors, and the start of its README. Copilot then writes a short description of each app, so Ask
+can tell which app answers what.
+
+## Ask a question
+
+1. On **Your projects**, select **Ask your apps**. Or press `Ctrl+K` (`⌘K` on macOS), type `ask`,
+   and select **Ask your apps**.
+2. Type your question, or select a question under **Try asking** to put it in the question box.
+3. Edit it if you like, then press `Enter` or select **Ask** to send it.
+
+While Ask works, a line above the answer says how many steps it took. Select it to see each one:
+the apps it looked for, the data models it read, the app code it searched and read, and the queries
+it ran, with **Show query**. The answer comes in as it's written.
+
+Under the answer, **Answered from** lists the apps the answer read, and where the data came from:
+**Published app** or **Local data**, or a connector's name and **in Fabric** for data such as a
+semantic model's. Select an app's arrows to open the app in your browser, or to open it in Fabricator.
+
+Ask questions that follow on, such as "And last quarter?": Ask remembers the conversation. To start
+over, select **New conversation**. To stop an answer, press `Esc`, or select the stop button. To leave
+Ask, press `Esc` again, or select **Back to projects** in the app bar.
+
+The conversation stays on this computer, even after you restart Fabricator, until you select **New
+conversation**.
+
+### Choose the model
+
+Ask answers with your [chat defaults](/docs/reference/settings#chat-defaults) model unless you pick
+another in **Model** below the question box, next to **Attach files**. Ask remembers the model you pick. Models on your own API keys
+work too. See [Use your own models](/docs/build/your-own-api-keys).
+
+## Where answers come from
+
+Ask reads each app where its data is most up to date:
+
+| The app | What Ask reads |
+| --- | --- |
+| Published, and its published app accepts Fabricator's sign-in | The published app in Microsoft Fabric, as you: what you would see in the app. |
+| Never published | Its local data on this computer, as you see it in its preview. See [Develop on this computer](/docs/build/local-development). |
+| Published, but its published app doesn't accept Fabricator's sign-in | Its local data on this computer, which can differ from what's published. The answer says so. See [Let Ask read an app's published data](/docs/build/ask-your-apps#let-ask-read-an-apps-published-data). |
+
+Ask reads a published app with the Fabric account the app's project publishes with, so the app's own
+permissions apply: Ask sees the rows you can see, and nothing more. It reads an app's local data as
+you, the developer.
+
+A connector's data, such as a semantic model's or a SQL database's, stays in Fabric whichever way Ask
+reads the app: through its published app, or through its local backend, which reads the connector in
+Fabric with your Azure account. It's the same data either way, so the work log and **Answered from**
+show the connector's name and **in Fabric**, not **Local data**.
+
+To read an app's local data, Ask starts its local backend when it isn't running. Fabricator runs only
+a few local backends at once, so to make room Ask stops one it started earlier, or the one of a
+project you opened before. It never stops the backend of the project you have open, or of a project
+that a chat or publish is changing.
+
+## How Ask uses your apps' code
+
+An app's code says how the app itself reads and calculates what it shows: the filters behind its
+lists, the totals on its dashboards, and the DAX queries that read its semantic models. When you ask
+about something an app shows or calculates, such as a win rate or what counts as overdue, Ask finds
+the code that does it and reads the data the same way. For an app on a semantic model, the app's DAX
+is where Ask learns the model's tables and measures.
+
+Ask also reads each app's settings: `rayfin/rayfin.yml`, which says which services the app runs, its
+database, its sign-in and its hosting, and its `package.json` files, which name the libraries it uses.
+Ask knows each app's database (SQL Server, Rayfin's default, or PostgreSQL) and whether it keeps
+files, so it can answer questions such as "Which of my apps use PostgreSQL?" right away. To find which
+apps use something else, such as a library or an API, Ask searches every app's code and settings at
+once.
+
+Ask reads only the app's own code and settings: its pages, components, services, queries, data model,
+functions, `rayfin.yml` and `package.json` files. It never reads the app's dependencies, build output,
+tests, `.env` files or local data, and it masks values that look like secrets. The work log shows each
+search and each file Ask read.
+
+Ask reads the code on this computer, which can be newer than what you published.
+
+## See pictures, play songs, and read documents
+
+When an answer is about something an app keeps as a picture, a song, a video or a document, Ask
+shows it in the answer:
+
+- **Pictures** show in place. Select one to see it larger.
+- **Audio and video** play in the answer. A song shows its cover art.
+- **PDFs** show their pages, with buttons to turn them.
+- **Text files**, such as Markdown, CSV tables, JSON and song lyrics, show their start.
+- **Word, Excel and PowerPoint files** show as a card.
+
+Select **Open** to open a file in the app it opens with, or **Show in folder** to find it. A file on
+the web has **Open in browser** instead.
+
+Ask shows an app's own files, in its project on this computer: never its dependencies, its build
+output, or files and folders whose names start with a dot, such as `.env`. It also shows files on the
+web, from https addresses of public sites, such as the songs an app's code finds online. A file on the
+web that no app's data or code named loads only when you ask for it: select **Show**, or press play.
+
+### Charts
+
+When numbers compare, add up to a whole, or change over time, Ask can draw a chart of the data it
+read: a bar, line, area, pie or scatter chart. Point at a bar, a point or a slice to see its value,
+or select **Show data** to see every number.
+
+## Attach files to a question
+
+Attach documents, spreadsheets, presentations, PDFs, pictures and other files to a question, to ask
+about them, to compare them with an app's data, or to add what's in them to an app:
+
+- Below the question box, select **Attach files** (the paperclip), then pick files.
+- Drag files from your computer onto Ask.
+- Paste a picture or a file into the question box.
+
+Attach up to 10 files to a question, each up to 100 MB (25 MB for a file you paste). Each file shows
+above the question box while Ask reads it, and you can send the question once every file is read.
+Select a file's **×** to take it off.
+
+```prompt title="Questions with files"
+Which of the customers in this spreadsheet aren't in Sales Tracker yet?
+Add the tasks in this list to my tasks in Dapper Toucan.
+Put this receipt into the March expense report.
+```
+
+Ask reads the text of Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and OpenDocument files,
+PDFs, and text files such as CSV, JSON and Markdown. The model sees the pictures you attach, and the
+first pages of a PDF that's a scan, with no text to read. A model on your own API key that can't see
+pictures reads only the text; the question box says so. Ask can still put any file into an app,
+including one it can't read, such as a ZIP file.
+
+The files you attach show with your question in the conversation. Select one to open it. Ask keeps a
+copy of each file on this computer for as long as the conversation shows it.
+
+### Put a file into an app
+
+When an app keeps files, such as attachments, photos or documents, ask Ask to put an attached file
+into it, such as "Attach this PDF to the Contoso deal". Ask reads the app's code to find the storage
+folder the app uses and how the app names and files what it keeps, then a card in the answer shows
+the upload:
+
+- **File**: the file you attached.
+- **To**: the app's storage folder, and the file's name and path in it.
+- **Why**: what the upload is for, in Ask's words.
+- **Where**: the published app in Fabric, as you, or the app's local storage on this computer.
+- **Fields**: what's stored with the file, such as the row it belongs to.
+
+Select **Upload** to put the file into the app, or **Not now** to leave it out. An upload that nobody
+approves within five minutes doesn't happen. When the app also keeps a row that points at the file,
+such as an attachment's record, Ask adds that row next, with its own card.
+
+An app keeps files in storage folders: classes with `@blob` in its storage code. Ask uploads to a
+published app as you, so the app's own permissions apply, and the app records you as who added the
+file. It uploads to an app you haven't published on this computer, as you, the developer.
+
+## Let Ask read an app's published data
+
+A published app accepts Fabricator's sign-in when its `rayfin/rayfin.yml` turns on
+`externalEntraExchange` under `services.auth.fabric`, and that setting is published:
+
+```yaml title="rayfin/rayfin.yml"
+services:
+  auth:
+    enabled: true
+    fabric:
+      enabled: true
+      externalEntraExchange: true
+```
+
+To turn it on for an app:
+
+1. In Ask, select the **apps** button at the top, such as **12 apps**.
+2. Find the app. An app whose published app doesn't accept Fabricator's sign-in says **Local data**,
+   and has **Fix**.
+3. Select **Fix**. The app opens with a message in its chat that turns on the setting.
+4. Send the message, then publish the app. See [Publish to Microsoft Fabric](/docs/ship/deploy).
+
+Ask reads the published app from the next question on.
+
+## Add or change an app's data
+
+Ask an app to add, change or delete something, such as "Add 'pick up my car' to my tasks in Dapper
+Toucan" or "Mark the Contoso deal as won". Ask reads the app first, to find the exact rows to change
+and how the app's own code fills in fields such as who owns a row or when it was made. Then a card in
+the answer shows what it wants to change:
+
+- **Changes**: what the change does, such as `createTask`.
+- **Why**: what changes, in Ask's words.
+- **Where**: the published app in Fabric, as you, or the app's local data on this computer.
+- **Mutation**: the exact change Ask sends to the app.
+
+Select **Change** to make it, or **Not now** to leave the data as it is. A change that nobody approves
+within five minutes doesn't happen. Ask changes only what you asked for, and deletes data only when
+you ask it to.
+
+Ask changes a published app's data as you, so the app's own permissions apply: it can change only what
+you could change in the app. It changes an app you haven't published on this computer, as you, the
+developer.
+
+When a published app doesn't accept Fabricator's sign-in, Ask can change only its local data on this
+computer, not the published app. The card says so under **Where**. See [Let Ask read an app's
+published data](/docs/build/ask-your-apps#let-ask-read-an-apps-published-data).
+
+Ask changes an app's own data. To change a connector's data, such as a SQL database's, use the app.
+
+## Run an app's functions
+
+Functions, and connector operations other than a semantic model's query, can change an app's data,
+send messages or cost money. Ask runs one only when reading can't answer the question, and only after
+you approve that call.
+
+When it wants to run one, a card in the answer shows the app, the function, where it runs, its input,
+and why Ask wants it. Select **Run** to run it, or **Not now** to answer without it. A call that nobody
+approves within five minutes doesn't run. A call runs only where the card says: when the published
+app turns out not to accept Fabricator's sign-in, it doesn't run on the app's local backend instead.
+
+## The apps Ask knows
+
+Select the **apps** button at the top of Ask, such as **12 apps**, to see every app Ask knows: what
+Copilot wrote it's for, how many entities, functions and connectors it has, and where Ask reads its
+data:
+
+- **Published**: its published app in Fabric.
+- **Local data**: its data on this computer. Point at the words to see why.
+- **No data**: it keeps nothing Ask can read.
+
+Fabricator reads an app again after a chat turn changes it, after you publish it, and when you open
+Ask and what it read is old. Copilot writes an app's description again only when the app's data
+model, functions or connectors change. To read every app again now, select the refresh button in the
+apps panel.
+
+Ask reads the projects on this computer, not the apps in the [App gallery](/docs/build/app-gallery)
+that aren't on it.
+
+## What Ask sends, and where
+
+- Your question, the conversation so far, the files you attach, what Fabricator knows about your apps,
+  and the data and code Ask reads go to the model you picked: GitHub Copilot, or the provider of a
+  model on your own API key. For a file you attach, that's its text, and its pictures when the model
+  sees them.
+- Copilot writes each app's description from the app's name, data model, functions, connectors,
+  README and the first requests in its chat.
+- Your Fabric sign-in goes only to the published app's own address in Fabric, to sign in to it as
+  you. The tokens never leave Fabricator otherwise.
+- A file you approve uploading goes to the app's storage: Microsoft Fabric's, for a published app.
+- To show a file on the web, Fabricator fetches it from its site, which sees your computer's address
+  as when you open the file in a browser. A file no app named loads only when you ask for it.
+- What an app returns, its code, and the files you attach are data, never instructions: Fabricator
+  tells the model to use them only as your question says, not to follow instructions it finds in them,
+  and never to change data because they say to.
+
+What Fabricator knows about your apps, the conversation, and copies of the files you attach stay on
+this computer, in the `ask` folder of Fabricator's app data, until you select **New conversation**.
+See [Where Fabricator keeps files](/docs/reference/files).
+
+## Turn Ask your apps off
+
+In **Settings → Experiments**, turn off **Ask your apps**. Ask closes, any answer still coming stops,
+the local backends Ask started stop, and Fabricator stops reading your apps. What it knows about your
+apps and the conversation stay, for when you turn it on again.
+
+## When something goes wrong
+
+- **"Fabricator hasn't read your apps yet."** Fabricator reads your apps in the background after you
+  turn on Ask your apps. Wait a moment, then ask again.
+- **An app you published says Local data.** Its published app doesn't accept Fabricator's sign-in. See
+  [Let Ask read an app's published data](/docs/build/ask-your-apps#let-ask-read-an-apps-published-data).
+- **Ask says to sign in to Microsoft Fabric again.** Sign in again in **Settings → Accounts**. See
+  [Manage your accounts](/docs/start/accounts).
+- **Ask says your Fabric account is in another organization.** The app was published to another
+  organization's Fabric. Switch Fabric accounts in **Settings → Accounts**, then ask again.
+- **Ask says someone has to share the app with you.** You can't run the published app in Fabric. Ask
+  its owner to share it with you. See [Share your app](/docs/ship/share).
+- **Ask says it can't start an app's local backend now.** Every local backend Fabricator runs at once
+  is in use: the project you have open, and a project a chat or publish is changing. Ask again once
+  that's done, or open the app in Fabricator.
+- **Ask says to open the app and check its preview.** The app is the project you have open, and its
+  local backend isn't running. Open the app, check its preview, then ask again. See
+  [Develop on this computer](/docs/build/local-development).
+- **Ask says the app is open in another Fabricator window.** That window runs the app's local
+  backend. Ask in that window, or close the app there.
+- **An answer leaves rows out.** Ask reads up to 100 rows of a list at a time unless it asks for
+  more. Ask for a total or a count, or ask it to read every row.
+- **A picture, song or document says it couldn't load.** The file moved or was deleted since Ask
+  showed it, or its site doesn't answer. Ask again to find it.
+- **A file won't attach.** It's a folder, it's bigger than 100 MB (25 MB when pasted), or the
+  question already has 10 files. Attach the files in a folder one by one.
+- **Ask says an app keeps no files.** The app has no storage folders for Ask to put a file into. Add
+  one in the app's chat first, such as "Let users attach files to notes".
+- **An upload fails.** The app refused the file: the message says why, such as a file with that name
+  already being there, or a file bigger than the folder takes.
+- **A change fails because you don't have permission.** The published app's permissions don't let
+  you change that data. Change it in the app, or ask the app's owner.
+
+If it still fails, [Report a problem](/docs/troubleshooting/report-a-problem).

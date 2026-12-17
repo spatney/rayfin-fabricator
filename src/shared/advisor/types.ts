@@ -7,6 +7,8 @@
  * backend builds the Copilot deep-review prompt from the `ai` rules.
  */
 
+import type { LocalConnector } from '../ipc'
+
 export type AdvisorCategoryId =
   | 'access'
   | 'policy'
@@ -216,6 +218,8 @@ export interface AdvisorProjectSnapshot {
    * Absent for an app it doesn't run.
    */
   localSdkRange?: string
+  /** Connector support reported by the running local backend, when available. */
+  localConnectors?: LocalConnector[]
 }
 
 /* ------------------------------------------------------------------ *

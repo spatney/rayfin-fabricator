@@ -375,7 +375,8 @@
     "binaryBlockedHint": "ウイルス対策ソフトウェアまたは組織のアプリ制御ポリシーで許可されていない可能性があります。{{url}} を参照してください",
     "spawnFailed": "ローカル バックエンド (rayfin-local) を開始できませんでした: {{error}}",
     "toolName": "ローカル バックエンド",
-    "toolHint": "アプリとそのデータをこのコンピューターで実行します。Fabricator に付属しています。"
+    "toolHint": "アプリとそのデータをこのコンピューターで実行します。Fabricator に付属しています。",
+    "notStorageUrl": "アプリのストレージが自身のものではないアドレスを返したため、Fabricator はファイルを送信しませんでした。"
   },
   "localPorts": {
     "wontStop": "Fabricator はそのプロセスを停止しません。代わりに別のポートを使ってください。",

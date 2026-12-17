@@ -384,6 +384,19 @@ describe('local backend helpers', () => {
     // Packages that aren't installed have no version: another problem, not a fallback.
     expect(localFallbackReason(status({ analysis: analysis(null, false) }))).toBeNull()
 
+    const iq = status({
+      state: 'running',
+      ready: {
+        ...ready,
+        features: {
+          ...ready.features,
+          connectors: [{ name: 'assistant', type: 'fabriciqmcp', supported: true }]
+        }
+      }
+    })
+    expect(localFallbackReason(iq)).toBeNull()
+    expect(localFallbackCode(iq)).toBeNull()
+
     const connectors = status({
       state: 'running',
       ready: {

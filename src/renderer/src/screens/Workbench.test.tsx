@@ -41,6 +41,7 @@ import type ChatPanel from '../components/ChatPanel'
 import type AdvisorView from '../components/advisor/AdvisorView'
 import type DeploymentsControl from '../components/DeploymentsControl'
 import type AppGalleryView from '../components/gallery/AppGalleryView'
+import type AskView from '../components/ask/AskView'
 import type HomeView from '../components/HomeView'
 import type GitControl from '../components/GitControl'
 import type { HelpView } from '../components/help/HelpView'
@@ -60,6 +61,7 @@ const searchProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof Spotlig
 const galleryProps = vi.hoisted(() =>
   vi.fn<(props: ComponentProps<typeof AppGalleryView>) => void>()
 )
+const askProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof AskView>) => void>())
 const homeProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof HomeView>) => void>())
 const gitProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof GitControl>) => void>())
 /** The Advisor state the mocked `useAdvisor` reports, and what the chat's fix cards see. */
@@ -149,6 +151,14 @@ vi.mock('../components/gallery/AppGalleryView', () => ({
     return <section aria-label="App gallery" />
   }
 }))
+vi.mock('../components/ask/AskView', () => ({
+  ASK_MODEL_KEY: 'fabricator.ask.model',
+  default: (props: ComponentProps<typeof AskView>) => {
+    askProps(props)
+    return <section aria-label="Ask your apps" />
+  }
+}))
+vi.mock('../ask/indexer', () => ({ useAskIndexer: vi.fn(), indexProjects: vi.fn() }))
 vi.mock('../components/PreviewPane', () => ({
   default: (props: ComponentProps<typeof PreviewPane>) => {
     previewProps(props)
@@ -2946,6 +2956,46 @@ describe('Workbench app gallery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to Project One' }))
     expect(gallery()).toBeNull()
     expect(screen.getByRole('tab', { name: 'Advisor' })).toBeTruthy()
+  })
+})
+
+describe('Workbench Ask your apps', () => {
+  const ask = (): HTMLElement | null => screen.queryByRole('region', { name: 'Ask your apps' })
+  const askSettings: AppSettings = { theme: 'system', experiments: { askApps: true } }
+
+  it('is offered on Home only while its experiment is on', async () => {
+    installApi(false)
+    const { unmount } = render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByTestId('home')
+    expect(homeProps.mock.lastCall![0].onAskApps).toBeUndefined()
+    unmount()
+
+    installApi(false)
+    render(<Workbench {...makeProps({ settings: askSettings })} />, { wrapper: Wrapper })
+    await screen.findByTestId('home')
+    act(() => homeProps.mock.lastCall![0].onAskApps!())
+    expect(ask()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to projects' }))
+    expect(ask()).toBeNull()
+  })
+
+  it('fixes an app by opening it with the setting’s message ready to send', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps({ settings: askSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const search = searchProps.mock.lastCall![0]
+    act(() => {
+      search.items.find((item) => item.id === 'action:ask-apps')!.run()
+      search.onClose()
+    })
+    expect(ask()).toBeTruthy()
+
+    await act(async () => askProps.mock.lastCall![0].onFix(project.id))
+    expect(ask()).toBeNull()
+    const outbound = chatProps.mock.lastCall![0].outbound
+    expect(outbound?.stage).toBe(true)
+    expect(outbound?.prompt).toContain('externalEntraExchange: true')
   })
 })
 

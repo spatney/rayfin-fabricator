@@ -268,6 +268,8 @@ pub fn run() {
     .manage(services::terminal::Terminals::default())
     // The stills the preview leaves in its place under an HTML overlay.
     .register_uri_scheme_protocol(services::preview::STILL_SCHEME, services::preview::serve_still)
+    // What Ask your apps' answers show: their pictures, audio, video and documents.
+    .register_asynchronous_uri_scheme_protocol(services::ask::media::SCHEME, services::ask::media::serve)
     // The renderer's terminals live on its page: a page that loads again (a
     // reload) has none, so the shells it had end.
     .on_page_load(|webview, payload| {
@@ -510,6 +512,21 @@ pub fn run() {
       commands::gallery::gallery_list,
       commands::gallery::gallery_status,
       commands::gallery::gallery_describe,
+      // ask your apps (experimental)
+      commands::ask::ask_index_list,
+      commands::ask::ask_index_put,
+      commands::ask::ask_ask,
+      commands::ask::ask_cancel,
+      commands::ask::ask_approve,
+      commands::ask::ask_history_load,
+      commands::ask::ask_history_save,
+      commands::ask::ask_history_clear,
+      commands::ask::ask_media_open,
+      commands::ask::ask_files_pick,
+      commands::ask::ask_files_add,
+      commands::ask::ask_files_add_bytes,
+      commands::ask::ask_files_prepare,
+      commands::ask::ask_files_remove,
       // projects
       commands::projects::projects_state,
       commands::projects::projects_check_name,

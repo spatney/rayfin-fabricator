@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type JSX,
 } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useTranslation } from '../i18n'
 import { highlightCode } from '../syntax'
@@ -29,6 +29,25 @@ export interface MarkdownLinks {
 }
 
 export const MarkdownLinksContext = createContext<MarkdownLinks | null>(null)
+
+/**
+ * Lets Markdown show what an Ask answer shows: `![title](attachment:<id>)`
+ * becomes the attachment, in place, and any other picture a link. Without a
+ * provider, Markdown renders as it always does.
+ */
+export interface MarkdownMedia {
+  /** What `attachment:<id>` names, shown; null when there's no such thing. */
+  render: (id: string, alt: string) => ReactNode | null
+}
+
+export const MarkdownMediaContext = createContext<MarkdownMedia | null>(null)
+
+const ATTACHMENT = /^attachment:([A-Za-z0-9_-]{1,64})$/
+
+/** react-markdown's URL rule, keeping `attachment:` links for the media. */
+function keepAttachments(url: string): string {
+  return ATTACHMENT.test(url) ? url : defaultUrlTransform(url)
+}
 
 /** Code blocks longer than this start collapsed. */
 const COLLAPSE_AFTER_LINES = 18
@@ -220,11 +239,43 @@ const components: Components = {
   }
 }
 
+/** An `attachment:` picture: what the answer shows there. */
+function Attachment({ id, alt }: { id: string; alt: string }): JSX.Element | null {
+  const media = useContext(MarkdownMediaContext)
+  return <>{media?.render(id, alt) ?? null}</>
+}
+
+/** The components with the media: attachments in place, and other pictures as links. */
+const mediaComponents: Components = {
+  ...components,
+  img({ src, alt }) {
+    const id = typeof src === 'string' ? ATTACHMENT.exec(src)?.[1] : undefined
+    if (id) return <Attachment id={id} alt={alt ?? ''} />
+    return typeof src === 'string' && src ? <Link href={src}>{alt || src}</Link> : <>{alt}</>
+  },
+  // A paragraph that holds an attachment can't be a <p>: the attachment is a block.
+  p({ node, children }) {
+    const holds = node?.children.some(
+      (child) =>
+        child.type === 'element' &&
+        child.tagName === 'img' &&
+        typeof child.properties?.src === 'string' &&
+        ATTACHMENT.test(child.properties.src)
+    )
+    return holds ? <div className="md-media">{children}</div> : <p>{children}</p>
+  }
+}
+
 /** Render assistant chat text as sanitized GitHub-flavored markdown. */
 function Markdown({ children }: { children: string }): JSX.Element {
+  const media = useContext(MarkdownMediaContext)
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={media ? mediaComponents : components}
+        urlTransform={media ? keepAttachments : undefined}
+      >
         {children}
       </ReactMarkdown>
     </div>

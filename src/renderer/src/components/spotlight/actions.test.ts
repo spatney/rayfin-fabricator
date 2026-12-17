@@ -124,6 +124,16 @@ describe('Search actions', () => {
     expect(ids(context({ inGallery: true }))).not.toContain('action:gallery')
   })
 
+  it('offers Ask your apps only while its experiment is on', () => {
+    expect(ids(context())).not.toContain('action:ask-apps')
+    const ctx = context({ askApps: true })
+    buildActions(ctx)
+      .find((a) => a.id === 'action:ask-apps')!
+      .run()
+    expect(ctx.do.openAskApps).toHaveBeenCalled()
+    expect(rank(prepare(buildActions(ctx)), 'ask your apps')[0]?.item.id).toBe('action:ask-apps')
+  })
+
   it('offers Add data and AI for the open app, found by what it adds', () => {
     const ctx = context()
     const action = buildActions(ctx).find((a) => a.id === 'action:add-data-ai')!

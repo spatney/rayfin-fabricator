@@ -43,7 +43,7 @@ use crate::services::copilot::{CopilotManager, ModelChoice, SessionOptions};
 use crate::services::emit::emit_advisor_event;
 use crate::services::exec::CancelToken;
 use crate::services::fingerprint::fingerprint;
-use crate::services::{paths, store};
+use crate::services::{local_backend, paths, store};
 use crate::state::AppState;
 use crate::types::{
   AdvisorEvent, AdvisorFinding, AdvisorLoadResult, AdvisorProjectSnapshot, AdvisorRawReport, AdvisorReport,
@@ -543,11 +543,15 @@ fn failed_report(summary: String) -> AdvisorReport {
 
 /// Gather the quick-check snapshot for a project in one round-trip.
 #[tauri::command]
-pub async fn advisor_collect(project_id: String) -> Result<AdvisorProjectSnapshot, String> {
+pub async fn advisor_collect(app: AppHandle, project_id: String) -> Result<AdvisorProjectSnapshot, String> {
   let Some(project) = store::find_project(&project_id) else {
     return Err(t!("assist.advisor.projectNotFound"));
   };
-  Ok(collect::collect(&project.path).await)
+  let mut snapshot = collect::collect(&project.path).await;
+  if let Some(ready) = local_backend::snapshot(&app, &project_id).ready {
+    snapshot.local_connectors = ready.features.connectors;
+  }
+  Ok(snapshot)
 }
 
 /// Return the saved deep review (with `stale` recomputed) and the
@@ -670,8 +674,21 @@ fn emitter(app: &AppHandle, project_id: &str) -> Emit {
 /// `on_event` until the turn ends. `Err` means the prompt never started.
 pub(crate) async fn one_shot(
   run: &RunCtx<'_>,
+  opts: SessionOptions,
+  prompt: String,
+  timeout_ms: u64,
+  on_event: impl FnMut(&str, &Value) -> bool,
+) -> Result<DrainEnd, String> {
+  one_shot_with(run, opts, prompt, Vec::new(), timeout_ms, on_event).await
+}
+
+/// [`one_shot`], with files sent along with the prompt, such as pictures the
+/// model sees.
+pub(crate) async fn one_shot_with(
+  run: &RunCtx<'_>,
   mut opts: SessionOptions,
   prompt: String,
+  attachments: Vec<PathBuf>,
   timeout_ms: u64,
   mut on_event: impl FnMut(&str, &Value) -> bool,
 ) -> Result<DrainEnd, String> {
@@ -712,10 +729,21 @@ pub(crate) async fn one_shot(
     on_event(event_type, data)
   };
   let mut message = prompt;
+  let mut attachments = attachments;
   let mut continues = 0;
   let end = loop {
     let sub = session.subscribe();
-    if let Err(e) = session.send(MessageOptions::new(message)).await {
+    let mut options = MessageOptions::new(message);
+    // Only the first message carries the files; a nudge to carry on doesn't.
+    if !attachments.is_empty() {
+      options = options.with_attachments(
+        std::mem::take(&mut attachments)
+          .into_iter()
+          .map(|path| github_copilot_sdk::Attachment::File { path, display_name: None, line_range: None })
+          .collect(),
+      );
+    }
+    if let Err(e) = session.send(options).await {
       // Only the first send decides whether the prompt started.
       break if continues == 0 { Err(e.to_string()) } else { Ok(DrainEnd::Finished) };
     }

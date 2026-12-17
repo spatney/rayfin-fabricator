@@ -18,8 +18,13 @@ import { fileURLToPath } from 'node:url'
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const WORKERS = ['editor', 'json', 'css', 'html', 'ts']
-// Tauri's IPC and the preview's stills (src-tauri/src/services/preview.rs, STILL_SCHEME).
-const OWN_SCHEME_ORIGINS = ['http://ipc.localhost', 'http://preview-still.localhost']
+// Tauri's IPC, the preview's stills (src-tauri/src/services/preview.rs, STILL_SCHEME) and
+// what Ask's answers show (src-tauri/src/services/ask/media.rs, SCHEME).
+const OWN_SCHEME_ORIGINS = [
+  'http://ipc.localhost',
+  'http://preview-still.localhost',
+  'http://askmedia.localhost'
+]
 const IPC_SOURCES = ['ipc:', 'http://ipc.localhost']
 
 const indexHtml = path.join(DIST, 'index.html')

@@ -729,6 +729,59 @@ async fn local_call(backends: &LocalBackends, project_id: &str, dir: &Path, requ
   }
 }
 
+/// What a project's local backend answered a call [`call_local_app`] made.
+pub(crate) struct LocalReply {
+  pub status: u16,
+  pub body: String,
+  /// What Fabricator did to bring the backend up to date, for the agent.
+  pub notes: Vec<String>,
+  /// The developer's user id in the app, the call's.
+  pub user_id: Option<String>,
+}
+
+/// Call a project's local backend as the developer, the way its frontend does,
+/// after bringing it up to date as the local backend tools do (Ask your apps
+/// reads apps that were never published this way). `Err` says why it couldn't.
+pub(crate) async fn call_local_app(app: &AppHandle, project_id: &str, path: &str, body: Value) -> Result<LocalReply, String> {
+  let (control, notes) = local_control(app, project_id).await?;
+  let with_notes = |message: String| {
+    let mut text = notes.join(" ");
+    if !text.is_empty() {
+      text.push(' ');
+    }
+    text.push_str(&message);
+    text
+  };
+  let call = AppCall { method: reqwest::Method::POST, path: path.to_string(), body: Some(body), call_as: CallAs::Developer };
+  match control.call_app(call).await {
+    Ok(response) => Ok(LocalReply { status: response.status, body: response.body, notes, user_id: response.user_id }),
+    Err(error) => Err(with_notes(format!("Calling {path} on the app's local backend failed: {error}"))),
+  }
+}
+
+/// A project's local backend's control API, after bringing it up to date as
+/// the local backend tools do, with what was done to it. `Err` says why it
+/// can't take calls.
+pub(crate) async fn local_control(
+  app: &AppHandle,
+  project_id: &str,
+) -> Result<(local_backend::ControlClient, Vec<String>), String> {
+  let dir = local_backend::project_dir(project_id).map_err(|e| e.to_string())?;
+  let backends = local_backend::state(app);
+  let prepared = prepare(&backends, project_id, &dir, Waits::default()).await;
+  match backends.control(project_id) {
+    Ok(control) => Ok((control, prepared.notes)),
+    Err(error) => {
+      let mut text = prepared.notes.join(" ");
+      if !text.is_empty() {
+        text.push(' ');
+      }
+      text.push_str(&format!("The app's local backend can't take calls: {error}"));
+      Err(text)
+    }
+  }
+}
+
 /* ------------------------- bringing it up to date ------------------------- */
 
 /// How long the local backend tools wait for the backend, from the call.
@@ -2026,6 +2079,7 @@ mod tests {
       status: 500,
       content_type: Some("application/json".into()),
       body: r#"{"errors":[{"message":"No token available for audience 'Fabric'."}]}"#.into(),
+      ..Default::default()
     };
     let function = CallRequest {
       name: Some("countOpenTasks".into()),
@@ -2183,6 +2237,7 @@ mod tests {
       status,
       content_type: Some(content_type.into()),
       body: body.into(),
+      ..Default::default()
     };
     let graphql = CallRequest { name: None, path: "/graphql".into(), body: json!({}), call_as: CallAs::Anonymous };
     let denied = r#"{"data":null,"errors":[{"message":"The current user is not authorized to access this resource."}]}"#;

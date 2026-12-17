@@ -1241,7 +1241,7 @@
       "appliesWhen": ["connectors"],
       "title": "Connector runs only on Fabric",
       "summary": "Every connector runs in the local preview",
-      "why": "Fabricator runs the app on this computer, where semantic model and SQL connectors (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) run as you. Other types, such as Eventhouse (`eventhouse`, `kusto` before Rayfin 2.0) and Fabric IQ (`fabriciqmcp`), run only on Fabric. Until the app is published, its calls to them fail in the preview. Once it's published, the preview uses the published app's backend instead of this computer's, so changes to the data model, functions and connectors show there only after you publish.",
+      "why": "The local backend can't run some connectors, such as Eventhouse (`eventhouse`, `kusto` before Rayfin 2.0). Until the app is published, its calls to them fail in the preview. Once it's published, the preview uses the published app's backend instead of this computer's, so changes to the data model, functions and connectors show there only after you publish.",
       "fix": "Keep the connector if the app needs this data, and publish to try changes that use it. If the same data is also in a semantic model, warehouse or SQL database, a connector of that type runs in the local preview.",
       "docs": [
         { "title": "Differences from Fabric (rayfin-local)", "url": "https://github.com/spatney/rayfin-local/blob/main/docs/differences.md" },

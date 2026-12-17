@@ -52,7 +52,7 @@ Fabricator runs your app on this computer, team apps included, so some quick che
 | Check | What it finds |
 | --- | --- |
 | **Local backend folder isn't git-ignored** | Git could commit the project's `.rayfin-local` folder, where the local backend keeps the app's local database, its signing keys and the local values of your secrets. It checks any project that has the folder. |
-| **Connector runs only on Fabric** | A connector of a type that doesn't run on this computer, such as an Eventhouse (formerly Kusto) or Fabric IQ connector. Until the app is published, its calls fail in the preview. |
+| **Connector runs only on Fabric** | The local backend doesn't support a connector your app uses, such as Eventhouse (formerly Kusto). Until the app is published, calls to that connector fail in the preview. |
 | **Dynamic claims don't run on this computer** | An app on Rayfin 2.0 or later that declares dynamic auth claims. Users who sign in on this computer don't get them, so requests whose policies read them fail until the app is published. |
 | **Raw SQL in functions doesn't run on this computer** | A function that runs raw SQL with `ctx.sql`. Those calls fail in the preview until the app is published. |
 | **Rayfin packages aren't pinned to a release Fabricator runs locally** | A `@microsoft/rayfin-*` package on a release older than the lines Fabricator runs, such as 1.36.x, 2.0.x and 2.1.x, or declared with a range that lets the next install leave its line. A newer release that you chose isn't flagged: the preview says some things might not work as expected. |

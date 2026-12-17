@@ -8,7 +8,9 @@
     "gallery": "App gallery",
     "galleryHint": "Browse apps in Fabric",
     "savedIn": "New projects are saved in",
-    "changeFolder": "Change folder"
+    "changeFolder": "Change folder",
+    "askApps": "Ask your apps",
+    "askAppsHint": "Questions about your data"
   },
   "openExisting": {
     "label": "Open existing",

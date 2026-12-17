@@ -8,7 +8,9 @@
     "gallery": "Galeria de aplicativos",
     "galleryHint": "Explore aplicativos no Fabric",
     "savedIn": "Os novos projetos são salvos em",
-    "changeFolder": "Alterar pasta"
+    "changeFolder": "Alterar pasta",
+    "askApps": "Pergunte aos seus aplicativos",
+    "askAppsHint": "Perguntas sobre seus dados"
   },
   "openExisting": {
     "label": "Abrir existente",

@@ -542,6 +542,31 @@ impl LocalBackends {
     }
   }
 
+  /// Whether starting the project's backend would stop another project's to
+  /// keep within the backends that run at once.
+  pub fn start_would_stop_another(&self, project_id: &str) -> bool {
+    if self.existing(project_id).is_some_and(|rt| rt.is_live()) {
+      return false;
+    }
+    let live = self.all().into_iter().filter(|rt| rt.id != project_id && rt.is_live()).count();
+    live >= self.policy().max_running.max(1)
+  }
+
+  /// Whether the project's backend runs, or is starting (again).
+  pub fn is_up(&self, project_id: &str) -> bool {
+    self
+      .existing(project_id)
+      .is_some_and(|rt| rt.is_live() || matches!(rt.snapshot().state, State::Starting | State::Restarting))
+  }
+
+  /// The projects whose backends run, the one used longest ago first: the
+  /// order they'd stop in to make room.
+  pub fn running(&self) -> Vec<String> {
+    let mut live: Vec<Arc<Runtime>> = self.all().into_iter().filter(|rt| rt.is_live()).collect();
+    live.sort_by_key(|rt| rt.last_used());
+    live.into_iter().map(|rt| rt.id.clone()).collect()
+  }
+
   /// The project's last `limit` output lines, oldest first.
   pub fn logs(&self, project_id: &str, limit: usize) -> Vec<LocalLogEvent> {
     self.existing(project_id).map(|rt| rt.recent(limit.min(logs::RING_CAPACITY))).unwrap_or_default()

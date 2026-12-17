@@ -381,7 +381,8 @@
     "binaryBlockedHint": "Talvez seu antivírus ou a política de controle de aplicativos da sua organização não permita a execução dele. Consulte {{url}}",
     "spawnFailed": "Não foi possível iniciar o back-end local (rayfin-local): {{error}}",
     "toolName": "Back-end local",
-    "toolHint": "Executa seus aplicativos e os dados deles neste computador. Já vem com o Fabricator."
+    "toolHint": "Executa seus aplicativos e os dados deles neste computador. Já vem com o Fabricator.",
+    "notStorageUrl": "O armazenamento do aplicativo forneceu um endereço que não é dele, então o Fabricator não enviou o arquivo para lá."
   },
   "localPorts": {
     "wontStop": "O Fabricator não vai parar esse processo. Use outra porta.",

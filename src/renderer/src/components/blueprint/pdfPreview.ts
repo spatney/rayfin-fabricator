@@ -1,12 +1,12 @@
+import { loadPdfjs } from '../../pdf'
+
 /** Render file previews locally. Load pdf.js and its bundled worker only for PDFs. */
 export async function drawPdfPages(
   data: ArrayBuffer,
   onPage: (png: string, total: number) => void,
   cancelled: () => boolean
 ): Promise<number> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+  const pdfjs = await loadPdfjs()
   const task = pdfjs.getDocument({ data: new Uint8Array(data) })
   try {
     const doc = await task.promise

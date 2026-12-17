@@ -5,6 +5,7 @@
 pub mod accounts;
 pub mod advisor;
 pub mod apps;
+pub mod ask;
 pub mod auth;
 pub mod byok;
 pub mod chat;

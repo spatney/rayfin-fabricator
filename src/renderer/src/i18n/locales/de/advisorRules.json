@@ -477,7 +477,7 @@
     "platform/connector-fabric-only": {
       "title": "Connector läuft nur auf Fabric",
       "summary": "Jeder Connector läuft in der lokalen Vorschau",
-      "why": "Fabricator führt die App auf diesem Computer aus, wo Connectors für semantische Modelle und SQL (`fabric-semanticmodel`, `fabric-sqldatabase`, `fabric-warehouse`, `fabric-sqlanalytics`) mit deiner Identität laufen. Andere Typen, etwa Eventhouse (`eventhouse`, vor Rayfin 2.0 `kusto`) und Fabric IQ (`fabriciqmcp`), laufen nur auf Fabric. Solange die App nicht veröffentlicht ist, schlagen ihre Aufrufe an diese Connectors in der Vorschau fehl. Sobald sie veröffentlicht ist, verwendet die Vorschau das Back-End der veröffentlichten App statt des Back-Ends dieses Computers, sodass Änderungen an Datenmodell, Funktionen und Connectors dort erst nach dem Veröffentlichen sichtbar werden.",
+      "why": "Das lokale Back-End kann manche Connectors wie Eventhouse (`eventhouse`, vor Rayfin 2.0 `kusto`) nicht ausführen. Solange die App nicht veröffentlicht ist, schlagen ihre Aufrufe an diese Connectors in der Vorschau fehl. Sobald sie veröffentlicht ist, verwendet die Vorschau das Back-End der veröffentlichten App statt des Back-Ends dieses Computers, sodass Änderungen an Datenmodell, Funktionen und Connectors dort erst nach dem Veröffentlichen sichtbar werden.",
       "fix": "Behalte den Connector, wenn die App diese Daten braucht, und veröffentliche die App, um Änderungen auszuprobieren, die ihn verwenden. Liegen dieselben Daten auch in einem semantischen Modell, einem Warehouse oder einer SQL-Datenbank, läuft ein Connector dieses Typs in der lokalen Vorschau."
     },
     "platform/connector-orphaned-dir": {

@@ -250,6 +250,7 @@ export interface FixtureOptions {
   isGitRepo?: boolean
   /** The local backend's supported range (default {@link LOCAL_SDK_RANGE}); `null` for an app it doesn't run. */
   localSdkRange?: string | null
+  localConnectors?: AdvisorProjectSnapshot['localConnectors']
 }
 
 export function snapshotOf(files: Record<string, string | null>, opts: FixtureOptions = {}): AdvisorProjectSnapshot {
@@ -266,7 +267,8 @@ export function snapshotOf(files: Record<string, string | null>, opts: FixtureOp
     contents,
     isGitRepo: opts.isGitRepo ?? true,
     packages: opts.packages ?? INSTALLED,
-    localSdkRange: opts.localSdkRange === null ? undefined : (opts.localSdkRange ?? LOCAL_SDK_RANGE)
+    localSdkRange: opts.localSdkRange === null ? undefined : (opts.localSdkRange ?? LOCAL_SDK_RANGE),
+    localConnectors: opts.localConnectors
   }
 }
 

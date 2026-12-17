@@ -2401,6 +2401,13 @@ export interface ExperimentFlags {
    * export them; turning it off stops recording and keeps what's recorded.
    */
   trainingData?: boolean
+  /**
+   * Ask your apps: Fabricator keeps an index of the projects on this computer,
+   * and a full-screen Ask finds the apps that can answer a question and reads
+   * their data as you. It changes an app's data, or runs its functions, only
+   * after you approve each call. Turning it off hides Ask and keeps the index.
+   */
+  askApps?: boolean
 }
 
 /**
@@ -4363,6 +4370,290 @@ export interface HelpEventEnvelope {
 }
 
 /* ------------------------------------------------------------------ *
+ * Ask your apps (experimental; ExperimentFlags.askApps)
+ *
+ * Fabricator keeps an index of the projects on this computer: what the
+ * renderer reads from their files (AskAppFacts) and a summary Copilot writes
+ * from it. An agent answers questions from the apps that fit, reading
+ * a published app's data in Fabric as the user, or the local data of an app
+ * that was never published (or whose published app doesn't accept
+ * Fabricator's sign-in). It changes an app's data, and runs its functions,
+ * only after the user approves each call.
+ * ------------------------------------------------------------------ */
+
+/** A field of an entity, as Ask knows it. */
+export interface AskField {
+  name: string
+  /** The field decorator's type: `text`, `int`, `date`, `relation`… */
+  type: string
+  optional?: boolean
+  /** A `@set(...)` field's values. */
+  values?: string[]
+  /** A relation's entity, and whether it holds many. */
+  to?: string
+  many?: boolean
+}
+
+/** An entity, with the name of its list query in the data API. */
+export interface AskEntity {
+  name: string
+  /** Its list query, such as `orders`: the entity's name, plural, first letter lowercase. */
+  root: string
+  fields: AskField[]
+  /** Who can read its rows, in a few words. */
+  access?: string
+}
+
+export interface AskFunction {
+  name: string
+  /** The handler's parameters and return type, as written. */
+  signature?: string
+}
+
+export interface AskConnector {
+  name: string
+  /** `fabric-semanticmodel`, `fabric-warehouse`… */
+  type: string
+  operations: string[]
+  /** A SQL source connector's entities, read through its own GraphQL. */
+  entities?: AskEntity[]
+}
+
+/** What the renderer reads from a project's files for Ask. */
+export interface AskAppFacts {
+  entities: AskEntity[]
+  functions: AskFunction[]
+  connectors: AskConnector[]
+  /** The `rayfin.yml` services that are on. */
+  services: string[]
+  /** `rayfin.yml` turns on `services.auth.fabric.externalEntraExchange`. */
+  entraExchange: boolean
+  /** The start of the README. */
+  readme?: string
+}
+
+/**
+ * Where Ask reads an app's data: its published app, its local data (never
+ * published), its local data because the published app doesn't accept
+ * Fabricator's sign-in (`needsSetup`), or nothing (`noData`).
+ */
+export type AskAppState = 'published' | 'local' | 'needsSetup' | 'noData'
+
+/** Why a published app doesn't accept Fabricator's sign-in. */
+export type AskSetupReason = 'exchangeOff' | 'exchangeRefused'
+
+/** One app in Ask's index. */
+export interface AskApp {
+  projectId: string
+  name: string
+  state: AskAppState
+  setupReason?: AskSetupReason
+  /** What Copilot wrote the app is for. */
+  summary?: string
+  /** Questions Copilot wrote the app's data can answer. */
+  questions?: string[]
+  /** Copilot is writing its summary, or will. */
+  summarizing?: boolean
+  entities: number
+  functions: number
+  connectors: number
+  hostingUrl?: string
+  portalUrl?: string
+  publishedAt?: string
+  /** When its files were last read. */
+  indexedAt: string
+}
+
+export interface AskIndexStatus {
+  apps: AskApp[]
+  /** Summaries being written, or waiting to be. */
+  summarizing: number
+}
+
+/** An earlier exchange, replayed with a follow-up question. */
+export interface AskTurn {
+  question: string
+  answer: string
+  /** The ids of the files attached to it. */
+  files?: string[]
+}
+
+export interface AskRequest {
+  /** Routes the streamed events back to the question. */
+  askId: string
+  question: string
+  history?: AskTurn[]
+  model?: string
+  effort?: string
+  /** The ids of the files attached to the question. */
+  files?: string[]
+  /** The model can't see pictures: none are sent with the question. */
+  noImages?: boolean
+}
+
+/**
+ * A file the user attached to a question. Ask keeps a copy of it, reads its
+ * text, and shows it by `url`.
+ */
+export interface AskFile {
+  id: string
+  /** Its name, as attached. */
+  name: string
+  kind: AskMediaKind
+  mime: string
+  size: number
+  addedAt: string
+  /** Characters of text Ask read from it. */
+  text?: number
+  /** Its pages, slides or sheets. */
+  parts?: number
+  partKind?: 'pages' | 'slides' | 'sheets'
+  /** Pictures of it the model sees. */
+  pictures?: number
+  /** The renderer is still to read it (a PDF's text, or a picture made small enough). */
+  preparing?: boolean
+  url?: string
+}
+
+/** What the renderer read of an attached file, for Ask to keep. */
+export interface AskPrepared {
+  /** A PDF's text, a page at a time. */
+  pages?: string[]
+  /** Pictures for the model to see: PNG, JPEG or WebP data URLs. */
+  pictures?: string[]
+  /** Why it couldn't be read. */
+  failed?: string
+}
+
+/** What attaching files did. */
+export interface AskFilesAdded {
+  files: AskFile[]
+  /** Why the others weren't attached. */
+  problems: string[]
+}
+
+/** An app an answer read. */
+export interface AskSource {
+  projectId: string
+  name: string
+  source: 'published' | 'local'
+  /** Its local data, because its published app doesn't accept Fabricator's sign-in. */
+  fallback?: boolean
+  /** The connector read: data in Fabric, the same whichever way the app is read. */
+  connector?: string
+  hostingUrl?: string
+}
+
+export interface AskAnswer {
+  text: string
+  sources: AskSource[]
+  /** What it shows: pictures, audio, video, documents and charts. */
+  attachments?: AskAttachment[]
+  elapsedMs: number
+}
+
+/** What a thing an answer shows is. */
+export type AskMediaKind = 'image' | 'audio' | 'video' | 'pdf' | 'text' | 'document' | 'chart'
+
+export interface AskChartSeries {
+  name: string
+  /** One per point; null where the row had no value. */
+  values: (number | null)[]
+}
+
+/** A chart Ask drew from rows it read. */
+export interface AskChart {
+  kind: 'bar' | 'line' | 'area' | 'pie' | 'scatter'
+  xLabel?: string
+  yLabel?: string
+  /** Each point's category, or its number on a scatter chart. */
+  x: (string | number)[]
+  series: AskChartSeries[]
+  stacked?: boolean
+  horizontal?: boolean
+  format?: 'number' | 'percent' | 'currency'
+  /** The ISO 4217 code of a currency format. */
+  currency?: string
+}
+
+/**
+ * Something an answer shows inline: its text places it with
+ * `![title](attachment:<id>)`. A file loads from Fabricator's `askmedia`
+ * scheme, by a URL Fabricator signed.
+ */
+export interface AskAttachment {
+  id: string
+  kind: AskMediaKind
+  title: string
+  caption?: string
+  /** An app's project file, a file on the web, or the data Ask read (a chart). */
+  from: 'project' | 'web' | 'data'
+  projectId?: string
+  app?: string
+  url?: string
+  /** The file's name (its project path, for a project's file), size and type. */
+  name?: string
+  size?: number
+  mime?: string
+  /** A web file's address. */
+  webUrl?: string
+  /** A web file no app named: it loads only once the user asks. */
+  askFirst?: boolean
+  /** The picture for audio, or for a video before it plays. */
+  cover?: { url: string; askFirst?: boolean }
+  chart?: AskChart
+}
+
+/** A call waiting for the user's approval. */
+export interface AskApproval {
+  id: string
+  projectId: string
+  appName: string
+  /**
+   * `change` is a change to the app's data: one GraphQL mutation. `upload`
+   * puts an attached file into the app's storage.
+   */
+  kind: 'function' | 'connector' | 'change' | 'upload'
+  /**
+   * The function, `<connector>.<operation>`, the mutations a change makes, or
+   * where an upload puts the file (`<folder>/<path>`).
+   */
+  target: string
+  /** A function's input, a change's variables, or the fields an upload stores with the file. */
+  input: unknown
+  /** A change's GraphQL mutation. */
+  document?: string
+  /** The file an upload puts into the app. */
+  file?: AskFile
+  /** Why the agent wants to run it. */
+  reason: string
+  source: 'published' | 'local'
+  /** The app is published, but this runs on its local backend. */
+  fallback?: boolean
+}
+
+export type AskApprovalOutcome = 'approved' | 'declined' | 'expired'
+
+/** Streamed Ask events, tagged by `type`. */
+export type AskEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'activity'; tool: ChatToolCall }
+  | { type: 'source'; source: AskSource }
+  | { type: 'attachment'; attachment: AskAttachment }
+  | { type: 'approval'; approval: AskApproval }
+  | { type: 'approval-settled'; id: string; outcome: AskApprovalOutcome }
+  | { type: 'done'; answer: AskAnswer }
+  | { type: 'error'; message: string }
+
+export interface AskEventEnvelope {
+  askId: string
+  event: AskEvent
+}
+
+/** The message a stopped question fails with. */
+export const ASK_STOPPED = 'Stopped.'
+
+/* ------------------------------------------------------------------ *
  * Terminal
  * ------------------------------------------------------------------ */
 
@@ -4524,6 +4815,8 @@ export const IpcChannels = {
   chatEvent: 'chat:event',
   advisorEvent: 'advisor:event',
   helpEvent: 'help:event',
+  askIndex: 'ask:index',
+  askEvent: 'ask:event',
   previewNav: 'preview:nav',
   previewAgent: 'preview:agent',
   updateProgress: 'update:progress',
@@ -4838,6 +5131,49 @@ export interface RayfinStudioApi {
       setBounds: (bounds: PreviewBounds) => Promise<void>
       close: () => Promise<void>
     }
+  }
+
+  /**
+   * Ask your apps (experimental). Every call refuses while
+   * {@link ExperimentFlags.askApps} is off, except `listIndex`, which is empty.
+   */
+  ask: {
+    /** Every app Ask knows. Never throws. */
+    listIndex: () => Promise<AskIndexStatus>
+    /** Keep what was read from a project's files; Copilot summarizes it again when it changed. */
+    putIndex: (projectId: string, facts: AskAppFacts) => Promise<AskApp>
+    /** Ask a question; `ask:event`s stream the answer, keyed by `askId`. */
+    ask: (request: AskRequest) => Promise<AskAnswer>
+    /** Stop the answer arriving. Resolves true when one was. */
+    cancel: () => Promise<boolean>
+    /** Answer a call waiting for approval. Resolves false when nothing waits for it. */
+    approve: (approvalId: string, approved: boolean) => Promise<boolean>
+    /** The conversation, as saved, until New conversation. */
+    loadHistory: () => Promise<unknown | null>
+    saveHistory: (data: unknown) => Promise<void>
+    /**
+     * Forget the conversation, and delete the files it showed and the files
+     * attached to it, except `keep`: those attached to the next question.
+     */
+    clearHistory: (keep?: string[]) => Promise<void>
+    /**
+     * Open a file an answer shows (its `url`) in the app it opens with, or show
+     * it in its folder (`reveal`). A web file opens in the browser.
+     */
+    openMedia: (url: string, reveal: boolean) => Promise<void>
+    /** Pick files to attach to a question: their paths. */
+    pickFiles: () => Promise<string[]>
+    /** Attach the files at `paths` (picked or dropped): Ask keeps copies of them. */
+    addFiles: (paths: string[]) => Promise<AskFilesAdded>
+    /** Attach a pasted file: its bytes as base64, or a data URL. */
+    addFileBytes: (name: string, data: string) => Promise<AskFile>
+    /** Keep what the renderer read of attached file `id`. */
+    prepareFile: (id: string, prepared: AskPrepared) => Promise<AskFile>
+    /** Delete attached files taken off a question before it was asked. */
+    removeFiles: (ids: string[]) => Promise<void>
+    /** The index changed. */
+    onIndex: (cb: (status: AskIndexStatus) => void) => () => void
+    onEvent: (cb: (envelope: AskEventEnvelope) => void) => () => void
   }
 
   projects: {

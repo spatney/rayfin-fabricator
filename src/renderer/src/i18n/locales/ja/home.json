@@ -8,7 +8,9 @@
     "gallery": "アプリ ギャラリー",
     "galleryHint": "Fabric のアプリを参照",
     "savedIn": "新しいプロジェクトの保存先",
-    "changeFolder": "フォルダーの変更"
+    "changeFolder": "フォルダーの変更",
+    "askApps": "アプリに質問",
+    "askAppsHint": "データについて質問"
   },
   "openExisting": {
     "label": "既存のプロジェクトを開く",

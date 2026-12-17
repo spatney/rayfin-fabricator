@@ -381,7 +381,8 @@
     "binaryBlockedHint": "Möglicherweise lässt dein Virenschutz oder die App-Steuerungsrichtlinie deiner Organisation es nicht zu. Siehe {{url}}",
     "spawnFailed": "Das lokale Back-End (rayfin-local) konnte nicht gestartet werden: {{error}}",
     "toolName": "Lokales Back-End",
-    "toolHint": "Führt deine Apps und ihre Daten auf diesem Computer aus. Es ist in Fabricator enthalten."
+    "toolHint": "Führt deine Apps und ihre Daten auf diesem Computer aus. Es ist in Fabricator enthalten.",
+    "notStorageUrl": "Der Speicher der App hat eine Adresse angegeben, die nicht seine eigene ist, daher hat Fabricator die Datei nicht dorthin gesendet."
   },
   "localPorts": {
     "wontStop": "Fabricator beendet diesen Prozess nicht. Verwende stattdessen einen anderen Port.",

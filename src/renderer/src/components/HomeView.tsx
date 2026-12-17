@@ -178,6 +178,8 @@ interface Props {
   onImportProject?: () => void
   /** Browse every Rayfin app you can open in Fabric. */
   onOpenGallery: () => void
+  /** Ask your apps (experimental); the action shows only when set. */
+  onAskApps?: () => void
   onChangeWorkspaceRoot: () => void
   /** Apps installed from `.rayfin` files; the section shows once there's one. */
   installedApps?: {
@@ -217,6 +219,7 @@ export default function HomeView({
   onCloneFromGitHub,
   onImportProject,
   onOpenGallery,
+  onAskApps,
   onChangeWorkspaceRoot,
   installedApps,
   team
@@ -274,6 +277,23 @@ export default function HomeView({
               </span>
               {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
             </button>
+            {onAskApps && (
+              <button
+                type="button"
+                className="home-action"
+                title={t('homeView.askAppsHint')}
+                onClick={onAskApps}
+              >
+                <span className="home-action-icon" aria-hidden="true">
+                  <Codicon name="comment-discussion" className="home-action-svg" />
+                </span>
+                <span className="home-action-text">
+                  <span className="home-action-label">{t('homeView.askApps')}</span>
+                  <span className="home-action-hint">{t('homeView.askAppsHint')}</span>
+                </span>
+                {firstVisit && <Codicon name="arrow-right" className="home-action-caret" />}
+              </button>
+            )}
           </div>
         </header>
 

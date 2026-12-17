@@ -310,6 +310,10 @@
     "addDataAi": {
       "title": "データと AI を追加",
       "subtitle": "{{name}} 用の Fabric データと Microsoft Foundry モデルを選択"
+    },
+    "askApps": {
+      "title": "アプリに質問",
+      "subtitle": "アプリのデータから回答を得る質問をします"
     }
   }
 }
