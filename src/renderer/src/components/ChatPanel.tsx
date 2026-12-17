@@ -229,7 +229,7 @@ interface Props {
   experiments?: ExperimentFlags
   /** Open the MCP servers dialog, adding a server when `add` is set. */
   onManageMcpServers?: (add: boolean) => void
-  /** Open the MCP servers dialog on making a tool with Copilot (its experiment is on). */
+  /** Open the MCP servers dialog on making a tool with Copilot. */
   onMakeTool?: () => void
 }
 

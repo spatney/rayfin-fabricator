@@ -1,8 +1,11 @@
 {
   "title": "Servidores MCP",
   "close": "Cerrar servidores MCP",
-  "lead": "Los servidores MCP dan más herramientas al chat, como buscar documentación, dibujar gráficos o leer tu sistema de seguimiento de problemas. Agrega un servidor aquí y luego actívalo en <b>Complementos</b> de un chat. El chat solo lo usa cuando una solicitud lo necesita.",
-  "empty": "Aún no has agregado ningún servidor. Agrega uno con el comando que lo inicia o con su URL, o pega la configuración de sus instrucciones.",
+  "lead": "Los servidores MCP dan más herramientas al chat. Elige en <b>Complementos</b> cuáles puede usar cada chat.",
+  "empty": "Escribe una URL o un comando, o pega una configuración de las instrucciones de un servidor.",
+  "search": "Buscar una herramienta o un servidor",
+  "noMatches": "Ninguna herramienta ni servidor coincide con tu búsqueda.",
+  "otherServers": "Otros servidores",
   "tryExample": "Para probar uno, agrega Microsoft Learn, que busca en la documentación de Microsoft, como la de Fabric y Power BI.",
   "add": "Agregar un servidor",
   "addExample": "Agregar Microsoft Learn",
@@ -16,6 +19,7 @@
     "remove": "No se pudo quitar el servidor."
   },
   "card": {
+    "settings": "Nombre y claves",
     "readOnly": "Solo lectura",
     "connected": "Conectado",
     "signsIn": "Inicia sesión al usarse",
@@ -104,7 +108,7 @@
   },
   "defaultName": "Servidor MCP",
   "tools": {
-    "intro": "Crea tus propias herramientas: describe una y Copilot la escribe como un servidor MCP que se ejecuta en este dispositivo, como una herramienta que crea imágenes con tu clave de OpenAI.",
+    "intro": "Describe lo que necesitas, como buscar iconos o resumir un CSV. Copilot escribe el código.",
     "make": "Crear una herramienta con Copilot",
     "addShared": "Agregar una herramienta compartida…",
     "help": "Ayuda sobre herramientas",
@@ -113,18 +117,18 @@
     "codeTitle": "Código de {{name}}",
     "tryTitle": "Probar {{name}}",
     "importTitle": "Agregar una herramienta compartida",
-    "lead": "Describe la herramienta y Copilot la escribe. Fabricator comprueba que se inicia y luego la agrega a tus servidores MCP, para que puedas activarla en los Complementos de un chat.",
+    "lead": "Copilot escribe la herramienta. Fabricator comprueba que se inicia y la agrega a tus servidores MCP.",
     "form": {
       "namePlaceholder": "Copilot le pone nombre",
       "request": "¿Qué debe hacer?",
       "requestPlaceholder": "Consulta los tipos de cambio de hoy y convierte un importe de una moneda a otra.",
-      "requestHint": "Di qué hace, qué servicio usa y qué devuelve. Copilot puede leer la documentación del servicio mientras trabaja.",
+      "requestHint": "Indica qué datos recibe, qué servicio usa y qué debe devolver.",
       "change": "¿Qué debe cambiar?",
       "changePlaceholder": "Deja que el chat elija el tamaño de la imagen: cuadrada, ancha o alta.",
       "keys": "Claves",
-      "keysHint": "Las claves que usa, como una clave de API, como variables de entorno. Copilot ve sus nombres, nunca sus valores, y puedes agregar un valor una vez creada.",
+      "keysHint": "Escribe aquí las claves de API, no en tu solicitud. Copilot solo ve sus nombres.",
       "model": "Modelo",
-      "trust": "Copilot escribe la herramienta, y Fabricator la ejecuta en este dispositivo con tu acceso cuando el chat la usa. Lee su código en Código.",
+      "trust": "Las herramientas se ejecutan en este dispositivo con tus permisos. Revisa el código antes de usar una herramienta.",
       "optional": "opcional",
       "keyValue": "Valor, o agrégalo después",
       "history": "Lo que pediste antes ({{count}})"
@@ -179,6 +183,7 @@
       "add": "Agregar herramienta",
       "adding": "Agregando…",
       "useInChat": "Usar en este chat",
+      "inChat": "Activa en este chat",
       "turningOn": "Activándola…",
       "undo": "Deshacer el cambio",
       "undoing": "Deshaciendo…",
@@ -197,7 +202,7 @@
       "undoAsk": "¿Deshacer el último cambio? {{name}} vuelve a estar como antes y el cambio se pierde."
     },
     "try": {
-      "lead": "Ejecuta una de sus herramientas como lo haría el chat, con sus claves, en una carpeta propia que hace las veces de la carpeta de una aplicación. Un servicio que use puede cobrarte por ello.",
+      "lead": "La herramienta se ejecuta con sus claves en una carpeta aparte, no en tu aplicación. Los servicios que usa pueden cobrarte.",
       "loading": "Iniciándola…",
       "tool": "Herramienta",
       "readOnly": "Solo lectura",
@@ -206,6 +211,9 @@
       "asJson": "Editar como JSON",
       "asForm": "Editar como formulario",
       "badJson": "Escribe los argumentos como un objeto JSON.",
+      "missing": "Escribe un valor para {{name}}.",
+      "jsonOnly": "El formulario no puede mostrar {{name}}. Sigue editando el JSON o quita ese argumento primero.",
+      "copyResult": "Copiar resultado",
       "badValue": "{{name}} no es un valor que acepte.",
       "required": "obligatorio",
       "unset": "Sin definir",
@@ -234,7 +242,19 @@
       "undo": "No se pudo deshacer el cambio."
     },
     "ideas": {
-      "label": "Empieza con una idea:",
+      "label": "Empieza con una idea",
+      "append": "Agregar a tu solicitud",
+      "keySaved": "Usa tu clave de OpenAI guardada",
+      "keyNeeded": "Necesita una clave de OpenAI",
+      "noKey": "No necesita clave",
+      "csv": {
+        "label": "Resumir un CSV",
+        "request": "Recibe texto CSV y devuelve el número de filas, los nombres de las columnas y la cantidad de valores que faltan en cada columna. Trabaja localmente sin enviar datos a ningún servicio."
+      },
+      "contrast": {
+        "label": "Comprobar contraste",
+        "request": "Calcula localmente la relación de contraste de dos colores hexadecimales. Indica si cumplen el nivel AA de WCAG para texto normal y grande y, si hace falta, sugiere un color de texto que lo cumpla."
+      },
       "images": {
         "label": "Crear imágenes",
         "request": "Crea una imagen a partir de una descripción con el modelo de imágenes más reciente de OpenAI y guárdala como PNG en la carpeta public/images de la aplicación."

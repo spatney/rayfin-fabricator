@@ -565,7 +565,6 @@
     "cantCreateWorkspace": "{{error}} Zum Erstellen eines Arbeitsbereichs braucht es die Erlaubnis der Fabric-Verwaltung, Arbeitsbereiche zu erstellen, und die Rolle „Administrator“ oder „Mitwirkender“ für die Kapazität."
   },
   "toolMaker": {
-    "experimentOff": "Schalte zuerst „Tools mit Copilot erstellen“ unter „Einstellungen“ → „Experimente“ ein.",
     "filter": "Fabricator-Tool",
     "cantExport": "Die Datei konnte nicht gespeichert werden ({{error}})."
   }

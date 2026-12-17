@@ -17,7 +17,15 @@ import { mcpPluginId } from '../chat/plugins'
 import { CheckIcon, Codicon } from '../icons'
 import { serverIcon, serverSummary, type ParsedServer } from './mcpConfig'
 import { McpServerForm } from './McpServerForm'
-import { ToolCodeView, ToolImport, ToolMaker, ToolTry } from './MadeTools'
+import {
+  ToolCodeView,
+  ToolImport,
+  ToolLinks,
+  ToolMaker,
+  ToolTry,
+  UseInChat,
+  type ToolChat
+} from './MadeTools'
 import './mcpServers.css'
 
 /** How many of a server's tools a check lists before "Show all". */
@@ -48,7 +56,7 @@ type View =
   | { kind: 'form'; server?: McpServer; initial?: ParsedServer; missing?: string[] }
   | { kind: 'make'; server?: McpServer }
   | { kind: 'code'; server: McpServer }
-  | { kind: 'try'; server: McpServer }
+  | { kind: 'try'; server: McpServer; tool?: string }
   | { kind: 'import'; preview: ToolImportPreview }
 
 const LIST: View = { kind: 'list' }
@@ -58,25 +66,20 @@ const LIST: View = { kind: 'list' }
  * plugins. Add one with the command that starts it or its URL, check that it
  * connects and see its tools, change it, or remove it. The values of a
  * server's environment variables and headers only ever go to the backend.
- * With the Make tools with Copilot experiment on, Copilot can also make a tool
- * from a description, change it, and you can try a tool, read its code, undo
- * its last change, share it as a file, and turn it on in the chat beside the
- * dialog.
+ * Copilot can make a tool from a description. You can try it, change it,
+ * read its code, undo its last change, share it and turn it on in chat.
  */
 export default function McpServersModal({
   adding = false,
   making = false,
-  makeTools = false,
   chat,
   onClose,
   onChanged
 }: {
   /** Open on the form to add a server. */
   adding?: boolean
-  /** Open on making a tool with Copilot (with `makeTools`). */
+  /** Open on making a tool with Copilot. */
   making?: boolean
-  /** The Make tools with Copilot experiment is on. */
-  makeTools?: boolean
   /** The chat beside the dialog, where a tool you make can be turned on. */
   chat?: { projectId: string; plugins: readonly string[] }
   onClose: () => void
@@ -92,10 +95,11 @@ export default function McpServersModal({
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [view, setView] = useState<View>(
-    making && makeTools ? { kind: 'make' } : adding ? { kind: 'form' } : LIST
+    making ? { kind: 'make' } : adding ? { kind: 'form' } : LIST
   )
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string>()
+  const [query, setQuery] = useState('')
   const [checks, setChecks] = useState<Record<string, Check>>({})
   const [shownAll, setShownAll] = useState<Record<string, boolean>>({})
   /** The server asking to confirm it's removed. */
@@ -111,6 +115,8 @@ export default function McpServersModal({
   const [fresh, setFresh] = useState<string | null>(null)
   const [providers, setProviders] = useState<ByokProviderStatus[]>()
   const [listError, setListError] = useState<string>()
+  const [using, setUsing] = useState<string>()
+  const [useError, setUseError] = useState<string>()
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -123,6 +129,14 @@ export default function McpServersModal({
   useEffect(() => {
     if (!toolRunning) setClosing(false)
   }, [toolRunning])
+
+  // A different view replaces the focused button. Keep keyboard focus in the
+  // dialog unless the new form has already taken it.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      dialogRef.current?.querySelector<HTMLElement>('.modal-header button')?.focus()
+    }
+  }, [dialogRef, view])
 
   useEffect(() => {
     if (view.kind !== 'list' || !fresh) return
@@ -156,20 +170,25 @@ export default function McpServersModal({
   // Copilot works, it asks whether to stop it.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (view.kind === 'list') onClose()
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || using) return
+      if (view.kind === 'list' && query) {
+        event.preventDefault()
+        setQuery('')
+      } else if (view.kind === 'list') onClose()
       else if (toolRunning) setClosing(true)
       else if (!saving) {
         setView(LIST)
         setFormError(undefined)
+        setUseError(undefined)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, saving, toolRunning, onClose])
+  }, [view, saving, toolRunning, using, query, onClose])
 
   /** Close, unless Copilot is working: then ask first. */
   function requestClose(): void {
+    if (using) return
     if (toolRunning) setClosing(true)
     else onClose()
   }
@@ -178,6 +197,7 @@ export default function McpServersModal({
     setConfirming(null)
     setFormError(undefined)
     setListError(undefined)
+    setUseError(undefined)
     setView(next)
   }
 
@@ -210,6 +230,7 @@ export default function McpServersModal({
       setMcpServers(next)
       onChanged?.()
       if (!mountedRef.current) return
+      setQuery('')
       closeForm()
       // Check it straight away: whether it starts, and what it offers.
       const saved = input.id ?? next.find((s) => !before.has(s.id))?.id
@@ -229,6 +250,7 @@ export default function McpServersModal({
       setMcpServers(next)
       onChanged?.()
       if (mountedRef.current) {
+        if (!next.length) setQuery('')
         setChecks((all) => {
           const rest = { ...all }
           delete rest[server.id]
@@ -252,6 +274,7 @@ export default function McpServersModal({
     setMcpServers(result.servers)
     onChanged?.()
     if (!mountedRef.current) return
+    setQuery('')
     setFresh(result.id)
     setChecks((all) => ({
       ...all,
@@ -264,6 +287,7 @@ export default function McpServersModal({
     setMcpServers(next)
     onChanged?.()
     if (!mountedRef.current) return
+    setQuery('')
     setFresh(id)
     void check(id)
   }
@@ -274,10 +298,18 @@ export default function McpServersModal({
 
   /** Turns a tool on in the chat beside the dialog, and closes the dialog. */
   async function useInChat(server: McpServer): Promise<void> {
-    if (!chat) return
-    await window.api.chat.setPlugin(chat.projectId, mcpPluginId(server.id), true)
-    onChanged?.()
-    onClose()
+    if (!chat || using) return
+    setUsing(server.id)
+    setUseError(undefined)
+    try {
+      await window.api.chat.setPlugin(chat.projectId, mcpPluginId(server.id), true)
+      onChanged?.()
+      if (mountedRef.current) onClose()
+    } catch (reason) {
+      if (mountedRef.current) setUseError(authErrorMessage(reason, t('tools.errors.use')))
+    } finally {
+      if (mountedRef.current) setUsing(undefined)
+    }
   }
 
   async function exportTool(server: McpServer): Promise<void> {
@@ -308,7 +340,58 @@ export default function McpServersModal({
     }
   }
 
-  const busy = saving || removing !== null
+  const busy = saving || removing !== null || Boolean(using)
+  const toolChat = chat && { plugins: chat.plugins, using, onUse: useInChat }
+  const tryTool = (server: McpServer, tool?: string): void =>
+    openView({ kind: 'try', server, tool })
+  const changeTool = (server: McpServer): void => openView({ kind: 'make', server })
+  const showCode = (server: McpServer): void => openView({ kind: 'code', server })
+  const needle = query.trim().toLocaleLowerCase()
+  const matches = needle
+    ? servers.filter((server) => {
+        const tools = checks[server.id]?.result?.tools ?? []
+        return [
+          server.name,
+          serverSummary(server),
+          ...tools.flatMap((tool) => [tool.name, tool.description])
+        ].some((text) => text?.toLocaleLowerCase().includes(needle))
+      })
+    : servers
+  const groups = [
+    { label: t('card.made'), items: matches.filter((s) => s.made) },
+    { label: t('otherServers'), items: matches.filter((s) => !s.made) }
+  ]
+  const hasMade = servers.some((server) => server.made)
+
+  function renderCard(server: McpServer): JSX.Element {
+    const { id } = server
+    return (
+      <ServerCard
+        key={id}
+        server={server}
+        chat={toolChat}
+        check={checks[id]}
+        showAll={Boolean(needle || shownAll[id])}
+        busy={busy}
+        removing={removing === id}
+        confirming={confirming === id}
+        error={errors[id]}
+        note={notes[id]}
+        fresh={fresh === id}
+        onCheck={() => void check(id)}
+        onEdit={() => openView({ kind: 'form', server })}
+        onShowAll={() => setShownAll((all) => ({ ...all, [id]: true }))}
+        onAskRemove={() => setConfirming(id)}
+        onCancelRemove={() => setConfirming(null)}
+        onRemove={() => void remove(server)}
+        onTry={(tool) => tryTool(server, tool)}
+        onChangeTool={changeTool}
+        onCode={showCode}
+        onExport={() => void exportTool(server)}
+      />
+    )
+  }
+
   const title =
     view.kind === 'form'
       ? view.server
@@ -327,9 +410,9 @@ export default function McpServersModal({
               : t('title')
 
   return (
-    <div className="modal-backdrop" onClick={() => view.kind === 'list' && onClose()}>
+    <div className="modal-backdrop" onClick={() => view.kind === 'list' && requestClose()}>
       <div
-        className="modal mcp-modal"
+        className={`modal mcp-modal${view.kind === 'make' && !view.server ? ' mcp-modal--maker' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -337,24 +420,41 @@ export default function McpServersModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h2 id={titleId}>{title}</h2>
-          <button className="btn btn--sm btn--ghost" onClick={requestClose} aria-label={t('close')}>
+          <h2 id={titleId}>
+            {view.kind === 'make' && <Codicon name="sparkle" />}
+            {view.kind === 'try' && <Codicon name="play" />}
+            {view.kind === 'code' && <Codicon name="code" />}
+            {title}
+          </h2>
+          <button
+            className="btn btn--sm btn--ghost"
+            disabled={Boolean(using)}
+            onClick={requestClose}
+            aria-label={t('close')}
+          >
             <Codicon name="close" />
           </button>
         </div>
+        {useError && (
+          <div className="alert alert--error mcp-use-error" role="alert">
+            {useError}
+          </div>
+        )}
 
         {view.kind === 'make' ? (
           <ToolMaker
+            key={view.server?.made?.updatedAt ?? 'new'}
             server={view.server}
             providers={providers}
-            chatPlugins={chat?.plugins}
+            chat={toolChat}
             closing={closing}
             onMade={madeTool}
             onRunning={setToolRunning}
             onBack={() => openView(LIST)}
-            onTry={(server) => openView({ kind: 'try', server })}
+            onTry={tryTool}
+            onChangeTool={changeTool}
+            onCode={showCode}
             onAddKeys={(server, missing) => openView({ kind: 'form', server, missing })}
-            onUseInChat={chat ? useInChat : undefined}
             onUndo={undoChange}
             onCloseAnswer={(close) => (close ? onClose() : setClosing(false))}
           />
@@ -362,19 +462,23 @@ export default function McpServersModal({
           <ToolCodeView
             server={view.server}
             onBack={() => openView(LIST)}
-            onUndone={
-              makeTools
-                ? (next) => {
-                    const id = view.server.id
-                    undoneTool(id, next)
-                    setNotes((all) => ({ ...all, [id]: t('card.undone') }))
-                    openView(LIST)
-                  }
-                : undefined
-            }
+            onUndone={(next) => {
+              const id = view.server.id
+              undoneTool(id, next)
+              setNotes((all) => ({ ...all, [id]: t('card.undone') }))
+              openView(LIST)
+            }}
           />
         ) : view.kind === 'try' ? (
-          <ToolTry server={view.server} onBack={() => openView(LIST)} />
+          <ToolTry
+            server={view.server}
+            initialTool={view.tool}
+            chat={toolChat}
+            onChangeTool={changeTool}
+            onCode={showCode}
+            onEdit={() => openView({ kind: 'form', server: view.server })}
+            onBack={() => openView(LIST)}
+          />
         ) : view.kind === 'import' ? (
           <ToolImport
             preview={view.preview}
@@ -404,90 +508,103 @@ export default function McpServersModal({
                   <p className="modal-sub mcp-lead">
                     <Trans t={t} i18nKey="lead" components={{ b: <strong /> }} />
                   </p>
-                  {makeTools && loaded && !loadError && (
-                    <div className="mcp-maker">
-                      <p>{t('tools.intro')}</p>
-                      <div className="mcp-maker-actions">
-                        <button
-                          type="button"
-                          className="btn btn--sm"
-                          disabled={busy}
-                          onClick={() => openView({ kind: 'make' })}
-                        >
-                          <Codicon name="sparkle" />
-                          {t('tools.make')}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--ghost"
-                          disabled={busy}
-                          onClick={() => void pickImport()}
-                        >
-                          {t('tools.addShared')}
-                        </button>
-                      </div>
-                      {listError && (
-                        <p className="acct-error" role="alert">
-                          {listError}
-                        </p>
-                      )}
-                    </div>
-                  )}
                   {!loaded ? (
                     <p className="acct-note">{t('status.loading')}</p>
                   ) : loadError ? (
                     <p className="acct-error" role="alert">
                       {loadError}
                     </p>
-                  ) : servers.length === 0 ? (
-                    <div className="mcp-empty">
-                      <Codicon name="plug" className="mcp-empty-ico" />
-                      <p>{t('empty')}</p>
-                      <p className="mcp-empty-try">{t('tryExample')}</p>
-                      <div className="mcp-empty-actions">
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--primary"
-                          onClick={() => openView({ kind: 'form' })}
-                        >
-                          <Codicon name="add" />
-                          {t('add')}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--ghost"
-                          onClick={() => openView({ kind: 'form', initial: EXAMPLE })}
-                        >
-                          {t('addExample')}
-                        </button>
-                      </div>
-                    </div>
                   ) : (
-                    servers.map((server) => (
-                      <ServerCard
-                        key={server.id}
-                        server={server}
-                        check={checks[server.id]}
-                        showAll={Boolean(shownAll[server.id])}
-                        busy={busy}
-                        removing={removing === server.id}
-                        confirming={confirming === server.id}
-                        error={errors[server.id]}
-                        note={notes[server.id]}
-                        fresh={fresh === server.id}
-                        toolActions={makeTools && Boolean(server.made)}
-                        onCheck={() => void check(server.id)}
-                        onEdit={() => openView({ kind: 'form', server })}
-                        onShowAll={() => setShownAll((all) => ({ ...all, [server.id]: true }))}
-                        onAskRemove={() => setConfirming(server.id)}
-                        onCancelRemove={() => setConfirming(null)}
-                        onRemove={() => void remove(server)}
-                        onTry={() => openView({ kind: 'try', server })}
-                        onChangeTool={() => openView({ kind: 'make', server })}
-                        onCode={() => openView({ kind: 'code', server })}
-                        onExport={() => void exportTool(server)}
-                      />
-                    ))
+                    <>
+                      <div className={`mcp-add${servers.length ? '' : ' mcp-add--empty'}`}>
+                        <div className="mcp-add-group">
+                          <button
+                            className="btn btn--sm mcp-new-tool"
+                            disabled={busy}
+                            onClick={() => openView({ kind: 'make' })}
+                          >
+                            <Codicon name="sparkle" />
+                            {t('tools.make')}
+                          </button>
+                          {!servers.length && <p>{t('tools.intro')}</p>}
+                          <button
+                            className="btn btn--sm btn--ghost"
+                            disabled={busy}
+                            onClick={() => void pickImport()}
+                          >
+                            <Codicon name="folder-opened" />
+                            {t('tools.addShared')}
+                          </button>
+                        </div>
+                        <div className="mcp-add-group">
+                          <button
+                            className="btn btn--sm"
+                            disabled={busy}
+                            onClick={() => openView({ kind: 'form' })}
+                          >
+                            <Codicon name="add" />
+                            {t('add')}
+                          </button>
+                          {!servers.length && (
+                            <>
+                              <p>{t('empty')}</p>
+                              <button
+                                className="btn btn--sm btn--ghost"
+                                title={t('tryExample')}
+                                onClick={() => openView({ kind: 'form', initial: EXAMPLE })}
+                              >
+                                <Codicon name="book" />
+                                {t('addExample')}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {listError && (
+                        <p className="acct-error" role="alert">
+                          {listError}
+                        </p>
+                      )}
+                      {(servers.length > 1 || query) && (
+                        <div className="mcp-search">
+                          <Codicon name="search" />
+                          <input
+                            className="field-input"
+                            type="search"
+                            aria-label={t('search')}
+                            placeholder={t('search')}
+                            value={query}
+                            onChange={(event) => {
+                              setQuery(event.target.value)
+                              setConfirming(null)
+                            }}
+                          />
+                        </div>
+                      )}
+                      {needle && !matches.length && (
+                        <p className="acct-note" role="status">
+                          {t('noMatches')}
+                        </p>
+                      )}
+                      {groups.map(
+                        ({ label, items }) =>
+                          items.length > 0 && (
+                            <div
+                              key={label}
+                              className="mcp-group"
+                              role="group"
+                              aria-label={hasMade ? label : t('title')}
+                            >
+                              {hasMade && (
+                                <div className="mcp-group-label">
+                                  {label} <span>{items.length}</span>
+                                </div>
+                              )}
+                              {items.map(renderCard)}
+                            </div>
+                          )
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -515,20 +632,9 @@ export default function McpServersModal({
                   </button>
                 </>
               ) : (
-                <>
-                  {servers.length > 0 && (
-                    <button
-                      className="btn btn--ghost"
-                      disabled={busy}
-                      onClick={() => openView({ kind: 'form' })}
-                    >
-                      {t('add')}
-                    </button>
-                  )}
-                  <button className="btn btn--primary" onClick={onClose}>
-                    {t('actions.done')}
-                  </button>
-                </>
+                <button className="btn btn--primary" disabled={Boolean(using)} onClick={onClose}>
+                  {t('actions.done')}
+                </button>
               )}
             </div>
           </>
@@ -541,6 +647,7 @@ export default function McpServersModal({
 /** One server: what it runs or where it is, how its last check went, and what you can do with it. */
 function ServerCard({
   server,
+  chat,
   check,
   showAll,
   busy,
@@ -549,7 +656,6 @@ function ServerCard({
   error,
   note,
   fresh,
-  toolActions,
   onCheck,
   onEdit,
   onShowAll,
@@ -562,6 +668,7 @@ function ServerCard({
   onExport
 }: {
   server: McpServer
+  chat?: ToolChat
   check?: Check
   showAll: boolean
   busy: boolean
@@ -572,17 +679,15 @@ function ServerCard({
   note?: string
   /** It was just made, changed or added: it's brought into view and marked. */
   fresh: boolean
-  /** Offer what a tool made with Copilot can do: try, change, code and export. */
-  toolActions: boolean
   onCheck: () => void
   onEdit: () => void
   onShowAll: () => void
   onAskRemove: () => void
   onCancelRemove: () => void
   onRemove: () => void
-  onTry: () => void
-  onChangeTool: () => void
-  onCode: () => void
+  onTry: (tool?: string) => void
+  onChangeTool: (server: McpServer) => void
+  onCode: (server: McpServer) => void
   onExport: () => void
 }): JSX.Element {
   const { t } = useTranslation('mcp')
@@ -598,7 +703,7 @@ function ServerCard({
   return (
     <section
       ref={cardRef}
-      className={`acct-card mcp-card${result?.status === 'failed' ? ' acct-card--error' : ''}${
+      className={`acct-card mcp-card${server.made ? ' mcp-card--made' : ''}${result?.status === 'failed' ? ' acct-card--error' : ''}${
         fresh ? ' mcp-card--fresh' : ''
       }`}
       aria-label={server.name}
@@ -609,7 +714,6 @@ function ServerCard({
         </span>
         <h3 className="acct-title">
           <span className="mcp-name">{server.name}</span>
-          {server.made && <span className="acct-badge">{t('card.made')}</span>}
           {server.readOnly && <span className="acct-badge">{t('card.readOnly')}</span>}
           {running ? (
             <span className="acct-chip acct-chip--checking">{t('status.checking')}</span>
@@ -647,10 +751,11 @@ function ServerCard({
           <button
             className="btn btn--xs btn--ghost"
             disabled={busy}
-            aria-label={t('editServer', { name: server.name })}
+            aria-label={server.made ? undefined : t('editServer', { name: server.name })}
+            title={t('editServer', { name: server.name })}
             onClick={onEdit}
           >
-            {t('actions.edit')}
+            {server.made ? t('card.settings') : t('actions.edit')}
           </button>
           <button
             className="btn btn--xs btn--ghost acct-quiet"
@@ -662,40 +767,26 @@ function ServerCard({
           </button>
         </div>
       </div>
-      {(confirming || error || result || note || toolActions) && (
+      {(confirming || error || result || note || server.made) && (
         <div className="acct-foot">
-          {toolActions && (
+          {server.made && (
             <div className="mcp-made-actions">
               <button
                 type="button"
-                className="btn btn--xs btn--ghost"
+                className="btn btn--xs mcp-action-try"
                 disabled={busy}
                 aria-label={t('card.tryLabel', { name: server.name })}
-                onClick={onTry}
+                onClick={() => onTry()}
               >
                 <Codicon name="play" />
                 {t('card.try')}
               </button>
-              <button
-                type="button"
-                className="btn btn--xs btn--ghost"
+              <ToolLinks
+                server={server}
                 disabled={busy}
-                aria-label={t('card.changeLabel', { name: server.name })}
-                onClick={onChangeTool}
-              >
-                <Codicon name="sparkle" />
-                {t('card.change')}
-              </button>
-              <button
-                type="button"
-                className="btn btn--xs btn--ghost"
-                disabled={busy}
-                aria-label={t('card.codeLabel', { name: server.name })}
-                onClick={onCode}
-              >
-                <Codicon name="code" />
-                {t('card.code')}
-              </button>
+                onChangeTool={onChangeTool}
+                onCode={onCode}
+              />
               <button
                 type="button"
                 className="btn btn--xs btn--ghost"
@@ -706,6 +797,7 @@ function ServerCard({
                 <Codicon name="export" />
                 {t('card.export')}
               </button>
+              {chat && <UseInChat chat={chat} server={server} disabled={busy} />}
             </div>
           )}
           {confirming && (
@@ -730,8 +822,24 @@ function ServerCard({
                   aria-label={t('card.toolsLabel', { name: server.name })}
                 >
                   {shown.map((tool) => (
-                    <li key={tool.name} className="mcp-tool" title={tool.description}>
-                      {tool.name}
+                    <li key={tool.name}>
+                      {server.made ? (
+                        <button
+                          type="button"
+                          className="mcp-tool"
+                          disabled={busy}
+                          title={tool.description}
+                          aria-label={t('card.tryLabel', { name: tool.name })}
+                          onClick={() => onTry(tool.name)}
+                        >
+                          <Codicon name="play" />
+                          {tool.name}
+                        </button>
+                      ) : (
+                        <span className="mcp-tool" title={tool.description}>
+                          {tool.name}
+                        </span>
+                      )}
                     </li>
                   ))}
                   {shown.length < tools.length && (

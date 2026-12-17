@@ -34,6 +34,7 @@ export interface ActionHandlers {
   openAccounts(): void
   openApiKeys(): void
   openMcpServers(): void
+  openToolMaker(): void
   openChatDefaults(): void
   openCustomInstructions(): void
   refreshFabricAuth(): void
@@ -458,6 +459,14 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
     keywords: ['mcp', 'model context protocol', 'plugins', 'tools', 'servers'],
     icon: { kind: 'codicon', name: 'plug' },
     run: run.openMcpServers
+  })
+  add({
+    id: 'action:make-tool',
+    title: t('act.makeTool.title'),
+    subtitle: t('act.makeTool.subtitle'),
+    keywords: ['make tools', 'custom tool', 'create', 'plugins', 'mcp'],
+    icon: { kind: 'codicon', name: 'sparkle' },
+    run: run.openToolMaker
   })
   add({
     id: 'action:chat-defaults',

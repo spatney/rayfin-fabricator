@@ -168,6 +168,19 @@ const sampleMcpServers: McpServer[] = [
   }
 ]
 
+const imageMaker: McpServer = {
+  id: 'image-maker',
+  name: 'Image maker',
+  transport: 'stdio',
+  readOnly: false,
+  env: ['OPENAI_API_KEY'],
+  addedAt: '2026-11-25T16:00:00Z',
+  made: {
+    summary: 'Makes images from a description and saves them in public/images.',
+    updatedAt: '2026-11-25T16:00:00Z'
+  }
+}
+
 /** What checking each sample server finds: the real servers' tools. */
 const sampleMcpChecks: Record<string, McpCheckResult> = {
   'microsoft-learn': {
@@ -1611,9 +1624,8 @@ function installApi(): void {
     byok: {
       status: ok(sampleByok)
     },
-    // MCP servers: the sample user's three, and what checking each finds.
     mcp: {
-      list: ok(sampleMcpServers),
+      list: ok(SHOT === 'mcp-servers' ? [imageMaker, ...sampleMcpServers] : sampleMcpServers),
       check: (id: string) => Promise.resolve(sampleMcpChecks[id] ?? { status: 'failed', error: 'Unknown server.' })
     },
     // Accounts: the sample user's one account in each service. New project's GitHub
@@ -2153,6 +2165,7 @@ function ComposerPicker({
                     setOn((ids) => (value ? [...ids, id] : ids.filter((i) => i !== id)))
                   }
                   onManageServers={noop}
+                  onMakeTool={noop}
                   onLearnMore={noop}
                 />
                 <ModelPicker value={selection} disabled={false} onChange={setSelection} tiers onManageKeys={noop} />
@@ -3289,8 +3302,14 @@ function Shot({ id }: { id: string | null }): JSX.Element {
           />
         </Steps>
       )
+    case 'make-tools':
+      return (
+        <Steps clicks={['.mcp-idea::Make images']}>
+          <McpServersModal making onClose={noop} />
+        </Steps>
+      )
     case 'mcp-servers':
-      // The sample user's servers, each just checked.
+      // A tool made with Copilot and three other servers, each just checked.
       return (
         <Steps
           clicks={[
@@ -3299,7 +3318,7 @@ function Shot({ id }: { id: string | null }): JSX.Element {
             '[aria-label="Check Issue tracker"]'
           ]}
         >
-          <McpServersModal onClose={noop} />
+          <McpServersModal chat={{ projectId: 'sample', plugins: ['mcp:charts'] }} onClose={noop} />
         </Steps>
       )
     case 'data-chips':

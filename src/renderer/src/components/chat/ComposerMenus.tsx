@@ -620,7 +620,7 @@ export function PluginsMenu({
                 </>
               )}
 
-              {(servers.length > 0 || onManageServers) && (
+              {(servers.length > 0 || onManageServers || onMakeTool) && (
                 <>
                   <div className="mp-sep" role="separator" />
                   <div className="pl-section" aria-hidden="true">

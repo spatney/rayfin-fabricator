@@ -61,7 +61,6 @@ fn default_flags() -> ExperimentFlags {
   ExperimentFlags {
     team_workspaces: Some(false),
     work_iq: Some(false),
-    custom_tools: Some(false),
     training_data: Some(false),
     ask_apps: Some(false),
     newer: serde_json::Map::new(),
@@ -90,6 +89,7 @@ const RETIRED_FLAGS: &[&str] = &[
   "reportMigration",
   "sideThreads",
   "supportingItems",
+  "customTools",
 ];
 
 fn default_settings() -> AppSettings {
@@ -397,7 +397,6 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   let current = experiments.get_or_insert_with(default_flags);
   if let Some(v) = patch.team_workspaces { current.team_workspaces = Some(v); }
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
-  if let Some(v) = patch.custom_tools { current.custom_tools = Some(v); }
   if let Some(v) = patch.training_data { current.training_data = Some(v); }
   if let Some(v) = patch.ask_apps { current.ask_apps = Some(v); }
 }
@@ -432,11 +431,6 @@ pub fn team_workspaces_enabled() -> bool {
       .and_then(|e| e.team_workspaces)
       .unwrap_or(false)
   })
-}
-
-/// True when the Make tools with Copilot experiment is on.
-pub fn custom_tools_enabled() -> bool {
-  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.custom_tools).unwrap_or(false))
 }
 
 /// True when the Collect training data experiment is on.
@@ -866,11 +860,11 @@ mod tests {
   fn training_data_flag_merges_and_defaults_off() {
     assert_eq!(default_settings().experiments.unwrap().training_data, Some(false));
     let mut flags: Option<ExperimentFlags> =
-      Some(serde_json::from_value(serde_json::json!({"customTools":true})).unwrap());
+      Some(serde_json::from_value(serde_json::json!({"workIq":true})).unwrap());
     merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"trainingData":true})).unwrap());
     assert_eq!(
       serde_json::to_value(flags.unwrap()).unwrap(),
-      serde_json::json!({"customTools":true,"trainingData":true})
+      serde_json::json!({"workIq":true,"trainingData":true})
     );
   }
 
@@ -888,7 +882,7 @@ mod tests {
   fn obsolete_experiment_flags_still_load_and_are_dropped() {
     let settings = settings_from(Some(serde_json::json!({ "experiments": {
       "appGallery":true,"mcpServers":true,"appExport":true,"goals":true,"parallelUi":true,"supportingItems":true,
-      "reportMigration":true,"workIq":true
+      "reportMigration":true,"customTools":true,"workIq":true
     } })));
     assert_eq!(serde_json::to_value(settings.experiments.unwrap()).unwrap(), serde_json::json!({"workIq":true}));
   }

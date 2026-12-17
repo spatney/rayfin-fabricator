@@ -15,7 +15,7 @@
     },
     "mcpServers": {
       "title": "Servidores MCP",
-      "desc": "Adicione os servidores MCP que o chat pode ativar em Plug-ins, como um comando executado neste computador ou a URL de um servidor.",
+      "desc": "Crie uma ferramenta com o Copilot, adicione uma ferramenta compartilhada ou conecte um servidor. Ative-os em Plug-ins do chat.",
       "action": "Gerenciar servidores MCP"
     },
     "chatDefaults": {
@@ -91,10 +91,6 @@
     "workIq": {
       "title": "Work IQ",
       "desc": "Adicione o Work IQ aos plug-ins do chat. Quando ativado em um chat, ele permite que o chat consulte seus emails, reuniões, arquivos, mensagens do Teams e pessoas do Microsoft 365, com o Work IQ da Microsoft, e use o que encontrar enquanto cria. Somente leitura. Você entra com sua conta corporativa no navegador. Requer uma licença do Microsoft 365 Copilot e a aprovação da sua organização."
-    },
-    "customTools": {
-      "title": "Criar ferramentas com o Copilot",
-      "desc": "Em Servidores MCP, descreva uma ferramenta, e o Copilot a escreve como um servidor MCP que é executado neste computador, como uma que cria imagens com sua chave da OpenAI. Você pode testá-la, alterá-la, ler o código dela e compartilhá-la como um arquivo."
     },
     "trainingData": {
       "title": "Coletar dados de treinamento",

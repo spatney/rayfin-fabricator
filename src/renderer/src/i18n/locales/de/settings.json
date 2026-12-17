@@ -15,7 +15,7 @@
     },
     "mcpServers": {
       "title": "MCP-Server",
-      "desc": "Füge die MCP-Server hinzu, die der Chat unter „Plug-Ins“ einschalten kann, etwa einen Befehl, der auf diesem Computer läuft, oder die URL eines Servers.",
+      "desc": "Erstelle mit Copilot ein Tool, füge ein geteiltes Tool hinzu oder verbinde einen Server. Schalte sie im Chat unter „Plug-Ins“ ein.",
       "action": "MCP-Server verwalten"
     },
     "chatDefaults": {
@@ -91,10 +91,6 @@
     "workIq": {
       "title": "Work IQ",
       "desc": "Fügt Work IQ zu den Plug-Ins des Chats hinzu. In einem Chat eingeschaltet, kann der Chat mit Work IQ von Microsoft deine Microsoft 365-E-Mails, Besprechungen, Dateien, Teams-Nachrichten und Personen nachschlagen und das Gefundene beim Erstellen verwenden. Nur Lesezugriff. Du meldest dich in deinem Browser mit deinem Geschäftskonto an. Erfordert eine Microsoft 365 Copilot-Lizenz und die Zustimmung deiner Organisation."
-    },
-    "customTools": {
-      "title": "Tools mit Copilot erstellen",
-      "desc": "Beschreibe unter „MCP-Server“ ein Tool, und Copilot schreibt es als MCP-Server, der auf diesem Computer läuft, etwa eines, das mit deinem OpenAI-Schlüssel Bilder erstellt. Du kannst es ausprobieren, ändern, seinen Code lesen und es als Datei teilen."
     },
     "trainingData": {
       "title": "Trainingsdaten sammeln",

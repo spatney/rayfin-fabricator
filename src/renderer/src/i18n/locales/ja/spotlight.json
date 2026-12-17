@@ -262,6 +262,10 @@
       "title": "モデル プロバイダーの管理",
       "subtitle": "OpenRouter、Ollama、または自分の API キーのモデルを使用します"
     },
+    "makeTool": {
+      "title": "Copilot でツールを作成",
+      "subtitle": "チャットで使うツールを説明するか、例から始めます"
+    },
     "mcpServers": {
       "title": "MCP サーバーの管理",
       "subtitle": "チャットの [プラグイン] でオンにできる MCP サーバーを追加します"

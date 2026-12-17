@@ -565,7 +565,6 @@
     "cantCreateWorkspace": "{{error}} Para criar um workspace, é preciso a permissão de um administrador do Fabric para criar workspaces e a função de Administrador ou Colaborador na capacidade."
   },
   "toolMaker": {
-    "experimentOff": "Ative primeiro Criar ferramentas com o Copilot em Configurações → Experimentos.",
     "filter": "Ferramenta do Fabricator",
     "cantExport": "Não foi possível salvar o arquivo ({{error}})."
   }

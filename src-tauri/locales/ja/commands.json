@@ -563,7 +563,6 @@
     "cantCreateWorkspace": "{{error}} ワークスペースを作成するには、Fabric 管理者によるワークスペース作成の許可と、容量の管理者または共同作成者ロールが必要です。"
   },
   "toolMaker": {
-    "experimentOff": "先に [設定] → [試験的機能] で [Copilot でツールを作成] をオンにしてください。",
     "filter": "Fabricator ツール",
     "cantExport": "ファイルを保存できませんでした ({{error}})。"
   }

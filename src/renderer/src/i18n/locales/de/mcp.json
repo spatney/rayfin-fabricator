@@ -1,8 +1,11 @@
 {
   "title": "MCP-Server",
   "close": "MCP-Server schließen",
-  "lead": "MCP-Server geben dem Chat weitere Tools, etwa zum Durchsuchen von Dokumentation, zum Zeichnen von Diagrammen oder zum Lesen deines Issue-Trackers. Füge hier einen Server hinzu, und aktiviere ihn dann in den <b>Plug-Ins</b> eines Chats. Der Chat verwendet ihn nur, wenn eine Anfrage ihn braucht.",
-  "empty": "Du hast noch keinen Server hinzugefügt. Füge einen mit dem Befehl, der ihn startet, oder mit seiner URL hinzu, oder füge die Konfiguration aus seiner Anleitung ein.",
+  "lead": "MCP-Server geben dem Chat weitere Tools. Wähle unter <b>Plug-Ins</b>, welche Tools der jeweilige Chat verwenden darf.",
+  "empty": "Gib eine URL oder einen Befehl ein oder füge eine Konfiguration aus der Anleitung eines Servers ein.",
+  "search": "Tool oder Server suchen",
+  "noMatches": "Keine passenden Tools oder Server gefunden.",
+  "otherServers": "Andere Server",
   "tryExample": "Füge zum Ausprobieren Microsoft Learn hinzu. Es durchsucht die Dokumentation von Microsoft, etwa zu Fabric und Power BI.",
   "add": "Server hinzufügen",
   "addExample": "Microsoft Learn hinzufügen",
@@ -16,6 +19,7 @@
     "remove": "Der Server konnte nicht entfernt werden."
   },
   "card": {
+    "settings": "Name und Schlüssel",
     "readOnly": "Schreibgeschützt",
     "connected": "Verbunden",
     "signsIn": "Anmeldung bei Verwendung",
@@ -104,7 +108,7 @@
   },
   "defaultName": "MCP-Server",
   "tools": {
-    "intro": "Erstelle deine eigenen Tools: Beschreibe eines, und Copilot schreibt es als MCP-Server, der auf diesem Computer läuft, etwa ein Tool, das mit deinem OpenAI-Schlüssel Bilder erstellt.",
+    "intro": "Beschreibe, was du brauchst, etwa Symbole suchen oder eine CSV-Datei zusammenfassen. Copilot schreibt den Code.",
     "make": "Tool mit Copilot erstellen",
     "addShared": "Geteiltes Tool hinzufügen…",
     "help": "Hilfe zu Tools",
@@ -113,18 +117,18 @@
     "codeTitle": "Code von {{name}}",
     "tryTitle": "{{name}} ausprobieren",
     "importTitle": "Geteiltes Tool hinzufügen",
-    "lead": "Beschreibe das Tool, und Copilot schreibt es. Fabricator prüft, ob es startet, und fügt es dann zu deinen MCP-Servern hinzu, sodass du es unter „Plug-Ins“ eines Chats einschalten kannst.",
+    "lead": "Copilot schreibt das Tool. Fabricator prüft, ob es startet, und fügt es dann deinen MCP-Servern hinzu.",
     "form": {
       "namePlaceholder": "Copilot benennt es",
       "request": "Was soll es tun?",
       "requestPlaceholder": "Rufe die heutigen Wechselkurse ab, und rechne einen Betrag von einer Währung in eine andere um.",
-      "requestHint": "Sag, was es tut, welchen Dienst es nutzt und was es zurückgibt. Copilot kann dabei die Dokumentation des Diensts lesen.",
+      "requestHint": "Beschreibe die Eingaben, den Dienst, den es nutzt, und das gewünschte Ergebnis.",
       "change": "Was soll sich ändern?",
       "changePlaceholder": "Lass den Chat die Größe des Bilds wählen: quadratisch, breit oder hoch.",
       "keys": "Schlüssel",
-      "keysHint": "Schlüssel, die es verwendet, etwa einen API-Schlüssel, als Umgebungsvariablen. Copilot sieht ihre Namen, nie ihre Werte, und du kannst einen Wert hinzufügen, sobald es erstellt ist.",
+      "keysHint": "Gib API-Schlüssel hier ein, nicht in deiner Anfrage. Copilot sieht nur die Namen.",
       "model": "Modell",
-      "trust": "Copilot schreibt das Tool, und Fabricator führt es mit deinen Zugriffsrechten auf diesem Computer aus, wenn der Chat es verwendet. Lies seinen Code unter „Code“.",
+      "trust": "Tools laufen auf diesem Computer mit deinen Zugriffsrechten. Lies den Code vor der Verwendung.",
       "optional": "optional",
       "keyValue": "Wert, oder später hinzufügen",
       "history": "Was du bisher angefordert hast ({{count}})"
@@ -179,6 +183,7 @@
       "add": "Tool hinzufügen",
       "adding": "Wird hinzugefügt…",
       "useInChat": "In diesem Chat verwenden",
+      "inChat": "In diesem Chat aktiv",
       "turningOn": "Wird eingeschaltet…",
       "undo": "Änderung rückgängig machen",
       "undoing": "Wird rückgängig gemacht…",
@@ -197,7 +202,7 @@
       "undoAsk": "Letzte Änderung rückgängig machen? {{name}} wird wieder wie davor, und die Änderung ist weg."
     },
     "try": {
-      "lead": "Führe eines seiner Tools so aus, wie der Chat es täte: mit seinen Schlüsseln, in einem eigenen Ordner, der für den Ordner einer App steht. Ein Dienst, den es nutzt, kann dir das berechnen.",
+      "lead": "Das Tool läuft mit seinen Schlüsseln in einem eigenen Ordner, nicht in deiner App. Die verwendeten Dienste können Gebühren berechnen.",
       "loading": "Es wird gestartet…",
       "tool": "Tool",
       "readOnly": "Nur Lesezugriff",
@@ -206,6 +211,9 @@
       "asJson": "Als JSON bearbeiten",
       "asForm": "Als Formular bearbeiten",
       "badJson": "Gib die Argumente als JSON-Objekt ein.",
+      "missing": "Gib einen Wert für {{name}} ein.",
+      "jsonOnly": "Das Formular kann {{name}} nicht anzeigen. Bearbeite das JSON weiter oder entferne den Eintrag zuerst.",
+      "copyResult": "Ergebnis kopieren",
       "badValue": "{{name}} ist kein Wert, den es annimmt.",
       "required": "erforderlich",
       "unset": "Nicht festgelegt",
@@ -234,7 +242,19 @@
       "undo": "Die Änderung konnte nicht rückgängig gemacht werden."
     },
     "ideas": {
-      "label": "Mit einer Idee beginnen:",
+      "label": "Mit einer Idee beginnen",
+      "append": "Zur Anfrage hinzufügen",
+      "keySaved": "Gespeicherter OpenAI-Schlüssel",
+      "keyNeeded": "OpenAI-Schlüssel nötig",
+      "noKey": "Kein Schlüssel nötig",
+      "csv": {
+        "label": "CSV zusammenfassen",
+        "request": "Nimm CSV-Text entgegen und gib die Zeilenzahl, die Spaltennamen und die Anzahl fehlender Werte pro Spalte zurück. Arbeite lokal, ohne Daten an einen Dienst zu senden."
+      },
+      "contrast": {
+        "label": "Farbkontrast prüfen",
+        "request": "Berechne das Kontrastverhältnis zweier Hex-Farben lokal. Gib an, ob sie WCAG AA für normalen und großen Text erfüllen, und schlage bei Bedarf eine passende Textfarbe vor."
+      },
       "images": {
         "label": "Bilder erstellen",
         "request": "Erstelle mit dem neuesten Bildmodell von OpenAI ein Bild aus einer Beschreibung, und speichere es als PNG im Ordner public/images der App."

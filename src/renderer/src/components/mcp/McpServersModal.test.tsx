@@ -219,18 +219,6 @@ describe('McpServersModal', () => {
   })
 })
 
-describe('McpServersModal making tools, opened from chat', () => {
-  it('opens on the tool maker only while its experiment is on', async () => {
-    installTools([])
-    const { unmount } = render(<McpServersModal making makeTools onClose={() => {}} />)
-    expect(screen.getByRole('form', { name: 'Make a tool with Copilot' })).toBeTruthy()
-    unmount()
-    render(<McpServersModal making onClose={() => {}} />)
-    expect(screen.queryByRole('form', { name: 'Make a tool with Copilot' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'MCP servers' })).toBeTruthy()
-  })
-})
-
 const IMAGES: McpServer = {
   id: 'image-maker',
   name: 'Image maker',
@@ -301,18 +289,13 @@ function madeResult(server: McpServer, extra: Partial<ToolMadeResult> = {}): Too
 }
 
 describe('McpServersModal tools made with Copilot', () => {
-  it('offers to make, try and share tools only while its experiment is on', async () => {
+  it('offers to make, try and share tools alongside the servers you added', async () => {
     installTools([IMAGES])
-    const { unmount } = render(<McpServersModal onClose={() => {}} />)
-    const card = await screen.findByRole('region', { name: 'Image maker' })
-    expect(within(card).getByText('Made with Copilot')).toBeTruthy()
-    expect(within(card).getByText('Makes images with OpenAI’s gpt-image-1')).toBeTruthy()
-    expect(within(card).queryByRole('button', { name: 'Try Image maker' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Make a tool with Copilot/ })).toBeNull()
-    unmount()
-
-    render(<McpServersModal makeTools onClose={() => {}} />)
+    render(<McpServersModal onClose={() => {}} />)
     const tool = await screen.findByRole('region', { name: 'Image maker' })
+    expect(screen.getByRole('group', { name: 'Made with Copilot' }).contains(tool)).toBe(true)
+    expect(within(tool).getByText('Makes images with OpenAI’s gpt-image-1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Make a tool with Copilot' })).toBeTruthy()
     for (const name of [
       'Try Image maker',
       'Change Image maker with Copilot',
@@ -328,6 +311,47 @@ describe('McpServersModal tools made with Copilot', () => {
       )
     ).toBeTruthy()
     expect(tools.export).toHaveBeenCalledWith('image-maker')
+  })
+
+  it('finds a made tool by its summary or a checked tool name without starting servers to search', async () => {
+    installTools([LEARN, IMAGES])
+    const onClose = vi.fn()
+    render(
+      <McpServersModal chat={{ projectId: 'p1', plugins: ['mcp:image-maker'] }} onClose={onClose} />
+    )
+    const search = await screen.findByRole('searchbox')
+    fireEvent.change(search, { target: { value: '  OPENAI ' } })
+    expect(screen.getByText('On in this chat')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Microsoft Learn' })).toBeNull()
+    expect(api.check).not.toHaveBeenCalled()
+    expect(tools.specs).not.toHaveBeenCalled()
+
+    fireEvent.change(search, { target: { value: 'no such tool' } })
+    expect(screen.getByText('No tools or servers match your search.')).toBeTruthy()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check Microsoft Learn' }))
+    await screen.findByText('microsoft_docs_search')
+    fireEvent.change(search, { target: { value: 'docs_search' } })
+    expect(screen.getByRole('region', { name: 'Microsoft Learn' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Image maker' })).toBeNull()
+  })
+
+  it('swaps starters without carrying over an automatic key or overwriting the user’s own input', async () => {
+    installTools([])
+    render(<McpServersModal making onClose={() => {}} />)
+    const images = screen.getByRole('button', { name: 'Make images' })
+    await within(images).findByText('Uses your saved OpenAI key')
+    fireEvent.click(images)
+    expect(screen.getByText('Your OpenAI key')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Summarize a CSV' }))
+    expect(screen.queryByText('Your OpenAI key')).toBeNull()
+    const request = screen.getByLabelText('What should it do?') as HTMLTextAreaElement
+    expect(request.value).toContain('CSV text')
+    fireEvent.change(request, { target: { value: 'Return a table.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check color contrast' }))
+    expect(request.value).toMatch(/^Return a table\.\n\nTake two hex colors/)
+    expect(tools.make).not.toHaveBeenCalled()
   })
 
   it('makes a tool with a model provider’s key, shows what Copilot does, and asks for the keys it lacks', async () => {
@@ -354,14 +378,18 @@ describe('McpServersModal tools made with Copilot', () => {
       }
     )
     const onChanged = vi.fn()
-    render(<McpServersModal makeTools onClose={() => {}} onChanged={onChanged} />)
+    render(<McpServersModal onClose={() => {}} onChanged={onChanged} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Make a tool with Copilot' }))
     const form = screen.getByRole('form', { name: 'Make a tool with Copilot' })
     fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: 'Image maker' } })
     fireEvent.change(within(form).getByLabelText('What should it do?'), {
       target: { value: 'Make images with gpt-image-1, saved in public/images.' }
     })
-    // Only providers with a saved key are offered, in a menu.
+    // A provider key fills an empty variable rather than adding a conflicting row.
+    fireEvent.click(within(form).getByRole('button', { name: 'Add variable' }))
+    fireEvent.change(within(form).getByLabelText('variable name'), {
+      target: { value: 'OPENAI_API_KEY' }
+    })
     fireEvent.click(
       await within(form).findByRole('button', { name: 'Use a key from Model providers' })
     )
@@ -434,7 +462,7 @@ describe('McpServersModal tools made with Copilot', () => {
     tools.make
       .mockRejectedValueOnce('Copilot couldn’t make a tool that starts. The tool stopped.')
       .mockImplementationOnce(async () => madeResult({ ...IMAGES }))
-    render(<McpServersModal makeTools onClose={() => {}} />)
+    render(<McpServersModal onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Make a tool with Copilot' }))
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Image maker' } })
     fireEvent.change(screen.getByLabelText('What should it do?'), {
@@ -454,7 +482,6 @@ describe('McpServersModal tools made with Copilot', () => {
     tools.change.mockImplementation(async () => madeResult({ ...IMAGES }))
     render(
       <McpServersModal
-        makeTools
         chat={{ projectId: 'p1', plugins: ['mcp:image-maker'] }}
         onClose={() => {}}
       />
@@ -509,14 +536,13 @@ describe('McpServersModal tools made with Copilot', () => {
     render(
       <McpServersModal
         making
-        makeTools
         chat={{ projectId: 'p1', plugins: [] }}
         onClose={onClose}
         onChanged={onChanged}
       />
     )
     const form = screen.getByRole('form', { name: 'Make a tool with Copilot' })
-    const ideas = within(form).getByRole('group', { name: 'Start from an idea:' })
+    const ideas = within(form).getByRole('group', { name: 'Start from an idea' })
     // The key it needs comes from Model providers, once they're read.
     await waitFor(() => expect(window.api.byok.status).toHaveBeenCalled())
     fireEvent.click(within(ideas).getByRole('button', { name: 'Make images' }))
@@ -524,7 +550,9 @@ describe('McpServersModal tools made with Copilot', () => {
     expect(request.value).toBe(
       'Make an image from a description with OpenAI’s latest image model, and save it as a PNG in the app’s public/images folder.'
     )
-    expect(within(form).queryByRole('group', { name: 'Start from an idea:' })).toBeNull()
+    expect(
+      within(ideas).getByRole('button', { name: 'Make images' }).getAttribute('aria-pressed')
+    ).toBe('true')
     expect(within(form).getByText('Your OpenAI key')).toBeTruthy()
 
     // Ctrl+Enter makes it, without a name.
@@ -589,7 +617,7 @@ describe('McpServersModal tools made with Copilot', () => {
     installTools([])
     tools.make.mockImplementation(() => new Promise(() => {}))
     const onClose = vi.fn()
-    render(<McpServersModal making makeTools onClose={onClose} />)
+    render(<McpServersModal making onClose={onClose} />)
     fireEvent.change(screen.getByLabelText('What should it do?'), {
       target: { value: 'Make images.' }
     })
@@ -603,6 +631,114 @@ describe('McpServersModal tools made with Copilot', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }))
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('opens a particular function after making, keeps drafts separate and enables it only on request', async () => {
+    installTools([])
+    tools.make.mockImplementation(async () =>
+      madeResult(IMAGES, {
+        tools: [{ name: 'make_image' }, { name: 'resize', description: 'Choose a width.' }]
+      })
+    )
+    tools.specs.mockResolvedValue([
+      { name: 'make_image', inputSchema: { properties: { prompt: { type: 'string' } } } },
+      { name: 'resize', inputSchema: { properties: { width: { type: 'integer', default: 200 } } } }
+    ])
+    tools.try.mockResolvedValue({
+      isError: false,
+      content: [{ type: 'text', text: 'Resized' }],
+      files: [],
+      ms: 200
+    })
+    const onClose = vi.fn()
+    render(<McpServersModal making chat={{ projectId: 'p1', plugins: [] }} onClose={onClose} />)
+    fireEvent.change(screen.getByLabelText('What should it do?'), {
+      target: { value: 'Resize images.' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Make tool' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Try resize' }))
+    const width = await screen.findByLabelText('width')
+    fireEvent.change(width, { target: { value: '350' } })
+    fireEvent.click(screen.getByRole('button', { name: 'make_image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'resize' }))
+    expect(screen.getByLabelText('width')).toHaveProperty('value', '350')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByLabelText('width')).toHaveProperty('value', '200')
+    expect(tools.try).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    const use = await screen.findByRole('button', { name: 'Use in this chat' })
+    expect(tools.try).toHaveBeenCalledWith(expect.any(String), 'image-maker', 'resize', {
+      width: 200
+    })
+    expect(window.api.chat.setPlugin).not.toHaveBeenCalled()
+    vi.mocked(window.api.chat.setPlugin).mockRejectedValueOnce('Wait for this message to finish.')
+    fireEvent.click(use)
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Wait for this message to finish.'
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(use)
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(window.api.chat.setPlugin).toHaveBeenLastCalledWith('p1', 'mcp:image-maker', true)
+  })
+
+  it('checks both editors before a trial and offers changes without sending trial output to Copilot', async () => {
+    installTools([IMAGES])
+    tools.specs.mockResolvedValue([
+      {
+        name: 'describe',
+        inputSchema: {
+          properties: { prompt: { type: 'string' }, verbose: { type: 'boolean', default: true } },
+          required: ['prompt']
+        }
+      }
+    ])
+    tools.try.mockResolvedValue({
+      isError: true,
+      content: [{ type: 'text', text: 'Private details' }],
+      files: [],
+      ms: 30
+    })
+    render(<McpServersModal onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try Image maker' }))
+    const prompt = await screen.findByLabelText(/prompt/)
+    fireEvent.keyDown(prompt, { key: 'Enter', ctrlKey: true })
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Enter a value for prompt.'
+    )
+    expect(document.activeElement).toBe(prompt)
+    fireEvent.click(screen.getByLabelText('verbose'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as JSON' }))
+    const json = screen.getByLabelText('Arguments (JSON)') as HTMLTextAreaElement
+    expect(JSON.parse(json.value)).toEqual({ verbose: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    expect(screen.getByRole('alert')).toHaveProperty('textContent', 'Enter a value for prompt.')
+    fireEvent.change(json, { target: { value: '{' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as a form' }))
+    expect(json.value).toBe('{')
+    expect(screen.getByRole('alert')).toHaveProperty(
+      'textContent',
+      'Enter the arguments as a JSON object.'
+    )
+    fireEvent.change(json, { target: { value: '{"extra":42}' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as a form' }))
+    expect(screen.getByLabelText('Arguments (JSON)')).toHaveProperty('value', '{"extra":42}')
+    expect(screen.getByRole('alert').textContent).toContain('extra')
+    expect(tools.try).not.toHaveBeenCalled()
+    fireEvent.change(json, { target: { value: '{"prompt":"Example","verbose":false}' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit as a form' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await screen.findByText('Private details')
+    expect(tools.try).toHaveBeenCalledWith(expect.any(String), 'image-maker', 'describe', {
+      prompt: 'Example',
+      verbose: false
+    })
+    expect(screen.getByRole('button', { name: 'Name and keys' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Change Image maker with Copilot' }))
+    expect(screen.getByLabelText('What should change?')).toHaveProperty('value', '')
+    expect(tools.change).not.toHaveBeenCalled()
   })
 
   it('tries a tool with a form made from its arguments, and shows what it returned and saved', async () => {
@@ -637,7 +773,7 @@ describe('McpServersModal tools made with Copilot', () => {
       folder: 'C:\\tools\\image-maker\\try',
       ms: 1500
     })
-    render(<McpServersModal makeTools onClose={() => {}} />)
+    render(<McpServersModal onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Try Image maker' }))
     const form = await screen.findByRole('form', { name: 'Try Image maker' })
     expect(within(form).getByText('Make an image and save it in the app.')).toBeTruthy()
@@ -673,7 +809,7 @@ describe('McpServersModal tools made with Copilot', () => {
 
   it('shows a tool’s code and what it was asked to do', async () => {
     installTools([IMAGES])
-    render(<McpServersModal makeTools onClose={() => {}} />)
+    render(<McpServersModal onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Code of Image maker' }))
     expect(await screen.findByLabelText('The tool’s code')).toBeTruthy()
     expect(screen.getByText('Make images with gpt-image-1.')).toBeTruthy()
@@ -695,7 +831,7 @@ describe('McpServersModal tools made with Copilot', () => {
       path: 'server.mjs'
     })
     const onChanged = vi.fn()
-    render(<McpServersModal makeTools onClose={() => {}} onChanged={onChanged} />)
+    render(<McpServersModal onClose={() => {}} onChanged={onChanged} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Code of Image maker' }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Last change' }))
     const change = screen.getByRole('tabpanel', { name: 'Last change' })
@@ -734,7 +870,7 @@ describe('McpServersModal tools made with Copilot', () => {
       code: "import { serve } from './kit.mjs'\n"
     })
     tools.import.mockImplementation(async () => madeResult({ ...IMAGES }))
-    render(<McpServersModal makeTools onClose={() => {}} />)
+    render(<McpServersModal onClose={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Add a shared tool…' }))
     const form = await screen.findByRole('form', { name: 'Add a shared tool' })
     expect(within(form).getByText('Makes images with OpenAI’s gpt-image-1')).toBeTruthy()

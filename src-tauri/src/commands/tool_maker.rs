@@ -14,22 +14,12 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::services::copilot::ModelChoice;
 use crate::services::exec::CancelToken;
-use crate::services::store;
 use crate::services::tool_maker::{self, Job};
 use crate::state::AppState;
 use crate::types::{
   MadeToolSpec, McpServerEntry, ToolCode, ToolImportInput, ToolImportPreview, ToolMadeResult, ToolMakeInput,
   ToolMakerEvent, ToolTryResult,
 };
-
-/// Making, changing and adding tools is the Make tools with Copilot experiment.
-fn experiment_on() -> Result<(), String> {
-  if store::custom_tools_enabled() {
-    Ok(())
-  } else {
-    Err(t!("commands.toolMaker.experimentOff"))
-  }
-}
 
 /// A run's job, reporting through `on_event`.
 fn job<'a>(state: &'a AppState, choice: ModelChoice, cancel: &'a CancelToken, on_event: Channel<ToolMakerEvent>) -> Job<'a> {
@@ -57,7 +47,6 @@ pub async fn tool_maker_make(
   context_tier: Option<String>,
   on_event: Channel<ToolMakerEvent>,
 ) -> Result<ToolMadeResult, String> {
-  experiment_on()?;
   let token = state.begin_tool_run(&run_id);
   let choice = ModelChoice::new(model, effort, auto_tier, context_tier);
   let result = tool_maker::make(&job(&state, choice, &token, on_event), &input).await;
@@ -79,7 +68,6 @@ pub async fn tool_maker_change(
   context_tier: Option<String>,
   on_event: Channel<ToolMakerEvent>,
 ) -> Result<ToolMadeResult, String> {
-  experiment_on()?;
   let token = state.begin_tool_run(&run_id);
   let choice = ModelChoice::new(model, effort, auto_tier, context_tier);
   let result = tool_maker::change(&job(&state, choice, &token, on_event), &id, &request).await;
@@ -102,7 +90,6 @@ pub fn tool_maker_code(id: String) -> Result<ToolCode, String> {
 /// Undo the last change Copilot made to a tool, and return every MCP server.
 #[tauri::command(async)]
 pub fn tool_maker_undo(id: String) -> Result<Vec<McpServerEntry>, String> {
-  experiment_on()?;
   tool_maker::undo(&id)
 }
 
@@ -163,7 +150,6 @@ pub async fn tool_maker_export(app: AppHandle, id: String) -> Result<Option<Stri
 /// closes the dialog.
 #[tauri::command]
 pub async fn tool_maker_pick_import(app: AppHandle) -> Result<Option<ToolImportPreview>, String> {
-  experiment_on()?;
   let (tx, rx) = tokio::sync::oneshot::channel();
   app
     .dialog()
@@ -184,6 +170,5 @@ pub async fn tool_maker_pick_import(app: AppHandle) -> Result<Option<ToolImportP
 /// Add the shared tool the user reviewed, once it starts.
 #[tauri::command]
 pub async fn tool_maker_import(input: ToolImportInput) -> Result<ToolMadeResult, String> {
-  experiment_on()?;
   tool_maker::import(&input).await
 }

@@ -33,6 +33,7 @@ import {
 import { shortcut } from '../../platform'
 import { highlightCode } from '../../syntax'
 import { formatBytes } from '../blueprint/localData'
+import { CopyButton } from '../chat/CopyButton'
 import { DiffView } from '../chat/DiffView'
 import { mcpPluginId } from '../chat/plugins'
 import { CheckIcon, Codicon } from '../icons'
@@ -49,10 +50,18 @@ import {
   StageTrack,
   type Live
 } from './MakerLive'
-import { keyProviders, row, valueInputs, ValueRows, type ValueRow } from './McpServerForm'
+import {
+  keyProviders,
+  providerVariable,
+  row,
+  valueInputs,
+  ValueRows,
+  type ValueRow
+} from './McpServerForm'
 
 /** The model the tool maker last used, kept on this computer. */
 const MODEL_KEY = 'fabricator.toolMaker.model'
+const MAX_REQUEST = 4000
 
 function newRunId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -68,6 +77,83 @@ function HelpLink(): JSX.Element {
     >
       {t('tools.help')}
     </button>
+  )
+}
+
+export interface ToolChat {
+  plugins: readonly string[]
+  using?: string
+  onUse: (server: McpServer) => Promise<void>
+}
+
+export function UseInChat({
+  chat,
+  server,
+  disabled,
+  primary = false
+}: {
+  chat: ToolChat
+  server: McpServer
+  disabled: boolean
+  primary?: boolean
+}): JSX.Element {
+  const { t } = useTranslation('mcp')
+  if (chat.plugins.includes(mcpPluginId(server.id))) {
+    return (
+      <span className="mcp-in-chat">
+        <Codicon name="check" />
+        {t('tools.actions.inChat')}
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className={primary ? 'btn btn--primary' : 'btn btn--xs mcp-use'}
+      disabled={disabled || Boolean(chat.using)}
+      onClick={() => void chat.onUse(server)}
+    >
+      <Codicon name="comment" />
+      {chat.using === server.id ? t('tools.actions.turningOn') : t('tools.actions.useInChat')}
+    </button>
+  )
+}
+
+interface ToolNavigation {
+  onChangeTool: (server: McpServer) => void
+  onCode: (server: McpServer) => void
+}
+
+export function ToolLinks({
+  server,
+  disabled,
+  onChangeTool,
+  onCode
+}: ToolNavigation & { server: McpServer; disabled: boolean }): JSX.Element {
+  const { t } = useTranslation('mcp')
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--xs btn--ghost"
+        disabled={disabled}
+        aria-label={t('card.changeLabel', { name: server.name })}
+        onClick={() => onChangeTool(server)}
+      >
+        <Codicon name="sparkle" />
+        {t('card.change')}
+      </button>
+      <button
+        type="button"
+        className="btn btn--xs btn--ghost"
+        disabled={disabled}
+        aria-label={t('card.codeLabel', { name: server.name })}
+        onClick={() => onCode(server)}
+      >
+        <Codicon name="code" />
+        {t('card.code')}
+      </button>
+    </>
   )
 }
 
@@ -95,16 +181,14 @@ interface Step {
 let nextStep = 0
 
 /** Ideas to start a tool from: each fills in what it should do, and the key it needs. */
-const IDEAS: readonly {
-  id: 'images' | 'icons' | 'fonts' | 'voice'
-  icon: string
-  key?: { name: string; provider: string }
-}[] = [
-  { id: 'images', icon: 'file-media', key: { name: 'OPENAI_API_KEY', provider: 'openai' } },
+const IDEAS = [
+  { id: 'images', icon: 'file-media', provider: 'openai' },
   { id: 'icons', icon: 'star-empty' },
+  { id: 'csv', icon: 'table' },
   { id: 'fonts', icon: 'text-size' },
-  { id: 'voice', icon: 'unmute', key: { name: 'OPENAI_API_KEY', provider: 'openai' } }
-]
+  { id: 'contrast', icon: 'color-mode' },
+  { id: 'voice', icon: 'unmute', provider: 'openai' }
+] as const
 
 /** Seconds as a clock: `0:42`, `12:05`. */
 export function clock(seconds: number): string {
@@ -198,23 +282,23 @@ function Steps({ steps, live }: { steps: Step[]; live: boolean }): JSX.Element {
 export function ToolMaker({
   server,
   providers,
-  chatPlugins,
+  chat,
   closing = false,
   onMade,
   onRunning,
   onBack,
   onTry,
+  onChangeTool,
+  onCode,
   onAddKeys,
-  onUseInChat,
   onUndo,
   onCloseAnswer
-}: {
+}: ToolNavigation & {
   /** The tool to change; without one, a tool is made. */
   server?: McpServer
   /** Your model providers, whose keys the tool can get. */
   providers?: ByokProviderStatus[]
-  /** The plugins on in the chat beside the dialog; none without a chat. */
-  chatPlugins?: readonly string[]
+  chat?: ToolChat
   /** The dialog asks to close while Copilot works: ask whether to stop it. */
   closing?: boolean
   /** Copilot made or changed the tool. */
@@ -222,13 +306,11 @@ export function ToolMaker({
   /** A run started or ended. */
   onRunning: (running: boolean) => void
   onBack: () => void
-  onTry: (server: McpServer) => void
+  onTry: (server: McpServer, tool?: string) => void
   /** Add the keys a tool's code reads that it doesn't get yet. */
   onAddKeys: (server: McpServer, keys: string[]) => void
-  /** Turn the tool on in the chat beside the dialog. */
-  onUseInChat?: (server: McpServer) => Promise<void>
   /** Undo the change Copilot just made. */
-  onUndo?: (server: McpServer) => Promise<void>
+  onUndo: (server: McpServer) => Promise<void>
   /** Whether to stop Copilot and close, once `closing` asks. */
   onCloseAnswer?: (close: boolean) => void
 }): JSX.Element {
@@ -238,6 +320,7 @@ export function ToolMaker({
   const requestId = useId()
   const ideasId = useId()
   const requestRef = useRef<HTMLTextAreaElement>(null)
+  const suggestedKey = useRef<ValueRow | null>(null)
   const [name, setName] = useState('')
   const [request, setRequest] = useState('')
   const [keys, setKeys] = useState<ValueRow[]>([])
@@ -249,8 +332,8 @@ export function ToolMaker({
   const [result, setResult] = useState<ToolMadeResult>()
   const [stopping, setStopping] = useState(false)
   const [span, setSpan] = useState<Span | null>(null)
-  /** Turning the tool on in the chat, or undoing the change. */
-  const [busy, setBusy] = useState<'use' | 'undo' | null>(null)
+  const [undoing, setUndoing] = useState(false)
+  const busy = undoing || Boolean(chat?.using)
   const [undone, setUndone] = useState(false)
   const [actionError, setActionError] = useState<string>()
   const run = useRef<string | null>(null)
@@ -264,6 +347,13 @@ export function ToolMaker({
   const toolName = server?.name ?? name.trim()
   const ready = request.trim().length > 0
   const history = server?.made?.requests ?? []
+  const ideas = useMemo(
+    () => IDEAS.map((idea) => ({ ...idea, request: t(`tools.ideas.${idea.id}.request` as const) })),
+    [t]
+  )
+  const selectedIdea = ideas.find((idea) => idea.request === request)
+  const appendTo = ready && !selectedIdea ? `${request.trimEnd()}\n\n` : ''
+  const savedOpenAI = keyProviders(providers).some((provider) => provider.id === 'openai')
 
   useEffect(() => {
     mounted.current = true
@@ -324,6 +414,7 @@ export function ToolMaker({
   }
 
   async function start(): Promise<void> {
+    if (run.current || !ready) return
     const id = newRunId()
     run.current = id
     writeStoredSelection(MODEL_KEY, model)
@@ -338,7 +429,7 @@ export function ToolMaker({
     setSpan({ started: Date.now() })
     onRunning(true)
     const onEvent = (event: ToolMakerEvent): void => {
-      if (!mounted.current) return
+      if (!mounted.current || run.current !== id) return
       setLive((now) => liveOf(now, event))
       addStep(event)
     }
@@ -379,21 +470,24 @@ export function ToolMaker({
     if (ready) void start()
   }
 
-  /** Fills in an idea: what the tool should do, and the key it needs, from Model providers when it's there. */
-  function applyIdea(idea: (typeof IDEAS)[number]): void {
-    setRequest(t(`tools.ideas.${idea.id}.request` as const))
-    const key = idea.key
-    if (key) {
-      setKeys((rows) => {
-        const has = rows.some(
-          (r) =>
-            r.provider === key.provider || r.name.trim().toLowerCase() === key.name.toLowerCase()
-        )
-        if (has) return rows
-        const saved = keyProviders(providers).some((p) => p.id === key.provider)
-        return [...rows, saved ? row(key.name, null, false, key.provider) : row(key.name, '')]
-      })
+  // A starter can replace another, never the user's own words. Only remove
+  // an untouched suggested key: ValueRows replaces a row as soon as it's edited.
+  function applyIdea(idea: (typeof ideas)[number]): void {
+    setRequest(appendTo + idea.request)
+    let rows = appendTo ? keys : keys.filter((r) => r !== suggestedKey.current)
+    if ('provider' in idea) {
+      const variable = providerVariable(idea.provider)
+      const hasKey = rows.some(
+        (r) => r.provider === idea.provider || r.name.trim().toUpperCase() === variable
+      )
+      if (!hasKey) {
+        suggestedKey.current = savedOpenAI
+          ? row(variable, null, false, idea.provider)
+          : row(variable, '')
+        rows = [...rows, suggestedKey.current]
+      }
     }
+    setKeys(rows)
     requestAnimationFrame(() => {
       const field = requestRef.current
       field?.focus()
@@ -401,33 +495,25 @@ export function ToolMaker({
     })
   }
 
-  async function act(
-    kind: 'use' | 'undo',
-    tool: McpServer,
-    action: (tool: McpServer) => Promise<void>
-  ): Promise<void> {
-    setBusy(kind)
+  async function undo(tool: McpServer): Promise<void> {
+    setUndoing(true)
     setActionError(undefined)
     try {
-      await action(tool)
-      if (mounted.current && kind === 'undo') setUndone(true)
+      await onUndo(tool)
+      if (mounted.current) setUndone(true)
     } catch (reason) {
-      if (mounted.current) {
-        setActionError(
-          authErrorMessage(reason, kind === 'use' ? t('tools.errors.use') : t('tools.errors.undo'))
-        )
-      }
+      if (mounted.current) setActionError(authErrorMessage(reason, t('tools.errors.undo')))
     } finally {
-      if (mounted.current) setBusy(null)
+      if (mounted.current) setUndoing(false)
     }
   }
 
-  const made = result?.servers.find((s) => s.id === result.id)
+  const made = undone ? server : result?.servers.find((s) => s.id === result.id)
   const madeName = made?.name ?? toolName
   const saying = live.saying ? plainSaying(live.saying) : ''
   const missing = result?.missingKeys ?? []
-  const onInChat = Boolean(made && chatPlugins?.includes(mcpPluginId(made.id)))
-  const canUse = Boolean(made && chatPlugins && onUseInChat && !onInChat)
+  const onInChat = Boolean(made && chat?.plugins.includes(mcpPluginId(made.id)))
+  const canUse = Boolean(made && chat && !onInChat)
   const headline =
     phase === 'running'
       ? liveHeadline(live, changing, t)
@@ -475,86 +561,120 @@ export function ToolMaker({
             ) : (
               <p className="modal-sub mcp-lead">{t('tools.lead')}</p>
             )}
-            <div className="field">
-              <label className="field-label" htmlFor={requestId}>
-                {changing ? t('tools.form.change') : t('tools.form.request')}
-              </label>
-              <textarea
-                id={requestId}
-                ref={requestRef}
-                className="field-input mcp-request"
-                rows={4}
-                maxLength={4000}
-                value={request}
-                autoFocus
-                placeholder={
-                  changing ? t('tools.form.changePlaceholder') : t('tools.form.requestPlaceholder')
-                }
-                onChange={(event) => setRequest(event.target.value)}
-              />
-              {!changing && <span className="field-hint">{t('tools.form.requestHint')}</span>}
-              {!changing && !request.trim() && (
+            <div className={changing ? undefined : 'mcp-maker-layout'}>
+              <div className="mcp-maker-fields">
+                <div className="field">
+                  <label className="field-label" htmlFor={requestId}>
+                    {changing ? t('tools.form.change') : t('tools.form.request')}
+                  </label>
+                  <div className="mcp-composer">
+                    <textarea
+                      id={requestId}
+                      ref={requestRef}
+                      className="field-input mcp-request"
+                      rows={3}
+                      maxLength={MAX_REQUEST}
+                      value={request}
+                      autoFocus
+                      placeholder={
+                        changing
+                          ? t('tools.form.changePlaceholder')
+                          : t('tools.form.requestPlaceholder')
+                      }
+                      onChange={(event) => {
+                        const text = event.target.value
+                        setRequest(text)
+                        if (!text.trim()) setKeys(keys.filter((r) => r !== suggestedKey.current))
+                      }}
+                    />
+                    <div className="mcp-model">
+                      <span>{t('tools.form.model')}</span>
+                      <ModelPicker
+                        value={model}
+                        disabled={false}
+                        onChange={setModel}
+                        placement="down"
+                        overDialog
+                        label={t('tools.form.model')}
+                      />
+                      <span>
+                        {request.length} / {MAX_REQUEST}
+                      </span>
+                    </div>
+                  </div>
+                  {!changing && <span className="field-hint">{t('tools.form.requestHint')}</span>}
+                </div>
+                {!changing && (
+                  <>
+                    <div className="field">
+                      <label className="field-label" htmlFor={nameId}>
+                        {t('form.name')}
+                        <span className="mcp-required"> {t('tools.form.optional')}</span>
+                      </label>
+                      <input
+                        id={nameId}
+                        className="field-input"
+                        value={name}
+                        maxLength={60}
+                        placeholder={t('tools.form.namePlaceholder')}
+                        onChange={(event) => setName(event.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <ValueRows
+                        kind="env"
+                        title={t('tools.form.keys')}
+                        rows={keys}
+                        namePlaceholder="OPENAI_API_KEY"
+                        valuePlaceholder={t('tools.form.keyValue')}
+                        disabled={false}
+                        providers={providers}
+                        onChange={setKeys}
+                      />
+                      <span className="field-hint">{t('tools.form.keysHint')}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+              {!changing && (
                 <div className="mcp-ideas" role="group" aria-labelledby={ideasId}>
-                  <span id={ideasId} className="mcp-ideas-label">
-                    {t('tools.ideas.label')}
+                  <span id={ideasId} className="field-label">
+                    {appendTo ? t('tools.ideas.append') : t('tools.ideas.label')}
                   </span>
                   <div className="mcp-ideas-list">
-                    {IDEAS.map((idea) => (
+                    {ideas.map((idea) => (
                       <button
                         key={idea.id}
                         type="button"
-                        className="btn btn--xs mcp-idea"
+                        className="mcp-idea"
+                        title={idea.request}
+                        aria-label={t(`tools.ideas.${idea.id}.label` as const)}
+                        aria-describedby={`${ideasId}-${idea.id}`}
+                        aria-pressed={selectedIdea === idea}
+                        disabled={
+                          appendTo.length + idea.request.length > MAX_REQUEST ||
+                          appendTo.includes(idea.request)
+                        }
                         onClick={() => applyIdea(idea)}
                       >
-                        <Codicon name={idea.icon} />
-                        {t(`tools.ideas.${idea.id}.label` as const)}
+                        <span className={`mcp-idea-icon mcp-idea-icon--${idea.id}`}>
+                          <Codicon name={idea.icon} />
+                        </span>
+                        <span>
+                          {t(`tools.ideas.${idea.id}.label` as const)}
+                          <span id={`${ideasId}-${idea.id}`} className="mcp-idea-meta">
+                            {'provider' in idea
+                              ? savedOpenAI
+                                ? t('tools.ideas.keySaved')
+                                : t('tools.ideas.keyNeeded')
+                              : t('tools.ideas.noKey')}
+                          </span>
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-            </div>
-            {!changing && (
-              <>
-                <div className="field">
-                  <label className="field-label" htmlFor={nameId}>
-                    {t('form.name')}
-                    <span className="mcp-required"> {t('tools.form.optional')}</span>
-                  </label>
-                  <input
-                    id={nameId}
-                    className="field-input"
-                    value={name}
-                    maxLength={60}
-                    placeholder={t('tools.form.namePlaceholder')}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <ValueRows
-                    kind="env"
-                    title={t('tools.form.keys')}
-                    rows={keys}
-                    namePlaceholder="OPENAI_API_KEY"
-                    valuePlaceholder={t('tools.form.keyValue')}
-                    disabled={false}
-                    providers={providers}
-                    onChange={setKeys}
-                  />
-                  <span className="field-hint">{t('tools.form.keysHint')}</span>
-                </div>
-              </>
-            )}
-            <div className="field mcp-model">
-              <span className="field-label">{t('tools.form.model')}</span>
-              <ModelPicker
-                value={model}
-                disabled={false}
-                onChange={setModel}
-                placement="down"
-                overDialog
-                label={t('tools.form.model')}
-              />
             </div>
             <p className="mcp-trust">
               <Codicon name="shield" />
@@ -613,12 +733,22 @@ export function ToolMaker({
                 )}
                 {result.tools.length > 0 && (
                   <ul
-                    className="mcp-tool-list"
+                    className="mcp-functions"
                     aria-label={t('card.toolsLabel', { name: madeName })}
                   >
                     {result.tools.map((tool) => (
-                      <li key={tool.name} className="mcp-tool" title={tool.description}>
-                        {tool.name}
+                      <li key={tool.name}>
+                        <button
+                          className="mcp-function"
+                          type="button"
+                          aria-label={t('card.tryLabel', { name: tool.name })}
+                          disabled={!made || busy}
+                          onClick={() => made && onTry(made, tool.name)}
+                        >
+                          <Codicon name="play" />
+                          <span className="mcp-tool">{tool.name}</span>
+                          {tool.description && <span>{tool.description}</span>}
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -635,23 +765,32 @@ export function ToolMaker({
                     <button
                       type="button"
                       className="btn btn--xs"
+                      disabled={busy}
                       onClick={() => onAddKeys(made, missing)}
                     >
                       {t('tools.run.addKeys')}
                     </button>
                   </div>
                 )}
-                {changing && made && onUndo && (
-                  <div className="mcp-made-undo">
-                    <button
-                      type="button"
-                      className="btn btn--xs btn--ghost"
-                      disabled={busy !== null}
-                      onClick={() => void act('undo', made, onUndo)}
-                    >
-                      <Codicon name="discard" />
-                      {busy === 'undo' ? t('tools.actions.undoing') : t('tools.actions.undo')}
-                    </button>
+                {made && (
+                  <div className="mcp-made-actions">
+                    <ToolLinks
+                      server={made}
+                      disabled={busy}
+                      onChangeTool={onChangeTool}
+                      onCode={onCode}
+                    />
+                    {changing && (
+                      <button
+                        type="button"
+                        className="btn btn--xs btn--ghost"
+                        disabled={busy}
+                        onClick={() => void undo(made)}
+                      >
+                        <Codicon name="discard" />
+                        {undoing ? t('tools.actions.undoing') : t('tools.actions.undo')}
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
@@ -707,6 +846,9 @@ export function ToolMaker({
                   title={shortcut('Enter')}
                 >
                   {changing ? t('tools.actions.change') : t('tools.actions.make')}
+                  <kbd className="mcp-shortcut" aria-hidden="true">
+                    {shortcut('Enter')}
+                  </kbd>
                 </button>
               </>
             )}
@@ -731,35 +873,23 @@ export function ToolMaker({
                   <button
                     type="button"
                     className="btn btn--ghost"
-                    disabled={busy !== null}
+                    disabled={busy}
                     onClick={() => onTry(made)}
                   >
+                    <Codicon name="play" />
                     {t('tools.actions.tryIt')}
                   </button>
                 )}
-                {canUse && made && onUseInChat ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      disabled={busy !== null}
-                      onClick={onBack}
-                    >
-                      {t('actions.done')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      disabled={busy !== null}
-                      onClick={() => void act('use', made, onUseInChat)}
-                    >
-                      {busy === 'use' ? t('tools.actions.turningOn') : t('tools.actions.useInChat')}
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="btn btn--primary" onClick={onBack}>
-                    {t('actions.done')}
-                  </button>
+                <button
+                  type="button"
+                  className={`btn ${canUse ? 'btn--ghost' : 'btn--primary'}`}
+                  disabled={busy}
+                  onClick={onBack}
+                >
+                  {t('actions.done')}
+                </button>
+                {canUse && made && chat && (
+                  <UseInChat chat={chat} server={made} disabled={busy} primary />
                 )}
               </>
             )}
@@ -782,7 +912,7 @@ export function ToolCodeView({
   server: McpServer
   onBack: () => void
   /** The last change was undone: every MCP server, as they are now. */
-  onUndone?: (servers: McpServer[]) => void
+  onUndone: (servers: McpServer[]) => void
 }): JSX.Element {
   const { t } = useTranslation('mcp')
   const tabsId = useId()
@@ -837,7 +967,7 @@ export function ToolCodeView({
     setError(undefined)
     try {
       const servers = await window.api.toolMaker.undo(server.id)
-      onUndone?.(servers)
+      onUndone(servers)
     } catch (reason) {
       if (mounted.current) setError(authErrorMessage(reason, t('tools.errors.undo')))
     } finally {
@@ -856,7 +986,7 @@ export function ToolCodeView({
   return (
     <>
       <div className="modal-body mcp-body">
-        {changed && onUndone && (
+        {changed && (
           <div
             className="seg mcp-kind"
             role="tablist"
@@ -990,7 +1120,8 @@ interface Field {
 const LONG_TEXT = /prompt|text|description|content|message|query|body|instruction/i
 
 function kindOf(name: string, schema: JsonSchema): FieldKind {
-  const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type
+  const types = Array.isArray(schema.type) ? schema.type.filter((t) => t !== 'null') : [schema.type]
+  if (types.length > 1) return 'json'
   if (
     Array.isArray(schema.enum) &&
     schema.enum.length > 0 &&
@@ -998,7 +1129,7 @@ function kindOf(name: string, schema: JsonSchema): FieldKind {
   ) {
     return 'choice'
   }
-  switch (type) {
+  switch (types[0]) {
     case 'string':
       return LONG_TEXT.test(name) ? 'long' : 'text'
     case 'number':
@@ -1024,55 +1155,94 @@ export function fieldsOf(schema: JsonSchema): Field[] {
 }
 
 type Values = Record<string, string | boolean>
+type TrialInput = { values: Values } | { json: string }
+type Arguments = Record<string, unknown>
+type InputIssue = { problem: 'badJson' | 'badValue' | 'missing' | 'jsonOnly'; name: string }
 
-/** What the form starts with: each argument's default. */
-function startValues(fields: Field[]): Values {
-  const values: Values = {}
-  for (const field of fields) {
-    const given = field.schema.default
-    if (field.kind === 'boolean') values[field.name] = given === true
-    else if (given === undefined) values[field.name] = ''
-    else values[field.name] = field.kind === 'json' ? JSON.stringify(given) : String(given)
+function formInput(fields: Field[], args: Arguments): TrialInput {
+  const values: Values = Object.create(null)
+  for (const { name, kind, required } of fields) {
+    const value = Object.prototype.hasOwnProperty.call(args, name) ? args[name] : undefined
+    if (kind === 'boolean') {
+      if (required || value !== undefined) values[name] = value === true
+    } else if (value !== undefined) {
+      values[name] = kind === 'json' ? JSON.stringify(value) : String(value)
+    }
   }
-  return values
+  return { values }
 }
 
-/** The arguments the form's values make, or the one that isn't right. */
-export function argsFrom(
+function startInput(fields: Field[], asJson = fields.some((f) => f.kind === 'json')): TrialInput {
+  const args = Object.fromEntries(fields.map((f) => [f.name, f.schema.default]))
+  return asJson ? { json: JSON.stringify(args, null, 2) } : formInput(fields, args)
+}
+
+/** A partial request can switch editors, but never call a tool. */
+function readArguments(
   fields: Field[],
-  values: Values
-): Record<string, unknown> | { bad: string } {
-  const args: Record<string, unknown> = {}
-  for (const field of fields) {
-    const value = values[field.name]
-    if (field.kind === 'boolean') {
-      if (value === true) args[field.name] = true
-      else if (field.required) args[field.name] = false
-      continue
+  input: TrialInput,
+  action: 'switch' | 'run'
+): { args: Arguments } | InputIssue {
+  let args: Arguments = Object.create(null)
+  if ('json' in input) {
+    try {
+      const parsed: unknown = JSON.parse(input.json)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
+      args = parsed as Arguments
+    } catch {
+      return { problem: 'badJson', name: '' }
     }
-    const text = typeof value === 'string' ? value : ''
-    if (!text.trim()) continue
-    if (field.kind === 'number' || field.kind === 'integer') {
-      const number = Number(text.trim())
-      if (!Number.isFinite(number) || (field.kind === 'integer' && !Number.isInteger(number))) {
-        return { bad: field.name }
+    // Don't drop JSON that has no corresponding form control.
+    if (action === 'switch') {
+      const extra = Object.keys(args).find((name) => !fields.some((f) => f.name === name))
+      if (extra !== undefined) return { problem: 'jsonOnly', name: extra }
+    }
+  } else {
+    for (const { name, kind } of fields) {
+      const value = input.values[name]
+      if (typeof value === 'boolean') args[name] = value
+      else if (typeof value === 'string' && value.trim()) {
+        if (kind === 'number' || kind === 'integer') args[name] = Number(value)
+        else if (kind === 'json') {
+          try {
+            args[name] = JSON.parse(value)
+          } catch {
+            return { problem: 'badValue', name }
+          }
+        } else args[name] = value
       }
-      args[field.name] = number
-    } else if (field.kind === 'json') {
-      try {
-        args[field.name] = JSON.parse(text)
-      } catch {
-        return { bad: field.name }
-      }
-    } else {
-      args[field.name] = text
     }
   }
-  return args
+  for (const { name, required, kind, schema } of fields) {
+    if (!Object.prototype.hasOwnProperty.call(args, name)) {
+      if (action === 'run' && required) return { problem: 'missing', name }
+      continue
+    }
+    const value = args[name]
+    if (value === null && Array.isArray(schema.type) && schema.type.includes('null')) {
+      if (action === 'switch' && kind !== 'json') return { problem: 'jsonOnly', name }
+      continue
+    }
+    if (typeof value === 'string' && !value.trim()) {
+      if (action === 'switch') return { problem: 'jsonOnly', name }
+      if (required) return { problem: 'missing', name }
+    }
+    if (
+      (kind === 'integer' && !Number.isInteger(value)) ||
+      (kind === 'number' && !Number.isFinite(value)) ||
+      (kind === 'boolean' && typeof value !== 'boolean') ||
+      ((kind === 'long' || kind === 'text') && typeof value !== 'string') ||
+      (kind === 'choice' && !schema.enum?.includes(value)) ||
+      (schema.type === 'array' && !Array.isArray(value)) ||
+      (schema.type === 'object' && (!value || typeof value !== 'object' || Array.isArray(value)))
+    )
+      return { problem: 'badValue', name }
+  }
+  return { args }
 }
 
 /** What each tool was last tried with while Fabricator runs, by server and tool. */
-const lastTries = new Map<string, { values: Values; asJson: boolean; json: string }>()
+const lastTries = new Map<string, { schema: string; input: TrialInput }>()
 
 /**
  * Tries a tool's tools as chat would: with its keys, in a folder of its own
@@ -1081,9 +1251,17 @@ const lastTries = new Map<string, { values: Values; asJson: boolean; json: strin
  */
 export function ToolTry({
   server,
+  initialTool,
+  chat,
+  onChangeTool,
+  onCode,
+  onEdit,
   onBack
-}: {
+}: ToolNavigation & {
   server: McpServer
+  initialTool?: string
+  chat?: ToolChat
+  onEdit: () => void
   onBack: () => void
 }): JSX.Element {
   const { t } = useTranslation('mcp')
@@ -1091,10 +1269,13 @@ export function ToolTry({
   const [specs, setSpecs] = useState<MadeToolSpec[] | null>(null)
   const [loadError, setLoadError] = useState<string>()
   const [chosen, setChosen] = useState('')
-  const [values, setValues] = useState<Values>({})
-  const [asJson, setAsJson] = useState(false)
-  const [json, setJson] = useState('{}')
+  const formRef = useRef<HTMLFormElement>(null)
+  const drafts = useRef(new Map<string, TrialInput>())
+  const [input, setInput] = useState<TrialInput>({ values: {} })
+  const [issue, setIssue] = useState<InputIssue>()
+  const asJson = 'json' in input
   const [running, setRunning] = useState(false)
+  const busy = running || Boolean(chat?.using)
   const [span, setSpan] = useState<Span | null>(null)
   const [result, setResult] = useState<ToolTryResult>()
   const [error, setError] = useState<string>()
@@ -1105,22 +1286,31 @@ export function ToolTry({
 
   // A long form leaves the result below it: bring it into view.
   useEffect(() => {
-    if (result) resultRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    if (result) resultRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [result])
+
+  useEffect(() => {
+    if (issue) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [issue])
 
   const spec = specs?.find((s) => s.name === chosen)
   const fields = useMemo(() => (spec ? fieldsOf(spec.inputSchema) : []), [spec])
+  const trialKey = (tool: MadeToolSpec): string => `${server.id}\n${server.addedAt}\n${tool.name}`
 
-  function choose(next: MadeToolSpec): void {
-    const nextFields = fieldsOf(next.inputSchema)
-    const last = lastTries.get(`${server.id}\n${next.name}`)
-    const start = { ...startValues(nextFields), ...last?.values }
-    setChosen(next.name)
-    setValues(start)
-    setAsJson(last?.asJson ?? nextFields.some((f) => f.kind === 'json'))
-    setJson(last?.json ?? JSON.stringify(argsOrEmpty(nextFields, start), null, 2))
+  function edit(next: TrialInput): void {
+    setInput(next)
+    setIssue(undefined)
     setResult(undefined)
     setError(undefined)
+  }
+
+  function choose(next: MadeToolSpec): void {
+    if (next.name === chosen) return
+    if (spec) drafts.current.set(spec.name, input)
+    const last = lastTries.get(trialKey(next))
+    const saved = last?.schema === JSON.stringify(next.inputSchema) ? last.input : undefined
+    setChosen(next.name)
+    edit(drafts.current.get(next.name) ?? saved ?? startInput(fieldsOf(next.inputSchema)))
   }
 
   useEffect(() => {
@@ -1129,7 +1319,7 @@ export function ToolTry({
       (list) => {
         if (!mounted.current) return
         setSpecs(list)
-        if (list[0]) choose(list[0])
+        if (list[0]) choose(list.find((s) => s.name === initialTool) ?? list[0])
       },
       (reason) => {
         if (mounted.current) setLoadError(authErrorMessage(reason, t('tools.errors.specs')))
@@ -1141,57 +1331,25 @@ export function ToolTry({
     }
   }, [server.id])
 
-  function argsOrEmpty(list: Field[], from: Values): Record<string, unknown> {
-    const args = argsFrom(list, from)
-    return 'bad' in args && typeof args.bad === 'string' ? {} : args
-  }
-
-  function switchJson(next: boolean): void {
-    if (next) {
-      setJson(JSON.stringify(argsOrEmpty(fields, values), null, 2))
-    } else {
-      try {
-        const parsed = JSON.parse(json) as Record<string, unknown>
-        const filled = startValues(fields)
-        for (const field of fields) {
-          const value = parsed[field.name]
-          if (value === undefined) continue
-          filled[field.name] =
-            field.kind === 'boolean'
-              ? value === true
-              : field.kind === 'json' || typeof value !== 'string'
-                ? JSON.stringify(value)
-                : value
-        }
-        setValues(filled)
-      } catch {
-        /* keep the form as it was */
-      }
+  function switchJson(): void {
+    const read = readArguments(fields, input, 'switch')
+    if ('problem' in read) {
+      setIssue(read)
+      return
     }
-    setAsJson(next)
+    setIssue(undefined)
+    setInput(asJson ? formInput(fields, read.args) : { json: JSON.stringify(read.args, null, 2) })
   }
 
   async function tryIt(): Promise<void> {
-    if (!spec || running) return
-    let args: Record<string, unknown>
-    if (asJson) {
-      try {
-        const parsed: unknown = JSON.parse(json)
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
-        args = parsed as Record<string, unknown>
-      } catch {
-        setError(t('tools.try.badJson'))
-        return
-      }
-    } else {
-      const built = argsFrom(fields, values)
-      if ('bad' in built && typeof built.bad === 'string') {
-        setError(t('tools.try.badValue', { name: built.bad }))
-        return
-      }
-      args = built
+    if (!spec || busy || run.current) return
+    const read = readArguments(fields, input, 'run')
+    if ('problem' in read) {
+      setIssue(read)
+      return
     }
-    lastTries.set(`${server.id}\n${spec.name}`, { values, asJson, json })
+    setIssue(undefined)
+    lastTries.set(trialKey(spec), { schema: JSON.stringify(spec.inputSchema), input })
     const id = newRunId()
     run.current = id
     setRunning(true)
@@ -1199,7 +1357,7 @@ export function ToolTry({
     setError(undefined)
     setResult(undefined)
     try {
-      const tried = await window.api.toolMaker.try(id, server.id, spec.name, args)
+      const tried = await window.api.toolMaker.try(id, server.id, spec.name, read.args)
       if (mounted.current) setResult(tried)
     } catch (reason) {
       if (mounted.current) setError(authErrorMessage(reason, t('tools.errors.try')))
@@ -1220,6 +1378,23 @@ export function ToolTry({
   }
 
   const seconds = result ? Math.round(result.ms / 100) / 10 : 0
+  const actions = (
+    <div className="mcp-made-actions">
+      <ToolLinks server={server} disabled={busy} onChangeTool={onChangeTool} onCode={onCode} />
+      {(result?.isError || error || loadError) && (
+        <button type="button" className="btn btn--xs btn--ghost" disabled={busy} onClick={onEdit}>
+          <Codicon name="key" />
+          {t('card.settings')}
+        </button>
+      )}
+      {chat && result && !result.isError && (
+        <UseInChat chat={chat} server={server} disabled={busy} />
+      )}
+    </div>
+  )
+  const text = result?.content
+    .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+    .join('\n')
 
   return (
     <>
@@ -1231,9 +1406,12 @@ export function ToolTry({
           </p>
         ) : !specs ? (
           <p className="acct-note">{t('tools.try.loading')}</p>
+        ) : !specs.length ? (
+          <p className="acct-note">{t('card.noTools')}</p>
         ) : (
           <form
             id={formId}
+            ref={formRef}
             className="mcp-form"
             aria-label={t('tools.tryTitle', { name: server.name })}
             onSubmit={(event) => {
@@ -1252,7 +1430,7 @@ export function ToolTry({
                       type="button"
                       className={`btn btn--xs mcp-mono${s.name === chosen ? ' btn--primary' : ''}`}
                       aria-pressed={s.name === chosen}
-                      disabled={running}
+                      disabled={busy}
                       onClick={() => choose(s)}
                     >
                       {s.name}
@@ -1269,15 +1447,29 @@ export function ToolTry({
                   <span>{spec.description}</span>
                 </p>
                 {fields.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn--xs btn--ghost mcp-try-mode"
-                    disabled={running}
-                    onClick={() => switchJson(!asJson)}
-                  >
-                    <Codicon name={asJson ? 'list-flat' : 'json'} />
-                    {asJson ? t('tools.try.asForm') : t('tools.try.asJson')}
-                  </button>
+                  <div className="mcp-try-mode">
+                    <button
+                      type="button"
+                      className="btn btn--xs btn--ghost"
+                      disabled={busy}
+                      onClick={switchJson}
+                    >
+                      <Codicon name={asJson ? 'list-flat' : 'json'} />
+                      {asJson ? t('tools.try.asForm') : t('tools.try.asJson')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--xs btn--ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        lastTries.delete(trialKey(spec))
+                        edit(startInput(fields, asJson))
+                      }}
+                    >
+                      <Codicon name="discard" />
+                      {t('actions.reset')}
+                    </button>
+                  </div>
                 )}
                 {fields.length === 0 ? (
                   <p className="acct-note">{t('tools.try.noArgs')}</p>
@@ -1291,9 +1483,11 @@ export function ToolTry({
                       className="field-input mcp-mono mcp-request"
                       rows={6}
                       spellCheck={false}
-                      value={json}
-                      disabled={running}
-                      onChange={(event) => setJson(event.target.value)}
+                      value={input.json}
+                      aria-invalid={Boolean(issue)}
+                      aria-describedby={issue ? `${formId}-issue` : undefined}
+                      disabled={busy}
+                      onChange={(event) => edit({ json: event.target.value })}
                     />
                   </div>
                 ) : (
@@ -1301,20 +1495,28 @@ export function ToolTry({
                     <ArgField
                       key={`${spec.name}:${field.name}`}
                       field={field}
-                      value={values[field.name] ?? ''}
-                      disabled={running}
-                      onChange={(value) => setValues((all) => ({ ...all, [field.name]: value }))}
+                      value={input.values[field.name] ?? ''}
+                      disabled={busy}
+                      issueId={issue?.name === field.name ? `${formId}-issue` : undefined}
+                      onChange={(value) =>
+                        edit({ values: { ...input.values, [field.name]: value } })
+                      }
                     />
                   ))
                 )}
               </>
             )}
-            {error && (
-              <div className="alert alert--error mcp-pre" role="alert">
-                {error}
+            {issue && (
+              <div className="alert alert--error mcp-pre" role="alert" id={`${formId}-issue`}>
+                {t(`tools.try.${issue.problem}` as const, { name: issue.name })}
               </div>
             )}
           </form>
+        )}
+        {error && (
+          <div className="alert alert--error mcp-pre" role="alert">
+            {error}
+          </div>
         )}
         {running && (
           <p className="acct-note mcp-try-running">
@@ -1329,12 +1531,15 @@ export function ToolTry({
             className={`mcp-try-result${result.isError ? ' mcp-try-result--error' : ''}`}
             aria-label={t('tools.try.result')}
           >
-            <p className="mcp-try-status">
-              <span className="mcp-dot" aria-hidden="true" />
-              {result.isError
-                ? t('tools.try.reported', { seconds })
-                : t('tools.try.worked', { seconds })}
-            </p>
+            <div className="mcp-try-head">
+              <p className="mcp-try-status" role="status">
+                <span className="mcp-dot" aria-hidden="true" />
+                {result.isError
+                  ? t('tools.try.reported', { seconds })
+                  : t('tools.try.worked', { seconds })}
+              </p>
+              {text && <CopyButton text={text} title={t('tools.try.copyResult')} />}
+            </div>
             {result.content.length === 0 && result.files.length === 0 && (
               <p className="acct-note">{t('tools.try.noOutput')}</p>
             )}
@@ -1370,15 +1575,17 @@ export function ToolTry({
                 </ul>
               </div>
             )}
+            {actions}
           </section>
         )}
+        {!result && (error || loadError || specs?.length === 0) && actions}
       </div>
       <div className="modal-footer">
         <HelpLink />
         <button type="button" className="btn btn--ghost" onClick={revealFolder}>
           {t('tools.actions.openFolder')}
         </button>
-        <button type="button" className="btn btn--ghost" disabled={running} onClick={onBack}>
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={onBack}>
           {t('tools.actions.back')}
         </button>
         {running ? (
@@ -1390,10 +1597,14 @@ export function ToolTry({
             type="submit"
             form={formId}
             className="btn btn--primary"
-            disabled={!spec}
+            disabled={!spec || busy}
             title={shortcut('Enter')}
           >
+            <Codicon name="play" />
             {t('tools.actions.run')}
+            <kbd className="mcp-shortcut" aria-hidden="true">
+              {shortcut('Enter')}
+            </kbd>
           </button>
         )}
       </div>
@@ -1406,15 +1617,22 @@ function ArgField({
   field,
   value,
   disabled,
+  issueId,
   onChange
 }: {
   field: Field
   value: string | boolean
   disabled: boolean
+  issueId?: string
   onChange: (value: string | boolean) => void
 }): JSX.Element {
   const { t } = useTranslation('mcp')
   const id = useId()
+  const validation = {
+    'aria-invalid': Boolean(issueId),
+    'aria-describedby': issueId,
+    'aria-required': field.required
+  }
   const label = (
     <>
       <span className="mcp-mono">{field.name}</span>
@@ -1430,6 +1648,7 @@ function ArgField({
         <input
           id={id}
           type="checkbox"
+          {...validation}
           checked={value === true}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
@@ -1450,6 +1669,7 @@ function ArgField({
       {field.kind === 'choice' ? (
         <select
           id={id}
+          {...validation}
           className="field-input"
           value={text}
           disabled={disabled}
@@ -1465,6 +1685,7 @@ function ArgField({
       ) : field.kind === 'long' || field.kind === 'json' ? (
         <textarea
           id={id}
+          {...validation}
           className={`field-input mcp-request${field.kind === 'json' ? ' mcp-mono' : ''}`}
           rows={field.kind === 'json' ? 3 : 2}
           spellCheck={field.kind !== 'json'}
@@ -1475,6 +1696,7 @@ function ArgField({
       ) : (
         <input
           id={id}
+          {...validation}
           className="field-input"
           inputMode={field.kind === 'text' ? undefined : 'decimal'}
           value={text}

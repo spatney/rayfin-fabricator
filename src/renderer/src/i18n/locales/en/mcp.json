@@ -1,8 +1,11 @@
 {
   "title": "MCP servers",
   "close": "Close MCP servers",
-  "lead": "MCP servers give chat more tools, such as searching documentation, drawing charts or reading your issue tracker. Add a server here, then turn it on in a chat’s <b>Plugins</b>. Chat uses it only when a request needs it.",
-  "empty": "You haven’t added a server yet. Add one with the command that starts it or its URL, or paste the configuration from its instructions.",
+  "lead": "MCP servers give chat more tools. Choose which ones each chat can use in <b>Plugins</b>.",
+  "empty": "Enter a URL or a command, or paste a configuration from a server’s instructions.",
+  "search": "Find a tool or server",
+  "noMatches": "No tools or servers match your search.",
+  "otherServers": "Other servers",
   "tryExample": "To try one, add Microsoft Learn, which searches Microsoft’s documentation, such as Fabric’s and Power BI’s.",
   "add": "Add a server",
   "addExample": "Add Microsoft Learn",
@@ -16,6 +19,7 @@
     "remove": "Couldn’t remove the server."
   },
   "card": {
+    "settings": "Name and keys",
     "readOnly": "Read-only",
     "connected": "Connected",
     "signsIn": "Signs in when used",
@@ -104,7 +108,7 @@
   },
   "defaultName": "MCP server",
   "tools": {
-    "intro": "Make your own tools: describe one, and Copilot writes it as an MCP server that runs on this computer, such as a tool that makes images with your OpenAI key.",
+    "intro": "Describe what you need, like finding icons or summarizing a CSV. Copilot writes the code.",
     "make": "Make a tool with Copilot",
     "addShared": "Add a shared tool…",
     "help": "Tools help",
@@ -113,18 +117,18 @@
     "codeTitle": "Code of {{name}}",
     "tryTitle": "Try {{name}}",
     "importTitle": "Add a shared tool",
-    "lead": "Describe the tool, and Copilot writes it. Fabricator checks that it starts, then adds it to your MCP servers, so you can turn it on in a chat’s Plugins.",
+    "lead": "Copilot writes the tool. Fabricator checks that it starts, then adds it to your MCP servers.",
     "form": {
       "namePlaceholder": "Copilot names it",
       "request": "What should it do?",
       "requestPlaceholder": "Look up today’s exchange rates, and convert an amount from one currency to another.",
-      "requestHint": "Say what it does, which service it uses and what it gives back. Copilot can read the service’s documentation as it works.",
+      "requestHint": "Include what it takes, which service it uses and what it should return.",
       "change": "What should change?",
       "changePlaceholder": "Let chat choose the image’s size: square, wide or tall.",
       "keys": "Keys",
-      "keysHint": "Keys it uses, such as an API key, as environment variables. Copilot sees their names, never their values, and you can add a value once it’s made.",
+      "keysHint": "Put API keys here, not in your request. Copilot sees only their names.",
       "model": "Model",
-      "trust": "Copilot writes the tool, and Fabricator runs it on this computer with your access when chat uses it. Read its code under Code.",
+      "trust": "Tools run on this computer with your access. Review the code before using a tool.",
       "optional": "optional",
       "keyValue": "Value, or add it later",
       "history": "What you asked for before ({{count}})"
@@ -179,6 +183,7 @@
       "add": "Add tool",
       "adding": "Adding…",
       "useInChat": "Use in this chat",
+      "inChat": "On in this chat",
       "turningOn": "Turning it on…",
       "undo": "Undo change",
       "undoing": "Undoing…",
@@ -197,7 +202,7 @@
       "undoAsk": "Undo the last change? {{name}} goes back to how it was before it, and the change is gone."
     },
     "try": {
-      "lead": "Run one of its tools as chat would, with its keys, in a folder of its own that stands in for an app’s. A service it uses may charge you for it.",
+      "lead": "This runs the tool with its keys in a separate folder, not in your app. Services it calls may charge you.",
       "loading": "Starting it…",
       "tool": "Tool",
       "readOnly": "Only reads",
@@ -206,6 +211,9 @@
       "asJson": "Edit as JSON",
       "asForm": "Edit as a form",
       "badJson": "Enter the arguments as a JSON object.",
+      "missing": "Enter a value for {{name}}.",
+      "jsonOnly": "The form can’t show {{name}}. Keep editing as JSON or remove it first.",
+      "copyResult": "Copy result",
       "badValue": "{{name}} isn’t a value it takes.",
       "required": "required",
       "unset": "Not set",
@@ -234,7 +242,19 @@
       "undo": "Couldn’t undo the change."
     },
     "ideas": {
-      "label": "Start from an idea:",
+      "label": "Start from an idea",
+      "append": "Add to your request",
+      "keySaved": "Uses your saved OpenAI key",
+      "keyNeeded": "Needs an OpenAI key",
+      "noKey": "No key needed",
+      "csv": {
+        "label": "Summarize a CSV",
+        "request": "Take CSV text and return the row count, column names, and the number of missing values in each column. Work locally without sending the data to a service."
+      },
+      "contrast": {
+        "label": "Check color contrast",
+        "request": "Take two hex colors and calculate their contrast ratio locally. Say whether they meet WCAG AA for normal and large text, and suggest a passing text color if needed."
+      },
       "images": {
         "label": "Make images",
         "request": "Make an image from a description with OpenAI’s latest image model, and save it as a PNG in the app’s public/images folder."

@@ -565,7 +565,6 @@
     "cantCreateWorkspace": "{{error}} Creating a workspace takes a Fabric admin's permission to create workspaces, and the Admin or Contributor role on the capacity."
   },
   "toolMaker": {
-    "experimentOff": "Turn on Make tools with Copilot in Settings → Experiments first.",
     "filter": "Fabricator tool",
     "cantExport": "Couldn't save the file ({{error}})."
   }

@@ -148,12 +148,15 @@ describe('Search actions', () => {
     )
   })
 
-  it('offers managing MCP servers', () => {
+  it('finds both MCP server management and making a tool directly', () => {
     const ctx = context()
     const manage = buildActions(ctx).find((a) => a.id === 'action:mcp-servers')!
     manage.run()
     expect(ctx.do.openMcpServers).toHaveBeenCalled()
     expect(rank(prepare(buildActions(ctx)), 'mcp')[0]?.item.id).toBe('action:mcp-servers')
+    const make = rank(prepare(buildActions(ctx)), 'make a tool')[0].item
+    make.run()
+    expect(ctx.do.openToolMaker).toHaveBeenCalledOnce()
   })
 
   it('offers Fabric sign-in only once there’s a project to sign in with', () => {

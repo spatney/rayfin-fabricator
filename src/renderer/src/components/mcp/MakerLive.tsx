@@ -145,14 +145,17 @@ export function StageTrack({
   function metric(stage: Stage, state: StageState): string {
     switch (stage) {
       case 'plan':
-        return modelName ?? (live.phase === 'starting' ? t('tools.stages.starting') : '')
+        return (
+          modelName ??
+          (state === 'current' && live.phase === 'starting' ? t('tools.stages.starting') : '')
+        )
       case 'read':
         if (live.pages.length) return t('tools.stages.pages', { count: live.pages.length })
         return state === 'skipped' ? t('tools.stages.notNeeded') : ''
       case 'write':
         return live.code ? t('tools.stages.lines', { count: lineCount(live.code) }) : ''
       case 'check':
-        if (live.check?.state === 'works') return t('tools.stages.works')
+        if (state === 'done') return t('tools.stages.works')
         return live.check?.state === 'failed' ? t('tools.stages.didntStart') : ''
     }
   }

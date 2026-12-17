@@ -267,6 +267,10 @@
       "title": "Gerenciar provedores de modelos",
       "subtitle": "Use modelos do OpenRouter, do Ollama ou com suas próprias chaves de API"
     },
+    "makeTool": {
+      "title": "Criar uma ferramenta com o Copilot",
+      "subtitle": "Descreva uma ferramenta para o chat ou comece com um exemplo"
+    },
     "mcpServers": {
       "title": "Gerenciar servidores MCP",
       "subtitle": "Adicione os servidores MCP que o chat pode ativar em Plug-ins"

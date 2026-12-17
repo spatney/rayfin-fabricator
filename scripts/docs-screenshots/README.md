@@ -170,7 +170,7 @@ This copies `harness/` into the checkout's `src/renderer`, serves it with Vite o
 one), then removes the copied files. Add a shot by adding a case to
 `harness/docs-harness.tsx`. `setup`, `help` and `settings-experiments` are framed in a shorter
 window (760, 680 and 780 px high), `training-data`, `chat-defaults` and `supporting-items` in a
-taller one (1000 px) so the whole dialog or view fits;
+taller one (1000 px), and `mcp-servers` at 1100 px so the whole dialog or view fits;
 the script picks that height for them unless you pass `-Height`.
 
 ## 4. Optimize and place
@@ -201,9 +201,10 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `model-picker` | harness | `0,355,720,545` |
 | `model-providers` | harness | `390,200,660,590` |
 | `add-menu` | harness | `0,605,520,295` |
-| `plugins` | harness | `0,329,520,571` |
-| `mcp-plugins` | harness | `0,217,520,683` |
-| `mcp-servers` | harness | `390,114,660,672` |
+| `plugins` | harness | `0,258,520,642` |
+| `mcp-plugins` | harness | `0,145,520,755` |
+| `mcp-servers` | harness, taller window (picked by the script) | `370,84,700,932` |
+| `make-tools` | harness | `310,126,820,648` |
 | `connect-data`, `ai-models`, `ai-model-access` | harness | `190,91,1060,718` |
 | `data-chips` | harness | `0,728,720,172` |
 | `design` | live, of Design mode, which Point & Edit (then called Touch Up) replaced: no longer in the app, kept for the intro video | `720,40,720,860` |

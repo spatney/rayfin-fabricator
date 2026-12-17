@@ -3074,6 +3074,7 @@ export default function Workbench({
         openAccounts: () => setShowAccounts(true),
         openApiKeys: openModelProviders,
         openMcpServers: () => openMcpServers(),
+        openToolMaker,
         addDataAndAi: () => {
           if (!active) return
           toProject()
@@ -3449,9 +3450,7 @@ export default function Workbench({
                             onOpenAccounts={() => setShowAccounts(true)}
                             experiments={settings?.experiments}
                             onManageMcpServers={openMcpServers}
-                            onMakeTool={
-                              settings?.experiments?.customTools ? openToolMaker : undefined
-                            }
+                            onMakeTool={openToolMaker}
                             outbound={chatOutbound?.projectId === active.id ? chatOutbound : null}
                             onOutboundConsumed={() => setChatOutbound(null)}
                             onAdvisorRerun={rerunAdvisorFix}
@@ -3922,8 +3921,11 @@ export default function Workbench({
         <McpServersModal
           adding={mcpDialog.adding}
           making={mcpDialog.making}
-          makeTools={Boolean(settings?.experiments?.customTools)}
-          chat={active ? { projectId: active.id, plugins: active.plugins ?? [] } : undefined}
+          chat={
+            active && onProjectScreen
+              ? { projectId: active.id, plugins: active.plugins ?? [] }
+              : undefined
+          }
           onClose={() => setMcpDialog(null)}
           onChanged={() => void refreshProjects()}
         />

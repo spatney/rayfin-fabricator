@@ -199,7 +199,11 @@ export function ValueRows({
   const providerName = (id: string): string => providers?.find((p) => p.id === id)?.name ?? id
   function addProvider(id: string): void {
     const name = providerVariable(id)
-    const taken = rows.some((r) => r.name.trim().toLowerCase() === name.toLowerCase())
+    const taken = rows.find((r) => r.name.trim().toLowerCase() === name.toLowerCase())
+    if (taken && !taken.saved && !taken.provider && !taken.value) {
+      update(taken.key, { provider: id, value: null })
+      return
+    }
     onChange([...rows, row(taken ? '' : name, null, false, id)])
   }
   return (
@@ -286,7 +290,7 @@ export function ValueRows({
           <ProviderKeyMenu providers={offered} fallback={addRef} onPick={addProvider} />
         )}
       </div>
-      {kind === 'env' && providers && withKeys.length === 0 && (
+      {kind === 'env' && providers && withKeys.length === 0 && (!title || rows.length > 0) && (
         <span className="field-hint">{t('form.values.noProviders')}</span>
       )}
     </fieldset>

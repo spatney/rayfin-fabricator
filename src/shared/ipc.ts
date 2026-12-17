@@ -2388,13 +2388,6 @@ export interface ExperimentFlags {
    */
   workIq?: boolean
   /**
-   * Make tools with Copilot: MCP servers offers to make a tool from a
-   * description, which Copilot writes as an MCP server that runs on this
-   * computer, and to change, try, share and add shared ones. Tools already
-   * made stay among your MCP servers when it's off.
-   */
-  customTools?: boolean
-  /**
    * Collect training data: each Build chat turn is recorded as it finishes,
    * with your rating of it, so it can be exported as a dataset that
    * fine-tunes a smaller model. Recordings stay on this computer until you
@@ -5858,8 +5851,7 @@ export interface RayfinStudioApi {
   }
 
   /**
-   * Tools you make with Copilot (the Make tools with Copilot experiment):
-   * Copilot writes each as an MCP server that Fabricator runs with Node.js.
+   * Copilot writes each tool as an MCP server that Fabricator runs with Node.js.
    * Keys only ever go to the backend; a shared tool's file never holds one.
    */
   toolMaker: {

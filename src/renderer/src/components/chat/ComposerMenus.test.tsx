@@ -304,6 +304,7 @@ describe('PluginsMenu', () => {
           on={on}
           onToggle={onToggle}
           onManageServers={onManageServers}
+          onMakeTool={vi.fn()}
         />
       )
       return { onToggle, onManageServers }
@@ -337,12 +338,12 @@ describe('PluginsMenu', () => {
     it('offers adding the first server', () => {
       const { onManageServers } = renderWithServers([])
       fireEvent.click(screen.getByRole('button', { name: 'Plugins' }))
+      expect(screen.getByRole('menuitem', { name: 'Make a tool with Copilot…' })).toBeTruthy()
       fireEvent.click(screen.getByRole('menuitem', { name: 'Add an MCP server…' }))
       expect(onManageServers).toHaveBeenLastCalledWith(true)
-      expect(screen.queryByRole('menuitem', { name: 'Make a tool with Copilot…' })).toBeNull()
     })
 
-    it('offers making a tool with Copilot, with its experiment on', () => {
+    it('opens the tool maker even without any servers or experiments', () => {
       const onMakeTool = vi.fn()
       render(
         <PluginsMenu
@@ -350,7 +351,6 @@ describe('PluginsMenu', () => {
           servers={[]}
           on={[]}
           onToggle={vi.fn()}
-          onManageServers={vi.fn()}
           onMakeTool={onMakeTool}
         />
       )

@@ -267,6 +267,10 @@
       "title": "Manage model providers",
       "subtitle": "Use models from OpenRouter, Ollama or your own API keys"
     },
+    "makeTool": {
+      "title": "Make a tool with Copilot",
+      "subtitle": "Describe a tool for chat or start from an example"
+    },
     "mcpServers": {
       "title": "Manage MCP servers",
       "subtitle": "Add the MCP servers chat can turn on in its Plugins"

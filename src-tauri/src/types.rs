@@ -844,13 +844,6 @@ pub struct ExperimentFlags {
   /// default); each chat still has the plugin off until it's turned on there.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub work_iq: Option<bool>,
-  /// Make tools with Copilot: the MCP servers dialog offers to make a tool
-  /// from a description, which Copilot writes as an MCP server that runs on
-  /// this computer (see `services::tool_maker`), to change one, try it, and
-  /// share it as a file. Opt-in (off by default); tools already made stay
-  /// among the user's MCP servers when it's off.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub custom_tools: Option<bool>,
   /// Collect training data: each Build chat turn is recorded as it finishes,
   /// from its Copilot session's events, with the user's rating, so it can be
   /// exported as a dataset to fine-tune a smaller model (see

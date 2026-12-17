@@ -3,8 +3,30 @@
    (main.css, which loads after this file), so rules that touch its selectors
    carry extra specificity. Flat: solid surfaces, neutral 1px borders. */
 
-.mcp-modal {
-  max-width: 640px;
+.modal.mcp-modal {
+  max-width: 680px;
+  container-type: inline-size;
+}
+
+.modal.mcp-modal--maker {
+  max-width: 800px;
+}
+
+.mcp-modal .modal-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-modal .modal-header h2 .codicon {
+  color: var(--accent);
+  font-size: 19px;
+}
+
+.mcp-modal .mcp-use-error {
+  margin: 12px var(--dialog-inset) 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-body.mcp-body {
@@ -29,9 +51,7 @@
     .mcp-value-saved,
     .mcp-missing,
     .mcp-confirm,
-    .mcp-ideas-list,
     .mcp-undo-actions,
-    .mcp-made-undo,
     .mcp-made-actions,
     .mcp-choices
   )
@@ -39,39 +59,102 @@
   align-self: center;
 }
 
-/* No servers yet. */
-.mcp-empty {
+/* The two ways in, with examples until the first tool or server is added. */
+.mcp-add,
+.mcp-add-group {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 16px;
-  border: 1px dashed var(--border);
+}
+
+.mcp-add {
+  justify-content: space-between;
+  padding-block: 4px;
+}
+
+.mcp-add .btn {
+  height: auto;
+  min-height: 30px;
+  white-space: normal;
+  text-align: left;
+}
+
+.mcp-add .codicon {
+  font-size: 14px;
+}
+
+.mcp-add--empty {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+.mcp-add--empty .mcp-add-group {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  font-size: 13px;
+}
+
+.mcp-add--empty p {
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
   line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.mcp-add--empty .btn--ghost {
+  margin: 0 0 -4px -10px;
+}
+
+.btn.mcp-new-tool,
+.btn.mcp-action-try,
+.btn.mcp-use {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.btn:is(.mcp-new-tool, .mcp-action-try, .mcp-use):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.mcp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mcp-search .codicon {
+  position: absolute;
+  left: 10px;
+  font-size: 14px;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.mcp-search .field-input {
+  width: 100%;
+  padding: 7px 10px 7px 32px;
+  font-size: 12.5px;
+}
+
+.mcp-group-label {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text);
 }
 
-.mcp-empty p {
-  margin: 0;
-}
-
-.mcp-empty .mcp-empty-try {
-  font-size: 12.5px;
+.mcp-group-label span {
   color: var(--text-dim);
-}
-
-.mcp-empty .codicon.mcp-empty-ico {
-  font-size: 20px;
-  color: var(--text-dim);
-}
-
-.mcp-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* A server's card: its name, what it runs or where it is, and its last check. */
@@ -116,6 +199,11 @@
 }
 
 .mcp-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 1px 7px;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -124,6 +212,26 @@
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.mcp-tool-list li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+button.mcp-tool,
+.mcp-function {
+  cursor: pointer;
+}
+
+button.mcp-tool .codicon {
+  font-size: 11px;
+}
+
+button.mcp-tool:hover:not(:disabled),
+.mcp-function:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
 }
 
 /* The form. */
@@ -271,43 +379,67 @@
   font-size: 14px;
 }
 
-/* Tools made with Copilot (the Make tools with Copilot experiment). */
-.mcp-maker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text);
-  background: var(--bg-elev-2);
+/* Tools made with Copilot. */
+.acct-card.mcp-card--made {
+  padding-inline: 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.mcp-maker p {
-  margin: 0;
+.mcp-card--made + .mcp-card--made {
+  margin-top: 10px;
 }
 
-.mcp-maker-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.mcp-card--made .acct-ico {
+  color: var(--accent);
 }
 
 .acct-purpose.mcp-summary.mcp-summary--made {
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .mcp-made-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px;
 }
 
+.mcp-in-chat,
+.mcp-made-actions .mcp-use {
+  margin-left: auto;
+}
+
+.mcp-in-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ok);
+}
+
 .mcp-made-actions .codicon {
   font-size: 13px;
+}
+
+@container (max-width: 540px) {
+  .mcp-card .acct-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'ico title'
+      'ico purpose'
+      '. action';
+  }
+  .mcp-card .acct-head-action {
+    margin: 6px 0 0 -8px;
+    flex-wrap: wrap;
+  }
+  .mcp-card .acct-foot {
+    margin-left: 0;
+  }
 }
 
 .mcp-value-adds {
@@ -358,13 +490,73 @@
   font-family: var(--font-mono);
 }
 
-.mcp-model {
-  align-items: flex-start;
+.mcp-maker-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 226px;
+  gap: 24px;
 }
 
-/* The model pill's name lines up with the label above it. */
+.mcp-maker-fields,
+.mcp-composer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mcp-maker-fields {
+  gap: 12px;
+}
+
+.mcp-composer {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.mcp-composer:has(textarea:focus) {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mcp-composer .field-input.mcp-request {
+  border: 0;
+  outline: none;
+  background: transparent;
+  min-height: 80px;
+  padding: 10px 12px;
+}
+
+.mcp-model {
+  display: flex;
+  align-items: center;
+  padding: 4px 12px 6px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.mcp-model .model-picker {
+  min-width: 0;
+  margin-right: auto;
+}
+
 .mcp-model .model-picker .mp-pill {
-  margin-left: -9px;
+  max-width: min(260px, 100%);
+}
+
+.mcp-model > span:last-child {
+  flex: none;
+}
+
+.mcp-shortcut {
+  margin-left: 3px;
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.mcp-maker-fields .mcp-value-provider {
+  padding-left: 0;
 }
 
 .mcp-pre {
@@ -865,8 +1057,50 @@
   background: var(--bg-elev-2);
 }
 
-.mcp-made-undo {
+.mcp-functions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.mcp-function {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  line-height: 1.5;
+  color: var(--text-dim);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.mcp-function .codicon {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.mcp-function .mcp-tool {
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 4px 0 0;
+}
+
+.mcp-function .mcp-tool + span {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-functions > li {
+  min-width: 0;
 }
 
 .mcp-made-message {
@@ -955,8 +1189,22 @@
   color: var(--text);
 }
 
-.btn.mcp-try-mode {
-  align-self: flex-start;
+.mcp-try-mode,
+.mcp-try-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcp-try-mode {
+  margin: 0 -8px -6px;
+}
+
+.mcp-try-about,
+.mcp-choices .btn {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .mcp-required {
@@ -1071,39 +1319,102 @@
   overflow-wrap: anywhere;
 }
 
-/* Ideas to start a tool from, under what it should do while that's empty.
-   Chips that wrap line up under the first one, not under the label. */
+/* Keep starters in place so typing doesn't move the request under the cursor. */
 .mcp-ideas {
-  --mcp-chip-height: 24px;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.mcp-ideas-label {
-  flex: none;
-  font-size: 12px;
-  line-height: var(--mcp-chip-height);
-  color: var(--text-dim);
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
 }
 
 .mcp-ideas-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.mcp-idea {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-}
-
-.btn.mcp-idea {
-  height: var(--mcp-chip-height);
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.btn.mcp-idea .codicon {
+  padding: 7px 8px;
+  font: inherit;
   font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.mcp-idea:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.mcp-idea[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+}
+
+.mcp-idea:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mcp-idea-icon {
+  --idea: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--idea);
+  background: color-mix(in srgb, var(--idea) 11%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.mcp-idea-icon--csv,
+.mcp-idea-icon--voice {
+  --idea: var(--accent-2);
+}
+
+.mcp-idea-icon--icons {
+  --idea: var(--pending);
+}
+
+.mcp-idea-icon--fonts {
+  --idea: var(--syn-attr);
+}
+
+.mcp-idea-icon .codicon {
+  font-size: 18px;
+}
+
+.mcp-idea-meta {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
   color: var(--text-dim);
+}
+
+@container (max-width: 680px) {
+  .mcp-maker-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .mcp-ideas {
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .mcp-ideas-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
+  }
 }
 
 /* What was asked of a tool before, when you change it. */

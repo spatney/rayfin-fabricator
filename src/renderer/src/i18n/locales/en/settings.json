@@ -15,7 +15,7 @@
     },
     "mcpServers": {
       "title": "MCP servers",
-      "desc": "Add the MCP servers chat can turn on in its Plugins, such as a command that runs on this computer or a server’s URL.",
+      "desc": "Make a tool with Copilot, add a shared tool or connect a server. Turn them on in a chat’s Plugins.",
       "action": "Manage MCP servers"
     },
     "chatDefaults": {
@@ -91,10 +91,6 @@
     "workIq": {
       "title": "Work IQ",
       "desc": "Add Work IQ to chat's plugins. Turned on in a chat, it lets chat look up your Microsoft 365 email, meetings, files, Teams messages and people, with Microsoft's Work IQ, and use what it finds while it builds. Read-only. You sign in with your work account in your browser. Needs a Microsoft 365 Copilot license and your organization's approval."
-    },
-    "customTools": {
-      "title": "Make tools with Copilot",
-      "desc": "In MCP servers, describe a tool and Copilot writes it as an MCP server that runs on this computer, such as one that makes images with your OpenAI key. You can try it, change it, read its code and share it as a file."
     },
     "trainingData": {
       "title": "Collect training data",
