@@ -1325,7 +1325,7 @@ pub(crate) async fn run_turn(
           &project,
           &text,
           guidance,
-          store::manual_deploy_enabled(),
+          store::manual_deploy_enabled() || super::pipelines::publish_allowed(&project, None).is_err(),
           &iq_ready,
           &mcp_ready,
           custom_instructions.is_some(),

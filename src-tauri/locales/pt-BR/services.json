@@ -425,6 +425,12 @@
     "ended": "Esse terminal foi encerrado.",
     "commandPrompt": "Prompt de Comando"
   },
+  "pipelines": {
+    "selected": "A opção Publicar usa um pipeline salvo. Revise-o em Pipelines de publicação ou escolha o aplicativo ativo.",
+    "invalid": "O Fabricator não conseguiu ler os pipelines de publicação. Verifique fabricator.publish.json antes de publicar.",
+    "protected": "Este aplicativo é publicado após revisão. Abra Pipelines de publicação para executar o fluxo de trabalho.",
+    "busy": "Conclua ou encerre o pipeline atual em Pipelines de publicação antes de publicar novamente."
+  },
   "projectMutation": {
     "busyChat": "O Copilot ainda está trabalhando neste projeto. Aguarde o turno do chat terminar (ou interrompa-o) e tente novamente.",
     "busyDeploy": "O Fabricator está publicando este projeto. Aguarde a conclusão e tente novamente.",

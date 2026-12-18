@@ -22,6 +22,7 @@ import mascot from './locales/en/mascot.json'
 import mcp from './locales/en/mcp.json'
 import models from './locales/en/models.json'
 import plan from './locales/en/plan.json'
+import pipelines from './locales/en/pipelines.json'
 import preview from './locales/en/preview.json'
 import projects from './locales/en/projects.json'
 import publish from './locales/en/publish.json'
@@ -59,6 +60,7 @@ export const en = {
   mcp,
   models,
   plan,
+  pipelines,
   preview,
   projects,
   publish,

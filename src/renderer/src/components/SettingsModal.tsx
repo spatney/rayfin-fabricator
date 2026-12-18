@@ -588,6 +588,12 @@ export default function SettingsModal({
                 checked={Boolean(settings.experiments?.askApps)}
                 onChange={(v) => onChange({ experiments: { askApps: v } })}
               />
+              <ToggleRow
+                label={t('experiments.publishPipelines.title')}
+                hint={t('experiments.publishPipelines.desc')}
+                checked={Boolean(settings.experiments?.publishPipelines)}
+                onChange={(v) => onChange({ experiments: { publishPipelines: v } })}
+              />
             </Section>
 
             <Section anchor={`${titleId}-about`} title={t('about.title')}>

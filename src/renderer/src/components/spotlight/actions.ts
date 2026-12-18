@@ -64,8 +64,9 @@ export interface ActionContext {
   chatBusy: boolean
   /** What the open app's next publish would ship, when known. */
   pending?: { changed: boolean; files?: number }
-  /** Publish after each chat turn. */
-  autoDeploy: boolean
+  /** A pipeline replaces direct Publish and pauses publishing after chat turns. */
+  pipeline?: { label: string; title: string }
+  autoDeploy?: boolean
   /** The open project's terminal is showing. */
   terminalOpen?: boolean
   /** The App gallery is showing. */
@@ -251,38 +252,43 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
     })
   }
 
-  if (project && ctx.toolsReady && !project.team && ctx.deployed) {
-    if (!ctx.deploying && !ctx.chatBusy) {
+  if (project && ctx.toolsReady && !project.team) {
+    if ((ctx.deployed || ctx.pipeline) && !ctx.deploying && !ctx.chatBusy) {
       const files = ctx.pending?.changed ? ctx.pending.files : undefined
       add({
         id: 'action:deploy',
         // As the publish control words it.
-        title: ctx.pending?.changed
-          ? files
-            ? t('act.deploy.files', { count: files })
-            : t('act.deploy.changes')
-          : t('act.deploy.title'),
-        subtitle: files
-          ? t('act.deploy.filesSubtitle', { count: files, name: project.name })
-          : ctx.pending?.changed
-            ? t('act.deploy.changesSubtitle', { name: project.name })
-            : t('act.deploy.subtitle', { name: project.name }),
+        title:
+          ctx.pipeline?.label ??
+          (ctx.pending?.changed
+            ? files
+              ? t('act.deploy.files', { count: files })
+              : t('act.deploy.changes')
+            : t('act.deploy.title')),
+        subtitle:
+          ctx.pipeline?.title ??
+          (files
+            ? t('act.deploy.filesSubtitle', { count: files, name: project.name })
+            : ctx.pending?.changed
+              ? t('act.deploy.changesSubtitle', { name: project.name })
+              : t('act.deploy.subtitle', { name: project.name })),
         // People who know it as deploying still find it.
-        keywords: ['deploy', 'redeploy', 'ship', 'fabric'],
+        keywords: ['deploy', 'redeploy', 'ship', 'fabric', t('act.deploy.title')],
         icon: { kind: 'codicon', name: 'rocket' },
         run: run.deploy
       })
     }
-    add({
-      id: 'action:share',
-      title: t('act.share.title'),
-      subtitle: t('act.share.subtitle', { name: project.name }),
-      keywords: ['invite', 'access', 'link', 'people'],
-      icon: { kind: 'codicon', name: 'link' },
-      run: run.share
-    })
+    if (ctx.deployed)
+      add({
+        id: 'action:share',
+        title: t('act.share.title'),
+        subtitle: t('act.share.subtitle', { name: project.name }),
+        keywords: ['invite', 'access', 'link', 'people'],
+        icon: { kind: 'codicon', name: 'link' },
+        run: run.share
+      })
   }
-  if (project && ctx.toolsReady && !project.team) {
+  if (project && ctx.toolsReady && !project.team && ctx.autoDeploy !== undefined && !ctx.pipeline) {
     add({
       id: 'action:auto-deploy',
       title: ctx.autoDeploy ? t('act.autoDeploy.off') : t('act.autoDeploy.on'),

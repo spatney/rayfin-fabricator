@@ -27,6 +27,7 @@ pub mod help;
 pub mod mcp;
 pub mod misc;
 pub mod pick;
+pub mod pipelines;
 pub mod projects;
 pub mod projects_impl;
 pub mod rayfin_version;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import type { StudioProject, TeamMapRun, TeamSessionStatus } from '@shared/ipc'
 import { translator, useTranslation } from '../../i18n'
 import { useSuppressPreview } from '../../overlay'
+import { Codicon } from '../icons'
+import type { PipelineControl } from '../pipelines/Pipelines'
 import { appRunsKey } from './appRun'
 import { StepTimeline } from './map/parts'
 import { runProgress, useNow } from './runProgress'
@@ -26,6 +28,7 @@ interface Props {
   onRefresh: () => void
   /** Open the workspace overview (every app, copy and deployment). */
   onOpenMap?: () => void
+  pipelines?: PipelineControl
 }
 
 /** One-line state of a team app for the chip. */
@@ -73,9 +76,11 @@ export default function TeamPublishControl({
   onViewLogs,
   onDiagnose,
   onRefresh,
-  onOpenMap
+  onOpenMap,
+  pipelines
 }: Props): JSX.Element {
   const { t } = useTranslation('team')
+  const { t: pipe } = useTranslation('pipelines')
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   // The native preview paints above all HTML; step it aside while the menu is open.
@@ -85,6 +90,7 @@ export default function TeamPublishControl({
   const publishing =
     status?.publish?.stage === 'deploying' ||
     (status?.run?.kind === 'production' && status.run.status !== 'completed')
+  const pipeline = pipelines?.run ? pipelines.publish : undefined
   const canPublish = (unpublished > 0 || Boolean(status?.dirty)) && !syncing && !status?.conflicted
   const failedPublish = status?.publish?.stage === 'failed' ? status.publish : undefined
   const runFailed = status?.run?.status === 'completed' && status.run.conclusion !== 'success'
@@ -163,15 +169,22 @@ export default function TeamPublishControl({
         </button>
         <button
           type="button"
-          className={`seg-btn team-split-publish${canPublish && !publishing ? ' seg-btn--primary' : ''}`}
-          disabled={!canPublish || publishing}
-          title={canPublish ? t('control.publishTitle') : t('control.nothingNew')}
+          className={`seg-btn team-split-publish${pipeline ? ' seg-btn--on' : canPublish && !publishing ? ' seg-btn--primary' : ''}`}
+          disabled={!pipelines?.run && (!canPublish || publishing)}
+          title={pipeline?.title ?? (canPublish ? t('control.publishTitle') : t('control.nothingNew'))}
           onClick={() => {
             setOpen(false)
-            onPublish()
+            if (pipelines?.run) pipelines.open({ run: pipelines.run })
+            else onPublish()
           }}
         >
-          {t('shared.publish')}
+          {pipelines?.run ? (
+            <span className="pipe-publish-label">
+              {pipeline?.label ?? pipe(`status.${pipelines.run.status}`)}
+            </span>
+          ) : (
+            t('shared.publish')
+          )}
         </button>
         {onOpenMap && (
           <TeamMapButton
@@ -191,6 +204,20 @@ export default function TeamPublishControl({
 
       {open && (
         <div className="team-menu" role="dialog" aria-label={t('control.teamApp')}>
+          {pipelines && (
+            <div className="team-menu-section">
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => {
+                  setOpen(false)
+                  pipelines.open('bridge')
+                }}
+              >
+                <Codicon name="git-pull-request" />{pipe('bridge')}…
+              </button>
+            </div>
+          )}
           <div className="team-menu-section">
             <span className="team-menu-name">{workspaceName ?? t('control.teamWorkspace')}</span>
             {status?.branch && (

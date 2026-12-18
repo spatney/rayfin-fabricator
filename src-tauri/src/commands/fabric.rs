@@ -209,7 +209,7 @@ async function main() {
   const api = makeApi(await token(), base)
   const url = base + '/workspaces/' + encodeURIComponent(workspaceId) + '/items?type=AppBackend'
   const items = await fetchAllPages(api, url, { label: 'Fabric apps' })
-  return { ok: true, names: items.map((i) => String(i.displayName ?? '')) }
+  return { ok: true, apps: items.map((i) => ({ id: String(i.id ?? ''), name: String(i.displayName ?? '') })) }
 }
 
 runHelper(main)
@@ -253,23 +253,26 @@ fn project_item_name(project_dir: &Path) -> Option<String> {
   yaml.get("id").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
 }
 
-/// Rayfin app names in a workspace, as the active project's Rayfin sign-in sees them.
-async fn app_items_in(project_dir: &Path, workspace_id: &str) -> Result<Vec<String>, String> {
+#[derive(Deserialize, Serialize)]
+pub struct WorkspaceApp {
+  pub id: String,
+  pub name: String,
+}
+
+pub(super) async fn app_items_in(auth_path: &Path, workspace_id: &str) -> Result<Vec<WorkspaceApp>, String> {
   #[derive(Deserialize)]
   struct AppItems {
     ok: bool,
-    #[serde(default)]
-    names: Vec<String>,
+    apps: Option<Vec<WorkspaceApp>>,
     error: Option<String>,
   }
-  let auth_path = project_auth_module(Some(project_dir)).await?;
   let script_path = write_helper("fabric-app-items.mjs", APP_ITEMS_HELPER_SOURCE)
     .map_err(|e| t!("commands.fabric.cantPrepareAppLookup", error = e))?;
   let (script, auth) = (script_path.to_string_lossy().to_string(), auth_path.to_string_lossy().to_string());
   let res = fabric_auth::run_helper(&[&script, &auth, FABRIC_API_BASE, workspace_id], RunOptions::timeout(60_000)).await;
   let parsed: AppItems = fabric_auth::parse_helper_output(&res)?;
   if parsed.ok {
-    Ok(parsed.names)
+    parsed.apps.ok_or_else(|| t!("commands.fabric.cantListApps"))
   } else {
     Err(parsed.error.unwrap_or_else(|| t!("commands.fabric.cantListApps")))
   }
@@ -294,11 +297,12 @@ pub async fn fabric_check_deploy_target(workspace_id: String) -> DeployTargetChe
   };
   let (own, existing) = tokio::join!(
     crate::commands::deploy::deploy_list_checked(&project.id),
-    app_items_in(&dir, &workspace_id)
+    async { app_items_in(&project_auth_module(Some(&dir)).await?, &workspace_id).await }
   );
   match existing {
     Ok(existing) => {
       let own = own.unwrap_or_default();
+      let existing: Vec<_> = existing.into_iter().map(|app| app.name).collect();
       DeployTargetCheck {
         conflict: replaced_app(&item_name, &workspace_id, &own, &existing),
         apps: choosable_apps(&workspace_id, &own, &existing, crate::commands::deploy::names_its_app(&dir)),
@@ -477,7 +481,11 @@ async fn probe_once(project_dir: Option<&Path>) -> Result<(), ProbeFailure> {
 #[tauri::command]
 pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   let project_dir = store::active_project().map(|p| PathBuf::from(p.path));
-  let auth_path = match project_auth_module(project_dir.as_deref()).await {
+  workspaces_for(project_dir.as_deref(), project_auth_module(project_dir.as_deref()).await).await
+}
+
+pub(super) async fn workspaces_for(project_dir: Option<&Path>, auth: Result<PathBuf, String>) -> FabricWorkspacesResult {
+  let auth_path = match auth {
     Ok(p) => p,
     Err(error) => {
       return FabricWorkspacesResult {
@@ -521,7 +529,7 @@ pub async fn fabric_workspaces() -> FabricWorkspacesResult {
   match fabric_auth::parse_helper_output::<FabricWorkspacesResult>(&res) {
     Ok(mut parsed) => {
       if parsed.ok {
-        let pro = pro_readiness(project_dir.as_deref());
+        let pro = pro_readiness(project_dir);
         if let Some(ws) = parsed.workspaces.as_mut() {
           mark_pro_workspaces(ws, pro.ready);
           // Eligible workspaces first, then alphabetically.

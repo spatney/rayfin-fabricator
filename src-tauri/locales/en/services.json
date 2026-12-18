@@ -425,6 +425,12 @@
     "ended": "That terminal has ended.",
     "commandPrompt": "Command Prompt"
   },
+  "pipelines": {
+    "selected": "Publish uses a saved pipeline. Review it in Publish pipelines, or choose the active app instead.",
+    "invalid": "Fabricator couldn’t read the publish pipelines. Check fabricator.publish.json before publishing.",
+    "protected": "This app publishes through review. Open Publish pipelines to run its workflow.",
+    "busy": "Finish or end the current pipeline in Publish pipelines before publishing again."
+  },
   "projectMutation": {
     "busyChat": "Copilot is still working on this project. Wait for the turn to finish (or stop it), then try again.",
     "busyDeploy": "Fabricator is publishing this project. Wait for it to finish, then try again.",

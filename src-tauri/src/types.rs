@@ -857,6 +857,9 @@ pub struct ExperimentFlags {
   /// default); turning it off hides it and keeps the index.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub ask_apps: Option<bool>,
+  /// Manual publish pipelines. Shared project files are inert unless this is on.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub publish_pipelines: Option<bool>,
   /// The flags of experiments a newer Fabricator added, which this one doesn't
   /// know: kept, so that saving the settings here doesn't turn them off there.
   /// Retired experiments' flags are dropped when the store is read

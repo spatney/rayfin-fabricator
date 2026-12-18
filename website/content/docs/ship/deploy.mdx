@@ -124,6 +124,7 @@ Fabricator publishes after a successful chat turn when the app has changes that 
 - the chat turn failed or was cancelled,
 - there are no changes since the last published version,
 - a team workspace pipeline publishes the app,
+- a [publish pipeline](/docs/ship/publish-pipelines) is selected, required for this app or still in progress,
 - the app hasn't been published yet: an app's first publish is yours to start,
 - Fabricator can't check for changes. It says "Could not check for changes to publish. Select Publish to publish your changes." Select **Publish** to publish them yourself.
 
@@ -156,13 +157,15 @@ In the app bar, select the publish control, which shows the published app's name
 - **Item**, the ID of the published app's item in its Fabric workspace. Select **Copy item ID** to copy it, or **Open in Fabric** to open the item in the Fabric portal.
 - **Workspace**, the Fabric workspace, with its region and capacity. Select **Open the workspace in Fabric** to open it in the Fabric portal. The region and capacity show once you're signed in to Fabric.
 - **Account**, the Fabric account that publishes. Select **Change** to use another, or **Sign in** when you're signed out.
-- **Other published apps**, the project's other published apps. Select **Switch** on one to make it the active published app: the preview shows it, and publishing goes to it. Point at one to rename or delete it.
+- **Other published apps**, the project's other published apps. Select **Switch** on one to make it the active published app for preview, sharing and direct publishing. Switching doesn't change a selected pipeline's destinations. Point at one to rename or delete it.
 - **Publish after each chat turn**. See [Publish after each chat turn](/docs/ship/deploy#publish-after-each-chat-turn).
 - **Publish to another workspace…**, to publish the same project to another workspace.
 
 **Share** is next to the publish control once the app is published. See [Share your app](/docs/ship/share).
 
 Switching uses Rayfin's recorded deployments for the project. Each published app is in its own Fabric workspace.
+
+With **Publish pipelines** turned on under **Settings → Experiments**, choose **New pipeline…** to set up destinations, checks and approvals. Under **Publish with**, choose a saved pipeline to review it from the **Publish** button. See [Publish with a pipeline](/docs/ship/publish-pipelines).
 
 ## Delete a published app
 

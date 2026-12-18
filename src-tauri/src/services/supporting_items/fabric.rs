@@ -36,6 +36,10 @@ pub struct Account {
 }
 
 impl Account {
+  pub(crate) fn auth_module(&self) -> &Path {
+    &self.auth_module
+  }
+
   /// The Fabric account of the app in `project_dir`.
   pub fn of(project_dir: &Path) -> Result<Account, Failure> {
     crate::services::exec::project_rayfin_auth_module(Some(project_dir))
@@ -338,6 +342,13 @@ pub async fn get_item(account: &Account, workspace_id: &str, item_id: &str) -> R
 pub async fn find_item(account: &Account, workspace_id: &str, item_type: &str, name: &str) -> Result<Option<FabricItem>, Failure> {
   let request = json!({ "mode": "findItem", "workspaceId": workspace_id, "type": item_type, "displayName": name });
   Ok(item_of(&call(account, request, READ_TIMEOUT_MS).await?))
+}
+
+pub(crate) async fn create_app(account: &Account, workspace_id: &str, name: &str) -> Result<String, Failure> {
+  let request = json!({ "mode": "createApp", "workspaceId": workspace_id, "displayName": name });
+  let reply = call(account, request, WRITE_TIMEOUT_MS).await?;
+  reply.get("itemId").and_then(Value::as_str).map(str::to_string)
+    .ok_or_else(|| Failure::plain("Fabric didn't say which app it created.".into()))
 }
 
 /// A semantic model's definition in TMDL.

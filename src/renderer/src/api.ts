@@ -73,6 +73,7 @@ import {
   type ZipProgressEvent
 } from '@shared/ipc'
 import type { PickCommand, PickLocateTarget, PickSetOptions } from '@shared/pick'
+import type { PipelineCheck } from '@shared/pipelines'
 import { toLocalBackendError } from './localBackend'
 
 /** Subscribe to a Tauri event, returning a synchronous unsubscribe function. */
@@ -517,6 +518,30 @@ export const api: RayfinStudioApi = {
     save: (dataUrl: string) => invoke('screenshot_save', { dataUrl }),
     read: (path: string) => invoke('screenshot_read', { path }),
     cleanup: (paths: string[]) => invoke('screenshot_cleanup', { paths })
+  },
+
+  pipelines: {
+    index: (projectId) => invoke('pipeline_index', { projectId }),
+    activity: (projectId, id, updatedAt) => invoke('pipeline_activity', { projectId, id, updatedAt }),
+    catalog: (projectId) => invoke('pipeline_catalog', { projectId }),
+    workspaces: (projectId) => invoke('pipeline_workspaces', { projectId }),
+    workspaceApps: (projectId, workspaceId) => invoke('pipeline_workspace_apps', { projectId, workspaceId }),
+    select: (projectId, id, revision) => invoke('pipeline_select', { projectId, id, revision }),
+    draft: (projectId, requestId, brief) => invoke('pipeline_draft', { projectId, requestId, brief }),
+    cancelDraft: (projectId, requestId) => invoke('pipeline_cancel_draft', { projectId, requestId }),
+    save: (projectId, entry, revision) => invoke('pipeline_save', { projectId, entry, revision }),
+    remove: (projectId, id, revision) => invoke('pipeline_remove', { projectId, id, revision }),
+    review: (projectId, plan, fromPublish, onCheck) =>
+      invoke('pipeline_review', {
+        projectId, plan, fromPublish,
+        onCheck: new Channel<PipelineCheck>(onCheck)
+      }),
+    start: (projectId, ticket, allowScripts, replacements, onCheck) =>
+      invoke('pipeline_start', {
+        projectId, ticket, allowScripts, replacements,
+        onCheck: new Channel<PipelineCheck>(onCheck)
+      }),
+    action: (projectId, id, action, updatedAt) => invoke('pipeline_action', { projectId, id, action, updatedAt })
   },
 
   deploy: {

@@ -45,7 +45,7 @@ function isPro(w: FabricWorkspace): boolean {
 }
 
 /** "F-SKU · F2" style label for a workspace's capacity. */
-function skuText(w: FabricWorkspace): string {
+export function skuText(w: FabricWorkspace): string {
   if (w.capacityKind === 'unknown') return translator('publish')('create.unknownSku')
   if (isPro(w)) return translator('publish')('create.proSku')
   const fam = w.capacityKind === 'fabric' ? 'F-SKU' : w.capacityKind === 'premium' ? 'P-SKU' : ''
@@ -53,7 +53,7 @@ function skuText(w: FabricWorkspace): string {
 }
 
 /** Tooltip for a workspace's capacity chip. */
-function skuTitle(w: FabricWorkspace): string | undefined {
+export function skuTitle(w: FabricWorkspace): string | undefined {
   if (w.capacityKind === 'unknown') {
     return translator('publish')('create.unknownSkuTitle')
   }
@@ -64,7 +64,7 @@ function skuTitle(w: FabricWorkspace): string | undefined {
 /**
  * Why a workspace can't host a Rayfin app — shown on greyed-out ineligible rows.
  */
-function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
+export function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
   const t = translator('publish')
   if (w.capacityKind === 'other') {
     return w.sku ? t('create.otherCapacitySku', { sku: w.sku }) : t('create.otherCapacity')
@@ -75,7 +75,7 @@ function reasonFor(w: FabricWorkspace, pro: ProWorkspaces | undefined): string {
 }
 
 /** Why publishing to `w` will likely fail: Fabric turned down an app in it, on its capacity or in its region. */
-function refusalText(w: FabricWorkspace, { refused, by }: Refusal): string {
+export function refusalText(w: FabricWorkspace, { refused, by }: Refusal): string {
   const t = translator('publish')
   return by === 'workspace'
     ? t('create.refusal.workspace', { workspace: w.displayName })

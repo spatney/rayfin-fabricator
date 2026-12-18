@@ -26,6 +26,8 @@ import DeploymentCreateForm, { checkActiveDeployTarget } from './DeploymentCreat
 import ShareDeploymentModal from './ShareDeploymentModal'
 import type { DeployUiState } from './PreviewPane'
 import { timeAgo, useNow } from './team/runProgress'
+import type { PipelineControl } from './pipelines/Pipelines'
+import { PublishWith } from './pipelines/PublishWith'
 import './supporting/supporting.css'
 
 interface Props {
@@ -94,6 +96,7 @@ interface Props {
   onShowChanges?: () => void
   /** The panel opened: a good moment to check what's waiting to deploy. */
   onOpen?: () => void
+  pipelines?: PipelineControl
 }
 
 type Status = 'ok' | 'busy' | 'err' | 'none'
@@ -172,8 +175,10 @@ export default function DeploymentsControl({
   onDiagnose,
   onWatch,
   onShowChanges,
+  pipelines,
   onOpen
 }: Props): JSX.Element {
+  const { t: pipe } = useTranslation('pipelines')
   const { t } = useTranslation('publish')
   const { t: tSupporting } = useTranslation('supporting')
   const [open, setOpen] = useState(false)
@@ -491,11 +496,23 @@ export default function DeploymentsControl({
               primary: false,
               run: onRedeploy
             }
-  const action = held
+  const directAction = held
     ? { ...nextAction, disabled: true, title: heldTitle }
     : deleting && !running
       ? { ...nextAction, disabled: true, title: deletingTitle }
       : nextAction
+  const pipeline = !running && pipelines?.publish
+  const following = pipeline && (pipelines?.run?.status === 'running' || pipelines?.run?.status === 'waiting')
+  const choosing = pipelines?.selecting
+  const action = pipeline
+    ? {
+        ...pipeline,
+        primary: !following,
+        disabled: choosing || (!pipelines?.run && (held || !!deleting))
+      }
+    : choosing && !running
+      ? { ...directAction, disabled: true }
+      : directAction
 
   const chipState = running
     ? t('control.chip.publishing', { name })
@@ -510,8 +527,8 @@ export default function DeploymentsControl({
           : t('control.chip.live', { name })
   // When chat turns publish, the chip says so without opening the panel: "· Auto".
   // Off, the default, goes unsaid.
-  const modeNote = autoDeploy && hasDeployment && autoDeploy.on ? t('control.chip.auto') : null
-  const chipTitle = autoDeploy
+  const modeNote = !pipeline && autoDeploy && hasDeployment && autoDeploy.on ? t('control.chip.auto') : null
+  const chipTitle = autoDeploy && !pipeline
     ? `${chipState}\n${autoDeploy.on ? t('control.chip.autoOn') : t('control.chip.autoOff')}`
     : chipState
 
@@ -623,7 +640,9 @@ export default function DeploymentsControl({
       then === undefined
         ? t('control.delete.keep')
         : then
-          ? t('control.delete.keepThen', { name: then.name || then.workspaceName })
+          ? pipelines?.data?.selectedId
+            ? pipe('keepThen', { name: then.name || then.workspaceName })
+            : t('control.delete.keepThen', { name: then.name || then.workspaceName })
           : t('control.delete.keepUnpublished')
     return (
       <div className="dep-callout" role="alert">
@@ -816,12 +835,24 @@ export default function DeploymentsControl({
         </button>
         <button
           type="button"
-          className={`seg-btn dep-deploy${action.primary ? ' seg-btn--primary' : ''}${running ? ' dep-deploy--busy' : ''}`}
+          className={`seg-btn dep-deploy${action.primary ? ' seg-btn--primary' : ''}${running ? ' dep-deploy--busy' : ''}${following ? ' seg-btn--on' : ''}`}
           disabled={action.disabled}
           title={action.title}
-          onClick={() => action.run()}
+          onClick={pipeline ? leave(action.run) : action.run}
         >
-          {action.label}
+          {pipeline ? (
+            <>
+              {following ? (
+                <Codicon
+                  name={pipeline.running ? 'loading' : 'clock'}
+                  className={pipeline.running ? 'codicon-modifier-spin' : ''}
+                />
+              ) : (
+                <Codicon name="list-ordered" />
+              )}
+              <span className="pipe-publish-label">{action.label}</span>
+            </>
+          ) : action.label}
         </button>
         {running && (
           <span className="dep-progress" aria-hidden="true">
@@ -1023,7 +1054,7 @@ export default function DeploymentsControl({
                   )
                 )}
 
-                {waiting && (
+                {waiting && !pipeline && !choosing && (
                   <div className="dep-callout">
                     <span className="dep-callout-text">
                       {files ? (
@@ -1241,7 +1272,9 @@ export default function DeploymentsControl({
                               title={
                                 held
                                   ? heldTitle
-                                  : t('control.switchTitle', { name: d.name || d.workspaceName })
+                                  : pipelines?.data?.selectedId
+                                    ? pipe('switchTitle', { name: d.name || d.workspaceName })
+                                    : t('control.switchTitle', { name: d.name || d.workspaceName })
                               }
                               onClick={() => void doSwitch(d)}
                             >
@@ -1256,7 +1289,16 @@ export default function DeploymentsControl({
                 </div>
               )}
 
-              {autoDeploy && (
+              {pipelines && (
+                <PublishWith
+                  control={pipelines}
+                  apps={deployments ?? []}
+                  active={label}
+                  disabled={held || running || !!deleting}
+                  close={() => setOpen(false)}
+                />
+              )}
+              {autoDeploy && !pipelines?.publish && !choosing && (
                 <div className="dep-sec">
                   <label className="dep-toggle">
                     <span className="dep-toggle-text">

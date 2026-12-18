@@ -323,7 +323,10 @@ fn read_registry(dir: &Path) -> Option<Vec<Recorded>> {
 }
 
 /// The registry's deployments, as `rayfin up list --json` reports them.
-fn registry_deployments(dir: &Path, names: &std::collections::HashMap<String, String>) -> Option<Vec<FabricDeployment>> {
+pub(super) fn registry_deployments(
+  dir: &Path,
+  names: &std::collections::HashMap<String, String>,
+) -> Option<Vec<FabricDeployment>> {
   let list = read_registry(dir)?;
   Some(
     list
@@ -411,6 +414,14 @@ fn stage_thumbnail(project: &StudioProject) -> Option<StagedThumbnail> {
     &crate::services::dev_server::frontend_dir(Path::new(&project.path)),
     &crate::services::paths::thumbnail_file(&project.id),
   )
+}
+
+/// The publishing copy is temporary, so its thumbnail needs no separate cleanup.
+pub(super) fn copy_thumbnail(project_id: &str, root: &Path) {
+  stage_thumbnail_in(
+    &crate::services::dev_server::frontend_dir(root),
+    &crate::services::paths::thumbnail_file(project_id),
+  );
 }
 
 fn stage_thumbnail_in(frontend: &Path, thumbnail: &Path) -> Option<StagedThumbnail> {
@@ -528,7 +539,7 @@ fn porcelain_paths(stdout: &str) -> Vec<String> {
 /// [`has_changes_since_deploy`] says), but how much isn't known. Both listings
 /// are NUL-separated, so a path is spelled the same in each (porcelain output
 /// quotes unusual names otherwise).
-async fn pending_since_deploy(dir: &str, deployed_commit: Option<&str>) -> Result<PendingChanges, String> {
+pub(super) async fn pending_since_deploy(dir: &str, deployed_commit: Option<&str>) -> Result<PendingChanges, String> {
   let status = git::run(
     &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none", "--", "."],
     git_opts(dir, 30_000),
@@ -646,6 +657,11 @@ pub(crate) async fn run_deploy(
     Ok(lease) => lease,
     Err(error) => return deployment_error(error),
   };
+  if let Some(project) = store::find_project(&project_id) {
+    if let Err(reason) = super::pipelines::publish_allowed(&project, workspace.as_deref()) {
+      return deployment_error(reason);
+    }
+  }
   let mut detail = None;
   let result = run_deploy_inner(app.clone(), project_id.clone(), workspace, item_name, &mut detail).await;
   record_deploy(&project_id, &result, detail);
@@ -758,6 +774,9 @@ async fn refused_publish(project: &StudioProject, target: Option<&str>, renderer
 pub(crate) async fn push_runtime_settings(project: &StudioProject, on_data: OnData) -> DeployResult {
   if crate::services::team::is_team_project(project) {
     return deployment_error(crate::services::team::no_local_deploy());
+  }
+  if let Err(reason) = super::pipelines::direct_allowed(project, None) {
+    return deployment_error(reason);
   }
   let dir = Path::new(&project.path);
   if let Err(error) = exec::ensure_project_dependencies(dir, Some(on_data.clone())).await {
@@ -1014,6 +1033,7 @@ async fn run_deploy_inner(
   let _ = version_history::ensure_project_tracked(&project).await;
   commit_checkpoint(&project.path, &format!("Publish {} ({})", project.name, now_iso())).await;
   let commit = head_sha(&project.path).await;
+  super::pipelines::record_direct(&project, commit.clone());
   patch_deploy(&project_id, move |d| d.commit = commit);
   telemetry::track_deploy(get_cached_identity().as_ref(), true);
   let live = url.as_deref().map(|u| format!("Live at {u}")).unwrap_or_default();
@@ -1173,10 +1193,11 @@ pub async fn deploy_reconcile(project_id: String) -> ProjectsState {
         other => Some(other.to_string()),
       };
       let workspace = dep.workspace_id.clone().or_else(|| ws_name.clone());
+      let baseline = super::pipelines::active_version(&project);
       store::mutate_project(&project_id, move |p| {
         let mut deploy = p.last_deploy.take().unwrap_or_default();
         if p.workspace != workspace || deploy.url != url {
-          deploy.commit = None;
+          deploy.commit = baseline;
         }
         deploy.url = url;
         deploy.api_url = api;
@@ -1288,6 +1309,7 @@ pub async fn deploy_switch(app: AppHandle, project_id: String, workspace: String
     store::mutate_project(&project_id, move |p| p.workspace = Some(w));
   }
   {
+    let baseline = super::pipelines::active_version(&project);
     let (url, api, portal) = (url.clone(), api.clone(), portal.clone());
     patch_deploy(&project_id, move |d| {
       d.url = url;
@@ -1297,7 +1319,7 @@ pub async fn deploy_switch(app: AppHandle, project_id: String, workspace: String
       d.outcome = if deployed { Some("success".into()) } else { None };
       d.error = None;
       d.at = Some(now_iso());
-      d.commit = None;
+      d.commit = baseline;
     });
   }
 

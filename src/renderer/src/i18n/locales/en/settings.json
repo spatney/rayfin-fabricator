@@ -96,6 +96,10 @@
       "title": "Collect training data",
       "desc": "Record each chat turn, with your rating of it, to export a dataset that fine-tunes a smaller model, such as Gemma 4, on the work of stronger ones. Recordings stay on this computer until you export them."
     },
+    "publishPipelines": {
+      "title": "Publish pipelines",
+      "desc": "Choose where and how to publish. Build a pipeline with Copilot or by hand, then use it once or select it for the Publish button. Review every run before it starts."
+    },
     "askApps": {
       "title": "Ask your apps",
       "desc": "Ask questions about your data in your own words, from Home. Fabricator keeps track of the apps on this computer, finds the ones that can answer, and reads their data as you: a published app’s data in Fabric, or the data on this computer of an app you haven’t published. It adds or changes an app’s data, and runs its functions, only when you approve."

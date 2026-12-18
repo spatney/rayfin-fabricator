@@ -221,7 +221,7 @@ pub(crate) struct AppManifest {
 
 /// Never in an export, and not worth a mention: this computer's files, other
 /// exports, and what the export adds only when chosen.
-fn never(rel: &str) -> bool {
+pub(crate) fn never(rel: &str) -> bool {
   let parts: Vec<&str> = rel.split('/').collect();
   let Some((name, folders)) = parts.split_last() else {
     return true;

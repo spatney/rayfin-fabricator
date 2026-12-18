@@ -2663,6 +2663,43 @@ describe('Workbench search', () => {
     return props
   }
 
+  it('reviews the selected pipeline from Search and holds automatic publishes for this app only', async () => {
+    const api = installApi(true)
+    api.deploy.hasChanges.mockResolvedValue(true)
+    const plan = {
+      id: 'checked', name: 'Checked release',
+      steps: [{ kind: 'script' as const, name: 'Check', script: 'check' }]
+    }
+    const pipelines = {
+      index: vi.fn().mockResolvedValue({ saved: [{ plan, scope: 'private' }], selectedId: plan.id, revision: 'a', runs: [] }),
+      catalog: vi.fn().mockResolvedValue({ targets: [], scripts: ['check'], parameters: [], connectors: [], workflows: [], branch: 'main' }),
+      review: vi.fn().mockResolvedValue({ ticket: 'checked', scripts: { check: 'node check.js' }, source: { revision: 'rev', branch: 'main' } }),
+      start: vi.fn()
+    }
+    Object.assign(api, { pipelines })
+    const settings = { ...autoSettings, experiments: { publishPipelines: true } }
+    const view = render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    await waitFor(() => expect(deploymentsProps.mock.lastCall?.[0].pipelines?.data?.selectedId).toBe('checked'))
+    expect(deploymentsProps.mock.lastCall?.[0].autoDeploy?.on).toBe(false)
+    await act(async () => completeTurn())
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const publish = search().items.find((item) => item.id === 'action:deploy')
+    expect(publish?.title).toBe('Publish · Checked release')
+    expect(search().items.some((item) => item.id === 'action:auto-deploy')).toBe(false)
+    act(() => {
+      publish!.run()
+      search().onClose()
+    })
+    await screen.findByText('node check.js')
+    expect(pipelines.review).toHaveBeenCalledWith(project.id, plan, true, expect.any(Function))
+    expect(pipelines.start).not.toHaveBeenCalled()
+    expect(api.deploy.run).not.toHaveBeenCalled()
+    view.rerender(<Workbench {...makeProps({ settings: autoSettings })} />)
+    await act(async () => completeTurn())
+    expect(api.deploy.run).toHaveBeenCalledOnce()
+  })
+
   it('opens Search with Ctrl+K or from the app bar, and leaves Ctrl+K to Search once open', async () => {
     installApi(true)
     render(<Workbench {...makeProps()} />, { wrapper: Wrapper })

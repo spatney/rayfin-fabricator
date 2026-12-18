@@ -77,6 +77,8 @@ import {
   useLocalBackend
 } from '../localBackend'
 import DeploymentsControl from '../components/DeploymentsControl'
+import { usePipelines } from '../components/pipelines/Pipelines'
+import { usesPipeline } from '../components/pipelines/model'
 import { newerRayfin, publishesAfterTurn, recommendedUpdates, updatesTo } from '../localDevelopment'
 import GitControl from '../components/GitControl'
 import TeamPublishControl from '../components/team/TeamPublishControl'
@@ -914,14 +916,10 @@ export default function Workbench({
   const manualDeploy = !publishesAfterTurn(settings)
   const manualDeployRef = useRef(manualDeploy)
   manualDeployRef.current = manualDeploy
-  // Live previews kept while turns don't publish close when publishing after
-  // each turn is turned on; turns start their own.
-  useEffect(() => {
-    if (manualDeploy) return
-    for (const [projectId, server] of Object.entries(devServersRef.current)) {
-      if (server.kept) stopDevServer(projectId)
-    }
-  }, [manualDeploy, stopDevServer])
+  const pipelinesEnabled = Boolean(settings?.experiments?.publishPipelines)
+  const pipelinesEnabledRef = useRef(pipelinesEnabled)
+  pipelinesEnabledRef.current = pipelinesEnabled
+  const pipelineProject = useRef<string | undefined>(undefined)
   /** A team workspace preselected for New project ("New app" in a workspace). */
   const [newAppTeamId, setNewAppTeamId] = useState<string | null>(null)
   /** A community example picked in the gallery's Examples: New project starts from it. */
@@ -1617,7 +1615,7 @@ export default function Workbench({
       if (prompt?.projectId === projectId && prompt.context === 'plan' && !prompt.busy) settlePortPrompt(null)
       const team = isTeamProject(projectId)
       // A team app's turns never publish: its pipeline does, once you publish.
-      const manual = manualDeployRef.current || team
+      const manual = manualDeployRef.current || team || pipelineProject.current === projectId
       const messages = [...(chatsRef.current[projectId] ?? [])].reverse()
       const lastUser = messages.find((m) => m.role === 'user')
       const answer = messages.find((m) => m.role === 'assistant')
@@ -1724,6 +1722,13 @@ export default function Workbench({
       }
       try {
         const changed = await window.api.deploy.hasChanges(projectId)
+        if (changed && pipelinesEnabledRef.current) {
+          const index = await window.api.pipelines.index(projectId)
+          if (usesPipeline(index)) {
+            release()
+            return
+          }
+        }
         // Publishing after each turn may have been turned off while that was checked.
         if (changed && mountedRef.current && !manualDeployRef.current) void runDeploy(projectId).finally(release)
         else release()
@@ -1821,7 +1826,7 @@ export default function Workbench({
         "new CLI version exactly (they ship in lockstep with the CLI; npm's `latest` tag lags).\n\n" +
         'After installing, check `node_modules/@microsoft/rayfin-guide/assets/docs/deprecations.md` ' +
         'and `known-limitations.md` for changes between these versions and update the app code so it ' +
-        `still builds and runs. ${upgradeDelivery(project, !manualDeployRef.current)}`
+        `still builds and runs. ${upgradeDelivery(project, !manualDeployRef.current && pipelineProject.current !== id)}`
       setViewMode('build')
       setFocusPane(null)
       setChatOutbound({
@@ -2876,11 +2881,40 @@ export default function Workbench({
   // local backend can't run, once that has let go of the ports.
   const activeTarget = active ? deploymentKey(active) : ''
   const activeDeploying = Boolean(activeId && deploys[activeId]?.running)
+  // Search can publish the open project even while Home is in front of it.
+  const { control: pipelines, dialog: pipelineDialog } = usePipelines(
+    pipelinesEnabled && depsReadyId === activeId ? active : null,
+    (id) => {
+      void refreshProjects()
+      void refreshPending(id)
+      if (active?.team) void teamWork.refresh(id, true)
+      indexProjects([id])
+      setGitRefresh((n) => n + 1)
+    },
+    { recent: recentDeployWorkspaces, refused: refusedWorkspaces, onSignedIn: onAuthChanged }
+  )
+  const selectingPipeline = Boolean(pipelines?.selecting)
+  const pipelineManual = Boolean(pipelines?.publish || selectingPipeline)
+  pipelineProject.current = pipelineManual ? activeId : undefined
+  const manualForApp = manualDeploy || pipelineManual || activeTeamApp
+  const publishCurrent = (): void => {
+    if (!active) return
+    setViewMode('build')
+    if (!active.team && pipelines?.publish) pipelines.publish.run()
+    else void requestUserDeploy(active.id)
+  }
+  // Close a preview kept between turns only when turns can publish again.
+  useEffect(() => {
+    if (manualForApp) return
+    for (const [projectId, server] of Object.entries(devServersRef.current)) {
+      if (server.kept) stopDevServer(projectId)
+    }
+  }, [manualForApp, stopDevServer])
   // Re-run when the open app's preview comes or goes, or changes published app.
   const activePreviewTarget = activeId ? (devServers[activeId]?.target ?? '') : null
   const keepLocal = Boolean(
     settings &&
-    (manualDeploy || activeTeamApp) &&
+    manualForApp &&
     projectToolsReady &&
     active &&
     activeFallback &&
@@ -2963,10 +2997,11 @@ export default function Workbench({
       onHome: (showHome || !active) && !teamMap && !gallery && !askScreen,
       view: viewMode,
       deployed: Boolean(active && (active.lastDeploy?.url || active.workspace)),
-      deploying: activeDeploying,
+      deploying: activeDeploying || selectingPipeline,
       chatBusy: activeChatBusy,
-      pending: active ? (pending[active.id] ?? undefined) : undefined,
-      autoDeploy: !manualDeploy,
+      pending: active && !pipelineManual ? (pending[active.id] ?? undefined) : undefined,
+      pipeline: pipelines?.publish,
+      autoDeploy: pipelineManual ? undefined : !manualDeploy,
       terminalOpen: shellShowing && onProjectScreen,
       inGallery: Boolean(gallery),
       askApps: askEnabled && !askScreen,
@@ -3054,10 +3089,8 @@ export default function Workbench({
           if (active?.team) openTeamMap(active.team.workspaceId, 'project', active.team.folder)
         },
         deploy: () => {
-          if (!active) return
           toProject()
-          setViewMode('build')
-          void requestUserDeploy(active.id)
+          publishCurrent()
         },
         share: () => {
           if (!active || active.team) return
@@ -3210,6 +3243,7 @@ export default function Workbench({
             {active && projectToolsReady && active.team && (
               <TeamPublishControl
                 project={active}
+                pipelines={pipelines}
                 workspaceName={activeTeamWorkspace?.name}
                 status={activeTeamStatus}
                 runs={teamRuns}
@@ -3227,6 +3261,7 @@ export default function Workbench({
             {active && projectToolsReady && !active.team && (
               <DeploymentsControl
                 project={active}
+                pipelines={pipelines}
                 running={Boolean(deploys[active.id]?.running)}
                 chatBusy={activeChatBusy}
                 deploy={deploys[active.id]}
@@ -3250,10 +3285,7 @@ export default function Workbench({
                     await requestUserDeploy(active.id, workspaceId, itemName)
                   })()
                 }}
-                onRedeploy={() => {
-                  setViewMode('build')
-                  void requestUserDeploy(active.id)
-                }}
+                onRedeploy={publishCurrent}
                 onSwitch={(workspace, byId) => switchDeployment(active.id, workspace, byId)}
                 onChanged={() => void refreshProjects()}
                 onSignedIn={onAuthChanged}
@@ -3266,7 +3298,7 @@ export default function Workbench({
                 onSignIn={() => void signIn()}
                 recentWorkspaces={recentDeployWorkspaces}
                 autoDeploy={{
-                  on: !manualDeploy,
+                  on: !manualForApp,
                   onChange: (on) => onSettingsChange({ deployMode: on ? 'auto' : 'manual' })
                 }}
                 onDiagnose={() => openHelp(DEPLOY_QUESTION)}
@@ -3276,7 +3308,10 @@ export default function Workbench({
                   setWatchDeploy(active.id)
                 }}
                 onShowChanges={openHistoryInCode}
-                onOpen={() => void refreshPending(active.id)}
+                onOpen={() => {
+                  void refreshPending(active.id)
+                  pipelines?.refresh()
+                }}
               />
             )}
             <div className="app-bar-global">
@@ -3386,10 +3421,7 @@ export default function Workbench({
                       <CodeViewer
                         project={active}
                         refreshKey={gitRefresh}
-                        onRequestDeploy={() => {
-                          setViewMode('build')
-                          void requestUserDeploy(active.id)
-                        }}
+                        onRequestDeploy={selectingPipeline && !active.team ? undefined : publishCurrent}
                         onSendToChat={sendHistoryToChat}
                         openRequest={codeOpen ?? undefined}
                         tabRequest={codeTab ?? undefined}
@@ -3525,7 +3557,7 @@ export default function Workbench({
                               ? (devServers[active.id]?.url ?? null)
                               : null
                           }
-                          manualDeploy={manualDeploy || Boolean(active.team)}
+                          manualDeploy={manualForApp}
                           localReload={localReload}
                           turnRunning={activeChatBusy}
                           watching={watchDeploy === active.id}
@@ -3746,7 +3778,7 @@ export default function Workbench({
               info={versionInfo}
               newer={newerVersion}
               onUpdate={requestRayfinUpdate}
-              publishes={!manualDeploy && !active.team && Boolean(active.lastDeploy?.url)}
+              publishes={!manualForApp && Boolean(active.lastDeploy?.url)}
             />
             {(active.workspaceName || active.workspace) && <WorkspaceStatus project={active} />}
           </span>
@@ -3988,6 +4020,7 @@ export default function Workbench({
       )}
 
       {teamWork.overlays}
+      {pipelineDialog}
 
       {confirmDelete && (
         <DeleteProjectModal

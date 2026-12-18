@@ -425,6 +425,12 @@
     "ended": "Ese terminal ya finalizó.",
     "commandPrompt": "Símbolo del sistema"
   },
+  "pipelines": {
+    "selected": "Publicar usa una canalización guardada. Revísala en Canalizaciones de publicación o elige la aplicación activa.",
+    "invalid": "Fabricator no pudo leer las canalizaciones de publicación. Comprueba fabricator.publish.json antes de publicar.",
+    "protected": "Esta aplicación se publica mediante revisión. Abre Canalizaciones de publicación para ejecutar su flujo de trabajo.",
+    "busy": "Finaliza la canalización actual en Canalizaciones de publicación antes de volver a publicar."
+  },
   "projectMutation": {
     "busyChat": "Copilot sigue trabajando en este proyecto. Espera a que termine el turno (o detenlo) y vuelve a intentarlo.",
     "busyDeploy": "Fabricator está publicando este proyecto. Espera a que termine y vuelve a intentarlo.",

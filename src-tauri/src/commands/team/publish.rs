@@ -46,6 +46,9 @@ fn stage(stage: &str, pr: Option<u64>) -> TeamPublishState {
 
 #[tauri::command]
 pub async fn team_publish(app: AppHandle, project_id: String, confirm_data_loss: bool) -> TeamActionResult {
+  if let Some(project) = store::find_project(&project_id) {
+    if let Err(reason) = crate::commands::pipelines::idle(&project) { return fail(reason); }
+  }
   let account = super::project_account(&project_id);
   let task = tokio::spawn(gh::as_account(account, async move {
     let state = app.state::<AppState>();

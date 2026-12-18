@@ -249,6 +249,29 @@ test('getItem returns the item, or found:false when Fabric no longer has it', as
   assert.ok(tokens.every((resource) => resource === FABRIC_RESOURCE))
 })
 
+test('creating a pipeline destination follows its operation, never a same-named item or a second POST', async () => {
+  const request = { mode: 'createApp', workspaceId: WS, displayName: 'Sales' }
+  const created = service(
+    response(202, undefined, { location: OPERATION }),
+    response(200, { status: 'Succeeded' }),
+    response(200, item({ type: 'AppBackend' }))
+  )
+  assert.deepEqual(await run(request, created.deps), { ok: true, itemId: MODEL })
+  assert.deepEqual(created.calls.map((call) => call.method), ['POST', 'GET', 'GET'])
+  assert.equal(created.calls[0].url, `${FABRIC}/workspaces/${WS}/items`)
+  assert.deepEqual(created.calls[0].body, { type: 'AppBackend', displayName: 'Sales' })
+  for (const reply of [response(503), response(409), response(201, {}), response(201, item())]) {
+    const ambiguous = service(reply)
+    assert.equal((await run(request, ambiguous.deps)).ok, false)
+    assert.equal(ambiguous.calls.length, 1)
+  }
+  const accepted = service(response(202, undefined, { location: OPERATION }), response(404))
+  const lost = await run(request, accepted.deps)
+  assert.equal(lost.ok, false)
+  assert.equal(lost.status, undefined)
+  assert.deepEqual(accepted.calls.map((call) => call.method), ['POST', 'GET'])
+})
+
 test('findItem follows continuation links and matches names case-insensitively', async () => {
   const { deps, calls } = service(
     response(200, {

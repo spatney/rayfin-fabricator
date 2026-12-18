@@ -33,6 +33,7 @@
     "build/secrets",
     "---Ship---",
     "ship/deploy",
+    "ship/publish-pipelines",
     "ship/share",
     "ship/app-files",
     "ship/advisor",

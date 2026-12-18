@@ -96,6 +96,10 @@
       "title": "Trainingsdaten sammeln",
       "desc": "Zeichnet jeden Chat-Durchgang mit deiner Bewertung auf, damit du einen Datensatz exportieren kannst, mit dem ein kleineres Modell wie Gemma 4 an der Arbeit stärkerer Modelle feinabgestimmt wird. Die Aufzeichnungen bleiben auf diesem Computer, bis du sie exportierst."
     },
+    "publishPipelines": {
+      "title": "Veröffentlichungspipelines",
+      "desc": "Wähle, wo und wie du veröffentlichst. Erstelle mit Copilot oder von Hand eine Pipeline für eine einzelne Ausführung oder für die Schaltfläche „Veröffentlichen“. Prüfe jede Ausführung vor dem Start."
+    },
     "askApps": {
       "title": "Frag deine Apps",
       "desc": "Stell unter „Start“ Fragen zu deinen Daten in deinen eigenen Worten. Fabricator kennt die Apps auf diesem Computer, findet die, die antworten können, und liest ihre Daten in deinem Namen: die Daten einer veröffentlichten App in Fabric oder die Daten einer App, die du nicht veröffentlicht hast, auf diesem Computer. Daten einer App fügt es nur hinzu oder ändert sie, und ihre Funktionen führt es nur aus, wenn du es freigibst."

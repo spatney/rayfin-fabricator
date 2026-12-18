@@ -63,6 +63,7 @@ fn default_flags() -> ExperimentFlags {
     work_iq: Some(false),
     training_data: Some(false),
     ask_apps: Some(false),
+    publish_pipelines: Some(false),
     newer: serde_json::Map::new(),
   }
 }
@@ -399,6 +400,7 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   if let Some(v) = patch.work_iq { current.work_iq = Some(v); }
   if let Some(v) = patch.training_data { current.training_data = Some(v); }
   if let Some(v) = patch.ask_apps { current.ask_apps = Some(v); }
+  if let Some(v) = patch.publish_pipelines { current.publish_pipelines = Some(v); }
 }
 
 /// Each provider's models and the ones shown in the model pickers.
@@ -441,6 +443,10 @@ pub fn training_data_enabled() -> bool {
 /// True when the Ask your apps experiment is on.
 pub fn ask_apps_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.ask_apps).unwrap_or(false))
+}
+
+pub fn publish_pipelines_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.publish_pipelines).unwrap_or(false))
 }
 
 
@@ -866,6 +872,19 @@ mod tests {
       serde_json::to_value(flags.unwrap()).unwrap(),
       serde_json::json!({"workIq":true,"trainingData":true})
     );
+  }
+
+  #[test]
+  fn publish_pipelines_are_opt_in_and_merge_independently() {
+    let mut flags = default_settings().experiments;
+    assert_eq!(flags.as_ref().unwrap().publish_pipelines, Some(false));
+    let patch = |value| serde_json::from_value(value).unwrap();
+    merge_experiments(&mut flags, patch(serde_json::json!({"publishPipelines":true})));
+    merge_experiments(&mut flags, patch(serde_json::json!({"askApps":true})));
+    assert_eq!(flags.as_ref().unwrap().publish_pipelines, Some(true));
+    merge_experiments(&mut flags, patch(serde_json::json!({"publishPipelines":false})));
+    let flags = flags.unwrap();
+    assert_eq!((flags.publish_pipelines, flags.ask_apps), (Some(false), Some(true)));
   }
 
   #[test]

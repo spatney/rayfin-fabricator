@@ -425,6 +425,12 @@
     "ended": "Dieses Terminal wurde beendet.",
     "commandPrompt": "Eingabeaufforderung"
   },
+  "pipelines": {
+    "selected": "Zum Veröffentlichen ist eine gespeicherte Pipeline ausgewählt. Prüfe sie unter „Veröffentlichungspipelines“ oder wähle die aktive App aus.",
+    "invalid": "Fabricator konnte die Veröffentlichungspipelines nicht lesen. Prüfe vor dem Veröffentlichen fabricator.publish.json.",
+    "protected": "Diese App wird nach einer Überprüfung veröffentlicht. Öffne Veröffentlichungspipelines, um ihren Workflow auszuführen.",
+    "busy": "Beende die aktuelle Pipeline unter Veröffentlichungspipelines, bevor du erneut veröffentlichst."
+  },
   "projectMutation": {
     "busyChat": "Copilot arbeitet noch an diesem Projekt. Warte, bis der Durchgang abgeschlossen ist (oder stoppe ihn), und versuche es dann noch einmal.",
     "busyDeploy": "Fabricator veröffentlicht gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",

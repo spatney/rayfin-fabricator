@@ -24,6 +24,7 @@
 //   {"mode":"createWorkspace","displayName":"<name>","capacityId":"<guid>","description"?:"<text>"}
 //   {"mode":"getItem","workspaceId":"<guid>","itemId":"<guid>"}
 //   {"mode":"findItem","workspaceId":"<guid>","type":"SemanticModel","displayName":"<name>"}
+//   {"mode":"createApp","workspaceId":"<guid>","displayName":"<name>"}
 //   {"mode":"getDefinition","workspaceId":"<guid>","itemId":"<guid>","format"?:"TMDL"|"TMSL"}
 //   {"mode":"create","workspaceId":"<guid>","type"?:"<type>","displayName":"<name>","description"?:"<text>","parts":[{"path","payload"}]}
 //   {"mode":"updateDefinition","workspaceId":"<guid>","type"?:"<type>","itemId":"<guid>","parts":[…],"allowPurgeData"?:false}
@@ -263,7 +264,7 @@ function makeClient(deps) {
       if (error instanceof NeedsAz || error instanceof NeedsLogin) throw error
       return false
     }))
-  async function send(service, method, url, body, headers) {
+  async function send(service, method, url, body, headers, attempts = ATTEMPTS) {
     const { name, resource, base } = SERVICES[service]
     const target = apiUrl(url, base(deps))
     const bearer = await token(resource)
@@ -287,7 +288,7 @@ function makeClient(deps) {
         checkAuthentication(response, provider)
       }
       const busy = response.status === 429 || response.status === 503
-      if (busy && attempt < ATTEMPTS) {
+      if (busy && attempt < attempts) {
         await response.text().catch(() => '')
         await deps.sleep(retryAfter(response.headers, 5, 1, 30) * 1000)
         continue
@@ -304,6 +305,7 @@ function makeClient(deps) {
     fabricBase: deps.fabric,
     pbiBase: deps.pbi,
     fabric: (method, url, body) => send('fabric', method, url, body),
+    postOnce: (url, body) => send('fabric', 'POST', url, body, undefined, 1),
     pbi: (method, url, body) => send('pbi', method, url, body),
     onelake: (method, url, body, headers) =>
       send('onelake', method, url, body, { 'x-ms-version': ONELAKE_VERSION, ...headers })
@@ -715,6 +717,39 @@ async function runFindItem(client, _deps, req) {
   if (typeof type !== 'string' || !/^[A-Za-z]{1,64}$/.test(type))
     throw new Invalid('The item type is invalid.')
   return findItem(client, workspaceId, type, displayName(req.displayName))
+}
+
+// Never turn an uncertain create into a retry or a name-based adoption. Only the
+// ID returned by this exact write is safe to use for the pipeline's first publish.
+async function runCreateApp(client, deps, req) {
+  const workspaceId = guid(req.workspaceId, 'A workspace id is required.')
+  const name = displayName(req.displayName)
+  const action = 'create the app'
+  const res = await client.postOnce(`${client.fabricBase}/workspaces/${workspaceId}/items`, {
+    type: 'AppBackend',
+    displayName: name
+  })
+  let app = res.body
+  if (res.status === 202) {
+    const operation = await awaitOperation(client, deps, res, { action, deadlineMs: WRITE_DEADLINE_MS })
+    // A 4xx on the polling or result URL is not a rejection of the POST.
+    if (!operation.ok) return failure(operation.result.error)
+    app = operation.result
+    if (!app) {
+      const result = await client.fabric('GET', operation.resultUrl)
+      if (result.status !== 200) return failure(apiFailure('Fabric', 'read the created app', result).error)
+      app = result.body
+    }
+  } else if (res.status !== 201 && res.status !== 200) {
+    return apiFailure('Fabric', action, res)
+  }
+  if (
+    !GUID.test(text(app?.id)) ||
+    (app.type && app.type !== 'AppBackend') ||
+    (app.workspaceId && text(app.workspaceId).toLowerCase() !== workspaceId.toLowerCase()) ||
+    (app.displayName && app.displayName !== name)
+  ) return failure("Fabric didn't identify the newly created app. Check the workspace in Fabric.")
+  return { ok: true, itemId: app.id }
 }
 
 async function runGetDefinition(client, deps, req) {
@@ -1801,6 +1836,7 @@ const MODES = {
   createWorkspace: runCreateWorkspace,
   getItem: runGetItem,
   findItem: runFindItem,
+  createApp: runCreateApp,
   getDefinition: runGetDefinition,
   create: runCreate,
   updateDefinition: runUpdateDefinition,

@@ -732,6 +732,10 @@ pub(crate) async fn one_shot_with(
   let mut attachments = attachments;
   let mut continues = 0;
   let end = loop {
+    // The user may have cancelled while the transient session was opening.
+    if run.token.is_cancelled() {
+      break Ok(DrainEnd::Cancelled);
+    }
     let sub = session.subscribe();
     let mut options = MessageOptions::new(message);
     // Only the first message carries the files; a nudge to carry on doesn't.

@@ -96,6 +96,10 @@
       "title": "Recopilar datos de entrenamiento",
       "desc": "Graba cada turno de chat, con tu valoración, para exportar un conjunto de datos con el que ajustar un modelo más pequeño, como Gemma 4, con el trabajo de modelos más capaces. Lo grabado se queda en este dispositivo hasta que lo exportes."
     },
+    "publishPipelines": {
+      "title": "Canalizaciones de publicación",
+      "desc": "Elige dónde y cómo publicar. Crea una canalización con Copilot o a mano para usarla una vez o seleccionarla para el botón Publicar. Revisa cada ejecución antes de iniciarla."
+    },
     "askApps": {
       "title": "Pregunta a tus aplicaciones",
       "desc": "Haz preguntas sobre tus datos con tus propias palabras, desde Inicio. Fabricator conoce las aplicaciones de este dispositivo, busca las que pueden responder y lee sus datos en tu nombre: los datos de una aplicación publicada en Fabric, o los datos en este dispositivo de una aplicación que no publicaste. Solo agrega o cambia los datos de una aplicación, y ejecuta sus funciones, cuando lo apruebas."

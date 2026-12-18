@@ -2401,6 +2401,8 @@ export interface ExperimentFlags {
    * after you approve each call. Turning it off hides Ask and keeps the index.
    */
   askApps?: boolean
+  /** Manual publishing to multiple apps and saved project workflows. */
+  publishPipelines?: boolean
 }
 
 /**
@@ -4846,6 +4848,7 @@ export interface OpenInEditorResult {
  * ------------------------------------------------------------------ */
 
 export interface RayfinStudioApi {
+  pipelines: import('./pipelines').PipelinesApi
   ping: () => Promise<string>
   getVersions: () => Promise<AppVersions>
   /** Open a URL in the user's default browser. */
