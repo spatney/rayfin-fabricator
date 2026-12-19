@@ -19,7 +19,7 @@ import {
 import { DEVICES, deviceHostHeight, deviceHostWidth, type DeviceId } from '../previewDevices'
 import { terminalStore, useOutputShowing } from '../terminal/store'
 import { readFabricatorTheme } from '../pick/hostTheme'
-import type { TouchUp, PickSurface } from '../pick/useTouchUp'
+import type { TouchUp, PickSurface, PreviewTrace } from '../pick/useTouchUp'
 import { touchUpLabel, TouchUpButton } from '../pick/TouchUpButton'
 import {
   ChevronLeftIcon,
@@ -157,6 +157,7 @@ interface Props {
    *  the published one, directly or embedded in the Fabric portal shell), or
    *  null while it can't (publishing, loading, nothing to show). */
   onPickSurface?: (surface: PickSurface | null) => void
+  onShowBlueprint?: (trace: PreviewTrace) => void
   /** Report the project-load overlay state so the parent can render a centered
    *  "Loading <name>…" over the whole build view (a project switch reloads the
    *  chat + preview, so the indicator belongs at the content level, not the
@@ -294,6 +295,7 @@ export default function PreviewPane({
   onPreviewModeChanged,
   touchUp,
   onPickSurface,
+  onShowBlueprint,
   onLoadingChange,
   local,
   view: requestedView,
@@ -318,6 +320,8 @@ export default function PreviewPane({
   onPageLoad
 }: Props): JSX.Element {
   const { t } = useTranslation('preview')
+  const { t: bp } = useTranslation('blueprint')
+  const [tracing, setTracing] = useState(false)
   const suppressed = usePreviewSuppressed()
   const running = deploy?.running ?? false
   const deployedUrl = project.lastDeploy?.url
@@ -1251,6 +1255,31 @@ export default function PreviewPane({
               disabledReason={pickReason}
               onToggle={touchUp.toggle}
             />
+          )}
+          {touchUp && touchUp.picks.length > 0 && onShowBlueprint && (
+            <div className="seg seg--toolbar">
+              <button
+                type="button"
+                className="seg-btn"
+                aria-label={bp('trace.show')}
+                title={bp('trace.show')}
+                disabled={!touchUp.available || !nativeShown || tracing}
+                onClick={async () => {
+                  setTracing(true)
+                  try {
+                    const api = localView ? localReady?.apiUrl :
+                      devPreview && localBackend === 'preview' ? project.team?.preview?.apiUrl : project.lastDeploy?.apiUrl
+                    const result = await touchUp.trace(api)
+                    if (result) onShowBlueprint(result)
+                  } finally {
+                    setTracing(false)
+                  }
+                }}
+              >
+                <Codicon name={tracing ? 'loading codicon-modifier-spin' : 'type-hierarchy-sub'} />
+                <span className="seg-btn-label">{bp('trace.show')}</span>
+              </button>
+            </div>
           )}
           <div className="seg seg--toolbar">
             {fabricOffered && (

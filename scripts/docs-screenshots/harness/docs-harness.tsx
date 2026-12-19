@@ -2827,6 +2827,7 @@ function TouchUpShot(): JSX.Element {
     remove: noop,
     focus: noop,
     setShot: noop,
+    trace: () => Promise.resolve(null),
     buildTurn: () => Promise.resolve(null),
     finishSend: noop
   }

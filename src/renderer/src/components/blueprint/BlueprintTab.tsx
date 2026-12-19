@@ -10,7 +10,7 @@ import { moveTabFocus } from '../../menuFocus'
 import { emptyDataModel, parseProjectDataModel, type DataModel } from '../../model/parseSchema'
 import { loadProjectFabricConfig } from '../../model/fabricConfig'
 import {
-  readFunctionSources,
+  readFunctionPackage,
   readProjectText as readText,
   readProjectTree as readTree
 } from '../../model/functionSources'
@@ -36,13 +36,16 @@ import { Codicon } from '../icons'
 import ArchitectureView from './ArchitectureView'
 import DataView from './DataView'
 import { BlueprintHeadSlot } from './ViewHead'
+import type { PreviewTrace } from '../../pick/useTouchUp'
 import './blueprint.css'
 
 interface Props {
   project: StudioProject
   /** Bumped by the parent when files may have changed (e.g. after a chat turn). */
   refreshKey: number
-  onOpenFile: (path: string) => void
+  onOpenFile: (path: string, line?: number) => void
+  onOpenHistory?: () => void
+  previewTrace?: PreviewTrace | null
   onSendToChat: (display: string, prompt: string, stage?: boolean) => void
   /** Open Add Fabric data in the chat: what's picked waits in the composer. */
   onConnectData?: () => void
@@ -152,33 +155,36 @@ async function readSqlSources(
 interface Loaded {
   dataModel: DataModel
   arch: AppArchitecture | { error: string }
+  incomplete: boolean
   sqlSources: SqlSourceModel[]
 }
 
 async function loadBlueprint(projectId: string, projectName: string): Promise<Loaded> {
-  const ymlText = (await readText(projectId, 'rayfin/rayfin.yml')) ?? (await readText(projectId, 'rayfin/rayfin.yaml'))
+  const yml = await readText(projectId, 'rayfin/rayfin.yml')
+  const ymlText = yml ?? (await readText(projectId, 'rayfin/rayfin.yaml'))
   const config = ymlText ? parseRayfinConfig(ymlText) : null
   const functionsPath = config?.functions.path || 'rayfin/functions'
   const sqlConnectors = (config?.connectors ?? []).filter((c) => SQL_CONNECTOR_TYPES.has(c.type))
   const tree = readTree(projectId)
-  const [dataModel, fabric, functionSources, sqlSources] = await Promise.all([
+  const [dataModel, fabric, functions, sqlSources] = await Promise.all([
     parseProjectDataModel(projectId).catch((): DataModel => emptyDataModel()),
     loadProjectFabricConfig(projectId).catch(() => null),
-    tree.then((nodes) => readFunctionSources(projectId, nodes, functionsPath)),
+    tree.then((nodes) => readFunctionPackage(projectId, nodes, functionsPath)),
     tree.then((nodes) => readSqlSources(projectId, nodes, sqlConnectors))
   ])
   const arch = buildArchitecture({
     projectName,
+    configFile: yml == null ? 'rayfin/rayfin.yaml' : 'rayfin/rayfin.yml',
     rayfinYml: ymlText,
     fabric,
     dataModel,
-    functionSources
+    functionSources: functions.files
   })
-  return { dataModel, arch, sqlSources }
+  return { dataModel, arch, sqlSources, incomplete: functions.incomplete }
 }
 
 /**
- * The Blueprint tab: how the app is put together. Four views share one header:
+ * The Blueprint tab: how the app is put together. The views share one header:
  *
  *  - **Architecture**: the app's parts, what it connects to, and which identity
  *    each connection signs in as (each person, or the app, and whose credentials);
@@ -200,6 +206,8 @@ export default function BlueprintTab({
   project,
   refreshKey,
   onOpenFile,
+  onOpenHistory,
+  previewTrace,
   onSendToChat,
   onConnectData,
   onSignedIn,
@@ -211,7 +219,8 @@ export default function BlueprintTab({
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation('blueprint')
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [view, setView] = useState<BlueprintView>(() => readViewPref(project.id) ?? 'architecture')
+  const [trace, setTrace] = useState(() => previewTrace?.projectId === project.id ? previewTrace : null)
+  const [view, setView] = useState<BlueprintView>(() => trace ? 'architecture' : readViewPref(project.id) ?? 'architecture')
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [entityRequest, setEntityRequest] = useState<{ entity: string; nonce: number } | null>(null)
   const [sourceRequest, setSourceRequest] = useState<{ key: string; nonce: number } | null>(null)
@@ -423,6 +432,11 @@ export default function BlueprintTab({
     body = (
       <ArchitectureView
         arch={shownArch ?? loaded.arch}
+        model={loaded.dataModel}
+        incomplete={loaded.incomplete}
+        onOpenHistory={onOpenHistory}
+        trace={trace}
+        onClearTrace={() => setTrace(null)}
         project={project}
         appIdentity={appIdentity}
         workspaceName={workspaceName}

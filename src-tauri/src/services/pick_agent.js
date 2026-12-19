@@ -934,9 +934,33 @@
       viewport: viewport()
     };
   }
+  // Read the browser's existing resource timings only when asked. Never
+  // collect URLs, parameters, headers, payloads or responses for Blueprint.
+  function blueprintActivity(apiOrigin) {
+    if (!state.armed || !window.performance || !window.performance.getEntriesByType) return false;
+    var seen = [];
+    var resources = window.performance.getEntriesByType('resource').slice(-250);
+    for (var i = 0; i < resources.length; i++) {
+      var entry = resources[i];
+      if (entry.initiatorType !== 'fetch' && entry.initiatorType !== 'xmlhttprequest') continue;
+      var url;
+      try { url = new URL(entry.name); } catch (e) { continue; }
+      if (url.origin !== window.location.origin && url.origin !== apiOrigin) continue;
+      var path = url.pathname;
+      var fn = path.match(/\/functions\/([\w-]{1,128})\/invoke\/?$/);
+      var connector = path.match(/\/connectors\/([\w-]{1,128})\/graphql\/?$/) ||
+        path.match(/\/connector-invoke\/([\w-]{1,128})\/?$/);
+      var name = fn ? 'function:' + fn[1] : connector ? 'connector:' + connector[1] :
+        /\/graphql\/?$/.test(path) ? 'database' : null;
+      if (name && seen.indexOf(name) === -1) seen.push(name);
+    }
+    return seen;
+  }
+
   function localCommand(cmd) {
     if (!cmd || typeof cmd.op !== 'string') return { accepted: false };
     switch (cmd.op) {
+      case 'blueprint': putResult(cmd.requestId, blueprintActivity(cmd.apiOrigin)); break;
       case 'prepareCapture': prepareCapture(cmd.requestId, cmd.ids); break;
       case 'endCapture': endCapture(cmd.flash); break;
       case 'focus': focusPick(cmd.id); break;

@@ -20,7 +20,8 @@ import { parse as parseYaml } from 'yaml'
 import type { SemanticModelRef, TeamManifest } from '@shared/ipc'
 import { formatList, translator } from '../i18n'
 import type { FabricConfig } from './fabricConfig'
-import { accessText, maskComments, type AccessLevel, type DataModel } from './parseSchema'
+import { accessText, maskComments, skipBalanced, type AccessLevel, type DataModel } from './parseSchema'
+import { serviceFolder } from './projectLayout'
 import { deriveRelationEdges } from './relationships'
 
 /** Who a connection signs in as: each signed-in person, the app itself, or a key the code sends. */
@@ -167,7 +168,7 @@ export function parseRayfinConfig(text: string): RayfinConfig | null {
     functions: {
       enabled: on(functions.enabled),
       authType: str(asObj(functions.auth)?.type) ?? str(functions.auth),
-      path: (str(functions.path) ?? 'rayfin/functions').replace(/\\/g, '/').replace(/\/+$/, '')
+      path: serviceFolder(functions.path) || 'rayfin/functions'
     },
     storage: { enabled: on(svc('storage').enabled) },
     connectors: parseConnectors(root.connectors),
@@ -182,6 +183,12 @@ export interface FunctionInfo {
   /** Audiences its handler declares (`AudienceType.X`), e.g. `AzureAI`. */
   audiences: string[]
   file: string
+  line: number
+  /** References inside this registration, not other handlers or shared helpers in the file. */
+  secrets: string[]
+  hosts: string[]
+  data: boolean
+  storage: boolean
 }
 
 export interface FunctionsScan {
@@ -217,7 +224,7 @@ export interface HostCall {
 }
 
 const FUNC_RE = /\budf\s*\.\s*func\s*\(\s*(['"`])([^'"`\n]+)\1/g
-const AUDIENCE_RE = /\bAudienceType\s*\.\s*([A-Za-z]+)\b/g
+const AUDIENCE_RE = /\b(?:AudienceType|ctx\s*\.\s*Tokens)\s*\.\s*([A-Za-z]+)\b/g
 const HOST_RE = /\bhttps?:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi
 const SECRET_USE_RE = /\bctx\s*\.\s*Secrets\s*\.\s*([A-Za-z_$][\w$]*)/g
 const LEGACY_SECRET_RE = /\bctx\s*\.\s*getSecret\s*\(\s*(['"`])([A-Za-z_$][\w$]*)\1/g
@@ -248,13 +255,33 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
     if (!list.includes(v)) list.push(v)
   }
   for (const { path, text } of sources) {
+    if (NOT_RUNTIME.test(path)) continue
     const src = maskComments(text)
-    const runtime = !NOT_RUNTIME.test(path)
-    const starts = [...src.matchAll(FUNC_RE)]
-    const owners = (at: number): string[] => {
-      const i = starts.findIndex((s, k) => (s.index ?? 0) <= at && at < (starts[k + 1]?.index ?? src.length))
-      return i >= 0 ? [starts[i][2]] : []
-    }
+    // Stop at the closing parenthesis. A helper after a handler is not part
+    // of that handler, even when the file has only one registration.
+    let line = 1
+    let cursor = 0
+    const handlers = [...src.matchAll(FUNC_RE)].map((m) => {
+      const start = m.index
+      const end = skipBalanced(src, src.indexOf('(', start), '(', ')')
+      const body = src.slice(start, end)
+      line += src.slice(cursor, start).split('\n').length - 1
+      cursor = start
+      const fn: FunctionInfo = {
+        name: m[2],
+        audiences: [...new Set([...body.matchAll(AUDIENCE_RE)].map((a) => a[1]))],
+        file: path,
+        line,
+        secrets: [],
+        hosts: [],
+        data: /\bctx\s*\.\s*(?:getDataClient|data|sql)\b/.test(body),
+        storage: /\bctx\s*\.\s*(?:getStorageClient|storage)\b/i.test(body)
+      }
+      functions.push(fn)
+      return { start, end, fn }
+    })
+    const owner = (at: number): FunctionInfo | undefined =>
+      handlers.find((h) => h.start <= at && at < h.end)?.fn
     for (const m of src.matchAll(AUDIENCE_RE)) note(audiences, m[1])
     const reads = [
       ...[...src.matchAll(SECRET_USE_RE)].map((m) => ({ name: m[1], at: m.index ?? 0, legacy: false })),
@@ -263,33 +290,31 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
     for (const r of reads) {
       note(secretsUsed, r.name)
       const read = secretReads.get(r.name) ?? { name: r.name, functions: [], files: [], typed: false, legacy: false }
-      for (const f of owners(r.at)) note(read.functions, f)
+      const fn = owner(r.at)
+      if (fn) {
+        note(read.functions, fn.name)
+        note(fn.secrets, r.name)
+      }
       note(read.files, path)
       if (r.legacy) read.legacy = true
       else read.typed = true
       secretReads.set(r.name, read)
     }
-    if (runtime) {
-      for (const m of src.matchAll(STRING_ASSIGN_RE)) {
-        if (looksLikeKey(m[1], m[3]) && !hardcoded.some((h) => h.file === path && h.name === m[1])) {
-          hardcoded.push({ file: path, name: m[1] })
-        }
+    for (const m of src.matchAll(STRING_ASSIGN_RE)) {
+      if (looksLikeKey(m[1], m[3]) && !hardcoded.some((h) => h.file === path && h.name === m[1])) {
+        hardcoded.push({ file: path, name: m[1] })
       }
     }
-    if (runtime) {
-      for (const m of src.matchAll(HOST_RE)) {
-        const host = m[1].toLowerCase()
-        const call = calls.get(host) ?? { host, file: path, functions: [] }
-        for (const f of owners(m.index ?? 0)) note(call.functions, f)
-        calls.set(host, call)
+    for (const m of src.matchAll(HOST_RE)) {
+      const host = m[1].toLowerCase()
+      const call = calls.get(host) ?? { host, file: path, functions: [] }
+      const fn = owner(m.index)
+      if (fn) {
+        note(call.functions, fn.name)
+        note(fn.hosts, host)
       }
+      calls.set(host, call)
     }
-    starts.forEach((m, i) => {
-      const from = m.index ?? 0
-      const to = starts[i + 1]?.index ?? src.length
-      const own = [...new Set([...src.slice(from, to).matchAll(AUDIENCE_RE)].map((a) => a[1]))]
-      functions.push({ name: m[2], audiences: own, file: path })
-    })
   }
   return {
     functions,
@@ -631,6 +656,7 @@ export interface TableInfo {
 
 export interface AppArchitecture {
   name: string
+  configFile: string
   config: RayfinConfig
   people: {
     /** How people sign in, in plain words. */
@@ -682,6 +708,7 @@ export interface SecretEntry {
 
 export interface ArchitectureInput {
   projectName: string
+  configFile?: string
   rayfinYml: string | null
   fabric: FabricConfig | null
   dataModel: DataModel | null
@@ -699,6 +726,9 @@ const TONE_OF: Record<AccessLevel, Tone> = {
 export const ids = {
   people: 'people',
   app: 'app',
+  entry: 'entry',
+  connection: (r: Route): string => `link:${r.service}|${r.identity}>${r.source}`,
+  fn: (f: FunctionInfo): string => `fn:${f.file}:${f.name}`,
   service: (kind: ServiceKind): string => `svc:${kind}`,
   identity: (identity: Identity): string => `id:${identity}`,
   /** Where one part's connections leave as one identity, e.g. functions as the app. */
@@ -764,6 +794,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
   if (input.rayfinYml == null) return { error: t('model.cantRead') }
   const config = parseRayfinConfig(input.rayfinYml)
   if (!config) return { error: t('model.invalidYaml') }
+  const configFile = input.configFile ?? 'rayfin/rayfin.yml'
 
   const services: ServiceNode[] = []
   const sources = new Map<string, SourceNode>()
@@ -919,6 +950,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
     for (const audience of scan.audiences) {
       const kind = audienceKind(audience)
       const id = `src:aud:${audience}`
+      const owners = scan.functions.filter((f) => f.audiences.includes(audience))
       sources.set(id, {
         id,
         kind: 'audience',
@@ -931,8 +963,8 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         modelAliases: [],
         audience,
         hosts: [],
-        functions: scan.functions.filter((f) => f.audiences.includes(audience)).map((f) => f.name),
-        files: functions.files,
+        functions: owners.map((f) => f.name),
+        files: owners.length ? [...new Set(owners.map((f) => f.file))] : functions.files,
         issues: kind.supported
           ? []
           : [{ tone: 'warn', text: t('model.functions.unsupportedAudience', { audience }) }]
@@ -944,18 +976,29 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
     for (const call of scan.calls) {
       const service = classifyHost(call.host)
       if (!service) continue
-      const viaAudience = service.audience && scan.audiences.includes(service.audience)
-      const target = viaAudience ? sources.get(`src:aud:${service.audience}`) : undefined
-      if (target) {
+      const target = service.audience ? sources.get(`src:aud:${service.audience}`) : undefined
+      const callers = scan.functions.filter((f) => f.hosts.includes(call.host))
+      // Keep the app-wide audience inference for shared clients, but don't
+      // attribute an explicit key in another handler to that audience.
+      const other = callers.filter((f) =>
+        !target?.audience || (!f.audiences.includes(target.audience) && f.secrets.length > 0)
+      )
+      if (target && (!callers.length || other.length < callers.length)) {
         if (!target.hosts.includes(call.host)) target.hosts.push(call.host)
-        continue
+        for (const fn of callers) {
+          if (other.includes(fn)) continue
+          if (!target.functions.includes(fn.name)) target.functions.push(fn.name)
+          if (!target.files.includes(fn.file)) target.files.push(fn.file)
+        }
+        if (!other.length) continue
       }
+      const files = other.length ? [...new Set(other.map((f) => f.file))] : [call.file]
       const id = `src:api:${service.key.slice(4)}`
       const existing = sources.get(id)
       if (existing) {
         if (!existing.hosts.includes(call.host)) existing.hosts.push(call.host)
-        for (const f of call.functions) if (!existing.functions.includes(f)) existing.functions.push(f)
-        if (!existing.files.includes(call.file)) existing.files.push(call.file)
+        for (const f of other) if (!existing.functions.includes(f.name)) existing.functions.push(f.name)
+        for (const file of files) if (!existing.files.includes(file)) existing.files.push(file)
         continue
       }
       sources.set(id, {
@@ -969,8 +1012,8 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         connectors: [],
         modelAliases: [],
         hosts: [call.host],
-        functions: [...call.functions],
-        files: [call.file],
+        functions: other.map((f) => f.name),
+        files,
         suggestedAudience: service.audience,
         issues: []
       })
@@ -1108,7 +1151,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
       existing.kind = 'connector'
       existing.typeLabel = connectorTypeLabel(c.type)
       existing.ability = connectorAbility(c)
-      existing.files = [...new Set([...existing.files, 'rayfin/rayfin.yml'])]
+      existing.files = [...new Set([...existing.files, configFile])]
       existing.issues.push(...issues)
       if (identity === 'app') existing.identity = 'app'
       existing.semanticKey ??= semanticKey
@@ -1129,7 +1172,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         modelAliases: [],
         hosts: [],
         functions: [],
-        files: ['rayfin/rayfin.yml'],
+        files: [configFile],
         semanticKey,
         tablesKey,
         issues: [...issues]
@@ -1171,6 +1214,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
 
   return {
     name: config.name ?? input.projectName,
+    configFile,
     config,
     people,
     services,
@@ -1247,6 +1291,13 @@ export function describeAppIdentity(opts: {
 /** Every route through the diagram that touches `nodeId`, or null for "all". */
 export function routesThrough(arch: AppArchitecture, nodeId: string | null): Route[] | null {
   if (!nodeId || nodeId === ids.people || nodeId === ids.app) return null
+  if (nodeId.startsWith('link:')) return arch.routes.filter((r) => ids.connection(r) === nodeId)
+  if (nodeId.startsWith('fn:')) {
+    const fn = arch.functions?.functions.find((f) => ids.fn(f) === nodeId)
+    if (!fn) return []
+    const targets = new Set(arch.sources.filter((s) => callsSource(fn, s)).map((s) => s.id))
+    return arch.routes.filter((r) => r.service === ids.service('functions') && targets.has(r.source))
+  }
   const port = parsePort(nodeId)
   if (port) return arch.routes.filter((r) => r.service === port.service && r.identity === port.identity)
   if (nodeId.startsWith('id:')) return arch.routes.filter((r) => ids.identity(r.identity) === nodeId)
@@ -1262,6 +1313,12 @@ export function routesThrough(arch: AppArchitecture, nodeId: string | null): Rou
     ]
   }
   return arch.routes.filter((r) => r.source === nodeId)
+}
+
+export function callsSource(fn: FunctionInfo, source: SourceNode): boolean {
+  if (source.audience && fn.audiences.includes(source.audience)) return true
+  return source.functions.includes(fn.name) &&
+    source.hosts.some((host) => fn.hosts.includes(host))
 }
 
 /**

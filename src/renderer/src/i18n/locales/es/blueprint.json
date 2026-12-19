@@ -173,6 +173,65 @@
     "hardcoded_other": "Parece que hay {{count}} claves escritas en el código: {{where}}. Cualquiera que pueda leer el código puede usarlas. Guárdalas como secretos en Código → Secretos y léelas desde `ctx.Secrets`.",
     "hardcodedIn": "{{names}} en `{{file}}`"
   },
+  "lens": {
+    "label": "Vistas de arquitectura",
+    "overview": "Resumen",
+    "changes": "Cambios"
+  },
+  "path": {
+    "flow": "Flujo de datos",
+    "flowHint": "Las flechas indican dónde se pueden leer o escribir datos. En las funciones indican las llamadas salientes, no el contenido de la solicitud.",
+    "connection": "Conexión",
+    "choose": "Elige una conexión",
+    "defined": "Definición",
+    "environments": "Cómo se ejecuta",
+    "local": "Backend local",
+    "published": "Tras publicar",
+    "yourAccount": "Tu cuenta",
+    "codeAuth": "Lo define la función",
+    "localWarning": "Una llamada que funciona con tu cuenta en este equipo puede fallar tras la publicación. La identidad de la aplicación necesita sus propios permisos.",
+    "inferred": "Se deduce del código. Es posible que no aparezcan las funciones auxiliares compartidas ni las llamadas dinámicas.",
+    "expand": "Mostrar funciones",
+    "collapse": "Ocultar funciones",
+    "fn": "Rastrear {{name}}",
+    "noDependencies": "No se encontraron dependencias directas en esta función."
+  },
+  "changes": {
+    "compare": "Comparar con",
+    "publish": "Desde la última publicación",
+    "message": "Desde el último mensaje",
+    "noPublish": "No hay ninguna versión publicada registrada para esta aplicación.",
+    "noMessage": "No se registró ninguna versión antes del último mensaje. Inténtalo después de tu próximo mensaje.",
+    "error": "No se pudo leer la arquitectura completa de esa versión. Abre el Historial para revisarla.",
+    "vsPublish": "Tus archivos actuales frente a la última versión publicada. Los elementos eliminados llevan al componente al que pertenecían.",
+    "vsMessage": "Comparación con la última versión guardada antes de tu mensaje. Incluye los cambios locales.",
+    "empty": "No se encontraron cambios en la arquitectura.",
+    "added": "Agregado",
+    "changed": "Modificado",
+    "removed": "Eliminado",
+    "history": "Abrir Historial"
+  },
+  "ask": {
+    "title": "Preguntar a Copilot",
+    "draft": "Elige una pregunta para editarla en el chat antes de enviarla.",
+    "explain": "¿Cómo funciona esto?",
+    "depends": "¿Qué depende de esto?",
+    "remove": "¿Qué dejaría de funcionar si elimino esto?",
+    "publish": "¿Por qué podría fallar después de publicar?",
+    "simplify": "¿Cómo podría simplificar esto?"
+  },
+  "trace": {
+    "show": "Mostrar en Blueprint",
+    "title": "Desde la vista previa",
+    "inferred": "Deducido del código cercano",
+    "observed": "Observado en la vista previa",
+    "scope": "Las solicitudes de esta página no proceden necesariamente de los elementos seleccionados. Una solicitud no confirma que se haya completado correctamente.",
+    "noFile": "Sin coincidencias en el código fuente",
+    "noMatch": "No se encontraron llamadas directas cerca de la selección.",
+    "noActivity": "No hay solicitudes coincidentes en la actividad reciente del navegador.",
+    "unavailable": "No se pudo leer la actividad de esta página.",
+    "clear": "Mostrar todos los flujos de datos"
+  },
   "view": {
     "zone": {
       "appWorkspace": "Área de trabajo de esta aplicación",

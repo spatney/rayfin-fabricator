@@ -144,6 +144,8 @@ export interface PickSetOptions {
 }
 
 export type PickCommand =
+  /** Report only recognized Rayfin request kinds/names from this page load. */
+  | { op: 'blueprint'; requestId: string; apiOrigin?: string }
   /** Hide the highlight and report where each element sits, for a screenshot. */
   | { op: 'prepareCapture'; requestId: string; ids: string[] }
   /** Show the highlight again; `flash` flashes the clip just captured. */

@@ -3,7 +3,16 @@
  * and ends the way Fabricator's other hand-offs do: keep the app building and
  * leave publishing to Fabricator.
  */
-import { connectorKind, type ConnectorConfig, type TableInfo } from '../../model/architecture'
+import {
+  connectorKind,
+  ids,
+  parsePort,
+  routesThrough,
+  type AppArchitecture,
+  type ConnectorConfig,
+  type TableInfo
+} from '../../model/architecture'
+import { flowTitle, nodeTitle, type Connection } from './paths'
 
 /** How every hand-off ends: the change shows in the preview and is published when the user publishes. */
 export const NO_DEPLOY =
@@ -15,6 +24,53 @@ export interface ChatPrompt {
   prompt: string
   /** Stage it in the composer for the person to finish, rather than sending it. */
   stage?: boolean
+}
+
+export const QUESTIONS = ['explain', 'depends', 'remove', 'publish', 'simplify'] as const
+
+/** Only structural facts go to the composer, not file contents, preview text or secret values. */
+export function askAbout(
+  arch: AppArchitecture,
+  connections: Connection[],
+  id: string,
+  question: string
+): ChatPrompt {
+  const fn = arch.functions?.functions.find((f) => ids.fn(f) === id)
+  const port = parsePort(id)
+  const service = arch.services.find((s) => s.id === (port?.service ?? id))
+  const link = connections.find((c) => c.id === id)
+  const target = fn ? `${fn.name} (${fn.file}:${fn.line})`
+    : link ? flowTitle(link)
+      : service?.title ?? nodeTitle(arch, id)
+  const routes = routesThrough(arch, id)
+  const related = connections.filter((c) => !routes || routes.includes(c.route))
+  const context = [
+    `Blueprint: ${target}${port ? ` (${port.identity})` : ''}`,
+    service?.summary,
+    service?.kind === 'database' ? arch.database?.tables.slice(0, 20)
+      .map((table) => `${table.entity}: ${table.label}`).join(', ') : undefined,
+    service?.kind === 'secrets' ? arch.keys.secrets.slice(0, 20)
+      .map((s) => [s.name, ...s.functions].join(' · ')).join(', ') : undefined,
+    id === ids.people || id === ids.entry ? `${arch.people.signIn}; pages: ${arch.people.access}` : undefined,
+    fn?.secrets.length ? `Reads secrets by name: ${fn.secrets.join(', ')}` : undefined,
+    ...related.slice(0, 15).map((connection) => {
+      const { source } = connection
+      return [
+        flowTitle(connection),
+        `identity: ${source.identity}`,
+        source.ability,
+        source.connectors.map((c) => c.name).join(', '),
+        source.modelAliases.join(', '),
+        fn ? fn.name : source.functions.join(', '),
+        fn ? fn.file : source.files.slice(0, 3).join(', ')
+      ].filter(Boolean).join(' · ')
+    })
+  ].filter(Boolean).join('\n')
+  return {
+    display: question,
+    prompt: `${question}\n\n${context}\n\nUse ${arch.configFile} and the app's source to check the diagram. Explain in plain language. Do not read secret values, change files or publish.`,
+    stage: true
+  }
 }
 
 export function runAsEachPerson(c: ConnectorConfig): ChatPrompt {

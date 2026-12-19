@@ -63,6 +63,7 @@ function installPage() {
         poll: vi.fn(async () => status()),
         command: vi.fn(async (cmd: PickCommand) => {
           page.commands.push(cmd)
+          if (cmd.op === 'blueprint') page.results[cmd.requestId] = ['function:save']
           if (cmd.op === 'prepareCapture') {
             page.results = {
               ...page.results,
@@ -118,6 +119,20 @@ afterEach(() => {
 })
 
 describe('useTouchUp', () => {
+  it('locates preview picks and reports page requests on demand without consuming chat attachments', async () => {
+    const { page, emit } = installPage()
+    const { result } = renderHook(() => useTouchUp('p1', SURFACE, () => {}))
+    emit({ type: 'pick', pick: { id: 'k1', n: 1, target: SAVE, rect: null } })
+    await run(500)
+    expect(page.commands.some((c) => c.op === 'blueprint')).toBe(false)
+    expect(await result.current.trace()).toEqual({
+      projectId: 'p1',
+      selections: [{ label: 'Button · Save', file: 'src/Deals.tsx', line: 12 }],
+      activity: ['function:save']
+    })
+    expect(result.current.picks).toHaveLength(1)
+  })
+
   it('takes a picture of each pick, and sends the picks with the next message', async () => {
     const { page, api, emit } = installPage()
     const { result } = renderHook(() => useTouchUp('p1', SURFACE, () => {}))

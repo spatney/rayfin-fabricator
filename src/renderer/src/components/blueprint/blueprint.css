@@ -11,6 +11,7 @@
   --bp-user: var(--accent);
   --bp-app: #a78bfa;
   --bp-key: #f472b6;
+  --bp-path: color-mix(in srgb, var(--accent) 50%, #00d6ee);
   --bp-line: color-mix(in srgb, var(--text-faint) 55%, transparent);
   display: flex;
   flex-direction: column;
@@ -21,6 +22,7 @@
 [data-theme='light'] .bp-tab {
   --bp-app: #7c3aed;
   --bp-key: #db2777;
+  --bp-path: var(--accent);
 }
 
 /* ── Header: view switcher + the active view's summary ─────────────────── */
@@ -94,6 +96,60 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  container-type: inline-size;
+}
+
+.seg.bp-lenses {
+  flex-wrap: wrap;
+  margin: 0;
+  max-width: 100%;
+}
+
+.bp-lenses .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.bp-lenses .seg-btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.bp-lenses .codicon {
+  font-size: 13px;
+}
+
+.bp-arch :is(button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bp-arch .model-search {
+  flex-basis: 264px;
+}
+
+@container (max-width: 930px) {
+  .bp-open-app span {
+    display: none;
+  }
+
+  .bp-lenses .seg-btn .codicon {
+    display: none;
+  }
+}
+
+@container (max-width: 700px) {
+  .bp-arch .model-toolbar > .bp-lenses {
+    flex-basis: 100%;
+  }
+
+  .bp-arch .model-toolbar > .bp-lenses .seg-btn {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
 .bp-body {
@@ -222,6 +278,36 @@
 
 .bp-is-dim {
   opacity: 0.4;
+}
+
+.bp-row.bp-on-path {
+  border-color: color-mix(in srgb, var(--bp-path) 65%, var(--border));
+}
+
+.bp-indicator {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.bp-mark--added,
+.bp-mark--observed {
+  color: var(--ok);
+}
+
+.bp-mark--changed {
+  color: var(--pending);
+}
+
+.bp-mark--removed {
+  color: var(--danger);
+}
+
+.bp-mark--inferred {
+  color: var(--accent);
 }
 
 .bp-titles {
@@ -597,6 +683,31 @@
 
 .bp-port-row.bp-is-selected {
   color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.bp-handlers {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 5px 5px 41px;
+}
+
+.bp-handlers button {
+  font-family: inherit;
+  background: transparent;
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.bp-handlers .codicon {
+  font-size: 13px;
+}
+
+.bp-function {
+  padding-left: 12px;
+  font-family: var(--font-mono);
 }
 
 .bp-port-ico {
@@ -827,6 +938,43 @@
   opacity: 0.15;
 }
 
+.bp-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.bp-edge[class*='bp-mark--'] {
+  --edge-hot: currentColor;
+}
+
+.bp-edge[aria-pressed='true'],
+.bp-edge[role='button']:focus-visible {
+  --edge-hot: var(--bp-path);
+  opacity: 1;
+}
+
+.bp-edges .bp-edge[role='button']:focus {
+  outline: none;
+}
+
+.bp-edge[aria-pressed='true'] .bp-edge-line,
+.bp-edge[role='button']:focus-visible .bp-edge-line {
+  stroke: var(--bp-path);
+  stroke-width: 3;
+}
+
+.bp-flow-arrow {
+  stroke: var(--edge-hot);
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Where a line meets a card. */
 .bp-port {
   fill: var(--bg-elev);
@@ -846,10 +994,21 @@
   flex: none;
   flex-direction: column;
   width: 360px;
+  max-width: 48%;
   min-height: 0;
   background: var(--bg-elev);
   border-left: 1px solid var(--border);
   animation: bp-slide 0.2s ease backwards;
+}
+
+@container (max-width: 650px) {
+  .bp-insp {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 3;
+    max-width: 100%;
+    box-shadow: -4px 0 18px rgb(0 0 0 / 12%);
+  }
 }
 
 .bp-insp-head {
@@ -942,6 +1101,65 @@
   min-height: 0;
   padding: 14px;
   overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.bp-insp-body > * {
+  flex-shrink: 0;
+}
+
+.bp-ask {
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--bg-elev-2);
+}
+
+.bp-ask summary {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bp-ask summary .codicon {
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.bp-ask .bp-insp-note {
+  margin: 8px 0;
+}
+
+.bp-ask button.bp-list-row {
+  font-size: 12px;
+}
+
+.bp-ask button.bp-list-row:hover {
+  background: var(--bg-elev);
+}
+
+.bp-lens-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bp-lens-list .bp-list-text strong {
+  white-space: normal;
+}
+
+.bp-lens-list .bp-list-row {
+  padding-block: 9px;
+}
+
+.bp-lens-panel .bp-insp-title {
+  display: block;
+}
+
+.bp-lens-panel .seg-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  font-size: 11.5px;
 }
 
 .bp-insp-body code {
@@ -1250,13 +1468,6 @@
   list-style: none;
 }
 
-.bp-fns li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
 .bp-chip {
   display: inline-flex;
   align-items: center;
@@ -1267,10 +1478,6 @@
   color: var(--text-dim);
   background: var(--bg-elev-2);
   border-radius: 5px;
-}
-
-.bp-chip--app {
-  color: var(--bp-app);
 }
 
 /* Whose credentials the app uses */
@@ -1345,6 +1552,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  max-height: 32%;
+  overflow: auto;
   padding: 12px 14px;
   border-top: 1px solid var(--border);
 }

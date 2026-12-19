@@ -97,6 +97,7 @@ import { useAdvisor } from '../advisor/store'
 import { fixOutcomes } from '../advisor/lifecycle'
 import { fixPrompt, isVersionFinding } from '../advisor/prompts'
 import BlueprintTab from '../components/blueprint/BlueprintTab'
+import { rememberBeforeTurn } from '../components/blueprint/changes'
 import AppGalleryView from '../components/gallery/AppGalleryView'
 import { exampleKey } from '../components/gallery/ExamplesView'
 import AskView, { ASK_MODEL_KEY } from '../components/ask/AskView'
@@ -140,7 +141,7 @@ import {
 } from '../components/AppBar'
 import { DeploymentQueue } from '../deploymentQueue'
 import { refusedAfterPublish, workspaceUses } from '../fabric'
-import { useTouchUp, type PickSurface } from '../pick/useTouchUp'
+import { useTouchUp, type PickSurface, type PreviewTrace } from '../pick/useTouchUp'
 import { readStoredSelection, selectionOf, type ModelSelection } from '../modelSelection'
 import { toProjectName } from '../projectName'
 import { ThumbnailCapture } from '../thumbnails'
@@ -498,6 +499,7 @@ export default function Workbench({
   )
   /** Project content view: the build loop (chat + preview) or the code browser. */
   const [viewMode, setViewMode] = useState<ProjectView>('build')
+  const [previewTrace, setPreviewTrace] = useState<PreviewTrace | null>(null)
   /** A pending request to open a specific file (and line) in the Code tab. */
   const [codeOpen, setCodeOpen] = useState<{ path: string; line?: number; nonce: number } | null>(null)
   /** A pending request to show one of the Code tab's views (History, from the deployment panel). */
@@ -650,6 +652,9 @@ export default function Workbench({
   projectsRef.current = projects
   /** The currently active project (or null). Declared early — effects depend on it. */
   const active = projects?.projects.find((p) => p.id === projects.activeProjectId) ?? null
+  useEffect(() => {
+    if (previewTrace && (viewMode !== 'blueprint' || previewTrace.projectId !== active?.id)) setPreviewTrace(null)
+  }, [viewMode, previewTrace, active?.id])
   /** The open project's terminals, in the panel under its views. */
   const terminalState = useTerminalState()
   const activeTerminals = projectTerminals(terminalState, active?.id)
@@ -3434,6 +3439,8 @@ export default function Workbench({
                       key={active.id}
                       project={active}
                       refreshKey={gitRefresh}
+                      previewTrace={previewTrace?.projectId === active.id ? previewTrace : null}
+                      onOpenHistory={openHistoryInCode}
                       onOpenFile={openFileInCode}
                       onOpenSecrets={openSecretsInCode}
                       onSendToChat={sendModelToChat}
@@ -3469,7 +3476,9 @@ export default function Workbench({
                             messages={chats[active.id] ?? []}
                             onChange={(updater) => setMessagesFor(active.id, updater)}
                             onTurnComplete={(result) => void handleTurnComplete(active.id, result)}
-                            onTurnStart={() => handleTurnStart(active.id)}
+                            onTurnStart={async () => {
+                              await Promise.all([handleTurnStart(active.id), rememberBeforeTurn(active.id)])
+                            }}
                             onPlanExecutionStart={() => void handleTurnStart(active.id, 'plan')}
                             attachments={shots[active.id] ?? []}
                             onAddAttachment={(shot) => addShot(active.id, shot)}
@@ -3575,6 +3584,10 @@ export default function Workbench({
                           }
                           touchUp={touchUp}
                           onPickSurface={setPickSurface}
+                          onShowBlueprint={(trace) => {
+                            setPreviewTrace(trace)
+                            setViewMode('blueprint')
+                          }}
                           onLoadingChange={setPreviewLoading}
                           onSettle={() => setPreviewSettledId(active.id)}
                         />

@@ -263,13 +263,18 @@ const MAX_CONFIG_BYTES: usize = 256 * 1024;
 /// line reads `<tree>:<path>\0<text>`. Paths come back project-relative; the
 /// flag is true when a file was left out for size.
 fn config_from_grep(output: &str, tree: &str, folder: &str, layout: &ProjectLayout) -> (BTreeMap<String, String>, bool) {
-  let prefix = format!("{tree}:{folder}/");
+  let prefix = if folder.is_empty() { format!("{tree}:") } else { format!("{tree}:{folder}/") };
+  let functions = layout.functions_src();
   let mut files: BTreeMap<String, String> = BTreeMap::new();
   let mut dropped: BTreeSet<String> = BTreeSet::new();
   for line in output.split('\n') {
     let Some((name, text)) = line.split_once('\0') else { continue };
     let Some(path) = name.strip_prefix(&prefix) else { continue };
-    if !is_app_config(path, layout) || dropped.contains(path) {
+    // Blueprint also reads the browser's Fabric models and JS function packages.
+    let extra = folder.is_empty() && (path == "fabric.yaml" ||
+      (is_under(path, &functions) && !path.split('/').any(|part| matches!(part, "node_modules" | "dist"))
+        && matches!(path.rsplit('.').next(), Some("js" | "mjs" | "cjs" | "mts" | "cts"))));
+    if (!extra && !is_app_config(path, layout)) || dropped.contains(path) {
       continue;
     }
     let size = files.get(path).map(String::len);
@@ -289,28 +294,45 @@ fn config_from_grep(output: &str, tree: &str, folder: &str, layout: &ProjectLayo
 /// An app's config files at `tree` in the team clone: `origin/main`, or a
 /// working copy's `origin/<branch>`. The flag is true when some were left out.
 pub async fn read_app_config(workspace: &TeamWorkspace, tree: &str, folder: &str) -> Result<(BTreeMap<String, String>, bool), String> {
-  let dir = clone_dir(workspace);
+  read_config_at(&clone_dir(workspace), tree, folder).await
+}
+
+/// Blueprint reads a saved version from the project's own directory (also
+/// inside a larger repository). Never accept a revision expression from IPC.
+pub(crate) async fn blueprint_at(dir: &Path, commit: &str) -> Option<BTreeMap<String, String>> {
+  if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+    return None;
+  }
+  let (files, truncated) = read_config_at(dir, commit, "").await.ok()?;
+  (!truncated && (files.contains_key("rayfin/rayfin.yml") || files.contains_key("rayfin/rayfin.yaml"))).then_some(files)
+}
+
+async fn read_config_at(dir: &Path, tree: &str, folder: &str) -> Result<(BTreeMap<String, String>, bool), String> {
+  let base = if folder.is_empty() { "." } else { folder };
   // rayfin.yml says where the data model and functions live.
   let mut layout = ProjectLayout::default();
   for name in ["rayfin.yml", "rayfin.yaml"] {
-    let spec = format!("{tree}:{folder}/rayfin/{name}");
-    let res = git_in(&dir, &["show", &spec], 60_000, None).await;
+    let spec = format!("{tree}:{base}/rayfin/{name}");
+    let res = git_in(dir, &["show", &spec], 60_000, None).await;
     if res.ok {
       layout = ProjectLayout::parse(&res.stdout);
       break;
     }
   }
-  let specs = [
-    format!("{folder}/rayfin/rayfin.yml"),
-    format!("{folder}/rayfin/rayfin.yaml"),
-    format!("{folder}/{}", layout.data_dir),
-    format!("{folder}/{}", layout.functions_src()),
+  let mut specs = vec![
+    format!("{base}/rayfin/rayfin.yml"),
+    format!("{base}/rayfin/rayfin.yaml"),
+    format!("{base}/{}", layout.data_dir),
+    format!("{base}/{}", layout.functions_src()),
   ];
+  if folder.is_empty() {
+    specs.push("./fabric.yaml".into());
+  }
   // Every line of every file, each prefixed with its path (and no line numbers,
   // whatever the user's git config says).
-  let mut args = vec!["-c", "grep.lineNumber=false", "-c", "grep.column=false", "grep", "--no-color", "-I", "-z", "-e", "", tree, "--"];
+  let mut args = vec!["-c", "grep.lineNumber=false", "-c", "grep.column=false", "-c", "grep.fullName=false", "--literal-pathspecs", "grep", "--no-color", "-I", "-z", "-e", "", tree, "--"];
   args.extend(specs.iter().map(String::as_str));
-  let res = git_in(&dir, &args, 60_000, None).await;
+  let res = git_in(dir, &args, 60_000, None).await;
   // `git grep` exits with 1 when nothing matched: the app has none of these files.
   if res.ok || (res.exit_code == Some(1) && res.stderr.trim().is_empty()) {
     Ok(config_from_grep(&res.stdout, tree, folder, &layout))

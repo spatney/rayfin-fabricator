@@ -3,6 +3,10 @@ import type { FileNode } from '@shared/ipc'
 /** Enough for any real functions folder; a runaway tree doesn't stall what reads it. */
 const MAX_FUNCTION_FILES = 40
 
+export function isFunctionSource(path: string, functionsPath: string): boolean {
+  return path.startsWith(`${functionsPath}/src/`) && /\.[cm]?[jt]s$/.test(path) && !/\.d\.[cm]?ts$/.test(path)
+}
+
 /** A project file's text, or null when it can't be read as text. */
 export async function readProjectText(projectId: string, path: string): Promise<string | null> {
   try {
@@ -28,6 +32,15 @@ export async function readFunctionSources(
   tree: FileNode[],
   functionsPath: string
 ): Promise<{ path: string; text: string }[]> {
+  return (await readFunctionPackage(projectId, tree, functionsPath)).files
+}
+
+/** Skipped files are acceptable for discovery, but must not appear as deleted in a comparison. */
+export async function readFunctionPackage(
+  projectId: string,
+  tree: FileNode[],
+  functionsPath: string
+): Promise<{ files: { path: string; text: string }[]; incomplete: boolean }> {
   const prefix = `${functionsPath}/src/`
   const paths: string[] = []
   const walk = (nodes: FileNode[]): void => {
@@ -36,11 +49,7 @@ export async function readFunctionSources(
       if (n.type === 'dir') {
         // Only go down the way to the functions folder, and inside it.
         if (prefix.startsWith(`${n.path}/`) || n.path.startsWith(prefix)) walk(n.children ?? [])
-      } else if (
-        n.path.startsWith(prefix) &&
-        /\.[cm]?[jt]s$/.test(n.path) &&
-        !/\.d\.[cm]?ts$/.test(n.path)
-      ) {
+      } else if (isFunctionSource(n.path, functionsPath)) {
         paths.push(n.path)
       }
     }
@@ -51,5 +60,6 @@ export async function readFunctionSources(
       .slice(0, MAX_FUNCTION_FILES)
       .map(async (path) => ({ path, text: await readProjectText(projectId, path) }))
   )
-  return read.flatMap((r) => (r.text == null ? [] : [{ path: r.path, text: r.text }]))
+  const files = read.flatMap((r) => (r.text == null ? [] : [{ path: r.path, text: r.text }]))
+  return { files, incomplete: files.length !== paths.length }
 }

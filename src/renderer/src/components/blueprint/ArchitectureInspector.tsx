@@ -1,15 +1,19 @@
-import { useEffect, useState, type CSSProperties, type ReactNode, type JSX } from 'react'
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode, type JSX } from 'react'
 import type { SecretInfo, SecretsState, StudioProject } from '@shared/ipc'
 import { Trans, translator, useTranslation } from '../../i18n'
 import {
   audienceKind,
+  connectorAbility,
   connectorKind,
   connectorTypeLabel,
   hardcodedSummary,
   ids,
   parsePort,
+  SQL_CONNECTOR_TYPES,
+  sqlSourceKey,
   type AppArchitecture,
   type AppIdentityInfo,
+  type FunctionInfo,
   type Identity,
   type Issue,
   type ServiceNode,
@@ -30,11 +34,13 @@ import {
   type DeployState
 } from './util'
 import {
+  askAbout,
   fixConnectorAuth,
   fixFunctionsAuth,
   grantAppAccess,
   hardenTables,
   moveKeysToSecrets,
+  QUESTIONS,
   readTypedSecrets,
   reachAsTheApp,
   runAsEachPerson,
@@ -42,6 +48,7 @@ import {
   type ChatPrompt
 } from './prompts'
 import type { FabricInfo } from './fabricInfo'
+import { entryService, flowTitle, nodeTitle, type Connection } from './paths'
 import '../skills/skills.css'
 
 const DOCS = {
@@ -57,6 +64,8 @@ const DOCS = {
 
 interface Props {
   arch: AppArchitecture
+  connections: Connection[]
+  notices?: ReactNode
   nodeId: string
   project: StudioProject
   deploy: DeployState
@@ -65,7 +74,7 @@ interface Props {
   info: FabricInfo | null
   onClose: () => void
   onSelect: (nodeId: string) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: (path: string, line?: number) => void
   onPrompt: (prompt: ChatPrompt) => void
   onOpenEntity: (entity: string) => void
   /** Show a semantic model (`workspaceId:itemId`) or a SQL source's tables in the Fabric connections view. */
@@ -76,11 +85,37 @@ interface Props {
 
 const open = (url: string): void => void window.api.openExternal(url)
 
-/** Details for whatever is selected in the Architecture view. */
-export default function ArchitectureInspector(props: Props): JSX.Element | null {
-  const { arch, nodeId } = props
-  if (nodeId === ids.people) return <PeopleDetails {...props} />
+const PanelExtras = createContext<ReactNode>(null)
+
+export default function ArchitectureInspector(props: Props): JSX.Element {
+  const { t } = useTranslation('blueprint')
+  const { arch, connections, nodeId, notices, onPrompt } = props
+  const extras = (
+    <>
+      {notices}
+      <details className="bp-ask">
+        <summary><Codicon name="sparkle" /> {t('ask.title')}</summary>
+        <p className="bp-insp-note">{t('ask.draft')}</p>
+        {QUESTIONS.map((key) => (
+          <button key={key} type="button" className="bp-list-row"
+            onClick={() => onPrompt(askAbout(arch, connections, nodeId, t(`ask.${key}`)))}>
+            {t(`ask.${key}`)}
+          </button>
+        ))}
+      </details>
+    </>
+  )
+  return <PanelExtras.Provider value={extras}><NodeDetails {...props} /></PanelExtras.Provider>
+}
+
+function NodeDetails(props: Props): JSX.Element | null {
+  const { arch, nodeId, connections } = props
+  if (nodeId === ids.people || nodeId === ids.entry) return <PeopleDetails {...props} />
   if (nodeId === ids.app) return <AppDetails {...props} />
+  const connection = connections.find((c) => c.id === nodeId)
+  if (connection) return <SourceDetails {...props} src={connection.source} connection={connection} />
+  const fn = arch.functions?.functions.find((f) => ids.fn(f) === nodeId)
+  if (fn) return <FunctionDetails {...props} fn={fn} />
   const port = parsePort(nodeId)
   if (port) {
     const svc = arch.services.find((s) => s.id === port.service)
@@ -112,6 +147,7 @@ function Panel({
   actions?: ReactNode
 }): JSX.Element {
   const { t } = useTranslation('blueprint')
+  const extras = useContext(PanelExtras)
   return (
     <aside className="bp-insp" aria-label={t('inspector.panelAria', { title })}>
       <header className="bp-insp-head">
@@ -130,7 +166,7 @@ function Panel({
           <Codicon name="close" />
         </button>
       </header>
-      <div className="bp-insp-body">{children}</div>
+      <div className="bp-insp-body">{extras}{children}</div>
       {actions && <footer className="bp-insp-actions">{actions}</footer>}
     </aside>
   )
@@ -316,13 +352,13 @@ function SecretsLink({ arch, onSelect }: { arch: AppArchitecture; onSelect: (id:
 
 /* ------------------------------- kinds ------------------------------- */
 
-function PeopleDetails({ arch, deploy, onClose, onOpenFile }: Props): JSX.Element {
+function PeopleDetails({ arch, deploy, onClose, onOpenFile, onSelect, nodeId }: Props): JSX.Element {
   const { t } = useTranslation('blueprint')
   const p = arch.people
   return (
     <Panel
       kicker={t('inspector.people.kicker')}
-      title={t('view.people.title')}
+      title={nodeTitle(arch, nodeId)}
       glyph={<Glyph icon="organization" tone="people" />}
       onClose={onClose}
       actions={
@@ -332,7 +368,10 @@ function PeopleDetails({ arch, deploy, onClose, onOpenFile }: Props): JSX.Elemen
               <Codicon name="globe" /> {t('view.openApp')}
             </button>
           )}
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile('rayfin/rayfin.yml')}>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onSelect(entryService(arch))}>
+            {nodeTitle(arch, entryService(arch))}
+          </button>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(arch.configFile)}>
             {t('tab.openYml')}
           </button>
         </>
@@ -366,7 +405,7 @@ function PeopleDetails({ arch, deploy, onClose, onOpenFile }: Props): JSX.Elemen
   )
 }
 
-function AppDetails({ arch, project, deploy, workspaceName, onClose, onOpenFile, onSelect }: Props): JSX.Element {
+function AppDetails({ arch, connections, project, deploy, workspaceName, onClose, onOpenFile, onSelect }: Props): JSX.Element {
   const { t } = useTranslation('blueprint')
   return (
     <Panel
@@ -390,7 +429,7 @@ function AppDetails({ arch, project, deploy, workspaceName, onClose, onOpenFile,
               <Codicon name="link-external" /> {t('view.openInFabric')}
             </button>
           )}
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile('rayfin/rayfin.yml')}>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(arch.configFile)}>
             {t('tab.openYml')}
           </button>
         </>
@@ -407,6 +446,12 @@ function AppDetails({ arch, project, deploy, workspaceName, onClose, onOpenFile,
           [t('inspector.facts.project'), project.path]
         ]}
       />
+      {connections.length > 0 && (
+        <Section title={t('path.flow')}>
+          <p className="bp-insp-note">{t('path.flowHint')}</p>
+          <ConnectionList connections={connections} onSelect={onSelect} />
+        </Section>
+      )}
       <Section title={t('inspector.app.parts')}>
         <ul className="bp-list">
           {arch.services.map((s) => (
@@ -441,11 +486,9 @@ function IdentityDetails({
 }: Props & { identity: Identity; via?: ServiceNode }): JSX.Element {
   const { t } = useTranslation('blueprint')
   // From a part's port: only what that part reaches this way.
-  const sources = arch.sources.filter((s) =>
-    via
-      ? arch.routes.some((r) => r.service === via.id && r.identity === identity && r.source === s.id)
-      : s.identity === identity
-  )
+  const sources = arch.sources.filter((s) => arch.routes.some((r) =>
+    (!via || r.service === via.id) && r.identity === identity && r.source === s.id
+  ))
   const kicker = via ? via.title : t('inspector.identity.kicker')
   const title = t(via ? PORT_LABEL[identity] : IDENTITY_LABEL[identity])
   if (identity === 'key') {
@@ -569,13 +612,87 @@ function IdentityDetails({
   )
 }
 
+function ConnectionList({ connections, onSelect }: Pick<Props, 'connections' | 'onSelect'>): JSX.Element {
+  const { t } = useTranslation('blueprint')
+  return (
+    <ul className="bp-list">
+      {connections.map((c) => (
+        <li key={c.id}>
+          <button type="button" className="bp-list-row" onClick={() => onSelect(c.id)}>
+            <span className={`bp-dot bp-dot--${c.source.identity}`} />
+            <span className="bp-list-text">
+              <strong>{flowTitle(c)}</strong>
+              <span>{[t(IDENTITY_LABEL[c.source.identity]), c.source.ability ?? c.source.functions.join(', ')].filter(Boolean).join(' · ')}</span>
+            </span>
+            <Codicon name="chevron-right" className="bp-list-go" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function FunctionList({ functions, onSelect }: { functions: FunctionInfo[]; onSelect: Props['onSelect'] }): JSX.Element {
+  return (
+    <ul className="bp-list">
+      {functions.map((f) => (
+        <li key={ids.fn(f)}>
+          <button type="button" className="bp-list-row" onClick={() => onSelect(ids.fn(f))}>
+            <Codicon name="symbol-method" />
+            <span className="bp-list-text">
+              <strong>{f.name}</strong>
+              <span>{f.audiences.map((a) => audienceKind(a).label).join(', ') || `${f.file}:${f.line}`}</span>
+            </span>
+            <Codicon name="chevron-right" className="bp-list-go" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function FunctionDetails({ arch, connections, fn, onClose, onSelect, onOpenFile }: Props & { fn: FunctionInfo }): JSX.Element {
+  const { t } = useTranslation('blueprint')
+  const reaches = connections.filter((c) => c.functions.includes(fn))
+  const internal = arch.services.filter((s) =>
+    (fn.data && s.kind === 'database') || (fn.storage && s.kind === 'storage') ||
+    (fn.secrets.length && s.kind === 'secrets')
+  )
+  return (
+    <Panel kicker={t('model.functions.title')} title={fn.name}
+      glyph={<Glyph icon="symbol-method" tone="neutral" />} onClose={onClose}
+      actions={
+        <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(fn.file, fn.line)}>
+          <Codicon name="go-to-file" /> {t('inspector.functions.openCode')}
+        </button>
+      }>
+      <Facts rows={[[t('path.defined'), <code>{fn.file}:{fn.line}</code>]]} />
+      <Section title={t('inspector.functions.reaches')}>
+        <ConnectionList connections={reaches} onSelect={onSelect} />
+        {internal.map((svc) => (
+          <button key={svc.id} type="button" className="bp-list-row" onClick={() => onSelect(svc.id)}>
+            <Codicon name={svc.icon} />
+            <span className="bp-list-text">
+              <strong>{svc.title}</strong>
+              <span>{svc.kind === 'secrets' ? fn.secrets.join(', ') : svc.summary}</span>
+            </span>
+            <Codicon name="chevron-right" className="bp-list-go" />
+          </button>
+        ))}
+        {!reaches.length && !internal.length && <p className="bp-insp-note">{t('path.noDependencies')}</p>}
+      </Section>
+      <p className="bp-insp-note">{t('path.inferred')}</p>
+    </Panel>
+  )
+}
+
 function ServiceDetails(props: Props & { svc: ServiceNode }): JSX.Element {
   const { arch, svc, deploy, onClose, onSelect, onOpenFile, onPrompt, onOpenEntity } = props
   const { t } = useTranslation('blueprint')
   const reached = arch.routes.filter((r) => r.service === svc.id).map((r) => r.source)
   const sources = arch.sources.filter((s) => reached.includes(s.id))
   const yml = (
-    <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile('rayfin/rayfin.yml')}>
+    <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(arch.configFile)}>
       {t('tab.openYml')}
     </button>
   )
@@ -726,19 +843,8 @@ function ServiceDetails(props: Props & { svc: ServiceNode }): JSX.Element {
                 : t('model.functions.title')
             }
           >
-            <ul className="bp-plain bp-fns">
-              {(fns?.functions ?? []).map((f) => (
-                <li key={`${f.file}:${f.name}`}>
-                  <code>{f.name}</code>
-                  {f.audiences.map((a) => (
-                    <span key={a} className="bp-chip bp-chip--app">
-                      {audienceKind(a).label}
-                    </span>
-                  ))}
-                </li>
-              ))}
-              {!fns?.functions.length && <li className="bp-insp-note">{t('inspector.functions.none')}</li>}
-            </ul>
+            <FunctionList functions={fns?.functions ?? []} onSelect={onSelect} />
+            {!fns?.functions.length && <p className="bp-insp-note">{t('inspector.functions.none')}</p>}
           </Section>
           {sources.length > 0 && (
             <Section title={t('inspector.functions.reaches')}>
@@ -767,7 +873,7 @@ function ServiceDetails(props: Props & { svc: ServiceNode }): JSX.Element {
               <Codicon name="sparkle" /> {t('inspector.moveKeys')}
             </button>
           )}
-          {fns?.files[0] && (
+          {fns?.files.length === 1 && (
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(fns.files[0])}>
               {t('inspector.functions.openCode')}
             </button>
@@ -879,7 +985,7 @@ function SecretsDetails({
               <Codicon name="sparkle" /> {t('inspector.secrets.readTyped')}
             </button>
           )}
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile('rayfin/rayfin.yml')}>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFile(arch.configFile)}>
             {t('tab.openYml')}
           </button>
         </>
@@ -992,8 +1098,9 @@ function SecretsDetails({
 }
 
 function SourceDetails({
-  arch,
-  src,
+  src: item,
+  connections,
+  connection,
   project,
   appIdentity,
   info,
@@ -1002,21 +1109,21 @@ function SourceDetails({
   onOpenFile,
   onPrompt,
   onOpenFabricData
-}: Props & { src: SourceNode }): JSX.Element {
+}: Props & { src: SourceNode; connection?: Connection }): JSX.Element {
   const { t } = useTranslation('blueprint')
+  const paths = connection ? [connection] : connections.filter((c) => c.source.id === item.id)
+  const single = paths.length === 1
+  const src = single ? paths[0].source : item
   const ws = src.workspaceId ? info?.workspaces.get(src.workspaceId.toLowerCase()) : undefined
   const model = src.itemId ? info?.models.get(src.itemId.toLowerCase()) : undefined
-  const connector = src.connectors[0]
+  const connector = single && src.connectors.length === 1 ? src.connectors[0] : undefined
   const kind = connector ? connectorKind(connector.type) : undefined
   const audience = src.audience ? audienceKind(src.audience) : undefined
-  const from = [...new Set(arch.routes.filter((r) => r.source === src.id).map((r) => r.service))]
-    .map((id) => arch.services.find((s) => s.id === id)?.title)
-    .filter(Boolean)
-  const badAuth = connector && src.issues.some((i) => i.tone === 'danger')
+  const from = [...new Set(paths.map((c) => c.from))]
+  const badAuth = src.issues.some((i) => i.tone === 'danger')
   const workspaceUrl = src.workspaceId ? `${portalOrigin(project)}/groups/${encodeURIComponent(src.workspaceId)}` : undefined
-  const via = arch.routes.find(
-    (r) => r.source === src.id && r.identity === src.identity && r.service !== ids.service('secrets')
-  )
+  const via = paths[0]?.route
+  const callers = paths.flatMap((path) => path.functions)
   const signsTarget =
     src.identity === 'app' || !via ? ids.identity(src.identity) : ids.port(via.service, via.identity)
 
@@ -1041,7 +1148,7 @@ function SourceDetails({
           <Codicon name="graph" /> {t('inspector.source.viewModel')}
         </button>
       )}
-      {src.tablesKey && (
+      {src.tablesKey && connector && (
         <button type="button" className="btn btn--sm btn--ghost" onClick={() => onOpenFabricData(src.tablesKey!)}>
           <Codicon name="table" /> {t('inspector.source.viewTables')}
         </button>
@@ -1071,8 +1178,8 @@ function SourceDetails({
 
   return (
     <Panel
-      kicker={src.typeLabel}
-      title={src.title}
+      kicker={connection ? t('path.connection') : src.typeLabel}
+      title={connection ? flowTitle(connection) : src.title}
       glyph={
         <span className={`bp-insp-glyph bp-tile bp-tile--${src.vendor}`} aria-hidden="true">
           <Codicon name={src.icon} />
@@ -1082,6 +1189,50 @@ function SourceDetails({
       actions={actions}
     >
       <Issues issues={src.issues} />
+      {!single && (
+        <Section title={t('path.choose')}>
+          <ConnectionList connections={paths} onSelect={onSelect} />
+        </Section>
+      )}
+      {single && !badAuth && (
+        <Section title={t('path.environments')}>
+          <Facts rows={[
+            [t('inspector.facts.access'), src.ability],
+            [t('path.local'), src.identity === 'key' ? t('path.codeAuth') :
+              via?.service === ids.service('website') ? t('identity.user') : t('path.yourAccount')],
+            [t('path.published'), src.identity === 'app' ? t('identity.app') :
+              src.identity === 'key' ? t('path.codeAuth') : t('identity.user')],
+            [t('path.defined'), src.files.join(', ')]
+          ]} />
+          {src.identity === 'app' && <p className="bp-insp-note">{t('path.localWarning')}</p>}
+          {src.identity === 'key' && <p className="bp-insp-note">{t('inspector.secrets.localNote')}</p>}
+          {via?.service === ids.service('functions') && <p className="bp-insp-note">{t('path.inferred')}</p>}
+        </Section>
+      )}
+      {callers.length > 0 && (
+        <Section title={t('model.functions.title')}>
+          <FunctionList functions={callers} onSelect={onSelect} />
+        </Section>
+      )}
+      {single && src.connectors.length > 1 && (
+        <Section title={t('model.connectors.title')}>
+          {src.connectors.map((c) => (
+            <div key={c.name}>
+              <Facts rows={[
+                [t('inspector.facts.connector'), c.name],
+                [t('inspector.facts.access'), connectorAbility(c)],
+                ['auth.type', c.auth ?? t('inspector.notSet')]
+              ]} />
+              {SQL_CONNECTOR_TYPES.has(c.type) && (
+                <button type="button" className="btn btn--sm btn--ghost"
+                  onClick={() => onOpenFabricData(sqlSourceKey(c.name))}>
+                  {t('inspector.source.viewTables')}
+                </button>
+              )}
+            </div>
+          ))}
+        </Section>
+      )}
       {src.supporting && (
         <Section title={t('inspector.supporting.title')}>
           <p className="bp-insp-note">
@@ -1129,7 +1280,7 @@ function SourceDetails({
           </span>
         </div>
       )}
-      <Section title={t('inspector.identity.kicker')}>
+      {single && !badAuth && <Section title={t('inspector.identity.kicker')}>
         <SignsInAs identity={src.identity} appIdentity={appIdentity} target={signsTarget} onSelect={onSelect} />
         {connector && kind?.category === 'B' && (
           <p className="bp-insp-note">
@@ -1141,13 +1292,11 @@ function SourceDetails({
             {src.identity === 'app' ? t('inspector.source.sameRows') : t('inspector.source.ownAccess')}
           </p>
         )}
-      </Section>
+      </Section>}
       <Section title={t('inspector.source.details')}>
         <Facts
           rows={[
-            [t('inspector.facts.access'), src.ability],
             [t('inspector.facts.usedBy'), from.length ? from.join(', ') : undefined],
-            [t('model.functions.title'), src.functions.length ? src.functions.join(', ') : undefined],
             [
               t('inspector.facts.addresses', { count: src.hosts.length }),
               src.hosts.length ? (

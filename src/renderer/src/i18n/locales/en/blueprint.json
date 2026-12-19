@@ -173,6 +173,65 @@
     "hardcoded_other": "{{count}} keys look written into the code: {{where}}. Anyone who can read the code can use them. Store them as secrets in Code → Secrets and read them from `ctx.Secrets`.",
     "hardcodedIn": "{{names}} in `{{file}}`"
   },
+  "lens": {
+    "label": "Architecture lenses",
+    "overview": "Overview",
+    "changes": "Changes"
+  },
+  "path": {
+    "flow": "Data flow",
+    "flowHint": "Arrows show where data can be read or written. For functions they show outgoing calls, not the contents of a request.",
+    "connection": "Connection",
+    "choose": "Choose a connection",
+    "defined": "Defined in",
+    "environments": "How it runs",
+    "local": "Local backend",
+    "published": "After publishing",
+    "yourAccount": "Your sign-in",
+    "codeAuth": "Set by the function",
+    "localWarning": "A call that works as you on this computer can fail after publishing. The app identity needs its own access.",
+    "inferred": "Inferred from the code. Shared helpers and dynamic calls may not appear here.",
+    "expand": "Show functions",
+    "collapse": "Hide functions",
+    "fn": "Trace {{name}}",
+    "noDependencies": "No direct dependencies found in this function."
+  },
+  "changes": {
+    "compare": "Compare with",
+    "publish": "Since last publish",
+    "message": "Since last message",
+    "noPublish": "No published version is recorded for this app.",
+    "noMessage": "No version was recorded before the last message. Try again after your next message.",
+    "error": "Couldn’t read the full architecture of that version. Open History to check the snapshot.",
+    "vsPublish": "Your current files compared with the last published version. Removed items lead to their former owner.",
+    "vsMessage": "Compared with the last saved version before your message. This includes local edits.",
+    "empty": "No architecture changes found.",
+    "added": "Added",
+    "changed": "Changed",
+    "removed": "Removed",
+    "history": "Open History"
+  },
+  "ask": {
+    "title": "Ask Copilot",
+    "draft": "Choose a question to edit in the chat before sending.",
+    "explain": "How does this work?",
+    "depends": "What depends on this?",
+    "remove": "What would break if I removed this?",
+    "publish": "Why might this fail after publishing?",
+    "simplify": "How could I simplify this?"
+  },
+  "trace": {
+    "show": "Show in Blueprint",
+    "title": "From Preview",
+    "inferred": "Inferred from nearby code",
+    "observed": "Observed in Preview",
+    "scope": "Requests seen on this page, not necessarily from the selected elements. A request doesn’t confirm success.",
+    "noFile": "No source match",
+    "noMatch": "No direct calls found near the selection.",
+    "noActivity": "No matching requests in the browser’s recent activity.",
+    "unavailable": "Couldn’t read activity for this page.",
+    "clear": "Show all data flows"
+  },
   "view": {
     "zone": {
       "appWorkspace": "This app’s workspace",

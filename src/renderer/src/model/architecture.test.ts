@@ -164,11 +164,23 @@ connectors:
 describe('scanFunctions', () => {
   it('finds each function and the audiences its handler declares, ignoring comments', () => {
     const scan = scanFunctions([{ path: 'f.ts', text: FUNCTIONS }])
-    expect(scan.functions).toEqual([
-      { name: 'summarizeReport', audiences: ['AzureAI'], file: 'f.ts' },
-      { name: 'syncBudgets', audiences: ['Sql', 'Fabric'], file: 'f.ts' }
+    expect(scan.functions).toMatchObject([
+      { name: 'summarizeReport', audiences: ['AzureAI'], file: 'f.ts', line: 4 },
+      { name: 'syncBudgets', audiences: ['Sql', 'Fabric'], file: 'f.ts', line: 10 }
     ])
     expect(scan.audiences).toEqual(['AzureAI', 'Sql', 'Fabric'])
+  })
+
+  it('keeps shared helpers and a second handler out of a function’s trace', () => {
+    const scan = scanFunctions([{ path: 'f.ts', text: `
+udf.func('one', async (ctx) => fetch('https://api.mindee.net', { body: ctx.Secrets.OCR }), [])
+const helper = (ctx) => ctx.Secrets.SHARED
+udf.func('two', async (ctx) => ctx.getDataClient(), [])` }])
+    expect(scan.functions).toMatchObject([
+      { name: 'one', secrets: ['OCR'], hosts: ['api.mindee.net'], data: false },
+      { name: 'two', secrets: [], hosts: [], data: true }
+    ])
+    expect(scan.secretReads.find((s) => s.name === 'SHARED')?.functions).toEqual([])
   })
 
   it('finds the web APIs functions call, the secrets they read and keys written into the code', () => {

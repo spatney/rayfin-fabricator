@@ -25,11 +25,32 @@ The **Architecture** view reads the app's `rayfin/rayfin.yml`, `fabric.yaml`, da
 
 A piece that connects to something outside the app lists how those connections sign in, with a count. Lines run from there to each source. Hover or select a piece, a source or one of those rows to highlight the connections it's part of.
 
+Select a line to see how that connection works. For example, select the line from **Connectors** to a warehouse. **How it runs** shows what the connector can do, who it runs as on the local backend and after publishing, and which file defines it. If two paths lead to the same item, select its card to choose a connection. You can also use Tab to reach a line and Enter or Space to select it.
+
 A source that's one of the app's supporting items is marked **Supporting**: Fabricator created it for the app, and it isn't part of the Rayfin app. Its details say which folder in `supporting-items` defines it, with **Open definition**.
 
 Use **Search the app and its connections** to highlight matching pieces and sources. The toolbar also has **Open the app** and **Open in Fabric** once the app is published, plus zoom and fit-to-view.
 
 If the app connects to nothing outside, the view says **No outside data yet** and offers **Add data or AI…**. It opens [Add data and AI](/docs/build/add-data-and-ai) in the chat: what you pick waits in the composer, and Copilot adds it when you send your message. If `rayfin/rayfin.yml` can't be read, it says "Couldn’t draw the app" and offers **Open rayfin.yml**.
+
+## Follow a data flow
+
+**Overview** shows data flow directly on the map. For a read, the arrow points from the source toward the app. A two-way arrow means the connection also allows changes. For a function, the arrow points to the service it calls.
+
+1. Select a line to inspect the connection, or select the app's name to see the list under **Data flow**.
+2. Under **Functions**, select **Show functions**, then select a function name. The map highlights the function's dependencies, and the details list the services and secret names found in its code.
+3. Select **Open the code** to see the function, or select a connection to follow it.
+
+The map shows what Fabricator can infer from the files, not a recording of requests. Calls made through shared helpers or built dynamically may not appear. To start from a button in your app instead, see [Show a selection in Blueprint](/docs/build/touch-up#show-a-selection-in-blueprint).
+
+## Review what changed
+
+1. Select **Changes**.
+2. Choose **Since last publish** to compare your current files with the version last published, or **Since last message** to compare with the last saved version before you sent your message. That comparison includes local edits, even ones you made yourself.
+3. Select an added or changed item to see it on the map. For a removed item, the map shows the part it belonged to, or the app if that part is gone too.
+4. Select **Open History** for [the changes to the files](/docs/build/code-and-history#compare-snapshots).
+
+The list covers changes to the app's services, connections, identities, function dependencies, secrets, tables and relationships. A change to a page's wording, for example, doesn't change the architecture. Fabricator needs a saved version to compare with. If no version was recorded before your last message, try again after sending your next one.
 
 ## Which identity a connection uses
 
@@ -80,7 +101,9 @@ Select **Manage secrets** to add or change values in **Code → Secrets**. If ke
 
 ## Details and actions
 
-Select any card to open its details: what it is, the settings it comes from, its IDs, and what it connects to. Press Esc or select the empty canvas to close them.
+Select any card to open its details: what it is, the settings it comes from, its IDs, and what it connects to. Press Esc or select the empty canvas to close them. Press Esc again to return to **Overview**.
+
+To understand a part or connection, expand **Ask Copilot** in its details. Choose a question such as **What depends on this?**. Fabricator fills the Build chat composer with the question and details about your selection. Edit the draft and send it when you're ready.
 
 Depending on what you select, the details can include:
 
@@ -92,7 +115,7 @@ Depending on what you select, the details can include:
 - **Open in Fabric**, which opens a source or its workspace in the Fabric portal.
 - **Harden access** and **Open the data model** on **Database**.
 
-These actions send a prompt to the Build chat. Fabricator doesn't publish from them directly: they're a chat turn like any other.
+The actions that change code send a prompt to the Build chat. They don't publish the app directly. The actions for viewing models, tables, files or Fabric open those places instead.
 
 ## Read the data model diagram
 

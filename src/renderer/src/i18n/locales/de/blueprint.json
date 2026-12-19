@@ -173,6 +173,65 @@
     "hardcoded_other": "{{count}} Schlüssel scheinen direkt im Code zu stehen: {{where}}. Jeder, der den Code lesen kann, kann sie verwenden. Speichere sie als Geheimnisse unter „Code → Geheimnisse“, und lies sie aus `ctx.Secrets`.",
     "hardcodedIn": "{{names}} in `{{file}}`"
   },
+  "lens": {
+    "label": "Architekturansichten",
+    "overview": "Übersicht",
+    "changes": "Änderungen"
+  },
+  "path": {
+    "flow": "Datenfluss",
+    "flowHint": "Die Pfeile zeigen, wo Daten gelesen oder geschrieben werden können. Bei Funktionen zeigen sie ausgehende Aufrufe, nicht den Inhalt der Anfrage.",
+    "connection": "Verbindung",
+    "choose": "Verbindung auswählen",
+    "defined": "Definiert in",
+    "environments": "Ausführung",
+    "local": "Lokales Backend",
+    "published": "Nach Veröffentlichung",
+    "yourAccount": "Deine Anmeldung",
+    "codeAuth": "Von der Funktion festgelegt",
+    "localWarning": "Ein Aufruf, der auf diesem Computer mit deiner Anmeldung funktioniert, kann nach der Veröffentlichung fehlschlagen. Die App-Identität braucht eigene Zugriffsrechte.",
+    "inferred": "Aus dem Code abgeleitet. Gemeinsame Hilfsfunktionen und dynamische Aufrufe werden möglicherweise nicht angezeigt.",
+    "expand": "Funktionen anzeigen",
+    "collapse": "Funktionen ausblenden",
+    "fn": "{{name}} nachverfolgen",
+    "noDependencies": "Keine direkten Abhängigkeiten in dieser Funktion gefunden."
+  },
+  "changes": {
+    "compare": "Vergleichen mit",
+    "publish": "Seit Veröffentlichung",
+    "message": "Seit letzter Nachricht",
+    "noPublish": "Für diese App ist keine veröffentlichte Version erfasst.",
+    "noMessage": "Vor der letzten Nachricht wurde keine Version erfasst. Versuche es nach deiner nächsten Nachricht erneut.",
+    "error": "Die Architektur dieser Version konnte nicht vollständig gelesen werden. Prüfe die Version im Verlauf.",
+    "vsPublish": "Deine aktuellen Dateien im Vergleich zur letzten Veröffentlichung. Entfernte Elemente führen zum früheren übergeordneten Element.",
+    "vsMessage": "Vergleich mit der letzten gespeicherten Version vor deiner Nachricht. Lokale Änderungen sind enthalten.",
+    "empty": "Keine Änderungen an der Architektur gefunden.",
+    "added": "Hinzugefügt",
+    "changed": "Geändert",
+    "removed": "Entfernt",
+    "history": "Verlauf öffnen"
+  },
+  "ask": {
+    "title": "Copilot fragen",
+    "draft": "Wähle eine Frage aus. Du kannst sie vor dem Senden im Chat bearbeiten.",
+    "explain": "Wie funktioniert das?",
+    "depends": "Was hängt davon ab?",
+    "remove": "Was würde nicht mehr funktionieren, wenn ich das entferne?",
+    "publish": "Warum könnte das nach der Veröffentlichung fehlschlagen?",
+    "simplify": "Wie könnte ich das vereinfachen?"
+  },
+  "trace": {
+    "show": "In Blueprint anzeigen",
+    "title": "Aus der Vorschau",
+    "inferred": "Aus dem umgebenden Code abgeleitet",
+    "observed": "In der Vorschau beobachtet",
+    "scope": "Anfragen auf dieser Seite stammen nicht unbedingt von den ausgewählten Elementen. Eine Anfrage belegt nicht, dass sie erfolgreich war.",
+    "noFile": "Keine passende Quelldatei",
+    "noMatch": "Keine direkten Aufrufe in der Nähe der Auswahl gefunden.",
+    "noActivity": "Keine passenden Anfragen in den letzten Browseraktivitäten.",
+    "unavailable": "Die Aktivitäten dieser Seite konnten nicht gelesen werden.",
+    "clear": "Alle Datenflüsse anzeigen"
+  },
   "view": {
     "zone": {
       "appWorkspace": "Arbeitsbereich dieser App",

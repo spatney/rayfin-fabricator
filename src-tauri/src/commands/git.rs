@@ -887,6 +887,36 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn blueprint_reads_only_the_apps_versioned_inputs_using_the_historical_layout() {
+    let repo = TestRepo::new();
+    let app = repo.dir.join("apps/notes");
+    for (name, text) in [
+      ("rayfin/rayfin.yaml", "services:\n  functions:\n    path: packages/functions\n"),
+      ("fabric.yaml", "profiles: {}"),
+      ("packages/functions/src/read.js", "udf.func('read', () => 1, [])"),
+      ("packages/functions/src/.env", "SKIP=unused"),
+      ("rayfin/data/schema.ts", "export const schema = []"),
+      ("src/main.ts", "ignored"),
+    ] {
+      let file = app.join(name);
+      std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+      std::fs::write(file, text).unwrap();
+    }
+    std::fs::write(repo.dir.join("fabric.yaml"), "other project").unwrap();
+    run_git(&repo.dir, &["add", "-A"]);
+    run_git(&repo.dir, &["commit", "-qm", "First"]);
+    let base = run_git(&app, &["rev-parse", "HEAD"]);
+    std::fs::write(app.join("rayfin/rayfin.yaml"), "services: {}").unwrap();
+    use crate::services::team::repo::blueprint_at;
+    let snapshot = blueprint_at(&app, &base).await.expect("snapshot");
+    assert_eq!(snapshot.len(), 4);
+    assert_eq!(snapshot["fabric.yaml"].trim(), "profiles: {}");
+    assert!(snapshot["packages/functions/src/read.js"].contains("udf.func"));
+    assert!(blueprint_at(&app, "HEAD").await.is_none());
+    assert!(blueprint_at(&app, &"0".repeat(40)).await.is_none());
+  }
+
+  #[tokio::test]
   async fn nested_worktree_diffs_read_the_app_not_a_repeated_folder_prefix() {
     let repo = TestRepo::new();
     let app = repo.dir.join("apps").join("meow");

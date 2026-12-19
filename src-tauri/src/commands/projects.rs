@@ -274,6 +274,18 @@ pub async fn projects_git_save_turn(id: String, request: String) -> SavedTurn {
 }
 
 #[tauri::command]
+pub async fn projects_git_head(id: String) -> Option<String> {
+  let project = store::find_project(&id)?;
+  crate::services::team::repo::head(std::path::Path::new(&project.path)).await
+}
+
+#[tauri::command]
+pub async fn projects_git_blueprint(id: String, commit: String) -> Option<std::collections::BTreeMap<String, String>> {
+  let project = store::find_project(&id)?;
+  crate::services::team::repo::blueprint_at(std::path::Path::new(&project.path), &commit).await
+}
+
+#[tauri::command]
 pub async fn projects_git_log(id: String) -> GitHistory {
   crate::commands::git::git_log(id).await
 }

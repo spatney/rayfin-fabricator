@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { FileNode, StudioProject, TeamManifest } from '@shared/ipc'
 import { ToastProvider } from '../../toast'
 import { makeProject } from '../../../test/harness'
+import type { PreviewTrace } from '../../pick/useTouchUp'
 import BlueprintTab from './BlueprintTab'
+import { compareArchitecture, rememberBeforeTurn, snapshotOf } from './changes'
 import { clearFabricInfo } from './fabricInfo'
 
 /**
@@ -207,6 +209,7 @@ function renderTab(
     project?: StudioProject
     teamManifest?: TeamManifest
     fabricUser?: string
+    previewTrace?: PreviewTrace
   } = {}
 ): {
   onSendToChat: ReturnType<typeof vi.fn>
@@ -232,6 +235,7 @@ function renderTab(
         onOpenSecrets={onOpenSecrets}
         fabricUser={'fabricUser' in over ? over.fabricUser : 'avery.chen@contoso.com'}
         teamManifest={over.teamManifest}
+        previewTrace={over.previewTrace}
       />
     </ToastProvider>
   )
@@ -253,6 +257,170 @@ afterEach(() => {
 })
 
 describe('BlueprintTab', () => {
+  it('inspects the selected path, not another connector to the same item, and stages questions', async () => {
+    installApi({
+      ...FULL_FILES,
+      'rayfin/rayfin.yml': `${FULL_YML}  - name: personal-ledger
+    type: fabric-warehouse
+    config: { workspaceId: ${WS}, itemId: ${WAREHOUSE} }
+    auth: { type: delegated }
+`
+    })
+    const { onSendToChat, onOpenFile } = renderTab()
+    const link = await screen.findByRole('button', { name: 'Connectors ← Finance warehouse · App identity' })
+    expect(link.querySelectorAll('.bp-flow-arrow path')).toHaveLength(1)
+    fireEvent.keyDown(link, { key: 'Enter' })
+    const panel = within(screen.getByRole('complementary'))
+    expect(panel.getByText('Read only')).toBeTruthy()
+    expect(panel.getByText('Your sign-in')).toBeTruthy()
+    expect(panel.getByText(/The app identity needs its own access/)).toBeTruthy()
+    expect(panel.getByText('finance-warehouse')).toBeTruthy()
+    expect(panel.queryByText('personal-ledger')).toBeNull()
+    fireEvent.click(panel.getByRole('button', { name: 'Open rayfin.yml' }))
+    expect(onOpenFile).toHaveBeenCalledWith('rayfin/rayfin.yml')
+    fireEvent.click(panel.getByText('Ask Copilot'))
+    fireEvent.click(panel.getByText('Why might this fail after publishing?'))
+    expect(onSendToChat).toHaveBeenCalledWith(
+      'Why might this fail after publishing?', expect.stringContaining('finance-warehouse'), true
+    )
+    expect(onSendToChat.mock.calls[0][1]).not.toContain('personal-ledger')
+    const both = node('Connectors ↔ Finance warehouse · User’s identity')
+    expect(both.querySelectorAll('.bp-flow-arrow path')).toHaveLength(2)
+    fireEvent.click(both)
+    const other = within(screen.getByRole('complementary'))
+    expect(other.getByText('personal-ledger')).toBeTruthy()
+    expect(other.getByText('Reads and writes')).toBeTruthy()
+    expect(other.queryByText(/The app identity needs/)).toBeNull()
+  })
+
+  it('isolates a handler’s calls and secrets and opens its own source line', async () => {
+    installApi({
+      ...FULL_FILES,
+      'rayfin/functions/src/function_app.ts': `${FUNCTIONS}
+udf.func('readReceipt', async (ctx) => fetch('https://api.mindee.net/ocr', { body: ctx.Secrets.OCR_KEY }), [])`
+    })
+    const { onOpenFile } = renderTab()
+    await screen.findByText('Show functions')
+    fireEvent.click(node('Show functions'))
+    fireEvent.click(node('Trace readReceipt'))
+    const details = within(screen.getByRole('complementary', { name: 'readReceipt details' }))
+    expect(details.getByText('Functions → Mindee')).toBeTruthy()
+    expect(details.getByText('OCR_KEY')).toBeTruthy()
+    expect(details.queryByText(/Azure AI/)).toBeNull()
+    expect(node(/Azure AI Foundry, Function connection/).className).toContain('bp-is-dim')
+    fireEvent.click(details.getByRole('button', { name: 'Open the code' }))
+    expect(onOpenFile).toHaveBeenCalledWith('rayfin/functions/src/function_app.ts', 2)
+  })
+
+  it('compares the live architecture with the actual published and pre-message versions', async () => {
+    const published = '1'.repeat(40)
+    const turn = '2'.repeat(40)
+    const blueprint = vi.fn(async (_id: string, commit: string) => commit === published ? {
+      ...FULL_FILES,
+      'rayfin/rayfin.yml': FULL_YML.replace('auth: { type: application }', 'auth: { type: delegated }'),
+      'rayfin/functions/src/function_app.ts': "udf.func('retired', async () => 1, [])"
+    } : FULL_FILES)
+    Object.assign(window.api.projects, { git: { head: vi.fn(async () => turn), blueprint } })
+    await rememberBeforeTurn('p1')
+    renderTab({ project: makeProject('p1', { lastDeploy: { commit: published } }) })
+    await screen.findByText('Contoso Expenses')
+    expect(blueprint).not.toHaveBeenCalled()
+    fireEvent.click(node('Changes'))
+    const changes = within(screen.getByRole('complementary', { name: 'Changes' }))
+    expect(await changes.findByText('retired()')).toBeTruthy()
+    expect(changes.getByText('summarizeReport()')).toBeTruthy()
+    expect(changes.getByText(/User’s identity · Read only → App identity · Read only/)).toBeTruthy()
+    fireEvent.click(changes.getByRole('button', { name: 'Since last message' }))
+    expect(await changes.findByText('No architecture changes found.')).toBeTruthy()
+    expect(blueprint.mock.calls).toEqual([['p1', published], ['p1', turn]])
+  })
+
+  it('distinguishes unavailable versions from an unchanged architecture', async () => {
+    renderTab()
+    await screen.findByText('Contoso Expenses')
+    fireEvent.click(node('Changes'))
+    expect(screen.getByText(/No published version/)).toBeTruthy()
+    fireEvent.click(node('Since last message'))
+    expect(screen.getByText(/No version was recorded/)).toBeTruthy()
+    expect(screen.queryByText('No architecture changes found.')).toBeNull()
+  })
+
+  it('reports a removed relationship and a new function even when the package layout changed', async () => {
+    const before = await snapshotOf('Notes', {
+      'rayfin/rayfin.yaml': SIMPLE_YML,
+      'rayfin/data/schema.ts': SCHEMA.replace('@text() expense_id!: string', '@one(() => Expense) expense!: Expense')
+    })
+    const now = await snapshotOf('Notes', {
+      'rayfin/rayfin.yml': `${SIMPLE_YML}  functions: { enabled: true, path: packages/functions, auth: { type: application } }`,
+      'rayfin/data/schema.ts': SCHEMA.replace('@text() expense_id!: string', ''),
+      'packages/functions/src/server.ts': FUNCTIONS
+    })
+    const changes = compareArchitecture(before!, now!)
+    expect(changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'removed', node: 'svc:database', title: 'Expense ↔ Receipt' }),
+      expect.objectContaining({ kind: 'added', title: 'summarizeReport()' }),
+      expect.objectContaining({ kind: 'added', title: 'Azure AI Foundry' })
+    ]))
+  })
+
+  it('does not report deletions when a function source could not be read', async () => {
+    const blueprint = vi.fn(async () => FULL_FILES)
+    installApi({ 'rayfin/rayfin.yml': FULL_YML, 'rayfin/data/schema.ts': SCHEMA })
+    Object.assign(window.api.projects, { git: { blueprint } })
+    renderTab({ project: makeProject('p1', { lastDeploy: { commit: '1'.repeat(40) } }) })
+    await screen.findByText('Contoso Expenses')
+    fireEvent.click(node('Changes'))
+    expect(await screen.findByText(/Couldn’t read the full architecture/)).toBeTruthy()
+    expect(screen.queryByText(/Removed ·/)).toBeNull()
+  })
+
+  it('keeps only Overview and Changes and makes the flow list available from the app card', async () => {
+    renderTab()
+    const lenses = within(await screen.findByRole('group', { name: 'Architecture lenses' }))
+    expect(lenses.getAllByRole('button').map((button) => button.textContent)).toEqual(['Overview', 'Changes'])
+    expect(lenses.getByRole('button', { name: 'Overview', pressed: true })).toBeTruthy()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(window.api.secrets.list).not.toHaveBeenCalled()
+    fireEvent.click(node('Contoso Expenses, the Fabric app'))
+    const app = within(screen.getByRole('complementary', { name: 'Contoso Expenses details' }))
+    expect(app.getByText('Functions → Azure AI Foundry')).toBeTruthy()
+    fireEvent.click(app.getByText('Connectors ← Finance warehouse'))
+    expect(screen.getByRole('complementary', { name: 'Connectors ← Finance warehouse details' })).toBeTruthy()
+    fireEvent.click(node('Changes'))
+    expect(screen.getByRole('complementary', { name: 'Changes' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(node('Connectors ← Finance warehouse · App identity').querySelector('.bp-flow-arrow')).toBeTruthy()
+  })
+
+  it('opens a Preview pick in Overview without conflating code hints with page activity', async () => {
+    localStorage.setItem('rayfin.model.view.p1', 'data')
+    installApi({
+      ...FULL_FILES,
+      'src/App.tsx': `function handleClick() { client.functions.summarizeReport.invoke() }\n` +
+        '\n'.repeat(10) + '<button onClick={handleClick}>Summary</button>'
+    })
+    const { onOpenFile } = renderTab({ previewTrace: {
+      projectId: 'p1', selections: [{ label: 'Button · Summary', file: 'src/App.tsx', line: 12 }],
+      activity: ['connector:finance-warehouse', 'function:notInThisApp']
+    } })
+    const panel = within(await screen.findByRole('complementary', { name: 'From Preview' }))
+    expect(node('Overview').getAttribute('aria-pressed')).toBe('true')
+    const inferred = panel.getByText('Inferred from nearby code').parentElement!
+    const observed = panel.getByText('Observed in Preview').parentElement!
+    expect(await within(inferred).findByText('summarizeReport')).toBeTruthy()
+    expect(within(observed).getByText('Connectors ← Finance warehouse')).toBeTruthy()
+    expect(observed.textContent).not.toContain('summarizeReport')
+    expect(observed.textContent).not.toContain('notInThisApp')
+    fireEvent.click(panel.getByText('Button · Summary'))
+    expect(onOpenFile).toHaveBeenCalledWith('src/App.tsx', 12)
+    fireEvent.click(panel.getByText('Show all data flows'))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(node('Connectors ← Finance warehouse · App identity').querySelector('.bp-flow-arrow')).toBeTruthy()
+    expect(document.querySelector('.bp-indicator')).toBeNull()
+    expect(localStorage.getItem('rayfin.model.view.p1')).toBe('data')
+  })
+
   it('draws the app’s pieces, the identities their connections use, and what they reach', async () => {
     renderTab()
     await screen.findByText('Contoso Expenses')

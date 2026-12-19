@@ -131,6 +131,26 @@ describe('Touch Up agent in the app’s page', () => {
     vi.unstubAllGlobals()
   })
 
+  it('reports only recognized Rayfin calls, without full URLs or query strings', () => {
+    agent.set('direct', null, { armed: true })
+    const getEntriesByType = vi.fn(() => [
+      { name: `${APP_ORIGIN}/functions/save/invoke?extra=private`, initiatorType: 'fetch' },
+      { name: `${APP_ORIGIN}/connectors/warehouse/graphql`, initiatorType: 'xmlhttprequest' },
+      { name: `${APP_ORIGIN}/connector-invoke/spend`, initiatorType: 'fetch' },
+      { name: `${APP_ORIGIN}/graphql`, initiatorType: 'fetch' },
+      { name: `${APP_ORIGIN}/functions/save/invoke`, initiatorType: 'fetch' },
+      { name: `${APP_ORIGIN}/functions/ignore/invoke`, initiatorType: 'img' },
+      { name: 'https://other.example/graphql', initiatorType: 'fetch' },
+      { name: 'https://other.example/functions/other/invoke', initiatorType: 'fetch' },
+      { name: `${APP_ORIGIN}/unrelated`, initiatorType: 'fetch' }
+    ])
+    vi.stubGlobal('performance', { getEntriesByType })
+    agent.command({ op: 'blueprint', requestId: 'activity', apiOrigin: APP_ORIGIN })
+    expect(agent.peek()?.results.activity).toEqual([
+      'function:save', 'connector:warehouse', 'connector:spend', 'database'
+    ])
+  })
+
   it('stays dormant until armed; armed, Ctrl+Shift+C turns picking on and off', () => {
     expect(shortcut().defaultPrevented).toBe(false)
     expect(agent.peek()).toMatchObject({ v: 1, armed: false, on: false, events: [] })

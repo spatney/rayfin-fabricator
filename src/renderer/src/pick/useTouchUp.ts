@@ -64,6 +64,13 @@ export interface PickedElement {
   capturing?: boolean
 }
 
+export interface PreviewTrace {
+  projectId: string
+  selections: { label: string; file?: string; line?: number }[]
+  /** Recognized requests for the page, not necessarily triggered by the pick. */
+  activity: string[] | null
+}
+
 /** A message's picks, ready for the chat to send. */
 export interface PickTurn {
   projectId: string
@@ -93,6 +100,7 @@ export interface TouchUp {
   focus: (id: string | null) => void
   /** A pick's picture was drawn on: `shot` takes its place. */
   setShot: (id: string, shot: StagedShot) => void
+  trace: (apiUrl?: string | null) => Promise<PreviewTrace | null>
   /** Compose the message for `note` (null when nothing is picked). */
   buildTurn: (note: string) => Promise<PickTurn | null>
   /** The message went out: its picks leave the composer and picking ends. */
@@ -471,6 +479,45 @@ export function useTouchUp(
     [listFor, updatePick]
   )
 
+  const locatePicks = useCallback((pid: string, picks: PickedElement[]): Promise<PickLocateResult | null> =>
+    within(
+      window.api.pick.locate(pid, picks.map((p) => ({
+        key: p.id,
+        tag: p.target.tag,
+        classes: p.target.classes,
+        text: p.target.text,
+        chartTitle: p.target.chart?.title,
+        chartType: p.target.chart?.type
+      }))).catch(() => null),
+      LOCATE_WAIT_MS
+    ), [])
+
+  const trace = useCallback(async (apiUrl?: string | null): Promise<PreviewTrace | null> => {
+    const pid = projectRef.current
+    const surface = surfaceRef.current
+    const page = pageRef.current
+    const picks = listFor(pid)
+    if (!pid || !surface || !picks.length) return null
+    const requestId = newId()
+    const apiOrigin = apiUrl && URL.canParse(apiUrl) ? new URL(apiUrl).origin : undefined
+    const [located, requests] = await Promise.all([
+      locatePicks(pid, picks),
+      command({ op: 'blueprint', requestId, apiOrigin }).then(() => awaitResult<unknown>(requestId))
+    ])
+    if (projectRef.current !== pid || surfaceRef.current !== surface || pageRef.current !== page) return null
+    return {
+      projectId: pid,
+      selections: picks.map(({ id, target }) => {
+        const match = located?.targets.find((t) => t.key === id)?.candidates[0]
+        return { label: target.label, file: match?.file, line: match?.line }
+      }),
+      activity: Array.isArray(requests)
+        ? requests.slice(0, 250).filter((item): item is string =>
+            typeof item === 'string' && /^(?:database|(?:function|connector):[\w-]{1,128})$/.test(item))
+        : null
+    }
+  }, [awaitResult, listFor, locatePicks])
+
   const buildTurn = useCallback(
     async (note: string): Promise<PickTurn | null> => {
       const pid = projectRef.current
@@ -479,22 +526,7 @@ export function useTouchUp(
       await within(queueRef.current, CROPS_WAIT_MS)
       const picks = listFor(pid)
       if (!picks.length) return null
-      const locate: PickLocateResult | null = await within(
-        window.api.pick
-          .locate(
-            pid,
-            picks.map((p) => ({
-              key: p.id,
-              tag: p.target.tag,
-              classes: p.target.classes,
-              text: p.target.text,
-              chartTitle: p.target.chart?.title,
-              chartType: p.target.chart?.type
-            }))
-          )
-          .catch(() => null),
-        LOCATE_WAIT_MS
-      )
+      const locate = await locatePicks(pid, picks)
       const pictured = picks.filter((p) => p.shot)
       const images: Record<string, number> = {}
       pictured.forEach((p, i) => (images[p.id] = i + 1))
@@ -513,7 +545,7 @@ export function useTouchUp(
         }))
       }
     },
-    [listFor]
+    [listFor, locatePicks]
   )
 
   const finishSend = useCallback(
@@ -540,6 +572,7 @@ export function useTouchUp(
     remove,
     focus,
     setShot,
+    trace,
     buildTurn,
     finishSend
   }

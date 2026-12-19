@@ -5294,6 +5294,10 @@ export interface RayfinStudioApi {
        * nothing for team apps.
        */
       saveTurn: (id: string, request: string) => Promise<SavedTurn>
+      /** The current version, without loading the commit history. */
+      head: (id: string) => Promise<string | null>
+      /** Blueprint inputs at one commit, or null for a missing/incomplete snapshot. */
+      blueprint: (id: string, commit: string) => Promise<Record<string, string> | null>
       /** The project's commit timeline + uncommitted-change count (History view). */
       log: (id: string) => Promise<GitHistory>
       /**
