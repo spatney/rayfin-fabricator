@@ -431,7 +431,7 @@ pub fn run() {
       commands::accounts::azure_accounts,
       commands::accounts::azure_use_account,
       commands::accounts::azure_sign_out_account,
-      // github (optional gh CLI: clone-from-GitHub, accounts)
+      // GitHub accounts, repository providers and app selection
       commands::github::github_status,
       commands::github::github_login,
       commands::github::github_accounts,
@@ -439,7 +439,9 @@ pub fn run() {
       commands::github::github_switch_account,
       commands::github::github_sign_out_account,
       commands::github::github_list_repos,
-      commands::github::github_clone,
+      commands::azure_repos::azure_list_repos,
+      commands::repositories::repositories_clone,
+      commands::repositories::projects_select_apps,
       commands::github_repo::github_owners,
       commands::github_repo::github_check_repo,
       commands::github_repo::github_create_repo,

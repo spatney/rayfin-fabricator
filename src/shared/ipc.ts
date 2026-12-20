@@ -193,7 +193,7 @@ export interface GithubAccount {
   login: string
   /** `github.com`, or the GitHub Enterprise host (`<name>.ghe.com`) it's signed in to. */
   host: string
-  /** The CLI's active account on its host: on github.com, Clone from GitHub and the terminal use it. */
+  /** The CLI's active account on its host. The clone picker can select a different one. */
   active: boolean
   /** Its stored sign-in still works. */
   signedIn: boolean
@@ -262,12 +262,29 @@ export interface AzureAccountsResult {
   error?: string
 }
 
-/** One repository from `gh repo list` (fields normalized for the picker). */
-export interface GithubRepo {
+/** The same identifiers as `CloneProvider` in commands/repositories.rs. */
+export const CLONE_PROVIDERS = [
+  { id: 'github', name: 'GitHub', alias: 'gh' },
+  { id: 'azureDevOps', name: 'Azure DevOps', alias: 'ado' }
+] as const
+export type CloneProvider = (typeof CLONE_PROVIDERS)[number]['id']
+
+export type AzureRepoAccount = Pick<AzureAccount, 'user' | 'tenant' | 'subscription'>
+export interface CloneOptions {
+  /** A gh account reference. Absent for public GitHub access. */
+  account?: string
+  /** Absent to use Git's sign-in for Azure Repos. */
+  azureAccount?: AzureRepoAccount
+  folder?: string
+  useExisting?: boolean
+}
+
+/** A provider's repository normalized for the clone picker. */
+export interface CloneRepo {
   nameWithOwner: string
   name: string
   description?: string
-  /** 'PUBLIC' | 'PRIVATE' | 'INTERNAL' (as reported by gh). */
+  /** Public, private or internal, as reported by the provider. */
   visibility?: string
   updatedAt?: string
   url?: string
@@ -276,11 +293,35 @@ export interface GithubRepo {
   primaryLanguage?: string
 }
 
-export interface GithubReposResult {
+export interface CloneReposResult {
   ok: boolean
   error?: string
-  repos: GithubRepo[]
+  repos: CloneRepo[]
+  hasMore?: boolean
 }
+
+/** A checkout awaiting review, or a local folder with several Rayfin apps. */
+export interface AppSelection {
+  id: string
+  root: string
+  cloned: boolean
+  /** Canonical, credential-free origin when coming from From repo. */
+  repository?: string
+  /** Paths are relative to root; "." is the top-level app. */
+  apps: { path: string; name: string; known: boolean }[]
+}
+
+export type OpenFolderResult = ProjectActionResult | { choices: AppSelection }
+export interface CloneConflict {
+  folder: string
+  matching: boolean
+  suggestion: string
+}
+/** A download always stops for app review, even with only one app. */
+export type CloneResult =
+  | { choices: AppSelection }
+  | { conflict: CloneConflict }
+  | { ok: false; error: string }
 
 /* ------------------------------------------------------------------ *
  * Team workspaces (experimental; ExperimentFlags.teamWorkspaces)
@@ -2127,12 +2168,13 @@ export interface StudioProject {
    */
   team?: TeamBinding
   /**
-   * The GitHub CLI account Fabricator created the project's GitHub repository
-   * as ({@link GithubAccount.id}: `login@host` on a GitHub Enterprise host).
+   * The GitHub CLI account used to create or clone the repository
+   * ({@link GithubAccount.id}: `login@host` on a GitHub Enterprise host).
    * Getting and pushing changes use that account, whichever account the
    * GitHub CLI has active.
    */
   githubAccount?: string
+  azureRepoAccount?: AzureRepoAccount
   /** True when the folder no longer exists / is no longer a Rayfin project. */
   missing?: boolean
   /** The Rayfin version the project has installed (its CLI's), read when projects are listed. */
@@ -4744,7 +4786,9 @@ export const IpcChannels = {
   githubStatus: 'github:status',
   githubLogin: 'github:login',
   githubListRepos: 'github:listRepos',
-  githubClone: 'github:clone',
+  azureListRepos: 'azure:listRepos',
+  repositoriesClone: 'repositories:clone',
+  projectsSelectApps: 'projects:selectApps',
 
   fabricWorkspaces: 'fabric:workspaces',
   fabricDeleteApps: 'fabric:deleteApps',
@@ -4969,7 +5013,7 @@ export interface RayfinStudioApi {
   /** Optional GitHub integration (backed by the `gh` CLI) for cloning repos. */
   github: {
     /** gh CLI availability + sign-in state. */
-    status: () => Promise<GithubStatus>
+    status: (account?: string) => Promise<GithubStatus>
     /** Launch an external terminal running `gh auth login --web` (browser flow). */
     login: () => Promise<ProcResult>
     /**
@@ -4983,17 +5027,12 @@ export interface RayfinStudioApi {
      * The CLI's active account stays the same.
      */
     addAccount: (host?: string) => Promise<ProcResult>
-    /** Make an account ({@link GithubAccount.id}) the CLI's active one on its host (Clone from GitHub and the terminal use github.com's). */
+    /** Make an account ({@link GithubAccount.id}) the CLI's active one on its host. */
     switchAccount: (login: string) => Promise<ProcResult>
     /** Remove an account's ({@link GithubAccount.id}'s) sign-in from the GitHub CLI on this computer. */
     signOutAccount: (login: string) => Promise<ProcResult>
     /** List the signed-in user's repositories. */
-    listRepos: () => Promise<GithubReposResult>
-    /**
-     * Clone a repo (`owner/name` or a GitHub URL) into the workspace, then
-     * register + open it. Fails if the clone isn't a Rayfin project.
-     */
-    clone: (repo: string) => Promise<ProjectActionResult>
+    listRepos: (account: string, page: number) => Promise<CloneReposResult>
     /** Where `account` (the CLI's active account when absent) can create repositories: itself, then its organizations. */
     owners: (account?: string) => Promise<TeamOwnersResult>
     /**
@@ -5007,6 +5046,12 @@ export interface RayfinStudioApi {
      * and pushing its changes.
      */
     createRepo: (projectId: string, request: GithubRepoRequest) => Promise<GithubRepoResult>
+  }
+
+  repositories: {
+    /** Browse an organization or one project, anonymously or with the chosen Azure CLI account. */
+    listAzureRepos: (organization: string, project: string, account?: AzureRepoAccount) => Promise<CloneReposResult>
+    clone: (provider: CloneProvider, input: string, options: CloneOptions) => Promise<CloneResult>
   }
 
   fabric: {
@@ -5204,8 +5249,10 @@ export interface RayfinStudioApi {
     setWorkspaceRoot: (path: string) => Promise<ProjectsState>
     /** Scaffold a new project (streams output on the 'create:project' channel). */
     create: (input: CreateProjectInput) => Promise<ProjectActionResult>
-    /** Register an existing Rayfin project by path and make it active. */
-    open: (path: string) => Promise<ProjectActionResult>
+    /** Open a folder's only Rayfin app or return the apps to choose from. */
+    open: (path: string) => Promise<OpenFolderResult>
+    /** One app opens; multiple go into recent projects without changing the active project. */
+    selectApps: (id: string, paths: string[]) => Promise<ProjectActionResult | { added: number }>
     /** Install missing dependencies so this project's pinned Rayfin CLI is ready. */
     ensureDependencies: (id: string) => Promise<ProjectActionResult>
     setActive: (id: string | null) => Promise<ProjectsState>

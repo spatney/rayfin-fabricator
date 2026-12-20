@@ -30,6 +30,7 @@ interface Visit {
   occasion: Occasion
   phase: VisitPhase
   phaseKey: number
+  announcement?: string
 }
 
 interface StageApi {
@@ -40,6 +41,7 @@ interface StageApi {
     bounds?: RefObject<HTMLElement | null>
   ) => void
   drop: (id: string) => void
+  announce: (text: string) => boolean
   /** A screen showing Ray itself opened (`true`) or closed. */
   hold: (id: string, held: boolean) => void
 }
@@ -164,6 +166,18 @@ function MascotStage({ children }: { children: ReactNode }): JSX.Element {
         sessions.delete(id)
         if (session.engaged && session.status !== 'success') settle()
       },
+      announce(text) {
+        if (dismissed || holds.size) return false
+        boundsRef.current = undefined
+        setVisit((v) => ({
+          id: Math.max(Date.now(), (v?.id ?? 0) + 1),
+          occasion: 'clone',
+          phase: 'success',
+          phaseKey: 0,
+          announcement: text
+        }))
+        return true
+      },
       hold(id, held) {
         if (held) {
           holds.add(id)
@@ -212,6 +226,7 @@ function MascotStage({ children }: { children: ReactNode }): JSX.Element {
           occasion={visit.occasion}
           phase={visit.phase}
           phaseKey={visit.phaseKey}
+          announcement={visit.announcement}
           getBounds={getBounds}
           onGone={onGone}
           onDismiss={onDismiss}
@@ -224,6 +239,12 @@ function MascotStage({ children }: { children: ReactNode }): JSX.Element {
 /** The stage Ray appears on. Wrap the app in this once. */
 export function MascotProvider({ children }: { children: ReactNode }): JSX.Element {
   return <MascotStage>{children}</MascotStage>
+}
+
+/** A one-off visit even when no install ran. False means show the news plainly. */
+export function useRayAnnouncement(): (text: string) => boolean {
+  const api = useContext(StageContext)
+  return useCallback((text: string) => api?.announce(text) ?? false, [api])
 }
 
 /**

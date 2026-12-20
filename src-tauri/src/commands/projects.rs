@@ -1,7 +1,7 @@
 //! Projects commands. State/active/workspace/remove are implemented against the
 //! store; scaffolding, git, and file operations are ported in later phases.
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::util::{annotate_project, annotate_state};
@@ -109,7 +109,11 @@ pub async fn projects_create(app: AppHandle, input: CreateProjectInput) -> Proje
 }
 
 #[tauri::command]
-pub async fn projects_open(path: String) -> ProjectActionResult {
+pub async fn projects_open(app: AppHandle, path: String) -> super::repositories::OpenResult {
+  super::repositories::open_folder(&app.state::<AppState>(), path.into(), None).await
+}
+
+pub(super) async fn open_project(path: String) -> ProjectActionResult {
   let result = crate::commands::projects_impl::open_project(path).await;
   let name = result.project.as_ref().map(|p| p.name.clone()).unwrap_or_default();
   record_project(&result, "project.opened", "project.open.failed", &format!("Opened the app \"{name}\"."));
@@ -148,6 +152,12 @@ pub async fn projects_prepare_dependencies(id: String) -> ProjectActionResult {
 #[tauri::command]
 pub fn projects_set_active(id: Option<String>) -> Result<ProjectsState, String> {
   crate::services::project_locks::shared().open(id.as_deref())?;
+  // A batch addition registered the folder but hasn't touched its files yet.
+  if let Some(project) = id.as_deref().and_then(store::find_project) {
+    if project.last_opened_at.is_none() && project.team.is_none() && super::util::is_rayfin_project(&project.path) {
+      super::projects_impl::prepare_existing_project(&project);
+    }
+  }
   Ok(annotate_state(store::set_active(id)))
 }
 

@@ -158,9 +158,8 @@ function startOfDay(now: number): number {
 
 /**
  * The projects in Home's groups, each keeping the list's order (most recently
- * used first): pinned ones, then by when they were last opened — today, in
- * the last seven days, and earlier (or before Fabricator kept track). Empty
- * groups are left out.
+ * used first): pinned ones, then by when they were last opened (or added,
+ * for apps added together but not opened yet). Empty groups are left out.
  */
 export function groupProjects(
   projects: readonly StudioProject[],
@@ -175,7 +174,7 @@ export function groupProjects(
     earlier: []
   }
   for (const project of projects) {
-    const opened = project.lastOpenedAt ? Date.parse(project.lastOpenedAt) : NaN
+    const opened = Date.parse(project.lastOpenedAt ?? project.addedAt)
     const key: ProjectGroupKey = project.pinned
       ? 'pinned'
       : opened >= today

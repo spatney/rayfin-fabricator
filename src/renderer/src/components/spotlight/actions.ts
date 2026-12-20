@@ -1,6 +1,6 @@
 // What Search can do: everything here is something the app's own controls do,
 // offered only when those controls would be there to use.
-import type { StudioProject, ThemePreference } from '@shared/ipc'
+import { CLONE_PROVIDERS, type StudioProject, type ThemePreference } from '@shared/ipc'
 import type { ProjectView } from '../AppBar'
 import { currentLanguage, i18n, translator } from '../../i18n'
 import { UI_SCALES } from '../../theme'
@@ -17,7 +17,7 @@ export interface ActionHandlers {
   goHome(): void
   newProject(): void
   openFolder(): void
-  cloneFromGitHub(): void
+  clone(): void
   importProject(): void
   openGallery(): void
   /** Open Ask your apps (experimental). */
@@ -329,9 +329,9 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
     id: 'action:clone',
     title: t('act.clone.title'),
     subtitle: t('act.clone.subtitle'),
-    keywords: ['git', 'repository', 'download'],
+    keywords: ['git', 'repository', 'download', 'clone', 'enterprise', ...CLONE_PROVIDERS.flatMap(({name, alias}) => [name, alias])],
     icon: { kind: 'codicon', name: 'repo-clone' },
-    run: run.cloneFromGitHub
+    run: run.clone
   })
   add({
     id: 'action:import-project',

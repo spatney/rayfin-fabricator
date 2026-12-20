@@ -3,7 +3,7 @@ title: "Create and manage projects"
 description: "Start a new Rayfin app, open or clone an existing one, export a project for someone else or import one, switch between projects, and rename or remove them."
 ---
 
-Projects are the Rayfin apps Fabricator can open. From **Your projects**, you can start a new app, open a local folder, clone a GitHub repository, import a project someone exported, or return to a recent project. Fabricator opens on **Your projects** when it starts, with the project you worked on last at the top. Each recent project shows a picture of its app, its folder, how its publish stands, and when you last opened it.
+Projects are the Rayfin apps Fabricator can open. From **Your projects**, you can start a new app, open a local folder, clone a repository from GitHub or Azure DevOps, import a project someone exported, or return to a recent project. Fabricator opens on **Your projects** when it starts, with the project you worked on last at the top. Each recent project shows a picture of its app, its folder, how its publish stands, and when you last opened it.
 
 ![Home, with the New project, Open folder and Clone from GitHub actions above a list of three recent projects.](/screenshots/home.webp)
 
@@ -61,8 +61,8 @@ On **Your projects**, select **App gallery** to see every Rayfin app you can ope
 Use **Open folder** for a Rayfin project that is already on your computer.
 
 1. On **Your projects**, select **Open existing**, then **Open folder**.
-2. Pick the project folder.
-3. Fabricator opens the folder only if it contains `rayfin/rayfin.yml`.
+2. Pick the app folder or the folder that contains the repository.
+3. If Fabricator finds several apps, [choose which ones to add](/docs/build/projects#choose-apps-from-one-repository).
 
 When a project opens, Fabricator makes sure the project's dependencies are installed before it enables the preview, publishing, Blueprint and chat. That includes the packages of the app's functions when they have their own `package.json`.
 
@@ -72,17 +72,47 @@ A project you open doesn't wait for a publish: chat is ready once its dependenci
 
 An app that's already published runs on this computer too: its data here starts empty, and the published app and its data don't change. If the app needs something that runs only on Fabric, such as an Eventhouse (formerly Kusto) connector, or is on a Rayfin version older than Fabricator runs on this computer, the preview uses the published app's backend instead. See [Develop on this computer](/docs/build/local-development).
 
-## Clone from GitHub
+## From repo
 
-**Clone from GitHub** uses the GitHub CLI, `gh`. It is separate from the bundled Copilot engine.
+1. On **Your projects**, select **Open existing** → **From repo**.
+2. Paste the repository link. Fabricator recognizes the source. Or choose **GitHub** or **Azure DevOps** to browse.
+3. Check the account. Use **Accounts** to sign in or add another account without leaving the picker.
+4. Select **Clone and review**. Fabricator downloads the default branch into your projects folder and [shows the apps it finds](/docs/build/projects#choose-apps-from-one-repository).
 
-1. On **Your projects**, select **Open existing**, then **Clone from GitHub**.
-2. If `gh` is missing, install it from the prompt or choose **Install manually**.
-3. If you are not signed in to GitHub, select **Sign in with GitHub**. A terminal runs `gh auth login --web`.
-4. Choose a repository from **Your repositories**, or paste `owner/name` or a `https://github.com/owner/name` link.
-5. Select **Clone and open**.
+If the folder name is taken, enter a **New folder name** or keep the suggested name. When the folder already holds the same repository, **Review the local copy instead** lets you use it as it is, without downloading or replacing files.
 
-Fabricator clones the repository into your workspace folder, verifies that it has `rayfin/rayfin.yml`, runs `npm install`, and opens it. If the repository is not a Rayfin project, Fabricator removes the fresh clone and reports the problem.
+### Clone from GitHub
+
+For a public repository, paste `owner/name` or `https://github.com/owner/name`. You don't need a GitHub sign-in for a public link. **Public access · github.com** lets you use the link without an account even if you're signed in.
+
+To browse or access private repositories, choose **GitHub**. If needed, select **Install GitHub CLI**, then **Sign in with GitHub**. This sign-in is separate from GitHub Copilot. Choose the **GitHub account** that has access. The list includes repositories you own and ones shared with you. Use **Load more repositories** or paste the link if you don't see yours.
+
+For an Enterprise Cloud host such as `contoso.ghe.com`, [add the account for that host](/docs/start/accounts#use-more-than-one-github-account). A full link selects the matching host. With `owner/name`, check the host beside the account.
+
+Fabricator clones a fork directly. It doesn't contact the parent repository or add it as another remote. If the repository you chose requires organization single sign-on, sign in to that organization in the browser, then reconnect the GitHub account in **Accounts**.
+
+### Clone from Azure DevOps
+
+In Azure Repos, copy the HTTPS address from **Repos** → **Clone**. It looks like `https://dev.azure.com/contoso/Finance/_git/Reports`. Paste it in **From repo** without a password or token. **Git Credential Manager** can ask you to sign in for private access. This route doesn't require the Azure CLI.
+
+To browse, choose **Azure DevOps**. Enter the **Organization** name, such as `contoso`. Leave **Azure DevOps project** empty to search across projects or enter a project name. Select **List repositories**.
+
+For private projects, choose the Azure CLI account in your organization's tenant under **Azure DevOps access**. You can use that account for both browsing and cloning without installing the Azure DevOps extension. Choosing an account here doesn't change your terminal's default.
+
+For other hosts, including self-hosted servers, clone with Git in a terminal, then use **Open existing** → **Open folder**.
+
+## Choose apps from one repository
+
+Fabricator looks for `rayfin/rayfin.yml` in the top folder and in subfolders. If it finds no apps, it removes the fresh clone. It never removes an existing folder.
+
+After a download, review the repository and the apps it contains. A single app is already selected. Use the folder paths to tell apps with the same name apart.
+
+- To work on one app now, choose it and select **Trust and open**. Opening an app installs packages and runs its code, so only open code you trust.
+- To add several, check them and select **Add 2 apps** (the number changes with your selection). Ray tells you they're in **Recent projects**. None opens until you choose it, and Fabricator installs each app's packages when you first open it.
+
+To add more later, select **Open existing** → **Open folder** and pick the same repository folder. Apps already in **Recent projects** are marked **Already added**. You can also pick an individual app's folder. You don't need to clone again, even if you cancelled at review.
+
+Apps in the same repository share a git branch. For an app in a subfolder, History, commits and restores cover that folder. Before getting the latest changes or switching branches, save any changes outside it, including work in other apps.
 
 ## Import a project
 

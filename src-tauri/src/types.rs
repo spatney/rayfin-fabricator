@@ -206,6 +206,15 @@ pub struct AzureAccountsResult {
   pub error: Option<String>,
 }
 
+/// Identifies a particular Azure CLI sign-in, never its credentials.
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AzureRepoAccount {
+  pub user: String,
+  pub tenant: String,
+  pub subscription: String,
+}
+
 /* ----------------------------- fabric ----------------------------- */
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -783,11 +792,14 @@ pub struct StudioProject {
   /// Team projects never deploy from this machine: the workspace's pipeline does.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub team: Option<TeamBinding>,
-  /// The GitHub CLI account Fabricator created this project's GitHub repository
-  /// as. Getting and pushing changes use that account's sign-in, whichever
+  /// The GitHub CLI account used to create or clone the repository.
+  /// Getting and pushing changes use that account's sign-in, whichever
   /// account the CLI has active (see `commands::github_repo`).
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub github_account: Option<String>,
+  /// Absent for Git Credential Manager clones.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub azure_repo_account: Option<AzureRepoAccount>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub missing: Option<bool>,
   /// The Rayfin version the project has installed (its CLI's, or else an SDK
@@ -1774,8 +1786,7 @@ pub struct DeployRemoveResult {
 
 /* ----------------------------- github ----------------------------- */
 
-/// Sign-in / availability state for the optional `gh` CLI, powering the
-/// "Clone from GitHub" flow's gating (install → sign in → browse).
+/// Sign-in / availability state for the optional `gh` CLI.
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubStatus {
@@ -1797,7 +1808,7 @@ pub struct GithubAccount {
   pub login: String,
   /// `github.com`, or the GitHub Enterprise host it's signed in to.
   pub host: String,
-  /// The CLI's active account: Clone from GitHub and the terminal use it.
+  /// The CLI's default account on this host.
   pub active: bool,
   /// Its stored sign-in still works.
   pub signed_in: bool,
@@ -1837,10 +1848,10 @@ pub struct GithubRepoResult {
   pub url: Option<String>,
 }
 
-/// One repository entry from `gh repo list` (fields flattened/normalized for the UI).
+/// One repository in the clone picker. Providers normalize their own CLI responses.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubRepo {
+pub struct CloneRepo {
   pub name_with_owner: String,
   pub name: String,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -1860,11 +1871,12 @@ pub struct GithubRepo {
 /// Result of listing the signed-in user's repositories.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct GithubReposResult {
+pub struct CloneReposResult {
   pub ok: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
-  pub repos: Vec<GithubRepo>,
+  pub repos: Vec<CloneRepo>,
+  pub has_more: bool,
 }
 
 /* ----------------------------- team workspaces ----------------------------- */

@@ -106,14 +106,14 @@
       "add": "Add an Azure CLI account"
     },
     "github": {
-      "purpose": "Clones repositories and runs team workspaces. Optional, and shared with your terminal.",
+      "purpose": "Clones GitHub repositories and runs team workspaces. Optional, and shared with your terminal.",
       "list": "GitHub accounts",
       "default": "Default",
-      "defaultTitle": "Clone from GitHub and your terminal use this account. Team workspaces remember their own.",
+      "defaultTitle": "Your terminal uses this account by default. When cloning, you can pick another account.",
       "expired": "Sign-in expired",
       "makeDefault": "Make default",
       "signOutTitle": "Also signs the GitHub CLI out in your terminal.",
-      "missing": "The GitHub CLI isn’t installed. You only need it to clone repositories or use team workspaces.",
+      "missing": "Install the GitHub CLI to browse, access private repositories or use team workspaces. Public GitHub links work without it.",
       "waiting": "Finish signing in in the terminal window that opened. Your default account stays the same."
     },
     "help": "Accounts help",

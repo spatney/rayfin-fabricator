@@ -220,8 +220,8 @@
       "subtitle": "Use um projeto local existente"
     },
     "clone": {
-      "title": "Clonar do GitHub",
-      "subtitle": "Traga um repositório para o Fabricator"
+      "title": "De um repositório",
+      "subtitle": "Clonar do GitHub ou do Azure DevOps"
     },
     "importProject": {
       "title": "Importar um projeto",

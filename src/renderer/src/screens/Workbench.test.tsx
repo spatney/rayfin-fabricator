@@ -30,6 +30,7 @@ import type {
   StudioProject
 } from '@shared/ipc'
 import { ToastProvider } from '../toast'
+import { MascotProvider } from '../components/mascot/stage'
 import { OverlayProvider } from '../overlay'
 import { deferred } from '../../test/deferred'
 import { localBackendStore } from '../localBackend'
@@ -2862,6 +2863,55 @@ describe('Workbench project removal', () => {
 
 describe('Workbench project folder', () => {
   const refused = 'That folder is not a Rayfin project (no rayfin/rayfin.yml).'
+
+  it('returns to Home with Ray, without opening an app, then offers more from the same folder', async () => {
+    const api = installApi(false)
+    const apps = ['one', 'two', 'three'].map((name) => ({ path: `apps/${name}`, name, known: false }))
+    const root = 'C:\\projects\\tools'
+    const choices = { id: 'batch', root, cloned: true, apps }
+    const clone = vi.fn().mockResolvedValue({ choices })
+    const selectApps = vi.fn().mockImplementation(async () => {
+      api.projects.state.mockResolvedValue({
+        workspaceRoot: 'C:\\projects',
+        activeProjectId: null,
+        projects: apps.slice(0, 2).map((a) => ({ ...project, id: a.name, name: a.name, path: `${root}\\${a.path}` }))
+      })
+      return { added: 2 }
+    })
+    Object.assign(api, { repositories: { clone } })
+    Object.assign(api.projects, {
+      selectApps,
+      pickFolder: vi.fn().mockResolvedValue(root),
+      open: vi.fn().mockResolvedValue({
+        choices: { ...choices, cloned: false, id: 'later', apps: apps.map((a, i) => ({ ...a, known: i < 2 })) }
+      })
+    })
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+    try {
+      render(<MascotProvider><Workbench {...makeProps()} /></MascotProvider>, { wrapper: Wrapper })
+      await screen.findByTestId('home')
+      act(() => homeProps.mock.lastCall![0].onClone())
+      fireEvent.change(screen.getByLabelText('Paste a repository link'), {
+        target: { value: 'https://dev.azure.com/org/project/_git/tools' }
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Clone and review' }))
+      fireEvent.click(await screen.findByRole('checkbox', { name: /one/ }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /two/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Add 2 apps' }))
+      await screen.findByTestId('home')
+      expect(selectApps).toHaveBeenCalledWith('batch', ['apps/one', 'apps/two'])
+      expect(api.projects.setActive).not.toHaveBeenCalled()
+      expect(homeProps.mock.lastCall![0].projects.map((p) => p.id)).toEqual(['one', 'two'])
+      expect(document.querySelector('.mascot-bubble')?.textContent).toMatch(/Added 2 apps.*Open folder/)
+
+      await act(async () => homeProps.mock.lastCall![0].onOpenExisting())
+      expect(screen.getAllByText('Already added')).toHaveLength(2)
+      expect(screen.getByRole('checkbox', { name: /three/ })).toBeTruthy()
+      expect(clone).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('points a Missing project at the folder you pick, and Home stops marking it Missing', async () => {
     const api = installApi(false)

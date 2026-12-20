@@ -15,12 +15,12 @@
   "openExisting": {
     "label": "Open existing",
     "opening": "Opening folder…",
-    "hint": "From a folder or GitHub",
-    "hintWithFile": "From a folder, GitHub or a file",
+    "hint": "From a folder or repository",
+    "hintWithFile": "From a folder, repository or file",
     "folder": "Open folder",
     "folderDesc": "A project on this computer",
-    "clone": "Clone from GitHub",
-    "cloneDesc": "Bring a repository into Fabricator",
+    "clone": "From repo",
+    "cloneDesc": "Clone from GitHub or Azure DevOps",
     "import": "Import a project",
     "importDesc": "A .fabricator file someone sent you"
   },
@@ -150,33 +150,67 @@
       "retry": "{{error}} Create it from the git item in the status bar."
     }
   },
+  "appPicker": {
+    "found_one": "{{count, number}} Rayfin app found",
+    "found_other": "{{count, number}} Rayfin apps found",
+    "review": "Opening installs packages and runs code from this repository. Only open apps you trust.",
+    "trust": "Trust and open",
+    "title": "Choose apps",
+    "sub": "Choose one app to open it, or several to add to Recent projects without opening them.",
+    "root": "Top folder (.)",
+    "known": "Already added",
+    "filter": "Filter by app name or folder",
+    "noMatch": "No apps match your filter.",
+    "selectAll": "Select all",
+    "clear": "Deselect all",
+    "kept": "The repository stays on this computer even if you cancel.",
+    "add_one": "Add {{count, number}} app",
+    "add_other": "Add {{count, number}} apps",
+    "adding": "Adding apps…",
+    "added_one": "Added {{count, number}} app to Recent projects! To add more, use Open existing → Open folder and pick the same repository folder.",
+    "added_other": "Added {{count, number}} apps to Recent projects! To add more, use Open existing → Open folder and pick the same repository folder.",
+    "failed": "Couldn’t add the selected apps."
+  },
   "clone": {
-    "title": "Clone from GitHub",
-    "sub": {
-      "signIn": "Sign in to GitHub to clone one of your repositories into your workspace.",
-      "pick": "Pick a repository to clone into your workspace, or paste a URL.",
-      "needCli": "The GitHub CLI (gh) is needed to sign in and clone repositories.",
-      "checkFailed": "Check your GitHub CLI connection, then try again."
+    "intro": "Paste a repository link or choose where to browse.",
+    "accounts": "Accounts",
+    "sources": "Repository sources",
+    "githubHint": "Personal, organization and Enterprise Cloud repositories",
+    "azureHint": "Azure Repos in your organization or project",
+    "invalid": "Use a GitHub or Azure Repos link, without credentials. For other servers, clone with Git and use Open folder.",
+    "destination": "Projects folder",
+    "reviewHint": "Fabricator downloads the default branch, then shows the apps it finds. Nothing opens until you choose.",
+    "review": "Clone and review",
+    "public": "Public access · github.com",
+    "signedOut": "Paste a public GitHub link above, or sign in to browse and access private repositories.",
+    "needHost": "Add a GitHub account on {{host}} in Accounts to clone from this host.",
+    "into": "Download to {{path}}",
+    "exists": "The folder “{{folder}}” already exists. Your files won’t be changed.",
+    "otherFolder": "New folder name",
+    "useExisting": "Review the local copy instead",
+    "waitHint": "If Git opens a sign-in window, finish signing in there.",
+    "azure": {
+      "account": "Azure DevOps access",
+      "checkFailed": "Couldn’t check Azure accounts. You can still paste a repository link.",
+      "git": "Git Credential Manager",
+      "public": "Public repositories",
+      "signIn": "For private projects, sign in to Azure in Accounts or paste a link to use Git.",
+      "signedIn": "Use this Azure CLI account for browsing and cloning.",
+      "allProjects": "All projects",
+      "organization": "Organization",
+      "project": "Azure DevOps project",
+      "browse": "List repositories",
+      "hint": "Use the HTTPS URL from Repos → Clone, without passwords or tokens. Git may ask you to sign in."
     },
     "connection": {
-      "checking": "Checking GitHub",
-      "unavailable": "Connection unavailable",
-      "connected": "Connected",
-      "connectedAs": "Connected as {{user}}",
-      "signInRequired": "Sign in required",
-      "cliNeeded": "GitHub CLI needed"
+      "connectedAs": "Connected as {{user}}"
     },
     "checking": {
       "label": "Checking GitHub connection",
-      "title": "Preparing your GitHub repositories",
-      "desc": "Checking the GitHub CLI and your sign-in before loading the picker.",
-      "loading": "Loading repository picker..."
+      "title": "Preparing your GitHub repositories"
     },
-    "checkFailed": "Could not check GitHub",
     "recheck": "Re-check",
     "install": {
-      "title": "Install the GitHub CLI",
-      "desc": "Fabricator uses <code>gh</code> to sign in and clone repositories from GitHub.",
       "install": "Install GitHub CLI",
       "installing": "Installing...",
       "restart": "Restart to finish",
@@ -187,22 +221,14 @@
       "waiting": "Waiting for GitHub sign-in",
       "waitingDesc": "A terminal window opened. Complete the browser prompts, then return here and Fabricator will detect your sign-in.",
       "recheckNow": "Re-check now",
-      "title": "Sign in to GitHub",
-      "desc": "A terminal will run <code>gh auth login --web</code>. Complete the sign-in in your browser, then return here.",
       "button": "Sign in with GitHub",
       "opening": "Opening sign-in…"
     },
     "manual": {
-      "direct": "Direct link",
-      "another": "Another repository",
       "title": "Paste a repository link",
-      "titleOr": "Or paste a repository link",
-      "placeholder": "owner/name or https://github.com/owner/name",
-      "checkingHint": "You can paste a link now. Cloning unlocks once GitHub connection checking finishes.",
-      "hint": "The repository is cloned into your workspace and must contain <code>rayfin/rayfin.yml</code>."
+      "placeholder": "Paste a repository URL or enter owner/name"
     },
     "repos": {
-      "eyebrow": "Your repositories",
       "title": "Choose a repository",
       "account": "GitHub account",
       "filter": "Filter repositories",
@@ -210,7 +236,8 @@
       "none": "No repositories found for this account.",
       "noMatch": "No repositories match your filter.",
       "private": "Private",
-      "noDescription": "No description",
+      "fork": "Fork",
+      "more": "Load more repositories",
       "showing_one": "Showing {{shown}} of {{count}} repository",
       "showing_other": "Showing {{shown}} of {{count}} repositories",
       "showMore_one": "Show {{count}} more",
@@ -218,14 +245,7 @@
     },
     "phases": {
       "cloning": "Cloning repository",
-      "verifying": "Verifying project",
-      "opening": "Opening project"
-    },
-    "progress": {
-      "failed": "Could not clone repository",
-      "ready": "Repository ready",
-      "settingUp": "Setting up your project",
-      "cloneFailed": "Clone failed"
+      "verifying": "Looking for Rayfin apps"
     },
     "errors": {
       "check": "Could not check the GitHub CLI. Please try again.",
@@ -234,13 +254,10 @@
       "install": "Could not install the GitHub CLI. Please retry.",
       "terminal": "Could not open a terminal automatically. Run \"gh auth login\" in your terminal, then click Re-check.",
       "signIn": "Could not start GitHub sign-in. Please try again.",
-      "accountChanged": "Your GitHub account changed. Choose a repository again before cloning.",
-      "failed": "Clone failed.",
+      "accountChanged": "Couldn’t verify the selected GitHub account. Check your connection or sign in again in Accounts.",
       "failedRetry": "Clone failed. Please try again."
     },
-    "cloning": "Cloning...",
-    "starting": "Starting...",
-    "cloneAndOpen": "Clone and open"
+    "cloning": "Cloning..."
   },
   "progress": {
     "installing": "Installing dependencies",

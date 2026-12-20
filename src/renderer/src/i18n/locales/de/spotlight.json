@@ -220,8 +220,8 @@
       "subtitle": "Ein vorhandenes lokales Projekt verwenden"
     },
     "clone": {
-      "title": "Von GitHub klonen",
-      "subtitle": "Ein Repository in Fabricator holen"
+      "title": "Aus Repository",
+      "subtitle": "Von GitHub oder Azure DevOps klonen"
     },
     "importProject": {
       "title": "Projekt importieren",

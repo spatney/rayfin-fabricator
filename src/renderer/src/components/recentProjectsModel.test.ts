@@ -82,12 +82,13 @@ describe('recent projects’ groups and filter', () => {
       makeProject('b', { lastOpenedAt: at(-13 * 3_600_000) }),
       makeProject('c', { lastOpenedAt: at(-6 * DAY) }),
       makeProject('d', { lastOpenedAt: at(-7 * DAY) }),
-      makeProject('e')
+      makeProject('e', { addedAt: at(-10 * DAY) }),
+      makeProject('added-without-opening', { addedAt: at(-1000) })
     ]
     expect(
       groupProjects(projects, NOON).map((g) => [g.label, g.projects.map((p) => p.id)])
     ).toEqual([
-      ['Today', ['a']],
+      ['Today', ['a', 'added-without-opening']],
       ['This week', ['b', 'c']],
       ['Earlier', ['d', 'e']]
     ])

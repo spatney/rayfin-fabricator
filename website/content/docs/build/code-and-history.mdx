@@ -150,6 +150,6 @@ Fabricator saves your current work first if there are uncommitted changes, resto
 - A team app's restore is saved to your working copy on GitHub, and your app on this computer shows the restored version. The dialog says "Fabricator then saves it to your working copy on GitHub. The published app doesn’t change until you publish."
 - Any other app's restore stays on this computer, and your app on this computer shows the restored version. For a published app, the dialog says "Your published app doesn’t change until you publish."
 
-Your current version stays in the timeline, so you can restore it again later. For team apps, restore is scoped to that app's folder; other apps and shared files in the team workspace repository are not restored.
+Your current version stays in the timeline, so you can restore it again later. For a team app or an [app in a subfolder of a repository](/docs/build/projects#choose-apps-from-one-repository), restore only changes that app's folder. Files outside it stay as they are.
 
 When your published app is on an earlier version than your code, History says "Your published app doesn’t match your current code." Select **Publish current version** to go back to **Build** and publish it.

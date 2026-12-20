@@ -153,15 +153,31 @@ async fn merging(cwd: &str) -> bool {
   git(cwd, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).await.ok
 }
 
+/// None outside a working tree. Never treat a failed check as permission to
+/// restore the whole repository from a subfolder.
+async fn nested_app(cwd: &str) -> Option<bool> {
+  let res = git(cwd, &["rev-parse", "--is-inside-work-tree", "--show-prefix"]).await;
+  let mut lines = res.stdout.lines();
+  if !res.ok || lines.next() != Some("true") {
+    return None;
+  }
+  Some(!lines.next()?.is_empty())
+}
+
 /// The working tree of the repository `cwd` is in: its branch, changes, and a
 /// merge waiting to be finished with the files that still have conflicts.
 async fn status_in(cwd: &str) -> GitStatus {
-  let res = git(cwd, &["status", "--porcelain=v1", "--branch"]).await;
+  // Ordinary commits are app-local. A merge must resolve every conflict in the tree.
+  let merging = merging(cwd).await;
+  let mut args = vec!["status", "--porcelain=v1", "--branch"];
+  if !merging {
+    args.extend(["--", "."]);
+  }
+  let res = git(cwd, &args).await;
   if !res.ok {
     return GitStatus::default();
   }
   let parsed = parse_git_status(&res.stdout);
-  let merging = merging(cwd).await;
   let mut conflicts: Vec<String> = if merging {
     // A conflict in a file's content lasts while its markers do; one over a
     // file deleted or added on one side, until it's added or removed.
@@ -226,9 +242,7 @@ pub async fn git_commit(id: String, message: String) -> GitCommitResult {
     git(&dir, &["config", "user.name", "Fabricator"]).await;
   }
 
-  // A team app commits only its own folder (the shared root files stay as published).
-  let add_args: &[&str] = if project.team.is_some() { &["add", "-A", "--", "."] } else { &["add", "-A"] };
-  let add = git(&dir, add_args).await;
+  let add = git(&dir, &["add", "-A", "--", "."]).await;
   if !add.ok {
     let e = add.stderr.trim().to_string();
     return GitCommitResult {
@@ -238,7 +252,12 @@ pub async fn git_commit(id: String, message: String) -> GitCommitResult {
     };
   }
 
-  let commit = git(&dir, &["commit", "-m", &msg]).await;
+  // Staged changes elsewhere belong to other apps, even after a scoped add.
+  let mut args = vec!["commit", "-m", &msg];
+  if !current.merging {
+    args.extend(["--", "."]);
+  }
+  let commit = git(&dir, &args).await;
   if !commit.ok {
     let combined = format!("{}\n{}", commit.stdout, commit.stderr);
     let nothing = Regex::new(r"(?i)nothing to commit|no changes added").unwrap().is_match(&combined);
@@ -368,14 +387,10 @@ pub async fn git_log(id: String) -> GitHistory {
     return none();
   };
   let cwd = project.path.clone();
-  // A team app shares its repository with the workspace's other apps: its
-  // history and changes are limited to its own folder (the cwd).
-  let scope: &[&str] = if project.team.is_some() { &["--", "."] } else { &[] };
-
-  let inside = git(&cwd, &["rev-parse", "--is-inside-work-tree"]).await;
-  if !inside.ok || inside.stdout.trim() != "true" {
+  let Some(nested) = nested_app(&cwd).await else {
     return none();
-  }
+  };
+  let scope: &[&str] = if nested || project.team.is_some() { &["--", "."] } else { &[] };
 
   let mut status_args = vec!["status", "--porcelain=v1", "--untracked-files=all"];
   status_args.extend_from_slice(scope);
@@ -1014,7 +1029,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn restoring_a_team_app_only_touches_its_folder() {
+  async fn restoring_a_nested_app_only_touches_its_folder_even_with_sibling_work_staged() {
     if which::which("git").is_err() {
       return;
     }
@@ -1038,6 +1053,12 @@ mod tests {
     run_git(&root, &["config", "user.email", "me@example.com"]);
 
     let app = root.join("app").to_string_lossy().to_string();
+    assert_eq!(nested_app(root.to_str().unwrap()).await, Some(false));
+    assert_eq!(nested_app(&app).await, Some(true));
+    std::fs::write(root.join("other/draft.txt"), "staged\n").unwrap();
+    run_git(&root, &["add", "other/draft.txt"]);
+    assert_eq!(status_in(&app).await.changed_count, 0);
+    assert_eq!(save_first(&app, "before switching", "failed".into()).await.unwrap_err(), t!("commands.git.otherChanges"));
     let result = revert_folder(&app, &old, "first").await;
     assert!(result.ok, "{:?}", result.error);
     assert_eq!(std::fs::read_to_string(root.join("app/a.txt")).unwrap(), "v1\n");
@@ -1051,6 +1072,7 @@ mod tests {
     // Restoring the same version again changes nothing.
     let again = revert_folder(&app, &old, "first").await;
     assert_eq!(again.no_changes, Some(true));
+    assert_eq!(run_git(&root, &["diff", "--cached", "--name-only"]), "other/draft.txt");
     let _ = std::fs::remove_dir_all(&root);
   }
 
@@ -1398,14 +1420,17 @@ fn revert_err(message: impl Into<String>) -> RevertResult {
   RevertResult { ok: false, head: None, no_changes: None, error: Some(message.into()) }
 }
 
-/// Restore a team app: only its folder (`cwd`) goes back to `target_sha`, so the
-/// workspace's other apps and shared files are untouched. Recorded as a new
-/// commit by the user's own git identity (set on the team clone).
+/// Restore only this app's folder in a shared repository.
 async fn revert_folder(cwd: &str, target_sha: &str, subject: &str) -> RevertResult {
+  version_history::ensure_identity(Path::new(cwd)).await;
   let dirty = git(cwd, &["status", "--porcelain", "--", "."]).await;
-  if dirty.ok && !dirty.stdout.trim().is_empty() {
-    git(cwd, &["add", "-A", "--", "."]).await;
-    if !git(cwd, &["commit", "-m", "Save before restoring an earlier version"]).await.ok {
+  if !dirty.ok {
+    return revert_err(t!("commands.git.cantSaveBeforeRestore"));
+  }
+  if !dirty.stdout.trim().is_empty() {
+    if !git(cwd, &["add", "-A", "--", "."]).await.ok
+      || !git(cwd, &["commit", "-m", "Save before restoring an earlier version", "--", "."]).await.ok
+    {
       return revert_err(t!("commands.git.cantSaveBeforeRestore"));
     }
   }
@@ -1421,11 +1446,11 @@ async fn revert_folder(cwd: &str, target_sha: &str, subject: &str) -> RevertResu
     git(cwd, &["restore", &back, "--staged", "--worktree", "--", "."]).await;
     return revert_err(t!("commands.git.versionWithoutApp"));
   }
-  if git(cwd, &["diff", "--cached", "--quiet"]).await.ok {
+  if git(cwd, &["diff", "--cached", "--quiet", "--", "."]).await.ok {
     return RevertResult { ok: true, head: Some(orig), no_changes: Some(true), error: None };
   }
   let restore_msg = format!("Restore earlier version — {subject}");
-  let commit = git(cwd, &["commit", "-m", &restore_msg]).await;
+  let commit = git(cwd, &["commit", "-m", &restore_msg, "--", "."]).await;
   if !commit.ok {
     let back = format!("--source={orig}");
     git(cwd, &["restore", &back, "--staged", "--worktree", "--", "."]).await;
@@ -1451,10 +1476,9 @@ pub async fn git_revert(id: String, reference: String) -> RevertResult {
     return revert_err(t!("commands.git.pickVersion"));
   }
 
-  let inside = git(&cwd, &["rev-parse", "--is-inside-work-tree"]).await;
-  if !inside.ok || inside.stdout.trim() != "true" {
+  let Some(nested) = nested_app(&cwd).await else {
     return revert_err(t!("commands.git.notTrackedRestore"));
-  }
+  };
 
   let target = git(&cwd, &["rev-parse", "--verify", &format!("{reference}^{{commit}}")]).await;
   if !target.ok || target.stdout.trim().is_empty() {
@@ -1468,7 +1492,7 @@ pub async fn git_revert(id: String, reference: String) -> RevertResult {
     target_sha[..target_sha.len().min(7)].to_string()
   };
 
-  if project.team.is_some() {
+  if nested || project.team.is_some() {
     return revert_folder(&cwd, &target_sha, &subject).await;
   }
 
@@ -1553,8 +1577,8 @@ fn net_opts(cwd: &str) -> RunOptions {
 }
 
 /// Run a network-touching git command (fetch/pull/push) with [`net_opts`]. A
-/// project whose GitHub repository Fabricator created reaches it as the account
-/// that created it (see [`network_auth`]); any other uses git's own credentials.
+/// project with a remembered repository account uses it (see [`network_auth`]);
+/// any other uses git's own credentials.
 async fn git_net(cwd: &str, args: &[&str]) -> Git {
   let mut full: Vec<String> = vec!["-c".into(), "core.quotepath=false".into()];
   let mut opts = net_opts(cwd);
@@ -1562,7 +1586,8 @@ async fn git_net(cwd: &str, args: &[&str]) -> Git {
     Some(Ok(auth)) => {
       full.extend(auth.args);
       opts.env.extend(auth.env);
-      opts.env_remove.extend(["GH_TOKEN".to_string(), "GITHUB_TOKEN".to_string()]);
+      opts.env_remove.extend(["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+        "GIT_TRACE", "GIT_TRACE_CURL", "GIT_CURL_VERBOSE"].map(String::from));
     }
     Some(Err(message)) => return Git { ok: false, stdout: String::new(), stderr: message },
     None => {}
@@ -1716,15 +1741,29 @@ pub(crate) async fn packages_changed(cwd: &str, before: &str, after: &str) -> bo
 }
 
 /// Commit any uncommitted changes first, so none are lost (as Restore does).
-async fn save_first(cwd: &str, message: &str) -> bool {
+async fn save_first(cwd: &str, message: &str, failure: String) -> Result<(), String> {
   let dirty = git(cwd, &["status", "--porcelain"]).await;
-  if !dirty.ok || dirty.stdout.trim().is_empty() {
-    return true;
+  if !dirty.ok {
+    return Err(failure);
   }
-  git(cwd, &["add", "-A"]).await;
+  if dirty.stdout.trim().is_empty() {
+    return Ok(());
+  }
+  // Switching and rebasing affect the entire checkout. Don't commit another
+  // app's drafts or allow a failed rebase to roll them back.
+  let outside = git(cwd, &["status", "--porcelain", "--", ":/", ":(exclude)."]).await;
+  if !outside.ok {
+    return Err(failure);
+  }
+  if !outside.stdout.trim().is_empty() {
+    return Err(t!("commands.git.otherChanges"));
+  }
+  if !git(cwd, &["add", "-A", "--", "."]).await.ok {
+    return Err(failure);
+  }
   let mut args: Vec<&str> = COMMIT_IDENT.to_vec();
-  args.extend_from_slice(&["commit", "-m", message]);
-  git(cwd, &args).await.ok
+  args.extend_from_slice(&["commit", "-m", message, "--", "."]);
+  git(cwd, &args).await.ok.then_some(()).ok_or(failure)
 }
 
 /// A sync that went through from commit `before`: where things stand after it,
@@ -1799,12 +1838,8 @@ async fn pull_in(cwd: &str) -> GitSyncResult {
       compute_remote_status(cwd, false).await,
     );
   }
-  if !save_first(cwd, "Save before getting the latest changes").await {
-    return sync_err(
-      t!("commands.git.cantSaveBeforeUpdate"),
-      status_in(cwd).await,
-      compute_remote_status(cwd, false).await,
-    );
+  if let Err(e) = save_first(cwd, "Save before getting the latest changes", t!("commands.git.cantSaveBeforeUpdate")).await {
+    return sync_err(e, status_in(cwd).await, compute_remote_status(cwd, false).await);
   }
 
   // Refresh remote-tracking refs before merging.
@@ -1868,12 +1903,8 @@ async fn merge_latest_in(cwd: &str) -> GitSyncResult {
       compute_remote_status(cwd, false).await,
     );
   }
-  if !save_first(cwd, "Save before getting the latest changes").await {
-    return sync_err(
-      t!("commands.git.cantSaveBeforeUpdate"),
-      status_in(cwd).await,
-      compute_remote_status(cwd, false).await,
-    );
+  if let Err(e) = save_first(cwd, "Save before getting the latest changes", t!("commands.git.cantSaveBeforeUpdate")).await {
+    return sync_err(e, status_in(cwd).await, compute_remote_status(cwd, false).await);
   }
   // Whoever finishes the merge, Copilot included, commits it.
   version_history::ensure_identity(Path::new(cwd)).await;
@@ -2037,12 +2068,8 @@ async fn switch_in(cwd: &str, branch: &str) -> GitSyncResult {
   if known.current.as_deref() == Some(name) {
     return synced(cwd, &before).await;
   }
-  if !save_first(cwd, &format!("Save before switching to {name}")).await {
-    return sync_err(
-      t!("commands.git.cantSaveBeforeSwitch"),
-      status_in(cwd).await,
-      compute_remote_status(cwd, false).await,
-    );
+  if let Err(e) = save_first(cwd, &format!("Save before switching to {name}"), t!("commands.git.cantSaveBeforeSwitch")).await {
+    return sync_err(e, status_in(cwd).await, compute_remote_status(cwd, false).await);
   }
   let before = head(cwd).await;
   let switched = if target.remote {

@@ -1,35 +1,20 @@
-//! GitHub integration for "Open existing… → Clone from GitHub". Everything is
-//! driven through the optional `gh` CLI (GitHub CLI), resolved on `PATH` by the
-//! shared [`exec`] runner. When `gh` is missing the doctor offers to install it
-//! (see `commands::doctor`); until then these commands report `gh_installed:false`
-//! / a friendly error rather than failing hard.
+//! GitHub account and repository browsing for From repo. Only browsing and
+//! private access require `gh`; Git itself downloads the requested repository.
 //!
 //! `gh auth login --web` can't be driven headlessly (it needs a real TTY), so
 //! [`github_login`] launches the user's terminal running it and the renderer
 //! polls [`github_status`] until sign-in is detected.
 
-use std::path::Path;
-
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Deserialize;
-use tauri::AppHandle;
 
-use crate::commands::util::is_rayfin_project;
-use crate::services::emit::proc_streamer;
-use crate::services::exec::{self, OnData, RunOptions, Stream};
-use crate::services::store;
+use super::repositories::sanitize_repo_name;
+use crate::services::exec::{self, RunOptions};
 use crate::services::team::gh;
 use crate::types::{
-  GithubAccount, GithubAccountsResult, GithubRepo, GithubReposResult, GithubStatus, ProcResult, ProjectActionResult,
+  CloneRepo, CloneReposResult, GithubAccount, GithubAccountsResult, GithubStatus, ProcResult,
 };
-
-/// Streaming channel for `gh repo clone` output (matches `IpcChannels.githubClone` consumer).
-const CLONE_CHANNEL: &str = "clone:project";
-
-/// The `--json` fields we request from `gh repo list` (kept in sync with [`RawRepo`]).
-const REPO_LIST_FIELDS: &str =
-  "nameWithOwner,name,description,visibility,updatedAt,url,isPrivate,isFork,primaryLanguage";
 
 const AUTH_PROBE_ARGS: &[&str] =
   &["api", "--hostname", "github.com", "user", "--jq", ".login // empty"];
@@ -52,22 +37,11 @@ pub(crate) fn gh_options_for(host: &str, timeout_ms: u64) -> RunOptions {
     // gh gives these variables precedence over the credential store, so a stale
     // token would make browser login succeed in Terminal while every app probe
     // kept testing the old token forever.
-    env_remove: vec!["GH_TOKEN".into(), "GITHUB_TOKEN".into()],
+    env_remove: ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_DEBUG", "GH_REPO"]
+      .into_iter().map(String::from).collect(),
     timeout_ms: Some(timeout_ms),
     ..Default::default()
   }
-}
-
-fn err(msg: impl Into<String>) -> ProjectActionResult {
-  ProjectActionResult {
-    ok: false,
-    error: Some(msg.into()),
-    project: None,
-  }
-}
-
-fn say(on: &OnData, msg: &str) {
-  on(Stream::Stdout, msg);
 }
 
 /* --------------------------------- status --------------------------------- */
@@ -85,11 +59,16 @@ fn status_from_result(res: &exec::RunResult) -> GithubStatus {
   }
 }
 
-/// Verify the active github.com credential with a read-only API request.
-/// `gh auth status` can describe a different host or an inactive account.
+/// Confirm the exact identity in the picker, not whichever account is active
+/// in the user's terminal. The probe never requests repository metadata.
 #[tauri::command]
-pub async fn github_status() -> GithubStatus {
-  let res = exec::run("gh", AUTH_PROBE_ARGS, gh_options(20_000)).await;
+pub async fn github_status(account: Option<String>) -> GithubStatus {
+  let res = gh::as_account(account.clone(), gh::gh(AUTH_PROBE_ARGS, 20_000)).await;
+  if let Some(account) = &account {
+    if !gh::split_account(account).is_some_and(|(login, _)| login.eq_ignore_ascii_case(res.stdout.trim())) {
+      return GithubStatus { gh_installed: !res.not_found, ..Default::default() };
+    }
+  }
   status_from_result(&res)
 }
 
@@ -127,7 +106,7 @@ pub async fn github_accounts() -> GithubAccountsResult {
 /// checked with [`gh::is_host`]). `gh auth login` makes the new account active
 /// on its host, so that host's previous one is switched back afterwards — even
 /// when sign-in is cancelled — and adding an account never changes which one
-/// the terminal and Clone from GitHub use.
+/// the terminal uses.
 fn add_account_command(host: &str, active: Option<&str>, windows: bool) -> String {
   // On Windows the terminal starts without GH_TOKEN and GITHUB_TOKEN (see
   // `launch_in_terminal`); elsewhere the shell unsets them.
@@ -168,6 +147,7 @@ pub async fn github_add_account(host: Option<String>) -> ProcResult {
     .map(|a| a.login)
     .filter(|login| gh::is_login(login));
   crate::commands::team::forget_viewer();
+  gh::forget_tokens();
   let cmd = add_account_command(&host, active.as_deref(), cfg!(target_os = "windows"));
   let ok = launch_in_terminal(&cmd);
   ProcResult {
@@ -187,8 +167,8 @@ fn checked_login(account: &str) -> Result<(String, String), ProcResult> {
 }
 
 /// Make `login` (`login@host` for a GitHub Enterprise account) the GitHub CLI's
-/// active account on its host (what Clone from GitHub and the terminal use on
-/// github.com). Team workspaces keep the account they remember.
+/// active account on its host. Cloned apps and team workspaces keep the
+/// account they remember.
 #[tauri::command]
 pub async fn github_switch_account(login: String) -> ProcResult {
   let (login, host) = match checked_login(&login) {
@@ -257,6 +237,7 @@ pub fn github_login() -> ProcResult {
       error: Some(t!("commands.github.ghMissingPath")),
     };
   }
+  gh::forget_tokens();
   let ok = launch_login_terminal();
   ProcResult {
     ok,
@@ -320,6 +301,9 @@ static AUTH_FAILURE_RE: Lazy<Regex> = Lazy::new(|| {
 });
 
 fn command_error(operation: &str, res: &exec::RunResult) -> String {
+  if super::repositories::needs_sso(&res.stderr) {
+    return t!("commands.clone.sso");
+  }
   if res.exit_code == Some(4) || AUTH_FAILURE_RE.is_match(&res.stderr) {
     return t!("commands.github.authExpired", operation = operation);
   }
@@ -327,221 +311,123 @@ fn command_error(operation: &str, res: &exec::RunResult) -> String {
   if detail.is_empty() {
     t!("commands.github.exitCode", operation = operation, code = res.exit_code.map(|code| code.to_string()).unwrap_or_else(|| t!("commands.shared.unknown")))
   } else {
-    format!("{operation}: {detail}")
+    format!("{operation}: {}", crate::services::diagnostics::redact_secrets(detail))
   }
 }
 
 #[derive(Deserialize)]
-struct RawLang {
-  name: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct RawRepo {
-  name_with_owner: String,
+  full_name: String,
   name: String,
-  #[serde(default)]
   description: Option<String>,
-  #[serde(default)]
   visibility: Option<String>,
-  #[serde(default)]
   updated_at: Option<String>,
+  html_url: Option<String>,
   #[serde(default)]
-  url: Option<String>,
+  private: bool,
   #[serde(default)]
-  is_private: bool,
-  #[serde(default)]
-  is_fork: bool,
-  #[serde(default)]
-  primary_language: Option<RawLang>,
+  fork: bool,
+  language: Option<String>,
 }
 
-/// Parse `gh repo list --json …` output into [`GithubRepo`]s. `description` is
-/// normalized so empty strings become `None`, and `primaryLanguage` (a nullable
-/// `{name}` object) is flattened to its name.
-fn parse_repos_json(stdout: &str) -> Result<Vec<GithubRepo>, String> {
+fn parse_repos_json(stdout: &str) -> Result<Vec<CloneRepo>, String> {
   let raw: Vec<RawRepo> = serde_json::from_str(stdout.trim())
     .map_err(|e| t!("commands.github.cantReadRepoList", error = e))?;
   Ok(
     raw
       .into_iter()
-      .map(|r| GithubRepo {
-        name_with_owner: r.name_with_owner,
+      .map(|r| CloneRepo {
+        name_with_owner: r.full_name,
         name: r.name,
         description: r.description.filter(|d| !d.trim().is_empty()),
         visibility: r.visibility,
         updated_at: r.updated_at,
-        url: r.url,
-        is_private: r.is_private,
-        is_fork: r.is_fork,
-        primary_language: r.primary_language.and_then(|l| l.name),
+        url: r.html_url,
+        is_private: r.private,
+        is_fork: r.fork,
+        primary_language: r.language,
       })
       .collect(),
   )
 }
 
-/// List the signed-in user's repositories (most-recent first, capped at 200).
+/// `/user/repos` includes organization and collaborator access, unlike
+/// `gh repo list <login>`. Fetch a page at a time, never a fork's parent.
 #[tauri::command]
-pub async fn github_list_repos() -> GithubReposResult {
-  let res = exec::run(
-    "gh",
-    &["repo", "list", "--json", REPO_LIST_FIELDS, "--limit", "200"],
-    gh_options(30_000),
-  )
-  .await;
+pub async fn github_list_repos(account: String, page: u32) -> CloneReposResult {
+  if gh::split_account(&account).is_none() || page == 0 {
+    return CloneReposResult { ok: false, error: Some(t!("commands.clone.githubSignIn")), repos: vec![], has_more: false };
+  }
+  let path = format!("user/repos?sort=updated&direction=desc&per_page=100&page={page}");
+  let args = ["api", "--hostname", gh::DEFAULT_HOST, &path];
+  let res = gh::as_account(Some(account), gh::gh(&args, 30_000)).await;
   if res.not_found {
-    return GithubReposResult {
+    return CloneReposResult {
       ok: false,
       error: Some(t!("commands.github.ghMissingBrowse")),
       repos: vec![],
+      has_more: false,
     };
   }
   if !res.ok {
-    return GithubReposResult {
+    return CloneReposResult {
       ok: false,
-      error: Some(command_error(&t!("commands.github.cantListRepos"), &res)),
+      error: Some(if super::repositories::needs_sso(&res.stderr) {
+        t!("commands.clone.sso")
+      } else if res.exit_code == Some(4) || AUTH_FAILURE_RE.is_match(&res.stderr) {
+        t!("commands.clone.githubSignIn")
+      } else {
+        t!("commands.github.cantListRepos")
+      }),
       repos: vec![],
+      has_more: false,
     };
   }
   match parse_repos_json(&res.stdout) {
-    Ok(repos) => GithubReposResult {
+    Ok(repos) => CloneReposResult {
       ok: true,
       error: None,
+      has_more: repos.len() == 100,
       repos,
     },
-    Err(e) => GithubReposResult {
+    Err(e) => CloneReposResult {
       ok: false,
       error: Some(e),
       repos: vec![],
+      has_more: false,
     },
   }
 }
 
 /* --------------------------------- clone ---------------------------------- */
 
-/// Accept only github.com repositories, never credentials or arbitrary hosts.
+/// Check the authority before producing an HTTPS URL. An explicit host never
+/// inherits the account for another host, even when both logins are identical.
 static GH_URL_RE: Lazy<Regex> = Lazy::new(|| {
-  Regex::new(r"(?i)^(?:https://github\.com(?::443)?/|git@github\.com:|ssh://git@github\.com/)?([a-z0-9][a-z0-9_-]{0,254})/([a-z0-9_.-]{1,100}?)(?:\.git)?/?(?:[#?].*)?$").unwrap()
+  Regex::new(concat!(
+    r"(?i)^(?:(?:https://)?([a-z0-9.-]+)(?::443)?/|git@([a-z0-9.-]+):|ssh://git@([a-z0-9.-]+)(?::22)?/)?",
+    r"([a-z0-9][a-z0-9_-]{0,254})/([a-z0-9_.-]{1,100}?)(?:\.git)?/?(?:[#?].*)?$"
+  )).unwrap()
 });
 
-/// Reject anything that isn't a safe single path segment (no separators / dot dirs).
-fn sanitize_repo_name(name: &str) -> Option<String> {
-  let n = name.trim();
-  if n.is_empty() || n == "." || n == ".." || n.eq_ignore_ascii_case(".git") || n.ends_with('.') || n.contains('/') || n.contains('\\') {
-    return None;
-  }
-  let stem = n.split('.').next()?.to_ascii_uppercase();
-  if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-    || (stem.len() == 4
-      && (stem.starts_with("COM") || stem.starts_with("LPT"))
-      && matches!(stem.as_bytes()[3], b'1'..=b'9'))
-  {
-    return None;
-  }
-  Some(n.to_string())
-}
-
-/// Normalize URL/SSH/shorthand inputs to HTTPS so clone uses the same gh
-/// credential as the status and repository-list probes, not a separate SSH key.
-fn clone_target(input: &str) -> Option<(String, String)> {
-  let caps = GH_URL_RE.captures(input.trim())?;
-  let owner = caps.get(1)?.as_str();
-  let name = sanitize_repo_name(caps.get(2)?.as_str())?;
-  Some((format!("https://github.com/{owner}/{name}.git"), name))
-}
-
-/// Clone a repository (`owner/name` or a GitHub URL) into the workspace root,
-/// install its dependencies (`npm install`, also in the functions folder when it
-/// has its own), then register + open it. Enforces the
-/// Rayfin-project requirement: a clone that isn't a Rayfin project is removed and
-/// reported as an error. A dependency-install failure keeps the clone on disk (so
-/// the user can finish it manually) and is reported. Streams output on the
-/// `clone:project` channel.
-#[tauri::command]
-pub async fn github_clone(app: AppHandle, input: String) -> ProjectActionResult {
-  let on = proc_streamer(&app, CLONE_CHANNEL);
-
-  let Some((repository, target_name)) = clone_target(&input) else {
-    return err(t!("commands.github.enterRepository"));
+pub(super) fn clone_target(input: &str, account: Option<&str>) -> Result<(String, String), String> {
+  let invalid = || t!("commands.github.enterRepository");
+  let account_host = match account {
+    Some(id) => gh::split_account(id).ok_or_else(|| t!("commands.clone.githubSignIn"))?.1,
+    None => gh::DEFAULT_HOST.to_string(),
   };
-
-  let root = store::get_state().workspace_root;
-  if !Path::new(&root).exists() {
-    if let Err(e) = std::fs::create_dir_all(&root) {
-      return err(t!("commands.github.cantCreateWorkspaceFolder", error = e));
-    }
+  let input = input.trim();
+  let caps = GH_URL_RE.captures(input).ok_or_else(invalid)?;
+  let host = (1..=3).find_map(|i| caps.get(i)).map(|m| m.as_str().to_ascii_lowercase())
+    .unwrap_or_else(|| account_host.clone());
+  if !gh::is_host(&host) || !caps[4].is_ascii() || !caps[5].is_ascii() {
+    return Err(invalid());
   }
-  let dir = Path::new(&root).join(&target_name);
-  if dir.exists() {
-    return err(t!("commands.github.folderExists", name = target_name));
+  if host != account_host {
+    return Err(t!("commands.clone.hostMismatch", host = host));
   }
-  let dir_str = dir.to_string_lossy().to_string();
-
-  say(&on, &format!("Cloning {repository} …\n"));
-  let res = exec::run(
-    "gh",
-    &["repo", "clone", &repository, &dir_str],
-    RunOptions {
-      cwd: Some(Path::new(&root).to_path_buf()),
-      on_data: Some(on.clone()),
-      ..gh_options(300_000)
-    },
-  )
-  .await;
-
-  if res.not_found {
-    return err(t!("commands.github.ghMissingClone"));
-  }
-  if !res.ok {
-    // Remove any partial checkout so a retry starts clean (dir didn't exist before).
-    let _ = std::fs::remove_dir_all(&dir);
-    return err(command_error(&t!("commands.github.cloneFailed"), &res));
-  }
-
-  say(&on, "\nVerifying Rayfin project…\n");
-  if !is_rayfin_project(&dir_str) {
-    // Not a Rayfin app — discard the fresh clone and report it.
-    let _ = std::fs::remove_dir_all(&dir);
-    return err(t!("commands.github.notRayfin"));
-  }
-
-  // A fresh clone has no node_modules; install deps now so preview/deploy work.
-  say(&on, "\nInstalling dependencies (npm install)…\n");
-  let install = exec::npm_install(
-    &["install"],
-    RunOptions {
-      cwd: Some(dir.clone()),
-      on_data: Some(on.clone()),
-      timeout_ms: Some(600_000),
-      ..Default::default()
-    },
-  )
-  .await;
-  if install.not_found {
-    // Keep the clone: this is a missing prerequisite (Node/npm), not a bad repo.
-    return err(t!("commands.github.npmMissing", path = dir_str));
-  }
-  if !install.ok {
-    // Keep the clone: the checkout is valid and re-cloning is wasteful (a dep
-    // failure is often a transient registry/policy issue). Point the user at
-    // finishing the install manually, then opening the folder.
-    return err(match exec::npm_error_summary(&install) {
-      Some(cause) => t!("commands.github.installFailed", path = dir_str, cause = cause.trim_end_matches('.')),
-      None => {
-        let code = install.exit_code.map(|c| c.to_string()).unwrap_or_else(|| t!("commands.shared.unknown"));
-        t!("commands.github.installExited", path = dir_str, code = code)
-      }
-    });
-  }
-  // The functions folder may have its own packages that the root install skips.
-  // Opening the app tries again, so a failure here doesn't stop it.
-  if let Err(e) = crate::commands::projects_impl::ensure_functions_dependencies(&dir, Some(on.clone())).await {
-    say(&on, &format!("\n⚠️ {e}\n{}\n", t!("commands.shared.retryOnOpen")));
-  }
-
-  say(&on, "\n✅ Cloned and dependencies installed. Opening…\n");
-  crate::commands::projects_impl::open_project(dir_str).await
+  let name = sanitize_repo_name(&caps[5]).ok_or_else(invalid)?;
+  Ok((format!("https://{host}/{}/{name}.git", &caps[4]), name))
 }
 
 #[cfg(test)]
@@ -645,14 +531,14 @@ mod tests {
   }
 
   #[test]
-  fn parse_repos_json_flattens_language_and_empty_description() {
+  fn parse_repos_json_keeps_forks_visibility_and_empty_description() {
     let json = r#"[
-      {"nameWithOwner":"octocat/app","name":"app","description":"An app","visibility":"PUBLIC",
-       "updatedAt":"2024-01-02T03:04:05Z","url":"https://github.com/octocat/app",
-       "isPrivate":false,"isFork":false,"primaryLanguage":{"name":"Rust"}},
-      {"nameWithOwner":"octocat/empty","name":"empty","description":"","visibility":"PRIVATE",
-       "updatedAt":"2024-02-02T00:00:00Z","url":"https://github.com/octocat/empty",
-       "isPrivate":true,"isFork":true,"primaryLanguage":null}
+      {"full_name":"octocat/app","name":"app","description":"An app","visibility":"public",
+       "updated_at":"2024-01-02T03:04:05Z","html_url":"https://github.com/octocat/app",
+       "private":false,"fork":false,"language":"Rust"},
+      {"full_name":"org/empty","name":"empty","description":"","visibility":"private",
+       "updated_at":"2024-02-02T00:00:00Z","html_url":"https://github.com/org/empty",
+       "private":true,"fork":true,"language":null}
     ]"#;
     let repos = parse_repos_json(json).expect("parse");
     assert_eq!(repos.len(), 2);
@@ -660,7 +546,7 @@ mod tests {
     assert_eq!(repos[0].primary_language.as_deref(), Some("Rust"));
     assert_eq!(repos[0].description.as_deref(), Some("An app"));
     assert!(!repos[0].is_private);
-    // Empty description → None; null primaryLanguage → None; flags preserved.
+    assert_eq!(repos[1].url.as_deref(), Some("https://github.com/org/empty"));
     assert_eq!(repos[1].description, None);
     assert_eq!(repos[1].primary_language, None);
     assert!(repos[1].is_private);
@@ -674,7 +560,7 @@ mod tests {
 
   #[test]
   fn clone_target_name_derives_folder_from_various_forms() {
-    let clone_target_name = |input| clone_target(input).map(|(_, name)| name);
+    let clone_target_name = |input| clone_target(input, None).ok().map(|(_, name)| name);
     assert_eq!(clone_target_name("octocat/Hello-World"), Some("Hello-World".into()));
     assert_eq!(
       clone_target_name("https://github.com/octocat/Hello-World"),
@@ -718,11 +604,26 @@ mod tests {
       "owner/repo.",
       "owner/repo:stream",
     ] {
-      assert!(clone_target(input).is_none(), "{input}");
+      assert!(clone_target(input, None).is_err(), "{input}");
     }
     assert_eq!(
-      clone_target("git@github.com:octocat/app.git"),
-      Some(("https://github.com/octocat/app.git".into(), "app".into()))
+      clone_target("git@github.com:octocat/app.git", None),
+      Ok(("https://github.com/octocat/app.git".into(), "app".into()))
     );
+  }
+
+  #[test]
+  fn a_hosted_account_stays_on_its_host_for_links_and_shorthand() {
+    let account = Some("octo_c@contoso.ghe.com");
+    for input in ["org/Report", "https://Contoso.ghe.com/org/Report.git", "git@contoso.ghe.com:org/Report",
+      "ssh://git@contoso.ghe.com:22/org/Report.git", "contoso.ghe.com/org/Report/"] {
+      assert_eq!(clone_target(input, account).unwrap().0, "https://contoso.ghe.com/org/Report.git");
+    }
+    for input in ["https://github.com/org/Report", "https://other.ghe.com/org/Report",
+      "https://contoso.ghe.com.evil.com/org/Report", "https://u@contoso.ghe.com/org/Report"] {
+      assert!(clone_target(input, account).is_err());
+    }
+    assert!(clone_target("https://contoso.ghe.com/org/Report", None).is_err());
+    assert!(clone_target("https://contoso.ghe.com/org/Report", Some("octo_c")).is_err());
   }
 }

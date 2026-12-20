@@ -855,7 +855,12 @@ pub async fn npm_install(args: &[&str], mut options: RunOptions) -> RunResult {
   let result = retry_with_legacy_peers(args, on_data.as_ref(), |args| {
     let options = options.clone();
     async move {
-      let args: Vec<&str> = args.iter().map(String::as_str).collect();
+      let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
+      // npm otherwise walks up to a parent workspace and installs there.
+      // Keep the selected app's own workspaces and project-local Rayfin CLI.
+      if options.cwd.is_some() {
+        args.extend(["--prefix", "."]);
+      }
       run_npm(&args, options).await
     }
   })

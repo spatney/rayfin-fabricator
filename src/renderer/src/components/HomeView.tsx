@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
-import type { AppActionResult, InstalledApp, StudioProject, TeamWorkspace } from '@shared/ipc'
+import {
+  type AppActionResult,
+  type InstalledApp,
+  type StudioProject,
+  type TeamWorkspace
+} from '@shared/ipc'
 import { useTranslation } from '../i18n'
 import { moveMenuFocus } from '../menuFocus'
 import type { ProjectRemoval } from '../projectRemovals'
@@ -15,8 +20,7 @@ const MENU_ITEMS = '[role="menuitem"]:not(:disabled)'
 
 /**
  * One Home action for a project that already exists, as a folder on this
- * computer, a repository on GitHub, or a file someone exported: it opens a menu
- * of the three.
+ * computer, a hosted repository, or a file someone exported.
  */
 function OpenExisting({
   opening,
@@ -173,7 +177,7 @@ interface Props {
   onNewProject: () => void
   onOpenExisting: () => void
   /** Start the sign-in/browse/clone flow. */
-  onCloneFromGitHub: () => void
+  onClone: () => void
   /** Pick a `.fabricator` file someone exported, and import it. */
   onImportProject?: () => void
   /** Browse every Rayfin app you can open in Fabric. */
@@ -216,7 +220,7 @@ export default function HomeView({
   publishing,
   onNewProject,
   onOpenExisting,
-  onCloneFromGitHub,
+  onClone,
   onImportProject,
   onOpenGallery,
   onAskApps,
@@ -240,7 +244,7 @@ export default function HomeView({
               {empty && <p className="home-sub">{t('homeView.sub')}</p>}
             </div>
           </div>
-          <div className="home-actions" role="group" aria-label={t('homeView.projectActions')}>
+          <div className="home-actions" role="group" aria-label={t('homeView.projectActions')} data-mascot-avoid="">
             <button
               type="button"
               className="home-action home-action--primary"
@@ -259,7 +263,7 @@ export default function HomeView({
             <OpenExisting
               opening={opening}
               onOpenFolder={onOpenExisting}
-              onClone={onCloneFromGitHub}
+              onClone={onClone}
               onImportProject={onImportProject}
             />
             <button

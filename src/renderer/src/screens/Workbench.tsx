@@ -12,6 +12,7 @@ import {
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   type AdvisorFinding,
+  type AppSelection,
   type AppSettings,
   type AppVersions,
   type AuthStatus,
@@ -31,7 +32,9 @@ import {
   type UnsupportedWorkspace
 } from '@shared/ipc'
 import CreateProjectScreen from '../components/CreateProjectScreen'
-import CloneFromGitHubScreen from '../components/CloneFromGitHubScreen'
+import CloneRepositoryScreen from '../components/CloneRepositoryScreen'
+import AppPickerScreen from '../components/AppPickerScreen'
+import { useRayAnnouncement } from '../components/mascot/stage'
 import HomeView from '../components/HomeView'
 import ManageProjectModal from '../components/ManageProjectModal'
 import DeleteProjectModal from '../components/DeleteProjectModal'
@@ -436,8 +439,9 @@ export default function Workbench({
   const [projects, setProjects] = useState<ProjectsState | null>(null)
   /** The fullscreen new-project screen. */
   const [showCreate, setShowCreate] = useState(false)
-  /** Fullscreen "Open existing… → Clone from GitHub" flow. */
-  const [showClone, setShowClone] = useState(false)
+  const [source, setSource] = useState<'repo' | AppSelection | null>(null)
+  const showClone = source !== null
+  const announce = useRayAnnouncement()
   /** The app gallery (experimental), when open: over Home, or over the project it was opened from. */
   const [gallery, setGallery] = useState<{ from: 'home' | 'project' } | null>(null)
   /** Ask your apps (experimental), when open: over Home, or over the project it was opened from. */
@@ -2257,14 +2261,38 @@ export default function Workbench({
       const path = await window.api.projects.pickFolder()
       if (!path) return
       const result = await window.api.projects.open(path)
+      if ('choices' in result) {
+        setSource(result.choices)
+        return
+      }
       if (!result.ok) {
         setNotice(result.error ?? t('project.openFolderFailed'))
         return
       }
       await refreshProjects()
+      showProjectScreen()
+    } catch (reason) {
+      setNotice(errorMessage(reason, t('project.openFolderFailed')))
     } finally {
       setOpening(false)
     }
+  }
+
+  function openedApp(): void {
+    void refreshProjects()
+    setSource(null)
+    showProjectScreen()
+  }
+
+  function addedApps(count: number): void {
+    void refreshProjects()
+    setSource(null)
+    setTeamMap(null)
+    setGallery(null)
+    setAskScreen(null)
+    setShowHome(true)
+    const message = translator('home')('appPicker.added', { count })
+    if (!announce(message)) toast.success(message)
   }
 
   /** Pick a `.fabricator` file someone exported, to import it. */
@@ -3080,7 +3108,7 @@ export default function Workbench({
           setShowCreate(true)
         },
         openFolder: () => void openExisting(),
-        cloneFromGitHub: () => setShowClone(true),
+        clone: () => setSource('repo'),
         importProject: () => void importProject(),
         openGallery: () => openGallery(onProjectScreen ? 'project' : 'home'),
         openAskApps: () => openAsk(onProjectScreen ? 'project' : 'home'),
@@ -3352,15 +3380,20 @@ export default function Workbench({
         )}
       </header>
 
-      {showClone ? (
-        <CloneFromGitHubScreen
-          onCancel={() => setShowClone(false)}
-          onCloned={() => {
-            void refreshProjects()
-            setShowClone(false)
-            setGallery(null)
-            setAskScreen(null)
-          }}
+      {source === 'repo' ? (
+        <CloneRepositoryScreen
+          workspaceRoot={projects?.workspaceRoot ?? ''}
+          accountsOpen={showAccounts}
+          onManageAccounts={() => setShowAccounts(true)}
+          onCancel={() => setSource(null)}
+          onChoose={setSource}
+        />
+      ) : source ? (
+        <AppPickerScreen
+          choices={source}
+          onCancel={() => setSource(null)}
+          onOpened={openedApp}
+          onAdded={addedApps}
         />
       ) : showCreate ? (
         <CreateProjectScreen
@@ -3706,7 +3739,7 @@ export default function Workbench({
                   publishing={publishingIds}
                   onNewProject={() => setShowCreate(true)}
                   onOpenExisting={openExisting}
-                  onCloneFromGitHub={() => setShowClone(true)}
+                  onClone={() => setSource('repo')}
                   onImportProject={() => void importProject()}
                   onOpenGallery={() => openGallery('home')}
                   onAskApps={askEnabled ? () => openAsk('home') : undefined}

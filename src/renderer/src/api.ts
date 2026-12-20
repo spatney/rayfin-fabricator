@@ -218,19 +218,23 @@ export const api: RayfinStudioApi = {
   },
 
   github: {
-    status: () => invoke('github_status'),
+    status: (account) => invoke('github_status', { account }),
     login: () => invoke('github_login'),
     accounts: () => invoke('github_accounts'),
     addAccount: (host?: string) => invoke('github_add_account', { host }),
     switchAccount: (login: string) => invoke('github_switch_account', { login }),
     signOutAccount: (login: string) => invoke('github_sign_out_account', { login }),
-    listRepos: () => invoke('github_list_repos'),
-    clone: (repo: string) => invoke('github_clone', { input: repo }),
+    listRepos: (account, page) => invoke('github_list_repos', { account, page }),
     owners: (account?: string) => invoke('github_owners', { account }),
     checkRepo: (account: string, owner: string, name: string) =>
       invoke('github_check_repo', { account, owner, name }),
     createRepo: (projectId: string, request: GithubRepoRequest) =>
       invoke('github_create_repo', { id: projectId, request })
+  },
+
+  repositories: {
+    listAzureRepos: (organization, project, account) => invoke('azure_list_repos', { organization, project, account }),
+    clone: (provider, input, options) => invoke('repositories_clone', { provider, input, options })
   },
 
   fabric: {
@@ -319,6 +323,7 @@ export const api: RayfinStudioApi = {
     setWorkspaceRoot: (path: string) => invoke('projects_set_workspace_root', { path }),
     create: (input: CreateProjectInput) => invoke('projects_create', { input }),
     open: (path: string) => invoke('projects_open', { path }),
+    selectApps: (id, paths) => invoke('projects_select_apps', { id, paths }),
     ensureDependencies: (id: string) => invoke('projects_prepare_dependencies', { id }),
     setActive: (id: string | null) => invoke('projects_set_active', { id }),
     setPinned: (id: string, pinned: boolean) => invoke('projects_set_pinned', { id, pinned }),

@@ -67,6 +67,16 @@ describe('Search actions', () => {
     expect(top('deploy after each chat turn')).toBe('action:auto-deploy')
   })
 
+  it('finds the same repository picker by either provider', () => {
+    const ctx = context()
+    const items = prepare(buildActions(ctx))
+    const hit = rank(items, 'ado')[0]?.item
+    expect(hit?.title).toBe('From repo')
+    expect(rank(items, 'clone github')[0]?.item.id).toBe(hit?.id)
+    hit?.run()
+    expect(ctx.do.clone).toHaveBeenCalledOnce()
+  })
+
   it('holds publishing back while Copilot works on the app or a publish is running', () => {
     expect(ids(context({ chatBusy: true }))).not.toContain('action:deploy')
     expect(ids(context({ deploying: true }))).not.toContain('action:deploy')

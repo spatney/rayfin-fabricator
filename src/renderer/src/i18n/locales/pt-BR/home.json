@@ -15,12 +15,12 @@
   "openExisting": {
     "label": "Abrir existente",
     "opening": "Abrindo pasta…",
-    "hint": "De uma pasta ou do GitHub",
-    "hintWithFile": "De uma pasta, do GitHub ou de um arquivo",
+    "hint": "De uma pasta ou repositório",
+    "hintWithFile": "De uma pasta, repositório ou arquivo",
     "folder": "Abrir pasta",
     "folderDesc": "Um projeto neste computador",
-    "clone": "Clonar do GitHub",
-    "cloneDesc": "Traga um repositório para o Fabricator",
+    "clone": "De um repositório",
+    "cloneDesc": "Clonar do GitHub ou do Azure DevOps",
     "import": "Importar um projeto",
     "importDesc": "Um arquivo .fabricator que alguém enviou para você"
   },
@@ -150,33 +150,67 @@
       "retry": "{{error}} Crie-o pelo item git na barra de status."
     }
   },
+  "appPicker": {
+    "found_one": "{{count, number}} aplicativo Rayfin encontrado",
+    "found_other": "{{count, number}} aplicativos Rayfin encontrados",
+    "review": "Ao abrir, você instala pacotes e executa código deste repositório. Abra apenas aplicativos em que confia.",
+    "trust": "Confiar e abrir",
+    "title": "Escolher aplicativos",
+    "sub": "Escolha um aplicativo para abri-lo ou vários para adicioná-los aos Projetos recentes sem abri-los.",
+    "root": "Pasta principal (.)",
+    "known": "Já adicionado",
+    "filter": "Filtrar por nome do aplicativo ou pasta",
+    "noMatch": "Nenhum aplicativo corresponde ao filtro.",
+    "selectAll": "Selecionar todos",
+    "clear": "Desmarcar todos",
+    "kept": "O repositório permanece neste computador mesmo se você cancelar.",
+    "add_one": "Adicionar {{count, number}} aplicativo",
+    "add_other": "Adicionar {{count, number}} aplicativos",
+    "adding": "Adicionando aplicativos…",
+    "added_one": "{{count, number}} aplicativo adicionado aos Projetos recentes! Para adicionar mais, use Abrir existente → Abrir pasta e escolha a mesma pasta do repositório.",
+    "added_other": "{{count, number}} aplicativos adicionados aos Projetos recentes! Para adicionar mais, use Abrir existente → Abrir pasta e escolha a mesma pasta do repositório.",
+    "failed": "Não foi possível adicionar os aplicativos selecionados."
+  },
   "clone": {
-    "title": "Clonar do GitHub",
-    "sub": {
-      "signIn": "Entre no GitHub para clonar um dos seus repositórios na sua pasta de projetos.",
-      "pick": "Escolha um repositório para clonar na sua pasta de projetos ou cole uma URL.",
-      "needCli": "A GitHub CLI (gh) é necessária para entrar e clonar repositórios.",
-      "checkFailed": "Verifique a conexão da GitHub CLI e tente novamente."
+    "intro": "Cole um link de repositório ou escolha onde procurar.",
+    "accounts": "Contas",
+    "sources": "Origens dos repositórios",
+    "githubHint": "Repositórios pessoais, de organizações e do Enterprise Cloud",
+    "azureHint": "Azure Repos na sua organização ou projeto",
+    "invalid": "Use um link do GitHub ou do Azure Repos sem credenciais. Para outros servidores, clone com o Git e use Abrir pasta.",
+    "destination": "Pasta de projetos",
+    "reviewHint": "O Fabricator baixa o branch padrão e mostra os aplicativos encontrados. Nada é aberto até você escolher.",
+    "review": "Clonar e revisar",
+    "public": "Acesso público · github.com",
+    "signedOut": "Cole um link público do GitHub acima ou entre para procurar e acessar repositórios privados.",
+    "needHost": "Adicione uma conta do GitHub em {{host}} na tela Contas para clonar desse host.",
+    "into": "Baixar em {{path}}",
+    "exists": "A pasta “{{folder}}” já existe. Seus arquivos não serão alterados.",
+    "otherFolder": "Nome da nova pasta",
+    "useExisting": "Revisar a cópia local",
+    "waitHint": "Se o Git abrir uma janela de entrada, conclua a entrada nela.",
+    "azure": {
+      "account": "Acesso ao Azure DevOps",
+      "checkFailed": "Não foi possível verificar as contas do Azure. Você ainda pode colar um link de repositório.",
+      "git": "Git Credential Manager",
+      "public": "Repositórios públicos",
+      "signIn": "Para projetos privados, entre no Azure em Contas ou cole um link para usar o Git.",
+      "signedIn": "Usar esta conta da CLI do Azure para procurar e clonar.",
+      "allProjects": "Todos os projetos",
+      "organization": "Organização",
+      "project": "Projeto do Azure DevOps",
+      "browse": "Listar repositórios",
+      "hint": "Use a URL HTTPS de Repos → Clonar, sem senhas ou tokens. O Git pode pedir para você entrar."
     },
     "connection": {
-      "checking": "Verificando o GitHub",
-      "unavailable": "Conexão indisponível",
-      "connected": "Conectado",
-      "connectedAs": "Conectado como {{user}}",
-      "signInRequired": "É preciso entrar",
-      "cliNeeded": "GitHub CLI necessária"
+      "connectedAs": "Conectado como {{user}}"
     },
     "checking": {
       "label": "Verificando a conexão com o GitHub",
-      "title": "Preparando seus repositórios do GitHub",
-      "desc": "Verificando a GitHub CLI e sua conta antes de carregar o seletor.",
-      "loading": "Carregando o seletor de repositórios…"
+      "title": "Preparando seus repositórios do GitHub"
     },
-    "checkFailed": "Não foi possível verificar o GitHub",
     "recheck": "Verificar novamente",
     "install": {
-      "title": "Instalar a GitHub CLI",
-      "desc": "O Fabricator usa <code>gh</code> para entrar e clonar repositórios do GitHub.",
       "install": "Instalar a GitHub CLI",
       "installing": "Instalando…",
       "restart": "Reiniciar para concluir",
@@ -187,22 +221,14 @@
       "waiting": "Aguardando a entrada no GitHub",
       "waitingDesc": "Uma janela do terminal foi aberta. Conclua as etapas no navegador e volte aqui: o Fabricator vai detectar que você entrou.",
       "recheckNow": "Verificar novamente agora",
-      "title": "Entrar no GitHub",
-      "desc": "Um terminal vai executar <code>gh auth login --web</code>. Conclua a entrada no navegador e volte aqui.",
       "button": "Entrar com o GitHub",
       "opening": "Abrindo a tela de entrada…"
     },
     "manual": {
-      "direct": "Link direto",
-      "another": "Outro repositório",
       "title": "Cole o link de um repositório",
-      "titleOr": "Ou cole o link de um repositório",
-      "placeholder": "proprietário/nome ou https://github.com/proprietário/nome",
-      "checkingHint": "Você já pode colar um link. A clonagem será liberada quando a verificação da conexão com o GitHub terminar.",
-      "hint": "O repositório é clonado na sua pasta de projetos e precisa conter <code>rayfin/rayfin.yml</code>."
+      "placeholder": "Cole uma URL de repositório ou insira proprietário/nome"
     },
     "repos": {
-      "eyebrow": "Seus repositórios",
       "title": "Escolha um repositório",
       "account": "Conta do GitHub",
       "filter": "Filtrar repositórios",
@@ -210,7 +236,8 @@
       "none": "Nenhum repositório encontrado para esta conta.",
       "noMatch": "Nenhum repositório corresponde ao filtro.",
       "private": "Privado",
-      "noDescription": "Sem descrição",
+      "fork": "Fork",
+      "more": "Carregar mais repositórios",
       "showing_one": "Mostrando {{shown}} de {{count}} repositório",
       "showing_other": "Mostrando {{shown}} de {{count}} repositórios",
       "showMore_one": "Mostrar mais {{count}}",
@@ -218,14 +245,7 @@
     },
     "phases": {
       "cloning": "Clonando o repositório",
-      "verifying": "Verificando o projeto",
-      "opening": "Abrindo o projeto"
-    },
-    "progress": {
-      "failed": "Não foi possível clonar o repositório",
-      "ready": "Repositório pronto",
-      "settingUp": "Configurando seu projeto",
-      "cloneFailed": "Falha ao clonar"
+      "verifying": "Procurando aplicativos Rayfin"
     },
     "errors": {
       "check": "Não foi possível verificar a GitHub CLI. Tente novamente.",
@@ -234,13 +254,10 @@
       "install": "Não foi possível instalar a GitHub CLI. Tente novamente.",
       "terminal": "Não foi possível abrir um terminal automaticamente. Execute \"gh auth login\" no seu terminal e clique em Verificar novamente.",
       "signIn": "Não foi possível iniciar a entrada no GitHub. Tente novamente.",
-      "accountChanged": "Sua conta do GitHub mudou. Escolha um repositório novamente antes de clonar.",
-      "failed": "Falha ao clonar.",
+      "accountChanged": "Não foi possível verificar a conta do GitHub escolhida. Confira a conexão ou entre novamente em Contas.",
       "failedRetry": "Falha ao clonar. Tente novamente."
     },
-    "cloning": "Clonando…",
-    "starting": "Iniciando…",
-    "cloneAndOpen": "Clonar e abrir"
+    "cloning": "Clonando…"
   },
   "progress": {
     "installing": "Instalando dependências",

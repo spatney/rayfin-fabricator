@@ -28,6 +28,17 @@ pub fn is_rayfin_project(dir: &str) -> bool {
   Path::new(dir).join("rayfin").join("rayfin.yml").exists()
 }
 
+/// Includes junctions on Windows. Pass metadata from `symlink_metadata`.
+pub(crate) fn linked(metadata: &std::fs::Metadata) -> bool {
+  #[cfg(windows)]
+  {
+    use std::os::windows::fs::MetadataExt;
+    metadata.file_attributes() & 0x400 != 0
+  }
+  #[cfg(not(windows))]
+  metadata.is_symlink()
+}
+
 /// Lexically normalize a path (resolve `.`/`..` without touching the disk).
 pub fn normalize(p: &Path) -> PathBuf {
   let mut out = PathBuf::new();
@@ -57,15 +68,13 @@ pub fn safe_resolve(root: &str, rel_path: &str) -> Option<PathBuf> {
   }
 }
 
+pub(crate) fn path_key(path: &str) -> String {
+  normalize(Path::new(path)).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase()
+}
+
 /// Case-insensitive, trailing-separator-insensitive path equality.
 pub fn same_path(a: &str, b: &str) -> bool {
-  let norm = |p: &str| -> String {
-    normalize(Path::new(p))
-      .to_string_lossy()
-      .trim_end_matches(['\\', '/'])
-      .to_lowercase()
-  };
-  norm(a) == norm(b)
+  path_key(a) == path_key(b)
 }
 
 /// Heuristic binary check: a NUL byte in the first 8 KiB means "not text".

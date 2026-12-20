@@ -215,8 +215,8 @@
       "subtitle": "既存のローカル プロジェクトを使用します"
     },
     "clone": {
-      "title": "GitHub からクローン",
-      "subtitle": "リポジトリを Fabricator に取り込みます"
+      "title": "リポジトリから",
+      "subtitle": "GitHub または Azure DevOps からクローン"
     },
     "importProject": {
       "title": "プロジェクトをインポート",

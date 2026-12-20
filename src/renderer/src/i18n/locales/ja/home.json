@@ -15,12 +15,12 @@
   "openExisting": {
     "label": "既存のプロジェクトを開く",
     "opening": "フォルダーを開いています…",
-    "hint": "フォルダーまたは GitHub から",
-    "hintWithFile": "フォルダー、GitHub、またはファイルから",
+    "hint": "フォルダーまたはリポジトリから",
+    "hintWithFile": "フォルダー、リポジトリ、またはファイルから",
     "folder": "フォルダーを開く",
     "folderDesc": "このコンピューター上のプロジェクト",
-    "clone": "GitHub からクローン",
-    "cloneDesc": "リポジトリを Fabricator に取り込む",
+    "clone": "リポジトリから",
+    "cloneDesc": "GitHub または Azure DevOps からクローン",
     "import": "プロジェクトをインポート",
     "importDesc": "誰かから送られてきた .fabricator ファイル"
   },
@@ -147,33 +147,64 @@
       "retry": "{{error}} ステータス バーの git 項目から作成してください。"
     }
   },
+  "appPicker": {
+    "found_other": "{{count, number}} 個の Rayfin アプリが見つかりました",
+    "review": "開くとパッケージがインストールされ、リポジトリのコードが実行されます。信頼できるアプリのみを開いてください。",
+    "trust": "信頼して開く",
+    "title": "アプリを選択",
+    "sub": "1 つ選ぶとそのアプリが開きます。複数選ぶと、開かずに [最近のプロジェクト] に追加されます。",
+    "root": "最上位フォルダー (.)",
+    "known": "追加済み",
+    "filter": "アプリ名またはフォルダーで絞り込み",
+    "noMatch": "フィルターに一致するアプリがありません。",
+    "selectAll": "すべて選択",
+    "clear": "すべての選択を解除",
+    "kept": "キャンセルしてもリポジトリはこのコンピューターに残ります。",
+    "add_other": "{{count, number}} 個のアプリを追加",
+    "adding": "アプリを追加しています…",
+    "added_other": "[最近のプロジェクト] に {{count, number}} 個のアプリを追加しました！ほかにも追加するには、[既存のプロジェクトを開く] → [フォルダーを開く] で同じリポジトリのフォルダーを選んでください。",
+    "failed": "選んだアプリを追加できませんでした。"
+  },
   "clone": {
-    "title": "GitHub からクローン",
-    "sub": {
-      "signIn": "GitHub にサインインして、リポジトリをプロジェクト フォルダーにクローンします。",
-      "pick": "プロジェクト フォルダーにクローンするリポジトリを選ぶか、URL を貼り付けてください。",
-      "needCli": "サインインしてリポジトリをクローンするには、GitHub CLI (gh) が必要です。",
-      "checkFailed": "GitHub CLI の接続を確認してから、もう一度お試しください。"
+    "intro": "リポジトリのリンクを貼り付けるか、検索先を選んでください。",
+    "accounts": "アカウント",
+    "sources": "リポジトリのソース",
+    "githubHint": "個人、組織、Enterprise Cloud のリポジトリ",
+    "azureHint": "組織またはプロジェクトの Azure Repos",
+    "invalid": "資格情報を含まない GitHub または Azure Repos のリンクを使ってください。ほかのサーバーは Git でクローンして [フォルダーを開く] を使ってください。",
+    "destination": "プロジェクト フォルダー",
+    "reviewHint": "Fabricator は既定のブランチをダウンロードし、見つかったアプリを表示します。選ぶまで何も開きません。",
+    "review": "クローンして確認",
+    "public": "公開アクセス · github.com",
+    "signedOut": "上に公開 GitHub リンクを貼り付けるか、サインインしてリポジトリの一覧や非公開リポジトリにアクセスしてください。",
+    "needHost": "このホストからクローンするには、[アカウント] で {{host}} の GitHub アカウントを追加してください。",
+    "into": "ダウンロード先: {{path}}",
+    "exists": "フォルダー「{{folder}}」は既にあります。既存のファイルは変更されません。",
+    "otherFolder": "新しいフォルダー名",
+    "useExisting": "代わりにローカル コピーを確認",
+    "waitHint": "Git がサインイン画面を開いた場合は、そこでサインインしてください。",
+    "azure": {
+      "account": "Azure DevOps へのアクセス",
+      "checkFailed": "Azure アカウントを確認できませんでした。リポジトリのリンクは貼り付けられます。",
+      "git": "Git Credential Manager",
+      "public": "公開リポジトリ",
+      "signIn": "プライベート プロジェクトの場合は、[アカウント] で Azure にサインインするか、リンクを貼り付けて Git を使ってください。",
+      "signedIn": "この Azure CLI アカウントで一覧の表示とクローンを行います。",
+      "allProjects": "すべてのプロジェクト",
+      "organization": "組織",
+      "project": "Azure DevOps プロジェクト",
+      "browse": "リポジトリを一覧表示",
+      "hint": "[Repos] → [クローン] の HTTPS URL を使ってください。パスワードやトークンは含めないでください。Git からサインインを求められる場合があります。"
     },
     "connection": {
-      "checking": "GitHub を確認しています",
-      "unavailable": "接続できません",
-      "connected": "接続済み",
-      "connectedAs": "{{user}} として接続済み",
-      "signInRequired": "サインインが必要です",
-      "cliNeeded": "GitHub CLI が必要です"
+      "connectedAs": "{{user}} として接続済み"
     },
     "checking": {
       "label": "GitHub への接続を確認しています",
-      "title": "GitHub リポジトリを準備しています",
-      "desc": "選択画面を読み込む前に、GitHub CLI とサインイン状態を確認しています。",
-      "loading": "リポジトリの選択画面を読み込んでいます…"
+      "title": "GitHub リポジトリを準備しています"
     },
-    "checkFailed": "GitHub を確認できませんでした",
     "recheck": "再確認",
     "install": {
-      "title": "GitHub CLI のインストール",
-      "desc": "Fabricator は <code>gh</code> を使って GitHub にサインインし、リポジトリをクローンします。",
       "install": "GitHub CLI をインストール",
       "installing": "インストールしています…",
       "restart": "再起動して完了",
@@ -184,22 +215,14 @@
       "waiting": "GitHub へのサインインを待っています",
       "waitingDesc": "ターミナル ウィンドウが開きました。ブラウザーの手順を完了してからここに戻ると、Fabricator がサインインを検出します。",
       "recheckNow": "今すぐ再確認",
-      "title": "GitHub にサインイン",
-      "desc": "ターミナルで <code>gh auth login --web</code> を実行します。ブラウザーでサインインを完了してから、ここに戻ってください。",
       "button": "GitHub でサインイン",
       "opening": "サインインを開いています…"
     },
     "manual": {
-      "direct": "直接リンク",
-      "another": "別のリポジトリ",
       "title": "リポジトリのリンクを貼り付け",
-      "titleOr": "またはリポジトリのリンクを貼り付け",
-      "placeholder": "owner/name または https://github.com/owner/name",
-      "checkingHint": "リンクは今すぐ貼り付けられます。GitHub への接続の確認が終わると、クローンできるようになります。",
-      "hint": "リポジトリはプロジェクト フォルダーにクローンされます。<code>rayfin/rayfin.yml</code> が含まれている必要があります。"
+      "placeholder": "リポジトリ URL を貼り付けるか、所有者/名前を入力"
     },
     "repos": {
-      "eyebrow": "自分のリポジトリ",
       "title": "リポジトリを選択",
       "account": "GitHub アカウント",
       "filter": "リポジトリをフィルター",
@@ -207,20 +230,14 @@
       "none": "このアカウントのリポジトリが見つかりません。",
       "noMatch": "フィルターに一致するリポジトリはありません。",
       "private": "プライベート",
-      "noDescription": "説明なし",
+      "fork": "フォーク",
+      "more": "リポジトリをさらに読み込む",
       "showing_other": "{{count}} 個中 {{shown}} 個のリポジトリを表示しています",
       "showMore_other": "さらに {{count}} 個を表示"
     },
     "phases": {
       "cloning": "リポジトリのクローン",
-      "verifying": "プロジェクトの検証",
-      "opening": "プロジェクトを開く"
-    },
-    "progress": {
-      "failed": "リポジトリをクローンできませんでした",
-      "ready": "リポジトリの準備ができました",
-      "settingUp": "プロジェクトをセットアップしています",
-      "cloneFailed": "クローンに失敗しました"
+      "verifying": "Rayfin アプリを検索しています"
     },
     "errors": {
       "check": "GitHub CLI を確認できませんでした。もう一度お試しください。",
@@ -229,13 +246,10 @@
       "install": "GitHub CLI をインストールできませんでした。もう一度お試しください。",
       "terminal": "ターミナルを自動的に開けませんでした。ターミナルで \"gh auth login\" を実行してから、[再確認] をクリックしてください。",
       "signIn": "GitHub へのサインインを開始できませんでした。もう一度お試しください。",
-      "accountChanged": "GitHub アカウントが変更されました。クローンする前に、もう一度リポジトリを選択してください。",
-      "failed": "クローンに失敗しました。",
+      "accountChanged": "選択した GitHub アカウントを確認できませんでした。接続を確認するか、[アカウント] からサインインし直してください。",
       "failedRetry": "クローンに失敗しました。もう一度お試しください。"
     },
-    "cloning": "クローンしています…",
-    "starting": "開始しています…",
-    "cloneAndOpen": "クローンして開く"
+    "cloning": "クローンしています…"
   },
   "progress": {
     "installing": "依存関係をインストールしています",

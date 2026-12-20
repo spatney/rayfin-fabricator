@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::commands::export;
+use crate::commands::util::linked;
 use crate::services::{exec::RunOptions, git, team::naming};
 use crate::types::StudioProject;
 
@@ -94,16 +95,6 @@ fn instruction_files(root: &Path, plan: &Plan) -> Result<Inputs, String> {
     }
   }
   Ok(requested)
-}
-
-fn linked(metadata: &fs::Metadata) -> bool {
-  #[cfg(windows)]
-  {
-    use std::os::windows::fs::MetadataExt;
-    metadata.file_attributes() & 0x400 != 0
-  }
-  #[cfg(not(windows))]
-  metadata.is_symlink()
 }
 
 fn include(rel: &str) -> bool {

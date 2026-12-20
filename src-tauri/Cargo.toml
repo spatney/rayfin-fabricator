@@ -1,6 +1,6 @@
 [package]
 name = "rayfin-fabricator"
-version = "1.86.0"
+version = "1.87.0"
 description = "Fabricator — a desktop app for building Rayfin apps via chat, wrapping the GitHub Copilot CLI and the Rayfin CLI."
 authors = ["Fabricator"]
 license = "MIT"
@@ -52,6 +52,7 @@ hex = "0.4"
 base64 = "0.23"
 regex = "1"
 once_cell = "1"
+percent-encoding = "2"
 # npm version ranges: the Rayfin release new projects start on (services/rayfin_sdk.rs).
 semver = "1"
 chrono = { version = "0.4", features = ["clock"], default-features = false }

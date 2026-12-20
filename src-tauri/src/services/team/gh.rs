@@ -405,8 +405,14 @@ pub async fn all_accounts() -> Result<Vec<Account>, GhError> {
     accounts(),
     exec::run("gh", &["auth", "status", "--json", "hosts"], gh_options(ALL_HOSTS_TIMEOUT_MS))
   );
-  let mut list = github?;
-  list.extend(enterprise_accounts(&everywhere.stdout));
+  let enterprise = enterprise_accounts(&everywhere.stdout);
+  let mut list = match github {
+    Ok(list) => list,
+    // An enterprise-only user may not have a github.com sign-in at all.
+    Err(e) if !enterprise.is_empty() && !e.missing_cli => Vec::new(),
+    Err(e) => return Err(e),
+  };
+  list.extend(enterprise);
   Ok(list)
 }
 
@@ -444,7 +450,7 @@ fn on_host<'a>(args: &[&'a str], host: &'a str) -> Vec<&'a str> {
 
 /// Run `gh` with the sanitized environment, as the current account (on its
 /// host), and return its result.
-async fn gh(args: &[&str], timeout_ms: u64) -> RunResult {
+pub(crate) async fn gh(args: &[&str], timeout_ms: u64) -> RunResult {
   let host = current_host();
   let args = on_host(args, &host);
   let args = args.as_slice();
@@ -1753,7 +1759,7 @@ pub fn git_credential_args_for(host: &str) -> Vec<String> {
 
 fn credential_args(helper_key: &str) -> Vec<String> {
   let gh = which::which("gh")
-    .map(|p| p.to_string_lossy().replace('\\', "/"))
+    .map(|p| p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))
     .unwrap_or_else(|_| "gh".to_string());
   vec![
     "-c".into(),

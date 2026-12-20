@@ -106,14 +106,14 @@
       "add": "Agregar una cuenta de la CLI de Azure"
     },
     "github": {
-      "purpose": "Clona repositorios y ejecuta áreas de trabajo de equipo. Es opcional y se comparte con tu terminal.",
+      "purpose": "Clona repositorios de GitHub y ejecuta áreas de trabajo de equipo. Es opcional y se comparte con tu terminal.",
       "list": "Cuentas de GitHub",
       "default": "Predeterminada",
-      "defaultTitle": "La clonación desde GitHub y tu terminal usan esta cuenta. Las áreas de trabajo de equipo recuerdan la suya.",
+      "defaultTitle": "Tu terminal usa esta cuenta de forma predeterminada. Al clonar, puedes elegir otra.",
       "expired": "Sesión expirada",
       "makeDefault": "Establecer como predeterminada",
       "signOutTitle": "También cierra la sesión de la CLI de GitHub en tu terminal.",
-      "missing": "La CLI de GitHub no está instalada. Solo la necesitas para clonar repositorios o usar áreas de trabajo de equipo.",
+      "missing": "Instala la CLI de GitHub para explorar, acceder a repositorios privados o usar áreas de trabajo de equipo. Los enlaces públicos de GitHub funcionan sin ella.",
       "waiting": "Termina de iniciar sesión en la ventana de terminal que se abrió. Tu cuenta predeterminada no cambia."
     },
     "help": "Ayuda sobre las cuentas",

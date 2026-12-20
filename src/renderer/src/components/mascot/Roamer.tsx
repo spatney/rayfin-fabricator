@@ -35,6 +35,7 @@ export type VisitPhase = 'running' | 'success' | 'error' | 'leaving' | 'bye'
 export interface MascotRoamerProps {
   occasion: Occasion
   phase: VisitPhase
+  announcement?: string
   /** Changes whenever `phase` is entered again, such as a second retry. */
   phaseKey: number
   /** The area he swims in, in viewport coordinates. Null means the window. */
@@ -85,6 +86,7 @@ const sharedDeck = (): FactDeck => (deck ??= new FactDeck())
 export function MascotRoamer({
   occasion,
   phase,
+  announcement,
   phaseKey,
   getBounds,
   onGone,
@@ -320,6 +322,11 @@ export function MascotRoamer({
     s.m = { x: fromLeft ? -W - 30 : s.view.w + 30, y: to.y, vx: 0, vy: 0 }
     const hello = (): void => {
       setWave((n) => (n ?? 0) + 1)
+      if (announcement) {
+        setBase('happy')
+        say(chat(announcement), { linger: 8500, after: leave })
+        return
+      }
       say(greeting(props.current.occasion, firstTime))
       rememberMeeting()
     }
@@ -606,7 +613,7 @@ export function MascotRoamer({
   // at the corner. Everything it needs is in refs, so it runs once.
   useLayoutEffect(() => {
     s.gone = false
-    if (s.phase !== 'running') {
+    if (s.phase !== 'running' && !announcement) {
       finish()
       return
     }

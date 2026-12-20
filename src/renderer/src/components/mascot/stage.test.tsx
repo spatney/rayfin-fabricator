@@ -5,6 +5,7 @@ import {
   MascotProvider,
   resetMascotForTests,
   useMascotInstall,
+  useRayAnnouncement,
   useRayOnScreen,
   type InstallStatus
 } from './stage'
@@ -60,6 +61,19 @@ afterEach(() => {
 })
 
 describe('Ray during installs', () => {
+  it('visits to announce a batch without an install and leaves after the message', () => {
+    function Home(): JSX.Element {
+      const announce = useRayAnnouncement()
+      return <button onClick={() => announce('Added 3 apps to Recent projects.')}>Add</button>
+    }
+    render(stage(<Home />))
+    fireEvent.click(screen.getByText('Add'))
+    expect(ray()).not.toBeNull()
+    expect(said()).toContain('Added 3 apps to Recent projects.')
+    wait(12_000)
+    expect(ray()).toBeNull()
+  })
+
   it('swims in once an install has run a moment, and introduces himself', () => {
     render(stage(<Install status="running" />))
     expect(ray()).toBeNull()

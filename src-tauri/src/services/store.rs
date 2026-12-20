@@ -640,6 +640,24 @@ pub fn upsert_project(project: StudioProject) -> ProjectsState {
   })
 }
 
+/// Add a batch to Home in one store update. Another window may have added
+/// some of these paths while the picker was open; keep its records and IDs.
+pub fn add_projects(projects: Vec<StudioProject>) -> usize {
+  with_cache(|c| add_new_projects(c, projects))
+}
+
+fn add_new_projects(c: &mut Cache, mut projects: Vec<StudioProject>) -> usize {
+  use crate::commands::util::path_key;
+  let mut known: std::collections::HashSet<_> = c.state.projects.iter().map(|p| path_key(&p.path)).collect();
+  projects.retain(|p| known.insert(path_key(&p.path)));
+  let added = projects.len();
+  if added > 0 {
+    c.state.projects.splice(..0, projects);
+    persist(c);
+  }
+  added
+}
+
 pub fn remove_project(id: &str) -> ProjectsState {
   let state = with_cache(|c| {
     c.state.projects.retain(|p| p.id != id);
@@ -718,6 +736,21 @@ mod tests {
 
   fn ids(cache: &Cache) -> Vec<String> {
     cache.state.projects.iter().map(|p| p.id.clone()).collect()
+  }
+
+  #[test]
+  fn adding_apps_preserves_the_open_project_and_skips_known_folders() {
+    let folder = Folder::new();
+    let path = folder.store();
+    with_store(&window(), &path, |c| {
+      c.state.projects.push(project("open"));
+      c.state.active_project_id = Some("open".into());
+      let mut duplicate = project("duplicate");
+      duplicate.path = "C:/x/OPEN/".into();
+      assert_eq!(add_new_projects(c, vec![project("a"), duplicate, project("b")]), 2);
+      assert_eq!(c.state.active_project_id.as_deref(), Some("open"));
+    });
+    with_store(&window(), &path, |c| assert_eq!(ids(c), ["a", "b", "open"]));
   }
 
   #[test]

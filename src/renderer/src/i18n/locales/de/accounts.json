@@ -106,14 +106,14 @@
       "add": "Azure CLI-Konto hinzufügen"
     },
     "github": {
-      "purpose": "Klont Repositorys und führt Team-Arbeitsbereiche aus. Optional und mit deinem Terminal geteilt.",
+      "purpose": "Klont GitHub-Repositorys und führt Team-Arbeitsbereiche aus. Optional und mit deinem Terminal geteilt.",
       "list": "GitHub-Konten",
       "default": "Standard",
-      "defaultTitle": "Das Klonen von GitHub und dein Terminal verwenden dieses Konto. Team-Arbeitsbereiche merken sich ihr eigenes.",
+      "defaultTitle": "Dein Terminal verwendet standardmäßig dieses Konto. Beim Klonen kannst du ein anderes auswählen.",
       "expired": "Anmeldung abgelaufen",
       "makeDefault": "Als Standard festlegen",
       "signOutTitle": "Meldet auch die GitHub CLI in deinem Terminal ab.",
-      "missing": "Die GitHub CLI ist nicht installiert. Du brauchst sie nur, um Repositorys zu klonen oder Team-Arbeitsbereiche zu verwenden.",
+      "missing": "Installiere die GitHub CLI zum Durchsuchen, für private Repositorys und für Team-Arbeitsbereiche. Öffentliche GitHub-Links funktionieren auch ohne sie.",
       "waiting": "Schließe die Anmeldung im geöffneten Terminalfenster ab. Dein Standardkonto bleibt gleich."
     },
     "help": "Hilfe zu Konten",

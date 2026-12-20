@@ -19,7 +19,7 @@ use crate::services::rayfin_sdk::{self, Pinning};
 use crate::services::{emit, git, history, store, version_history};
 use crate::state::AppState;
 use crate::types::{
-  CommunityGallery, CommunityGalleryResult, CommunityTemplate, CreateProjectInput, DeleteProgressEvent,
+  AppSettings, CommunityGallery, CommunityGalleryResult, CommunityTemplate, CreateProjectInput, DeleteProgressEvent,
   ProjectActionResult, ProjectLocationCheck, ProjectNameCheck, ProjectsState, StudioProject,
 };
 
@@ -170,7 +170,7 @@ fn now_iso() -> String {
 }
 
 /// Read the project's display name from rayfin/rayfin.yml (falls back to folder).
-fn read_project_name(dir: &str) -> String {
+pub(super) fn read_project_name(dir: &str) -> String {
   let yml_path = Path::new(dir).join("rayfin").join("rayfin.yml");
   if let Ok(yml) = std::fs::read_to_string(&yml_path) {
     if let Some(caps) = NAME_RE.captures(&yml) {
@@ -200,13 +200,30 @@ pub(crate) fn register_project(dir: &Path, display_name: Option<&str>) -> Studio
   if let Some(existing) = store::get_state().projects.into_iter().find(|p| same_path(&p.path, &abs)) {
     return existing;
   }
+  let project = project_record(abs, display_name, &store::get_settings());
+  store::upsert_project(project.clone());
+  project
+}
+
+/// Adding several apps must not run npm, write skills or activate any of them.
+pub(super) fn register_apps(dirs: &[PathBuf], source: &super::repositories::CloneOptions) -> usize {
+  let settings = store::get_settings();
+  let projects = dirs.iter().map(|dir| {
+    let mut project = project_record(dir.to_string_lossy().into_owned(), None, &settings);
+    source.bind(&mut project);
+    project
+  }).collect();
+  store::add_projects(projects)
+}
+
+fn project_record(abs: String, display_name: Option<&str>, settings: &AppSettings) -> StudioProject {
   let name = display_name
     .map(|s| s.trim().to_string())
     .filter(|s| !s.is_empty())
     .unwrap_or_else(|| read_project_name(&abs));
   // Its chat starts with the chat defaults (Settings → Chat defaults).
-  let (chat, plugins) = crate::commands::chat::new_project_chat(&store::get_settings());
-  let project = StudioProject {
+  let (chat, plugins) = crate::commands::chat::new_project_chat(settings);
+  StudioProject {
     id: uuid::Uuid::new_v4().to_string(),
     name,
     template: read_template(&abs),
@@ -227,15 +244,14 @@ pub(crate) fn register_project(dir: &Path, display_name: Option<&str>) -> Studio
     needs_fabric_portal: None,
     team: None,
     github_account: None,
+    azure_repo_account: None,
     missing: None,
     rayfin_version: None,
     last_opened_at: None,
     pinned: false,
     thumbnail_at: None,
     foundry_keys: Default::default(),
-  };
-  store::upsert_project(project.clone());
-  project
+  }
 }
 
 /// Best-effort update of the `name:` field in rayfin/rayfin.yml.
@@ -782,23 +798,25 @@ pub async fn create_project(app: &AppHandle, input: CreateProjectInput) -> Proje
   }
 }
 
+pub(super) fn prepare_existing_project(project: &StudioProject) {
+  crate::commands::skills::ensure_project_skills(&project.path);
+  // A folder unpacked from an export brings its record the first time it opens.
+  if project.last_opened_at.is_none() {
+    crate::commands::export::adopt(Path::new(&project.path), &project.id);
+  }
+}
+
 /// Register an existing on-disk Rayfin project and make it active.
 pub async fn open_project(path: String) -> ProjectActionResult {
   let abs = normalize(Path::new(&path));
-  let abs_str = abs.to_string_lossy().to_string();
   if !abs.exists() {
     return err(t!("commands.projects.folderGone"));
   }
-  if !is_rayfin_project(&abs_str) {
+  if !is_rayfin_project(&abs.to_string_lossy()) {
     return err(t!("commands.projects.notRayfinProject"));
   }
-  crate::commands::skills::ensure_project_skills(&abs_str);
-  let known = store::get_state().projects.iter().any(|p| same_path(&p.path, &abs_str));
   let project = register_project(&abs, None);
-  // A folder unpacked from an export brings its record the first time it opens.
-  if !known {
-    crate::commands::export::adopt(&abs, &project.id);
-  }
+  prepare_existing_project(&project);
   if let Err(e) = show(&project.id) {
     return err(e);
   }

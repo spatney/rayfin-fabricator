@@ -19,7 +19,7 @@ function baseProps(): ComponentProps<typeof HomeView> {
     onManageProject: vi.fn(),
     onNewProject: vi.fn(),
     onOpenExisting: vi.fn(),
-    onCloneFromGitHub: vi.fn(),
+    onClone: vi.fn(),
     onOpenGallery: vi.fn(),
     onChangeWorkspaceRoot: vi.fn()
   }
@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 describe('HomeView project launcher', () => {
-  it('starts a new project, or opens an existing one from a folder or GitHub', () => {
+  it('starts a project or opens one from a folder, GitHub or Azure DevOps', () => {
     const props = baseProps()
     render(<HomeView {...props} />)
 
@@ -93,8 +93,9 @@ describe('HomeView project launcher', () => {
     expect(document.activeElement).toBe(existing)
 
     fireEvent.click(existing)
-    fireEvent.click(screen.getByRole('menuitem', { name: /clone from github/i }))
-    expect(props.onCloneFromGitHub).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('menuitem', { name: /from repo/i }))
+    expect(props.onClone).toHaveBeenCalledOnce()
     expect(document.querySelectorAll('.home-action-icon > svg')).toHaveLength(2)
     expect(screen.queryByRole('menuitem', { name: /import a project/i })).toBeNull()
   })
@@ -105,7 +106,7 @@ describe('HomeView project launcher', () => {
     render(<HomeView {...props} />)
 
     const existing = screen.getByRole('button', { name: /open existing/i })
-    expect(existing.textContent).toContain('From a folder, GitHub or a file')
+    expect(existing.textContent).toContain('From a folder, repository or file')
     fireEvent.click(existing)
     fireEvent.click(screen.getByRole('menuitem', { name: /import a project/i }))
     expect(props.onImportProject).toHaveBeenCalledTimes(1)
@@ -121,9 +122,9 @@ describe('HomeView project launcher', () => {
     rerender(<HomeView {...props} projects={[makeProject('p1')]} />)
     expect(screen.queryByText(/start a new rayfin app/i)).toBeNull()
     expect(screen.getByRole('region', { name: 'Recent projects' })).toBeTruthy()
-    fireEvent.click(screen.getByTitle('From a folder or GitHub'))
-    fireEvent.click(screen.getByRole('menuitem', { name: /clone from github/i }))
-    expect(props.onCloneFromGitHub).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTitle('From a folder or repository'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /from repo/i }))
+    expect(props.onClone).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('menu')).toBeNull()
   })
 

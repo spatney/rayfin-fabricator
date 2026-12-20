@@ -16,6 +16,8 @@ use crate::services::exec::CancelToken;
 
 #[derive(Default)]
 pub struct AppState {
+  /// Only the current app picker can finish a checkout; never install in an IPC-supplied path.
+  pub app_selection: Mutex<Option<crate::commands::repositories::AppSelection>>,
   /// Active chat cancel tokens, keyed by `projectId` (one turn per project).
   chat_cancels: Mutex<HashMap<String, CancelToken>>,
   /// Active advisor-run cancel tokens, keyed by `projectId` (one run per project).

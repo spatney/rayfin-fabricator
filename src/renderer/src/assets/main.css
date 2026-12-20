@@ -7813,7 +7813,7 @@ button.deploy-trouble-ray:focus-visible {
   transform: rotate(180deg);
 }
 
-/* Open existing opens a menu of the ways in: a folder here, or GitHub. */
+/* Open existing: a local folder, a repository or a file. */
 .home-open {
   position: relative;
   display: flex;
@@ -13154,17 +13154,7 @@ select.ws-input:disabled {
   margin-top: 2px;
 }
 
-/* Scrollable list of GitHub repositories in the Clone-from-GitHub screen. */
-.gh-repo-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 320px;
-  overflow-y: auto;
-  margin-top: 8px;
-}
-
-/* GitHub clone flow */
+/* Repository clone and app selection */
 .clone-screen {
   overflow: hidden;
   background: var(--bg);
@@ -13202,95 +13192,11 @@ select.ws-input:disabled {
   transform: translateY(0.5px);
 }
 
-.clone-eyebrow,
-.clone-section-eyebrow {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.8px;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.clone-connection {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 6px;
-  margin: 6px 0 0 auto;
-  color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.clone-connection::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.clone-connection--ready {
-  color: var(--ok);
-}
-
-.clone-connection--error {
-  color: var(--danger);
-}
-
 .clone-body {
   min-height: 0;
   flex: 1;
   gap: 14px;
   overflow-y: auto;
-}
-
-.clone-loading-card,
-.clone-state-card,
-.clone-repo-panel,
-.clone-manual {
-  border-top: 1px solid var(--border);
-}
-
-.clone-loading-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px 0;
-}
-
-.clone-loading-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.clone-loading-copy strong {
-  color: var(--text);
-  font-size: 13px;
-}
-
-.clone-loading-copy span {
-  color: var(--text-dim);
-  font-size: 12px;
-}
-
-.clone-skeleton-input {
-  display: block;
-  width: 100%;
-  height: 38px;
-  background: var(--bg-elev-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  animation: clone-pulse 1.35s ease-in-out infinite;
-}
-
-.clone-repo-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
 }
 
 .clone-loading-status {
@@ -13302,161 +13208,18 @@ select.ws-input:disabled {
   font-size: 12px;
 }
 
-.clone-skeleton-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 58px;
-  padding: 10px 11px;
-}
-
-.clone-skeleton-mark {
-  display: block;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  background: var(--bg-elev-3);
-  border-radius: 8px;
-  animation: clone-pulse 1.35s ease-in-out infinite;
-}
-
-.clone-skeleton-copy {
-  display: flex;
-  width: min(340px, 62%);
-  flex-direction: column;
-  gap: 7px;
-}
-
-.clone-skeleton-line {
-  display: block;
-  height: 8px;
-  background: var(--bg-elev-3);
-  border-radius: 999px;
-  animation: clone-pulse 1.35s ease-in-out infinite;
-}
-
-.clone-skeleton-line--title {
-  width: 58%;
-}
-
-.clone-skeleton-line--body {
-  width: 100%;
-  opacity: 0.7;
-}
-
-@keyframes clone-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.82;
-  }
-}
-
-.clone-state-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 0;
-}
-
-.clone-state-card--error {
-  border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
-}
-
-.clone-state-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  color: var(--accent);
-  font-size: 16px;
-  background: var(--accent-soft);
-  border-radius: 9px;
-}
-
-.clone-state-card--error .clone-state-icon {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-}
-
-.clone-state-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.clone-state-copy h2 {
-  margin: 1px 0 0;
-  color: var(--text);
-  font-size: 14px;
-}
-
-.clone-state-copy p {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.clone-state-card > .btn {
-  flex: none;
-}
-
-.clone-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
 .clone-install-log {
   margin: 4px 0 0;
 }
 
-.clone-repo-panel,
-.clone-manual {
+.clone-repo-panel {
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px 2px 2px;
-}
-
-.clone-repo-panel {
-  order: 1;
   min-height: 206px;
   flex: 1;
-}
-
-.clone-section-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.clone-section-head h2 {
-  margin: 3px 0 0;
-  color: var(--text);
-  font-size: 15px;
-  line-height: 1.25;
-}
-
-.clone-account {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-dim);
-  font-size: 12px;
-}
-
-.clone-account .codicon {
-  font-size: 12px;
 }
 
 .clone-search {
@@ -13579,10 +13342,6 @@ select.ws-input:disabled {
   border-radius: var(--radius-sm);
 }
 
-.clone-repo-tag--language {
-  background: none;
-}
-
 .clone-repo-selected {
   width: 20px;
   height: 20px;
@@ -13619,9 +13378,47 @@ select.ws-input:disabled {
   margin: 0;
 }
 
-.clone-manual {
-  order: 2;
-  gap: 9px;
+.clone-azure,
+.clone-app-toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.clone-azure label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 160px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clone-azure input {
+  min-width: 0;
+}
+
+.clone-app-toolbar {
+  align-items: center;
+}
+
+.clone-app-toolbar .field-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.clone-apps .clone-repo-path {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.clone-apps input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+.clone-app-known {
+  cursor: default;
 }
 
 .clone-repo-more {
@@ -13638,8 +13435,7 @@ select.ws-input:disabled {
   margin-top: 0;
 }
 
-/* Focused "cloning in progress" view: the picker is hidden and the progress card
-   is centered in the body so the checklist is unmissable. */
+/* The transfer takes the place of the repository browser. */
 .clone-body--progress {
   justify-content: center;
   align-items: center;
@@ -13656,40 +13452,6 @@ select.ws-input:disabled {
   gap: 11px;
 }
 
-.clone-progress-ico {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-  border-radius: 10px;
-}
-
-.clone-progress-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.clone-progress-title {
-  font-size: 14px;
-  font-weight: 650;
-  color: var(--text);
-}
-
-.clone-progress-target {
-  overflow: hidden;
-  color: var(--text-dim);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .clone-foot {
   flex: none;
   margin-top: 2px;
@@ -13700,20 +13462,6 @@ select.ws-input:disabled {
 @media (max-width: 680px) {
   .clone-shell {
     padding: 22px 16px 28px;
-  }
-
-  .clone-connection {
-    width: 100%;
-    justify-content: center;
-    margin: 0;
-  }
-
-  .clone-state-card {
-    flex-wrap: wrap;
-  }
-
-  .clone-state-card > .btn {
-    margin-left: 44px;
   }
 
   .clone-repo-name {

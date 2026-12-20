@@ -326,7 +326,7 @@ impl NetAuth {
 }
 
 /// [`NetAuth`] for the account the current task acts as, on its host.
-async fn account_auth() -> Result<NetAuth, String> {
+pub(super) async fn account_auth() -> Result<NetAuth, String> {
   let host = gh::current_host();
   gh::account_token()
     .await
@@ -339,15 +339,22 @@ fn is_github_https(url: &str, host: &str) -> bool {
   url.trim().to_ascii_lowercase().starts_with(&format!("https://{}/", host.to_ascii_lowercase()))
 }
 
-/// How git reaches GitHub for the project in `dir`: as the account Fabricator
-/// created its repository as. `None` for any other project, or when its
-/// `origin` no longer points over HTTPS at that account's host (github.com or
-/// its GitHub Enterprise host); git's own credentials then apply, as they
-/// always have.
+/// Keep using the sign-in chosen for a project, but only on its own provider.
 pub(crate) async fn network_auth(dir: &str) -> Option<Result<NetAuth, String>> {
-  let account = store::get_state().projects.into_iter().find(|p| same_path(&p.path, dir))?.github_account?;
-  let (_, host) = gh::split_account(&account)?;
+  let project = store::get_state().projects.into_iter().find(|p| same_path(&p.path, dir))?;
+  if project.github_account.is_none() && project.azure_repo_account.is_none() {
+    return None;
+  }
   let origin = git::run(&["config", "--get", "remote.origin.url"], local(Path::new(dir))).await;
+  if let Some(account) = project.azure_repo_account {
+    let url = origin.stdout.trim();
+    if !url.starts_with("https://dev.azure.com/") {
+      return None;
+    }
+    return Some(super::azure_repos::account_auth(url, &account).await);
+  }
+  let account = project.github_account?;
+  let (_, host) = gh::split_account(&account)?;
   if !is_github_https(&origin.stdout, &host) {
     return None;
   }
