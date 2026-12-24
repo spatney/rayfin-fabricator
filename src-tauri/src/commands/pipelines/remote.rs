@@ -1,23 +1,49 @@
 //! Start once, then follow the exact PR/run. A successful workflow is not proof that a
 //! particular Fabric app was updated: that needs a matching deployment receipt.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
+use once_cell::sync::Lazy;
+use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 
 use crate::services::{
   diagnostics,
-  exec::{self, RunOptions},
+  exec::{self, CancelToken, RunOptions},
   store,
   team::{self, gh, naming},
 };
 use crate::types::StudioProject;
 
 use super::model::{App, Inputs, Mode, Plan, Provider, Run, Source, Status, Step, Task};
-use super::progress::{Check, Phase, Worker};
-use super::{enabled, problem};
+use super::problem;
+use super::progress::{Check, Phase};
+use super::runner::Job;
+
+/// Why a step on a provider didn't get further.
+#[derive(Debug, PartialEq)]
+pub struct Setback {
+  pub message: String,
+  /// The provider can't be reached, or can't answer now. The step goes on once it can.
+  pub away: bool,
+}
+
+impl From<String> for Setback {
+  fn from(message: String) -> Self {
+    Self { message, away: false }
+  }
+}
+
+impl From<gh::GhError> for Setback {
+  fn from(e: gh::GhError) -> Self {
+    Self { message: diagnostics::redact_secrets(&e.message).chars().take(500).collect(), away: e.away }
+  }
+}
+
+/// How the Azure CLI says that it couldn't reach Azure DevOps.
+static AZ_OFFLINE_RE: Lazy<Regex> = Lazy::new(|| {
+  Regex::new(r"(?i)connection (?:aborted|reset|refused|error)|max retries exceeded|newconnectionerror|getaddrinfo|name resolution|timed out|temporary failure|service unavailable|bad gateway").unwrap()
+});
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +66,11 @@ pub fn bridge(project: &StudioProject) -> Result<Option<Bridge>, String> {
 pub fn verify_team(project: &StudioProject, plan: &Plan) -> Result<(), String> {
   let Some(bridge) = bridge(project)? else { return Ok(()) };
   team::require_enabled()?;
+  fits_team(&bridge, plan)
+}
+
+/// A team's app only goes live through its workspace's own review and workflow.
+fn fits_team(bridge: &Bridge, plan: &Plan) -> Result<(), String> {
   let mut review = false;
   let mut publish = false;
   for step in &plan.steps {
@@ -69,15 +100,11 @@ pub fn verify_team(project: &StudioProject, plan: &Plan) -> Result<(), String> {
   Ok(())
 }
 
-fn gh_error(e: gh::GhError) -> String {
-  diagnostics::redact_secrets(&e.message).chars().take(500).collect()
-}
-
-fn permit(stop: &AtomicBool) -> Result<(), String> {
-  if stop.load(Ordering::Acquire) {
-    return Err(problem("stopped"));
+fn permit(stop: &CancelToken) -> Result<(), Setback> {
+  if stop.is_cancelled() {
+    return Err(problem("stopped").into());
   }
-  enabled()
+  Ok(())
 }
 
 fn repo(source: &Source) -> Result<&str, String> {
@@ -88,11 +115,11 @@ fn repo(source: &Source) -> Result<&str, String> {
     .ok_or_else(|| problem("github"))
 }
 
-async fn pushed(full: &str, branch: &str, sha: &str) -> Result<(), String> {
+async fn pushed(full: &str, branch: &str, sha: &str) -> Result<(), Setback> {
   let path = format!("repos/{full}/branches/{}", gh::encode(branch));
-  let info = gh::api("GET", &path, None).await.map_err(gh_error)?;
+  let info = gh::api("GET", &path, None).await?;
   if info["commit"]["sha"] != sha {
-    return Err(problem("push"));
+    return Err(problem("push").into());
   }
   Ok(())
 }
@@ -104,12 +131,13 @@ pub async fn preflight(mut source: Source, plan: &Plan, on_check: &Channel<Check
   Check::Github.send(on_check);
   let full = repo(&source)?;
   let account = gh::as_account(source.github_account.clone(), async {
-    let viewer = gh::api("GET", "user", None).await.map_err(gh_error)?;
+    let viewer = gh::api("GET", "user", None).await?;
     let login = viewer["login"].as_str().filter(|s| gh::is_login(s)).ok_or_else(|| problem("github"))?;
     pushed(full, &source.branch, &source.revision).await?;
-    Ok::<_, String>(gh::account_ref(login, &gh::current_host()))
+    Ok::<_, Setback>(gh::account_ref(login, &gh::current_host()))
   })
-  .await?;
+  .await
+  .map_err(|e| e.message)?;
   source.github_account = Some(account);
   Ok(source)
 }
@@ -121,7 +149,7 @@ fn matching_pr(pr: &Value, full: &str, source: &Source, base: &str) -> bool {
     && pr["base"]["ref"] == base
 }
 
-fn waiting(task: &mut Task, phase: Phase) {
+pub(super) fn waiting(task: &mut Task, phase: Phase) {
   task.status = Status::Waiting;
   task.phase = Some(phase);
   task.detail = None;
@@ -143,9 +171,9 @@ async fn matching_run(
   branch: &str,
   event: &str,
   pr: Option<u64>,
-) -> Result<Option<gh::Run>, String> {
+) -> Result<Option<gh::Run>, Setback> {
   let path = format!("repos/{full}/actions/workflows/{workflow}/runs?head_sha={sha}&event={event}&per_page=50");
-  let result = gh::api("GET", &path, None).await.map_err(gh_error)?;
+  let result = gh::api("GET", &path, None).await?;
   let runs = result["workflow_runs"].as_array().ok_or_else(|| problem("provider"))?;
   Ok(runs.iter().filter_map(gh::run_of).find(|r| {
     !r.is_draft()
@@ -156,12 +184,13 @@ async fn matching_run(
   }))
 }
 
-async fn review(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), String> {
+/// Every request here can be sent again: a pull request that was opened is found the next time.
+async fn review(run: &mut Run, index: usize, stop: &CancelToken) -> Result<(), Setback> {
   let source = &run.source;
   let full = repo(source)?;
   let task = &mut run.tasks[index];
   let Step::Review { base, check, require_approval, .. } = &run.plan.steps[task.step] else {
-    return Err(problem("invalid"));
+    return Err(problem("invalid").into());
   };
   let number = match task.remote_id {
     Some(n) => n,
@@ -173,24 +202,22 @@ async fn review(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), St
         gh::encode(base),
         gh::encode(&format!("{owner}:{}", source.branch))
       );
-      let list = gh::api("GET", &query, None).await.map_err(gh_error)?;
+      let list = gh::api("GET", &query, None).await?;
       let prs = list.as_array().ok_or_else(|| problem("provider"))?;
       let pr = if let Some(found) = prs.first() {
         found.clone()
       } else {
         permit(stop)?;
         let request = json!({"head":source.branch, "base":base, "title":run.plan.name});
-        task.status = Status::Uncertain;
-        gh::api("POST", &format!("repos/{full}/pulls"), Some(&request)).await.map_err(gh_error)?
+        gh::api("POST", &format!("repos/{full}/pulls"), Some(&request)).await?
       };
       if !matching_pr(&pr, full, source, base) {
-        return Err(problem("changedHead"));
+        return Err(problem("changedHead").into());
       }
       let n = pr["number"].as_u64().ok_or_else(|| problem("provider"))?;
       if pr["draft"] == true {
         permit(stop)?;
-        task.status = Status::Uncertain;
-        gh::mark_ready(full, n).await.map_err(gh_error)?;
+        gh::mark_ready(full, n).await?;
       }
       task.remote_id = Some(n);
       task.url = Some(format!("https://{}/{full}/pull/{n}", gh::current_host()));
@@ -198,13 +225,13 @@ async fn review(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), St
       return Ok(());
     }
   };
-  let pr = gh::api("GET", &format!("repos/{full}/pulls/{number}"), None).await.map_err(gh_error)?;
+  let pr = gh::api("GET", &format!("repos/{full}/pulls/{number}"), None).await?;
   if !matching_pr(&pr, full, source, base) {
-    return Err(problem("changedHead"));
+    return Err(problem("changedHead").into());
   }
   let merged = pr["merged"] == true;
   if !merged && pr["state"] != "open" {
-    return Err(problem("closed"));
+    return Err(problem("closed").into());
   }
   if !check.is_empty() {
     let check_run = matching_run(full, check, &source.revision, &source.branch, "pull_request", Some(number)).await?;
@@ -218,12 +245,12 @@ async fn review(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), St
       return Ok(());
     }
     if check_run.conclusion.as_deref() != Some("success") {
-      return Err(problem("checkFailed"));
+      return Err(problem("checkFailed").into());
     }
     if check == naming::WORKFLOW_FILE && !source.folder.is_empty() {
       if let Some(author) = pr["user"]["login"].as_str() {
         let env = naming::preview_environment(&source.folder, author);
-        if let Some(record) = gh::latest_deployment(full, &env).await.map_err(gh_error)? {
+        if let Some(record) = gh::latest_deployment(full, &env).await? {
           if record.sha.as_ref() == Some(&source.revision) && record.state == "success" && record.url.is_some() {
             task.preview_url = record.url;
           }
@@ -233,12 +260,11 @@ async fn review(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), St
   }
   if *require_approval {
     let author = pr["user"]["login"].as_str().ok_or_else(|| problem("provider"))?;
-    let mut reviews =
-      gh::api_list(&format!("repos/{full}/pulls/{number}/reviews?per_page=100")).await.map_err(gh_error)?;
+    let mut reviews = gh::api_list(&format!("repos/{full}/pulls/{number}/reviews?per_page=100")).await?;
     reviews.retain(|r| r["commit_id"] == source.revision);
     if gh::count_approvals(&reviews, author) == 0 {
       if merged {
-        return Err(problem("unapproved"));
+        return Err(problem("unapproved").into());
       }
       waiting(task, Phase::Approval);
       return Ok(());
@@ -288,69 +314,97 @@ fn receipt_matches(record: &crate::types::TeamDeployRecord, sha: &str, run_id: u
     })
 }
 
-async fn github(run: &mut Run, index: usize, project: &StudioProject, worker: &Worker) -> Result<(), String> {
+/// Save that a workflow is about to start, which a restart couldn't tell the outcome of. A step
+/// that waited for the connection doesn't say so yet.
+fn starting(job: &Job<'_>, run: &mut Run, index: usize) -> Result<(), String> {
+  let task = &mut run.tasks[index];
+  if task.status != Status::Running {
+    task.status = Status::Running;
+    task.phase = Some(Phase::Dispatch);
+    run.status = Status::Running;
+    job.save(run)?;
+    job.worker.watch(run, index);
+  }
+  Ok(())
+}
+
+async fn github(job: &Job<'_>, run: &mut Run, index: usize) -> Result<(), Setback> {
   let full = repo(&run.source)?;
   let (branch, sha) = run.remote_ref();
   let (branch, sha) = (branch.to_owned(), sha.to_owned());
   let Step::Workflow { mode, workflow, inputs, environment, destination, .. } = &run.plan.steps[run.tasks[index].step]
   else {
-    return Err(problem("invalid"));
+    return Err(problem("invalid").into());
   };
   let inputs = mapped(inputs, run);
   let task = &mut run.tasks[index];
-  let job = if let Some(id) = task.remote_id {
-    gh::run(full, id).await.map_err(gh_error)?
+  let found = if let Some(id) = task.remote_id {
+    gh::run(full, id).await?
   } else if *mode == Mode::Start {
     pushed(full, &branch, &sha).await?;
-    permit(&worker.stop)?;
+    permit(&job.worker.stop)?;
     // Older API versions send 204 unless explicitly asked for the run ID. A lost response
     // is not permission to dispatch again or attach to an unrelated concurrent run.
     let body = json!({"ref":branch, "inputs":inputs, "return_run_details":true});
-    task.status = Status::Uncertain;
-    let reply = gh::api("POST", &format!("repos/{full}/actions/workflows/{workflow}/dispatches"), Some(&body))
-      .await
-      .map_err(gh_error)?;
-    let id = reply["workflow_run_id"].as_u64().ok_or_else(|| problem("noReceipt"))?;
+    let path = format!("repos/{full}/actions/workflows/{workflow}/dispatches");
+    let full = full.to_owned();
+    starting(job, run, index)?;
+    let task = &mut run.tasks[index];
+    let reply = gh::api("POST", &path, Some(&body)).await.map_err(|e| {
+      // Asking again could start a second one.
+      if e.away {
+        task.status = Status::Uncertain;
+      }
+      Setback { away: false, ..e.into() }
+    })?;
+    let Some(id) = reply["workflow_run_id"].as_u64() else {
+      task.status = Status::Uncertain;
+      return Err(problem("noReceipt").into());
+    };
     task.remote_id = Some(id);
     task.url = Some(format!("https://{}/{full}/actions/runs/{id}", gh::current_host()));
     waiting(task, Phase::TrackRun);
     return Ok(());
   } else {
-    let Some(job) = matching_run(full, workflow, &sha, &branch, "push", None).await? else {
+    let Some(found) = matching_run(full, workflow, &sha, &branch, "push", None).await? else {
       waiting(task, Phase::FindRun);
       return Ok(());
     };
-    job
+    found
   };
-  if job.head_sha != sha
-    || job.head_branch.as_ref() != Some(&branch)
-    || job.workflow_path.as_deref() != Some(&format!(".github/workflows/{workflow}"))
-    || job.event != if *mode == Mode::Follow { "push" } else { "workflow_dispatch" }
+  if found.head_sha != sha
+    || found.head_branch.as_ref() != Some(&branch)
+    || found.workflow_path.as_deref() != Some(&format!(".github/workflows/{workflow}"))
+    || found.event != if *mode == Mode::Follow { "push" } else { "workflow_dispatch" }
   {
-    return Err(problem("wrongRun"));
+    return Err(problem("wrongRun").into());
   }
-  task.remote_id = Some(job.id);
-  task.url = Some(job.url);
-  if job.status != "completed" {
-    waiting(task, provider_phase(&job.status));
+  task.remote_id = Some(found.id);
+  task.url = Some(found.url);
+  if found.status != "completed" {
+    waiting(task, provider_phase(&found.status));
     return Ok(());
   }
-  if job.conclusion.as_deref() != Some("success") {
-    return Err(problem("checkFailed"));
+  if found.conclusion.as_deref() != Some("success") {
+    return Err(problem("checkFailed").into());
   }
   if !environment.is_empty() {
-    worker.phase(Phase::Receipt);
-    let record = gh::latest_deployment(full, environment)
-      .await
-      .map_err(gh_error)?
-      .filter(|r| receipt_matches(r, &sha, job.id, destination.as_ref()))
-      .ok_or_else(|| problem("noReceipt"))?;
+    job.worker.phase(Phase::Receipt);
+    let record = gh::latest_deployment(full, environment).await?;
+    let Some(record) = record.filter(|r| receipt_matches(r, &sha, found.id, destination.as_ref())) else {
+      // GitHub can record the deployment a moment after the run ends: look once more.
+      if task.phase == Some(Phase::Receipt) {
+        return Err(problem("noReceipt").into());
+      }
+      waiting(task, Phase::Receipt);
+      return Ok(());
+    };
     task.preview_url = record.url.clone();
-    if project.team.is_some() {
-      team::save_binding(&project.id, |b| b.production = Some(record));
-      team::apply_view(&project.id);
+    if job.project.team.is_some() {
+      team::save_binding(&job.project.id, |b| b.production = Some(record));
+      team::apply_view(&job.project.id);
     } else if let Some(app) = destination {
-      super::local::record_workflow(project, app, &sha).await?;
+      super::local::record_workflow(job, app, &sha).await?;
     }
   }
   task.status = Status::Succeeded;
@@ -363,17 +417,18 @@ fn azure_matches(job: &Value, pipeline: &str, branch: &str, sha: &str) -> bool {
     && job["sourceBranch"] == format!("refs/heads/{branch}")
 }
 
-async fn azure(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), String> {
+async fn azure(run: &mut Run, index: usize, stop: &CancelToken) -> Result<(), Setback> {
   let (branch, sha) = run.remote_ref();
   let (branch, sha) = (branch.to_owned(), sha.to_owned());
   let Step::Workflow { mode, workflow, organization, project, inputs, .. } = &run.plan.steps[run.tasks[index].step]
   else {
-    return Err(problem("invalid"));
+    return Err(problem("invalid").into());
   };
   let inputs = mapped(inputs, run);
   let task = &mut run.tasks[index];
   let org = format!("https://dev.azure.com/{organization}");
   let mut args: Vec<String> = vec!["pipelines".into()];
+  let starts = task.remote_id.is_none() && *mode == Mode::Start;
   if let Some(id) = task.remote_id {
     args.extend(["runs".into(), "show".into(), "--id".into(), id.to_string()]);
   } else if *mode == Mode::Follow {
@@ -399,13 +454,12 @@ async fn azure(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), Str
       args.push("--parameters".into());
       for (k, v) in &inputs {
         if !v.chars().all(|c| c.is_alphanumeric() || " -_./:".contains(c)) {
-          return Err(problem("inputs"));
+          return Err(problem("inputs").into());
         }
         args.push(format!("{k}={v}"));
       }
     }
     permit(stop)?;
-    task.status = Status::Uncertain;
   }
   args.extend([
     "--organization".into(),
@@ -419,8 +473,20 @@ async fn azure(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), Str
   let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
   let result = exec::run("az", &refs, RunOptions::timeout(90_000)).await;
   if !result.ok {
+    let away = !result.not_found && (result.stopped || AZ_OFFLINE_RE.is_match(&result.stderr));
+    if away && !starts {
+      return Err(Setback { message: problem("azureCli"), away });
+    }
+    // Asking again could start a second one.
+    if away {
+      task.status = Status::Uncertain;
+    }
     task.log = Some(diagnostics::redact_secrets(&result.stderr).chars().take(1000).collect());
-    return Err(problem("azureCli"));
+    return Err(problem("azureCli").into());
+  }
+  if starts {
+    // Until it's clear which run started.
+    task.status = Status::Uncertain;
   }
   let body: Value = serde_json::from_str(&result.stdout).map_err(|_| problem("provider"))?;
   let job = if task.remote_id.is_none() && *mode == Mode::Follow {
@@ -435,7 +501,7 @@ async fn azure(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), Str
   };
   let id = job["id"].as_u64().ok_or_else(|| problem("provider"))?;
   if !azure_matches(job, workflow, &branch, &sha) || task.remote_id.is_some_and(|expected| expected != id) {
-    return Err(problem("wrongRun"));
+    return Err(problem("wrongRun").into());
   }
   task.remote_id = Some(id);
   task.url = Some(format!("{org}/{}/_build/results?buildId={id}", gh::encode(project)));
@@ -444,20 +510,22 @@ async fn azure(run: &mut Run, index: usize, stop: &AtomicBool) -> Result<(), Str
     return Ok(());
   }
   if job["result"] != "succeeded" {
-    return Err(problem("checkFailed"));
+    return Err(problem("checkFailed").into());
   }
   task.status = Status::Succeeded;
   Ok(())
 }
 
-pub async fn advance(project: &StudioProject, run: &mut Run, index: usize, worker: &Worker) -> Result<(), String> {
+/// Start what the action asks for, or see how it's going.
+pub async fn advance(job: &Job<'_>, run: &mut Run, index: usize) -> Result<(), Setback> {
   let account = run.source.github_account.clone();
+  let stop = &job.worker.stop;
   gh::as_account(account, async {
     match run.plan.steps[run.tasks[index].step] {
-      Step::Review { .. } => review(run, index, &worker.stop).await,
-      Step::Workflow { provider: Provider::Github, .. } => github(run, index, project, worker).await,
-      Step::Workflow { provider: Provider::Azure, .. } => azure(run, index, &worker.stop).await,
-      _ => Err(problem("invalid")),
+      Step::Review { .. } => review(run, index, stop).await,
+      Step::Workflow { provider: Provider::Github, .. } => github(job, run, index).await,
+      Step::Workflow { provider: Provider::Azure, .. } => azure(run, index, stop).await,
+      _ => Err(problem("invalid").into()),
     }
   })
   .await
@@ -488,6 +556,35 @@ mod tests {
     task.requeue();
     assert_eq!(task.remote_id, Some(17));
     assert!(task.phase.is_none() && task.started_at.is_none() && task.detail.is_none());
+  }
+
+  #[test]
+  fn a_teams_app_only_goes_live_through_its_own_review_and_workflow() {
+    let bridge = Bridge { base: "main".into(), folder: "expenses".into(), require_approval: true };
+    let review =
+      json!({"kind":"review","name":"PR","base":"main","check":naming::WORKFLOW_FILE,"requireApproval":true});
+    let live = json!({"kind":"workflow","name":"Live","provider":"github","mode":"follow",
+      "workflow":naming::WORKFLOW_FILE,"environment":naming::production_environment("expenses")});
+    let fits = |steps: Value| {
+      fits_team(&bridge, &serde_json::from_value(json!({"id":"team","name":"Team","steps":steps})).unwrap()).is_ok()
+    };
+    assert!(fits(json!([review, {"kind":"pause","name":"Look","message":"Look"}, live])));
+    let changed = |step: &Value, key: &str, value: Value| {
+      let mut step = step.clone();
+      step[key] = value;
+      step
+    };
+    for steps in [
+      json!([live]),
+      json!([review]),
+      json!([changed(&review, "requireApproval", json!(false)), live]),
+      json!([changed(&review, "base", json!("next")), live]),
+      json!([review, changed(&live, "environment", json!("another app"))]),
+      json!([review, changed(&live, "mode", json!("start"))]),
+      json!([{"kind":"script","name":"Run","script":"deploy"}, review, live]),
+    ] {
+      assert!(!fits(steps.clone()), "{steps}");
+    }
   }
 
   #[test]

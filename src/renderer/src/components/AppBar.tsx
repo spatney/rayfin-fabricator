@@ -3,9 +3,10 @@ import type { StudioProject, TeamWorkspace } from '@shared/ipc'
 import type { DerivedAdvisor } from '../advisor/lifecycle'
 import {
   ACTIVITY_LABEL,
+  ACTIVITY_LOOK,
   ACTIVITY_URGENCY,
-  type ChatActivities,
-  type ChatActivity
+  type ChatActivity,
+  type ProjectActivities
 } from '../chatActivity'
 import { useSuppressPreview } from '../overlay'
 import { moveMenuFocus, moveTabFocus } from '../menuFocus'
@@ -64,8 +65,8 @@ export function ProjectSwitcher({
   projects: StudioProject[]
   /** Names a team app by its workspace instead of its folder. */
   teamWorkspaces?: TeamWorkspace[]
-  /** What Copilot is up to in each project's chat. */
-  activity?: ChatActivities
+  /** What goes on in each project: in its chat, or publishing it. */
+  activity?: ProjectActivities
   onSelect: (project: StudioProject) => void
   /** Show every project on Home. */
   onShowAll: () => void
@@ -97,7 +98,7 @@ export function ProjectSwitcher({
     return () => cancelAnimationFrame(id)
   }, [open])
 
-  // One Copilot is busy with is listed however long ago it was opened.
+  // One with something going on is listed however long ago it was opened.
   const others = projects.filter((p) => p.id !== project.id && !p.missing)
   const recent = others.filter((p, i) => i < SWITCH_LIMIT || activity[p.id])
   const news = ACTIVITY_URGENCY.find((kind) => others.some((p) => activity[p.id] === kind))
@@ -160,7 +161,7 @@ export function ProjectSwitcher({
           <Codicon name="chevron-down" className="project-switcher-caret" />
           {news && (
             <span
-              className={`activity-dot activity-dot--${news} project-switcher-news`}
+              className={`activity-dot activity-dot--${ACTIVITY_LOOK[news]} project-switcher-news`}
               aria-hidden="true"
             />
           )}
@@ -199,7 +200,10 @@ export function ProjectSwitcher({
                     <span className="project-menu-detail">
                       {doing ? (
                         <>
-                          <span className={`activity-dot activity-dot--${doing}`} aria-hidden="true" />
+                          <span
+                            className={`activity-dot activity-dot--${ACTIVITY_LOOK[doing]}`}
+                            aria-hidden="true"
+                          />
                           {t(ACTIVITY_LABEL[doing])}
                         </>
                       ) : team ? (

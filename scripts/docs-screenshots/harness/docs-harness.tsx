@@ -54,6 +54,13 @@ import type {
   WorkspaceDataItem,
   WorkspaceModel
 } from '@shared/ipc'
+import type {
+  PipelineCatalog,
+  PipelineIndex,
+  PipelineRun,
+  PipelineTask,
+  PublishPipeline
+} from '@shared/pipelines'
 import { OverlayProvider } from './overlay'
 import { ToastProvider } from './toast'
 import { applyTheme } from './theme'
@@ -73,6 +80,7 @@ import SecretsView from './components/SecretsView'
 import DeployStage from './components/DeployStage'
 import PreviewPane from './components/PreviewPane'
 import DeploymentsControl from './components/DeploymentsControl'
+import { usePipelines } from './components/pipelines/Pipelines'
 import AccountMenu from './components/AccountMenu'
 import AccountsModal from './components/AccountsModal'
 import SettingsModal from './components/SettingsModal'
@@ -1611,6 +1619,77 @@ const teamCapacities: FabricCapacitiesResult = {
 }
 
 /** `window.api` with sample responses; anything not listed resolves to undefined. */
+const pipelineApps = ['Pilot', 'North America', 'Europe'].map((name, i) => ({
+  workspaceId: `5555555${i}-5555-4555-8555-555555555555`,
+  itemId: `6666666${i}-6666-4666-8666-666666666666`,
+  workspace: `Contoso ${name}`,
+  name,
+  active: i === 0,
+  changes: 3
+}))
+const pipelineTargets = pipelineApps.map(({ workspaceId, itemId }) => ({ workspaceId, itemId }))
+
+/** The sample app's staged rollout: a check, the pilot, a look at it, then everyone else. */
+const pilotFirst: PublishPipeline = {
+  id: 'pilot-first',
+  name: 'Pilot first',
+  steps: [
+    { kind: 'script', name: 'Check the app', script: 'check' },
+    { kind: 'publish', name: 'Publish to the pilot', targets: pipelineTargets.slice(0, 1), finishStep: false },
+    { kind: 'pause', name: 'Try the new version', message: 'Open the pilot app and log an expense.' },
+    { kind: 'publish', name: 'Publish to everyone else', targets: pipelineTargets.slice(1), finishStep: true }
+  ]
+}
+
+/** What the sample run did: `[status, minutes since it started, seconds it took]` per action. */
+const pilotRun = ((): PipelineRun => {
+  const started = Date.now() - 4.4 * 60_000
+  const at = (minutes: number): string => new Date(started + minutes * 60_000).toISOString()
+  const task = (step: number, status: PipelineTask['status'], from?: number, to?: number, target?: number): PipelineTask => ({
+    step,
+    target,
+    status,
+    attempts: from === undefined ? 0 : 1,
+    startedAt: from === undefined ? undefined : at(from),
+    finishedAt: to === undefined ? undefined : at(to)
+  })
+  return {
+    id: 'sample-run',
+    plan: pilotFirst,
+    source: { revision: '4f0c2a91d7e3', digest: '', branch: 'main', folder: '', dirty: false },
+    account: 'avery.chen@contoso.com · Contoso',
+    destinations: pipelineApps.map((app) => ({ ...app, operation: 'update' as const })),
+    startedAt: at(0),
+    updatedAt: at(3.1),
+    status: 'paused',
+    tasks: [
+      task(0, 'succeeded', 0, 0.9),
+      { ...task(1, 'succeeded', 0.9, 3.1, 0), url: EXPENSES_URL },
+      task(2, 'paused', 3.1),
+      task(3, 'queued', undefined, undefined, 0),
+      task(3, 'queued', undefined, undefined, 1)
+    ]
+  }
+})()
+
+const samplePipelines: PipelineIndex = {
+  revision: 'sample',
+  saved: [{ scope: 'shared', plan: pilotFirst }],
+  selectedId: pilotFirst.id,
+  runs: SHOT === 'pipeline-run' ? [pilotRun] : [],
+  providers: false
+}
+
+const samplePipelineCatalog: PipelineCatalog = {
+  targets: pipelineApps,
+  scripts: ['check', 'test', 'build'],
+  workflows: [],
+  parameters: [],
+  connectors: [],
+  branch: 'main',
+  providers: false
+}
+
 function installApi(): void {
   const api = {
     openExternal: ok(undefined),
@@ -1770,6 +1849,15 @@ function installApi(): void {
             deployedAt: new Date(Date.now() - 2 * 3_600_000).toISOString()
           }
         ])
+    },
+    // The sample app's publish pipeline, and its run that waits at the pause.
+    pipelines: {
+      index: ok(samplePipelines),
+      catalog: ok(samplePipelineCatalog),
+      activity: ok(null),
+      changed: ok(false),
+      look: ok(undefined),
+      onRun: () => noop
     },
     // The app gallery, read with the sample user's Azure CLI sign-in.
     gallery: {
@@ -2484,6 +2572,16 @@ function Deployments(): JSX.Element {
       </div>
     </header>
   )
+}
+
+/** The sample app's publish pipeline: in the editor, or its run that waits at the pause. */
+function Pipeline({ view }: { view: 'editor' | 'run' }): JSX.Element | null {
+  const { control, dialog } = usePipelines(expensesApp, noop)
+  const loaded = !!control?.data
+  useEffect(() => {
+    if (loaded) control?.open(view === 'run' ? { run: pilotRun } : { id: pilotFirst.id })
+  }, [loaded, view])
+  return dialog
 }
 
 /**
@@ -3220,6 +3318,18 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       return <DeployFailed />
     case 'deployments':
       return <Deployments />
+    case 'pipeline-editor':
+      return (
+        <Unfocused>
+          <Pipeline view="editor" />
+        </Unfocused>
+      )
+    case 'pipeline-run':
+      return (
+        <Unfocused>
+          <Pipeline view="run" />
+        </Unfocused>
+      )
     case 'account-menu':
       return <AccountMenuShot />
     case 'blueprint':

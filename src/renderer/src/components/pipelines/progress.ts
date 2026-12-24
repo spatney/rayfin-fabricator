@@ -2,13 +2,14 @@ import type {
   PipelineActivity,
   PipelineCheck,
   PipelineRun,
+  PipelineStep,
   PipelineTask,
   PublishTarget,
   ReviewedDestination
 } from '@shared/pipelines'
 import { readDeployProgress } from '../../deployProgress'
 import { translator } from '../../i18n'
-import { failure, unfinished } from './model'
+import { failure, isRemote, unfinished } from './model'
 
 export function checkLabel(check: PipelineCheck): string {
   const t = translator('pipelines')
@@ -34,17 +35,24 @@ export function stateOf(task: PipelineTask, run?: PipelineRun): PipelineTask['st
   return task.status
 }
 
-/** A workflow that is running remotely is active, not waiting for user input. */
+/** A workflow that is running remotely is active, not waiting for user input. A merge is
+ * waiting for just that. */
 export function displayStatus(
   status: PipelineTask['status'],
   phase?: PipelineTask['phase']
 ): PipelineTask['status'] {
-  return status === 'waiting' && phase === 'remoteRunning' ? 'running' : status
+  if (status !== 'waiting') return status
+  return phase === 'remoteRunning' ? 'running' : phase === 'merge' ? 'paused' : status
+}
+
+export function providerOf(step: PipelineStep): string {
+  return step.kind === 'workflow' && step.provider === 'azure' ? 'Azure DevOps' : 'GitHub'
 }
 
 export interface RunProgress {
   done: number
   failed: number
+  skipped: number
   current?: PipelineTask
   subject?: string
   position?: string
@@ -58,12 +66,22 @@ export interface RunProgress {
  * Only the runner can complete a task. CLI percentages describe one phase. */
 export function runProgress(run: PipelineRun, activity?: PipelineActivity): RunProgress {
   const t = translator('pipelines')
-  const done = run.tasks.filter((task) => task.status === 'succeeded').length
-  const failed = run.tasks.filter((task) => task.status === 'failed').length
-  const summary = { done, failed, label: t(`status.${run.status}`) }
+  const count = (status: PipelineTask['status']): number =>
+    run.tasks.filter((task) => task.status === status).length
+  const summary: RunProgress = {
+    done: count('succeeded'),
+    failed: count('failed'),
+    skipped: count('skipped'),
+    label: t(`status.${run.status}`)
+  }
   if (!unfinished(run)) return summary
 
-  const current = run.tasks.find((task) => stateOf(task, run) === run.status)
+  // An interrupted run goes on with whatever comes next.
+  const current = run.tasks.find(
+    (task) =>
+      stateOf(task, run) === run.status ||
+      (run.status === 'interrupted' && task.status === 'queued')
+  )
   if (!current) return summary
   const step = run.plan.steps[current.step]
   const target =
@@ -84,6 +102,7 @@ export function runProgress(run: PipelineRun, activity?: PipelineActivity): RunP
   const result = { ...summary, current, subject, position, phase, log }
   if (live?.stopping) return { ...result, label: t('stopping') }
   if (step.kind === 'pause' && run.status === 'paused') return { ...result, label: step.message }
+  if (run.status === 'interrupted' && !run.error) return { ...result, label: t('live.cutOff') }
   if (!phase) {
     if (run.status === 'waiting' && current.detail)
       return { ...result, label: failure(current.detail) }
@@ -108,12 +127,13 @@ export function runProgress(run: PipelineRun, activity?: PipelineActivity): RunP
   } else if (phase === 'install') label = publish('deploySteps.packages')
   else if (phase === 'script')
     label = t('live.script', { script: step.kind === 'script' ? step.script : step.name })
+  else if (phase === 'reconnect') label = t('live.reconnect', { provider: providerOf(step) })
   else label = t(`live.${phase}`)
 
   if (run.status === 'failed') {
     // The provider can go straight from queued to failed between checks.
     // Don't describe its previous wait state as the cause of failure.
-    if ((step.kind === 'review' || step.kind === 'workflow') && phase !== 'receipt') {
+    if (isRemote(step) && phase !== 'receipt') {
       return {
         ...result,
         label: current.detail === 'pipeline:checkFailed' ? t('errors.checkFailed') : result.label

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { AppUpdateInfo } from '@shared/ipc'
+import type { AppUpdateInfo, UpdateWaitsFor } from '@shared/ipc'
 import { RECHECK_MS, UpdateProvider, useUpdates } from './update'
 
 import type { JSX } from 'react'
@@ -13,32 +13,32 @@ const updateInfo: AppUpdateInfo = {
 
 /** Install the minimal `window.api.updates` surface the provider touches. */
 function installApi(
-  over: { download?: () => Promise<AppUpdateInfo | null>; othersOpen?: boolean } = {}
+  over: { download?: () => Promise<AppUpdateInfo | null>; waitsFor?: UpdateWaitsFor } = {}
 ): {
   check: ReturnType<typeof vi.fn>
   download: ReturnType<typeof vi.fn>
   install: ReturnType<typeof vi.fn>
-  othersOpen: ReturnType<typeof vi.fn>
+  waitsFor: ReturnType<typeof vi.fn>
 } {
   const check = vi.fn(() => Promise.resolve(updateInfo))
   const download = vi.fn(over.download ?? (() => Promise.resolve(updateInfo)))
   const install = vi.fn(() => Promise.resolve())
-  const othersOpen = vi.fn(() => Promise.resolve(over.othersOpen ?? false))
+  const waitsFor = vi.fn(() => Promise.resolve(over.waitsFor ?? null))
   ;(window as unknown as { api: unknown }).api = {
-    updates: { check, download, install, othersOpen, onProgress: () => () => {} }
+    updates: { check, download, install, waitsFor, onProgress: () => () => {} }
   }
-  return { check, download, install, othersOpen }
+  return { check, download, install, waitsFor }
 }
 
 // Surfaces the update context state and actions as DOM so tests can drive the
 // optional startup flow without relying on the (dev-skipped) mount auto-check.
 function Harness(): JSX.Element {
-  const { status, modalOpen, othersOpen, checkNow, later, install, dismiss } = useUpdates()
+  const { status, modalOpen, heldBack, checkNow, later, install, dismiss } = useUpdates()
   return (
     <div>
       <span data-testid="status">{status}</span>
       <span data-testid="modal">{modalOpen ? 'open' : 'closed'}</span>
-      <span data-testid="others">{othersOpen ? 'open' : 'closed'}</span>
+      <span data-testid="held-back">{heldBack}</span>
       <button onClick={() => void checkNow({ auto: true })}>check-auto</button>
       <button onClick={() => later()}>later</button>
       <button onClick={() => void install()}>install</button>
@@ -106,7 +106,7 @@ describe('UpdateProvider optional startup flow', () => {
   })
 
   it('waits for the other Fabricator windows to close, keeping the update ready', async () => {
-    const api = installApi({ othersOpen: true })
+    const api = installApi({ waitsFor: 'windows' })
     renderHarness()
     await act(async () => {
       fireEvent.click(screen.getByText('check-auto'))
@@ -115,16 +115,33 @@ describe('UpdateProvider optional startup flow', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('install'))
     })
-    expect(screen.getByTestId('others').textContent).toBe('open')
+    expect(screen.getByTestId('held-back').textContent).toMatch(/other Fabricator windows/)
     expect(screen.getByTestId('status').textContent).toBe('ready')
     expect(api.install).not.toHaveBeenCalled()
     // Once they're closed, the same choice installs.
-    api.othersOpen.mockResolvedValue(false)
+    api.waitsFor.mockResolvedValue(null)
     await act(async () => {
       fireEvent.click(screen.getByText('install'))
     })
     await waitFor(() => expect(api.install).toHaveBeenCalledTimes(1))
-    expect(screen.getByTestId('others').textContent).toBe('closed')
+    expect(screen.getByTestId('held-back').textContent).toBe('')
+  })
+
+  it('stays ready when a pipeline started a step while it was about to install', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const api = installApi()
+    renderHarness()
+    await act(async () => {
+      fireEvent.click(screen.getByText('check-auto'))
+    })
+    await waitFor(() => expect(screen.getByTestId('modal').textContent).toBe('open'))
+    api.waitsFor.mockResolvedValueOnce(null).mockResolvedValueOnce({ pipeline: 'Regions' })
+    api.install.mockRejectedValueOnce(new Error('The pipeline “Regions” is running a step'))
+    await act(async () => {
+      fireEvent.click(screen.getByText('install'))
+    })
+    expect(screen.getByTestId('held-back').textContent).toMatch(/“Regions” is running a step/)
+    expect(screen.getByTestId('status').textContent).toBe('ready')
   })
 })
 

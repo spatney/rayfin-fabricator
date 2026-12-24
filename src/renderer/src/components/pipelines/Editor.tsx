@@ -20,6 +20,7 @@ import {
   destinations,
   draftName,
   invalidPlan,
+  isRemote,
   recordedApp,
   route,
   sameApp,
@@ -52,7 +53,7 @@ export function Destinations({
   const rows = catalog.targets.map((app) => ({
     app,
     selected: targets.find((target) => recordedApp(catalog, target) === app),
-    required: route(saved, app),
+    required: route(catalog, saved, app),
     assigned: stage ? assignedStep(stage.plan, stage.index, app) : -1
   }))
   const available = rows.filter((row) => !row.required && row.assigned < 0)
@@ -101,7 +102,7 @@ export function Destinations({
         {added.map((target) => {
           const { firstPublish: first, workspaceId } = target
           const blocked =
-            route(saved, target) ||
+            route(catalog, saved, target) ||
             catalog.targets.some(
               (app) => app.workspaceId.toLowerCase() === workspaceId.toLowerCase()
             )
@@ -439,7 +440,7 @@ function WorkflowFields({
           >
             <option value="">{t('noBinding')}</option>
             {catalog.targets.map((a) => {
-              const rule = route(saved, a)
+              const rule = route(catalog, saved, a)
               const used = assignedStep(plan, index, a)
               return (
                 <option
@@ -630,7 +631,9 @@ export function Editor({
     change(steps)
     select(Math.min(selected + by, steps.length - 1))
   }
-  const options = data.bridge ? (['pause'] as const) : kinds
+  const options = data.bridge
+    ? (['pause'] as const)
+    : kinds.filter((kind) => catalog.providers || !isRemote({ kind }))
   return (
     <div className="pipe-builder" inert={busy}>
       <div className="pipe-head">

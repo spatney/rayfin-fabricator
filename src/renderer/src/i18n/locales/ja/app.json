@@ -66,6 +66,7 @@
     "restartsAutomatically": "Fabricator は自動的に再起動します。",
     "restartAndUpdate": "再起動して更新",
     "closeOtherWindows": "更新するには、他の Fabricator ウィンドウを閉じてください。",
+    "pipelineRuns": "パイプライン「{{name}}」がこのコンピューターでステップを実行しています。終わってから更新をインストールするか、先に実行を終了してください。",
     "required": "続行するには、必須の更新プログラムをインストールする必要があります。"
   },
   "attention": {
@@ -102,6 +103,10 @@
     "working": "Copilot が作業中",
     "waiting": "Copilot があなたを待っています",
     "done": "Copilot が完了しました",
-    "failed": "Copilot で問題が発生しました"
+    "failed": "Copilot で問題が発生しました",
+    "publishing": "公開中",
+    "publishWaiting": "公開が確認を待っています",
+    "published": "公開済み",
+    "publishFailed": "公開で問題が発生しました"
   }
 }

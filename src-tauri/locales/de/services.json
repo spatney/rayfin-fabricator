@@ -430,7 +430,14 @@
     "selected": "Zum Veröffentlichen ist eine gespeicherte Pipeline ausgewählt. Prüfe sie unter „Veröffentlichungspipelines“ oder wähle die aktive App aus.",
     "invalid": "Fabricator konnte die Veröffentlichungspipelines nicht lesen. Prüfe vor dem Veröffentlichen fabricator.publish.json.",
     "protected": "Diese App wird nach einer Überprüfung veröffentlicht. Öffne Veröffentlichungspipelines, um ihren Workflow auszuführen.",
-    "busy": "Beende die aktuelle Pipeline unter Veröffentlichungspipelines, bevor du erneut veröffentlichst."
+    "busy": "Beende die aktuelle Pipeline unter Veröffentlichungspipelines, bevor du erneut veröffentlichst.",
+    "records": "Fabricator kann die auf diesem Computer gespeicherten Pipelines nicht lesen. Öffne Veröffentlichungspipelines und wähle neu aus, was beim Veröffentlichen passieren soll.",
+    "closing": {
+      "title": "Fabricator schließen?",
+      "message": "Die Pipeline „{{name}}“ führt gerade einen Schritt auf diesem Computer aus. Beim Schließen von Fabricator wird er mittendrin abgebrochen.",
+      "close": "Trotzdem schließen",
+      "keep": "Geöffnet lassen"
+    }
   },
   "projectMutation": {
     "busyChat": "Copilot arbeitet noch an diesem Projekt. Warte, bis der Durchgang abgeschlossen ist (oder stoppe ihn), und versuche es dann noch einmal.",
@@ -484,7 +491,8 @@
   },
   "updater": {
     "nothingDownloaded": "Es gibt kein heruntergeladenes Update zum Installieren. Suche zuerst nach Updates.",
-    "otherWindows": "Schließe deine anderen Fabricator-Fenster und installiere dann das Update."
+    "otherWindows": "Schließe deine anderen Fabricator-Fenster und installiere dann das Update.",
+    "pipeline": "Die Pipeline „{{name}}“ führt gerade einen Schritt auf diesem Computer aus. Installiere das Update danach, oder beende zuerst die Ausführung."
   },
   "preview": {
     "noAnswer": "Die Vorschau hat nicht geantwortet, deshalb wurde sie nicht neu geladen."

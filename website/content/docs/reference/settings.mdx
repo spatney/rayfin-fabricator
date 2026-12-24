@@ -167,13 +167,12 @@ Under **Experiments**, use the switch next to each feature to turn it on or off.
 > [!WARNING]
 > Ask your apps is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a future update.
 
+### GitHub and Azure DevOps steps in publish pipelines
 
-### Publish pipelines
-
-**Publish pipelines** adds **New pipeline…** and **Run history** to the publish control. Choose destinations and steps with Copilot or by hand. Run once or choose a saved pipeline under **Publish with** to review it each time you select **Publish**. Turning this off keeps your pipelines, selection and history, stops drafting and new steps, and restores ordinary publishing, including automatic publishing. It doesn't undo completed changes or cancel work already started on a provider. See [Publish with a pipeline](/docs/ship/publish-pipelines).
+**GitHub and Azure DevOps steps in publish pipelines** adds steps to [publish pipelines](/docs/ship/publish-pipelines) that open a pull request and wait for a teammate's review, or start and follow a workflow. With it on, an app can require a reviewed pipeline, and team apps offer **Publish with review**. Turning it off ends the runs under way that have such steps, and lets you publish an app directly that required a pipeline. It keeps your pipelines and their history, and doesn't undo completed changes or cancel work already started on GitHub or Azure DevOps. See [Steps on GitHub and Azure DevOps](/docs/ship/publish-pipelines#steps-on-github-and-azure-devops).
 
 > [!WARNING]
-> Publish pipelines are an experiment. Turn them on in **Settings → Experiments**. They may change or be removed in a future update.
+> Steps on GitHub and Azure DevOps are an experiment. Turn them on in **Settings → Experiments**. They may change or be removed in a future update.
 
 ## Publish after each chat turn
 

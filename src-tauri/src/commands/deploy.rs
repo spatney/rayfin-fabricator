@@ -169,6 +169,19 @@ fn apps_unavailable(output: &str) -> bool {
   ITEM_CREATE_FAILED_RE.is_match(&output) && FEATURE_UNAVAILABLE_RE.is_match(&output)
 }
 
+/// What to say when Fabric turned an app down for `workspace` with `error`, because it has no apps
+/// there.
+pub(super) fn why_not_created(error: &str, workspace: &str) -> Option<String> {
+  let named = UnsupportedWorkspace { name: Some(workspace.to_string()), ..Default::default() };
+  FEATURE_UNAVAILABLE_RE.is_match(error).then(|| unsupported_message(&named))
+}
+
+/// Why publishing to an app failed, going by what `rayfin up` said, if it did.
+pub(super) fn why_up_failed(result: &RunResult, output: &str) -> Option<String> {
+  let reason = error_text(result, output, "");
+  (!reason.is_empty()).then(|| crate::services::diagnostics::redact_secrets(&reason))
+}
+
 /// What a publish Fabric turned down says: where Fabric apps aren't available,
 /// as far as Fabric said, and what to do about it. The region is the usual
 /// reason; an admin who hasn't turned Fabric Apps on is the other.
@@ -619,6 +632,22 @@ fn fabric_preview_after_deploy(
   })
 }
 
+/// Give a project that was just published the Fabric view as its preview, when its app works only
+/// there (see [`fabric_preview_after_deploy`]).
+pub(super) fn adopt_fabric_preview(project_id: &str, dir: &Path) {
+  let needs_fabric_portal = crate::commands::fabric::needs_fabric_portal(dir);
+  store::mutate_project(project_id, |p| {
+    if let Some(mode) = fabric_preview_after_deploy(
+      p.preview_mode.as_deref(),
+      p.fabric_preview_defaulted == Some(true),
+      needs_fabric_portal,
+    ) {
+      p.preview_mode = mode;
+      p.fabric_preview_defaulted = Some(true);
+    }
+  });
+}
+
 /* ------------------------------ commands ---------------------------------- */
 
 #[tauri::command]
@@ -1012,21 +1041,7 @@ async fn run_deploy_inner(
     });
   }
 
-  // An app that works only inside the Fabric portal shell (`fabric.yaml` semantic models, or
-  // hosted embedded only) doesn't render as a direct page, so the first successful deploy of
-  // one defaults the preview to the embedded Fabric view (a one-time default; see
-  // `fabric_preview_after_deploy`).
-  let needs_fabric_portal = crate::commands::fabric::needs_fabric_portal(Path::new(&project.path));
-  store::mutate_project(&project_id, |p| {
-    if let Some(mode) = fabric_preview_after_deploy(
-      p.preview_mode.as_deref(),
-      p.fabric_preview_defaulted == Some(true),
-      needs_fabric_portal,
-    ) {
-      p.preview_mode = mode;
-      p.fabric_preview_defaulted = Some(true);
-    }
-  });
+  adopt_fabric_preview(&project_id, Path::new(&project.path));
 
   // An app opened from disk may not have a repository yet; start its history so
   // this publish can record which version is live.
@@ -1435,6 +1450,9 @@ async fn remove_deployment(app: AppHandle, project_id: String, workspace: String
     Ok(lease) => lease,
     Err(error) => return removal_failed(error),
   };
+  if super::pipelines::working(Some(&project_id)).is_some() {
+    return removal_failed(t!("services.projectMutation.busyDeploy"));
+  }
   let Some(project) = store::find_project(&project_id) else {
     return removal_failed(t!("commands.shared.projectNotFound"));
   };

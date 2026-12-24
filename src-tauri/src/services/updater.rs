@@ -9,6 +9,7 @@
 
 use std::sync::Mutex;
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -90,16 +91,41 @@ pub async fn download(app: &AppHandle, state: &UpdaterState) -> AppResult<Option
 /// it restarts, which would cut them off.
 const INSTALLS_GRACE: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// Install the previously downloaded update, then restart the app. Not while
-/// other Fabricator windows run: the installer replaces what they use, and
-/// closes them without letting their work end.
-pub async fn install(app: &AppHandle, state: &UpdaterState) -> AppResult<()> {
+/// What has to end before an update can install.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitsFor {
+  /// Other Fabricator windows: the installer replaces what they use, and closes
+  /// them without letting their work end.
+  Windows,
+  /// The step this publish pipeline runs on this computer, which restarting
+  /// would cut off.
+  Pipeline(String),
+}
+
+pub fn waits_for() -> Option<WaitsFor> {
   if crate::services::other_windows::others_running() {
-    return Err(AppError::Msg(t!("services.updater.otherWindows")));
+    return Some(WaitsFor::Windows);
   }
+  crate::commands::pipelines::working(None).map(WaitsFor::Pipeline)
+}
+
+fn nothing_in_the_way() -> AppResult<()> {
+  Err(AppError::Msg(match waits_for() {
+    None => return Ok(()),
+    Some(WaitsFor::Windows) => t!("services.updater.otherWindows"),
+    Some(WaitsFor::Pipeline(name)) => t!("services.updater.pipeline", name = name),
+  }))
+}
+
+/// Install the previously downloaded update, then restart the app. Not while
+/// something has to end first (see [`WaitsFor`]).
+pub async fn install(app: &AppHandle, state: &UpdaterState) -> AppResult<()> {
+  nothing_in_the_way()?;
   // Restarting would cut off the npm installs Fabricator runs, maybe in the
   // middle of a file (issue #98): they get to end first.
   crate::services::exec::wait_for_installs(INSTALLS_GRACE).await;
+  nothing_in_the_way()?;
   let update = state.update.lock().unwrap().clone();
   let bytes = state.bytes.lock().unwrap().take();
   let (Some(update), Some(bytes)) = (update, bytes) else {

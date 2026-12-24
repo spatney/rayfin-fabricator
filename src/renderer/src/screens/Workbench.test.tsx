@@ -31,10 +31,12 @@ import type {
   StudioProject,
   UndoneTurn
 } from '@shared/ipc'
+import type { PipelineIndex, PipelineRun, PipelinesApi, ProjectRun } from '@shared/pipelines'
 import { ToastProvider } from '../toast'
 import { MascotProvider } from '../components/mascot/stage'
 import { OverlayProvider } from '../overlay'
 import { deferred } from '../../test/deferred'
+import { catalog, runOf } from '../../test/pipelines'
 import { localBackendStore } from '../localBackend'
 import { projectTerminals, terminalStore } from '../terminal/store'
 import { indexProjects } from '../ask/indexer'
@@ -273,6 +275,8 @@ const newerSdk: Partial<LocalStatus> = {
 let localStatuses = new Map<string, LocalStatus>()
 let localRevision = 0
 let emitLocalState: ((status: LocalStatus) => void) | null = null
+/** Who hears when a run of a publish pipeline moves on, in any project. */
+const runListeners = new Set<(change: ProjectRun) => void>()
 
 /** The project's local backend status becomes `patch` (on a stopped default). */
 function nextLocal(projectId: string, patch: Partial<LocalStatus> = {}): LocalStatus {
@@ -353,6 +357,19 @@ function installApi(active = false) {
       pending: vi.fn<RayfinStudioApi['deploy']['pending']>().mockResolvedValue({ changed: false, files: 0 }),
       run: vi.fn().mockResolvedValue({ ok: true, outcome: 'success' }),
       switch: vi.fn().mockResolvedValue({ ok: true, outcome: 'success' })
+    },
+    pipelines: {
+      index: vi
+        .fn<PipelinesApi['index']>()
+        .mockResolvedValue({ saved: [], revision: 'none', runs: [], providers: false }),
+      activity: vi.fn<PipelinesApi['activity']>().mockResolvedValue(null),
+      unfinished: vi.fn<PipelinesApi['unfinished']>().mockResolvedValue([]),
+      changed: vi.fn<PipelinesApi['changed']>().mockResolvedValue(false),
+      onRun: vi.fn<PipelinesApi['onRun']>((callback) => {
+        runListeners.add(callback)
+        return () => runListeners.delete(callback)
+      }),
+      look: vi.fn<PipelinesApi['look']>().mockResolvedValue(undefined)
     },
     chat: {
       history: vi.fn().mockResolvedValue([]),
@@ -490,7 +507,10 @@ async function beginTurn(
 }
 
 /** Two projects, with the first open. */
-async function twoProjects(prepare?: (api: ReturnType<typeof installApi>) => void) {
+async function twoProjects(
+  prepare?: (api: ReturnType<typeof installApi>) => void,
+  settings: AppSettings | null = null
+) {
   const api = installApi(true)
   const other: StudioProject = { ...project, id: 'p2', name: 'Project Two', path: 'C:\\projects\\p2' }
   const open = (id: string): ProjectsState => ({
@@ -503,7 +523,7 @@ async function twoProjects(prepare?: (api: ReturnType<typeof installApi>) => voi
   api.deploy.reconcile.mockImplementation(async () => current)
   api.projects.setActive.mockImplementation(async (id) => (current = open(id!)))
   prepare?.(api)
-  render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+  render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
   await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
   const openOther = async (): Promise<void> => {
     fireEvent.click(screen.getByRole('button', { name: 'Project One — Switch projects' }))
@@ -1217,6 +1237,17 @@ describe('Workbench after-turn publishing', () => {
     api.deploy.hasChanges.mockResolvedValue(true)
     await act(async () => completeTurn())
     expect(api.deploy.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('publishes after a turn that ends while the app’s pipelines are still being read', async () => {
+    const api = installApi(true)
+    api.deploy.hasChanges.mockResolvedValue(true)
+    api.pipelines.index.mockReturnValueOnce(new Promise(() => {}))
+    render(<Workbench {...makeProps({ settings: autoSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    expect(previewProps.mock.lastCall?.[0].manualDeploy).toBe(false)
+    await act(async () => completeTurn())
+    expect(api.deploy.run).toHaveBeenCalledOnce()
   })
 
   it('publishes unpublished changes even without file-edit events from the agent', async () => {
@@ -2131,6 +2162,27 @@ describe('Workbench live preview on the published backend, for an app this compu
     await waitFor(() => expect(api.dev.start).toHaveBeenCalledWith('p2', 5174))
   })
 
+  it('starts no live preview for turns that publish while the app’s pipelines are being read', async () => {
+    const api = installApi(true)
+    nextLocal(project.id, tooOld)
+    api.dev.plan.mockResolvedValue({ port: 5174 })
+    const read = deferred<PipelineIndex>()
+    api.pipelines.index.mockReturnValue(read.promise)
+    render(<Workbench {...makeProps({ settings: autoSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    await waitForFallback()
+    const index = { saved: [], revision: 'a', runs: [], providers: false }
+    await act(async () => read.resolve(index))
+    expect(api.dev.start).not.toHaveBeenCalled()
+
+    // With a pipeline chosen turns don't publish, so it does start.
+    api.pipelines.index.mockResolvedValue({ ...index, selectedId: 'rollout' })
+    await act(async () => {
+      await deploymentsProps.mock.lastCall![0].pipelines!.refresh()
+    })
+    await waitFor(() => expect(api.dev.start).toHaveBeenCalledWith(project.id, 5174))
+  })
+
   it('closes the live preview when publishing after each turn is turned on', async () => {
     const { dev, view } = await mountManual()
     view.rerender(<Workbench {...makeProps({ settings: autoSettings })} />)
@@ -2787,6 +2839,188 @@ describe('Workbench chats in the background', () => {
   })
 })
 
+describe('Workbench publish pipelines in the background', () => {
+  const paused = runOf('paused', ['succeeded', 'succeeded', 'succeeded', 'paused'])
+  const goes = runOf('running', ['running'])
+  const hear = (run: PipelineRun): void =>
+    act(() => runListeners.forEach((listener) => listener({ projectId: 'p1', run })))
+
+  it('says when a run in another project needs you, and opens it there', async () => {
+    const { api, openOther } = await twoProjects()
+    await openOther()
+    hear(goes)
+    expect(
+      screen.getByRole('button', {
+        name: 'Project Two — Switch projects. Another project: Publishing'
+      })
+    ).toBeTruthy()
+    expect(requestUserAttention).not.toHaveBeenCalled()
+    hear(paused)
+    expect(requestUserAttention).toHaveBeenCalledOnce()
+    expect(screen.getByText('“Regional release” is waiting for you')).toBeTruthy()
+    expect(screen.getByText('Project One · Look · Look at both apps')).toBeTruthy()
+
+    const index = { saved: [], revision: 'a', runs: [paused], providers: false }
+    api.pipelines.index.mockResolvedValue(index)
+    fireEvent.click(screen.getByRole('button', { name: 'Open run' }))
+    await waitFor(() => expect(api.projects.setActive).toHaveBeenLastCalledWith('p1'))
+    const dialog = await screen.findByRole('dialog', { name: /^Pipeline run/ })
+    expect(within(dialog).getByRole('button', { name: 'Continue' })).toBeTruthy()
+    expect(screen.queryByText('“Regional release” is waiting for you')).toBeNull()
+    // What happens in front of you needs no notice, not even a brief one.
+    const added = new MutationObserver(() => {})
+    added.observe(document.body, { childList: true, subtree: true })
+    hear(goes)
+    hear(paused)
+    const texts = added.takeRecords().flatMap((r) => [...r.addedNodes].map((n) => n.textContent))
+    added.disconnect()
+    expect(texts.join()).not.toContain('“Regional release” is waiting for you')
+  })
+
+  it('leaves publishing after a turn in another project to the pipeline that’s chosen there', async () => {
+    const { api, openOther } = await twoProjects(
+      (api) => api.deploy.hasChanges.mockResolvedValue(true),
+      autoSettings
+    )
+    const { onTurnComplete } = chatProps.mock.lastCall![0]
+    const finish = (): Promise<void> =>
+      act(async () => onTurnComplete!({ ok: true, filesModified: [], ranDeploy: false }))
+    await openOther()
+    const index = { saved: [], revision: 'a', runs: [], providers: false }
+    api.pipelines.index.mockResolvedValue({ ...index, selectedId: 'rollout' })
+    await finish()
+    expect(api.pipelines.index).toHaveBeenLastCalledWith('p1')
+    expect(api.deploy.run).not.toHaveBeenCalled()
+    // Publishing itself says what's wrong when they can't be read.
+    api.pipelines.index.mockRejectedValue('pipeline:records')
+    await finish()
+    expect(api.deploy.run).toHaveBeenCalledExactlyOnceWith('p1', undefined, undefined)
+  })
+
+  it('marks the project on Home, and takes back what was dealt with', async () => {
+    const { openOther } = await twoProjects()
+    await openOther()
+    hear(runOf('failed', ['failed']))
+    fireEvent.click(screen.getByRole('button', { name: /^Project Two — All projects/ }))
+    expect(homeProps.mock.lastCall?.[0].activity).toEqual({ p1: 'publishFailed' })
+    expect(screen.getByText('“Regional release” ran into a problem')).toBeTruthy()
+    hear(goes)
+    await waitFor(() =>
+      expect(screen.queryByText('“Regional release” ran into a problem')).toBeNull()
+    )
+    expect(homeProps.mock.lastCall?.[0].activity).toEqual({ p1: 'publishing' })
+  })
+
+  it('forgets an earlier failure and shows the new version once a run published the app', async () => {
+    const lab = catalog.targets[0].workspaceId
+    let workspace = 'where the failed publish went'
+    const { openOther } = await twoProjects((api) => {
+      let activeProjectId: string | null = 'p1'
+      const state = async (): Promise<ProjectsState> => ({
+        workspaceRoot: 'C:\\projects',
+        activeProjectId,
+        projects: [
+          { ...project, workspace },
+          { ...project, id: 'p2', name: 'Project Two', path: 'C:\\projects\\p2' }
+        ]
+      })
+      api.projects.state.mockImplementation(state)
+      api.deploy.reconcile.mockImplementation(state)
+      api.projects.setActive.mockImplementation((id) => {
+        activeProjectId = id
+        return state()
+      })
+      api.deploy.run.mockResolvedValue({ ok: false, outcome: 'error', error: 'Quota exceeded' })
+    })
+    const failed = (): boolean => deploymentsProps.mock.lastCall?.[0].deploy?.result?.ok === false
+    const reloads = (): number => previewProps.mock.lastCall?.[0].publishedReload ?? 0
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Test deploy' })))
+    await waitFor(() => expect(failed()).toBe(true))
+
+    const published = async (run: PipelineRun): Promise<void> => {
+      hear(run)
+      await act(async () => {})
+    }
+    const elsewhere = { ...runOf('running', ['succeeded']), id: 'elsewhere' }
+    await published({
+      ...elsewhere,
+      tasks: elsewhere.tasks.map((t) => (t.target === 1 ? { ...t, status: 'succeeded' } : t))
+    })
+    expect(failed(), 'another of its apps').toBe(true)
+    expect(reloads()).toBe(0)
+    // Publishing it made this one the project's own.
+    workspace = lab.toUpperCase()
+    await published(runOf('running', ['succeeded', 'succeeded', 'running']))
+    expect(failed()).toBe(false)
+    expect(reloads()).toBe(1)
+
+    // Home and the switcher show other projects' apps too.
+    await openOther()
+    const next = { ...runOf('running', ['succeeded', 'succeeded']), id: 'next' }
+    await published(next)
+    expect(reloads(), 'another project’s app').toBe(1)
+    workspace = 'where Home says it is'
+    await published({ ...next, id: 'last' })
+    fireEvent.click(screen.getByRole('button', { name: /^Project Two — All projects/ }))
+    expect(homeProps.mock.lastCall?.[0].projects.find((p) => p.id === 'p1')?.workspace).toBe(workspace)
+  })
+
+  it('asks before a notice takes you away from a pipeline with unsaved edits', async () => {
+    const { api, openOther } = await twoProjects((api) => {
+      Object.assign(api.pipelines, { catalog: vi.fn().mockResolvedValue({ ...catalog, providers: false }) })
+    })
+    const { onChange } = chatProps.mock.lastCall![0]
+    await openOther()
+    act(() => deploymentsProps.mock.lastCall![0].pipelines!.open('new'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Build manually' }))
+    fireEvent.change(screen.getByLabelText('Pipeline name'), { target: { value: 'Next' } })
+    hear(paused)
+    api.projects.setActive.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Open run' }))
+    const stay = (): void => {
+      const question = screen.getByText('Discard unsaved pipeline changes?').closest<HTMLElement>('[role=dialog]')!
+      fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    }
+    stay()
+    act(() => onChange(() => [message('assistant', 'a1', { pending: true })]))
+    act(() => onChange(() => [message('assistant', 'a1', { pending: false })]))
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
+    stay()
+    expect(screen.getByDisplayValue('Next')).toBeTruthy()
+    expect(api.projects.setActive).not.toHaveBeenCalled()
+
+    hear(goes)
+    hear(paused)
+    fireEvent.click(screen.getByRole('button', { name: 'Open run' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(api.projects.setActive).toHaveBeenCalledWith('p1'))
+  })
+
+  it('hands a script that failed to the app’s chat', async () => {
+    const api = installApi(true)
+    const failed = { status: 'failed' as const, log: '2 tests failed' }
+    api.pipelines.index.mockResolvedValue({
+      saved: [],
+      revision: 'a',
+      runs: [runOf('failed', [failed])],
+      providers: false
+    })
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() =>
+      expect(deploymentsProps.mock.lastCall?.[0].pipelines?.publish).toBeTruthy()
+    )
+    act(() => deploymentsProps.mock.lastCall![0].pipelines!.publish!.run())
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix with Copilot' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const { outbound } = chatProps.mock.lastCall![0]
+    expect(outbound).toMatchObject({
+      projectId: 'p1',
+      display: 'Fix what makes “npm run check” fail in my publish pipeline.'
+    })
+    expect(outbound?.prompt).toContain('2 tests failed')
+  })
+})
+
 describe('Workbench from the keyboard', () => {
   it('shows each view with Ctrl and its number, with the chat ready to type in', async () => {
     installApi(true)
@@ -3058,6 +3292,22 @@ describe('Workbench team workspaces', () => {
     expect(api.deploy.run).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [false, 0],
+    [true, 1]
+  ])('publishes with a review only while steps on GitHub are on: %s', async (on, controls) => {
+    const { api } = installTeamApi()
+    const settings = {
+      ...teamSettings,
+      experiments: { ...teamSettings.experiments, publishPipelines: on }
+    }
+    render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    fireEvent.click(await screen.findByRole('button', { name: /2/, expanded: false }))
+    expect(screen.queryAllByRole('button', { name: 'Publish with review…' })).toHaveLength(controls)
+    expect(api.pipelines.index.mock.calls.length > 0).toBe(on)
+  })
+
   it('does not save an unsuccessful turn', async () => {
     const { team } = installTeamApi()
     render(<Workbench {...makeProps({ settings: teamSettings })} />, { wrapper: Wrapper })
@@ -3282,14 +3532,14 @@ describe('Workbench search', () => {
       steps: [{ kind: 'script' as const, name: 'Check', script: 'check' }]
     }
     const pipelines = {
+      ...api.pipelines,
       index: vi.fn().mockResolvedValue({ saved: [{ plan, scope: 'private' }], selectedId: plan.id, revision: 'a', runs: [] }),
       catalog: vi.fn().mockResolvedValue({ targets: [], scripts: ['check'], parameters: [], connectors: [], workflows: [], branch: 'main' }),
       review: vi.fn().mockResolvedValue({ ticket: 'checked', scripts: { check: 'node check.js' }, source: { revision: 'rev', branch: 'main' } }),
       start: vi.fn()
     }
     Object.assign(api, { pipelines })
-    const settings = { ...autoSettings, experiments: { publishPipelines: true } }
-    const view = render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    render(<Workbench {...makeProps({ settings: autoSettings })} />, { wrapper: Wrapper })
     await screen.findByLabelText('Chat draft')
     await waitFor(() => expect(deploymentsProps.mock.lastCall?.[0].pipelines?.data?.selectedId).toBe('checked'))
     expect(deploymentsProps.mock.lastCall?.[0].autoDeploy?.on).toBe(false)
@@ -3303,10 +3553,14 @@ describe('Workbench search', () => {
       search().onClose()
     })
     await screen.findByText('node check.js')
-    expect(pipelines.review).toHaveBeenCalledWith(project.id, plan, true, expect.any(Function))
+    expect(pipelines.review).toHaveBeenCalledWith(project.id, plan, true, undefined, expect.any(Function))
     expect(pipelines.start).not.toHaveBeenCalled()
     expect(api.deploy.run).not.toHaveBeenCalled()
-    view.rerender(<Workbench {...makeProps({ settings: autoSettings })} />)
+    pipelines.index.mockResolvedValue({ saved: [{ plan, scope: 'private' }], revision: 'b', runs: [] })
+    await act(async () => {
+      await deploymentsProps.mock.lastCall?.[0].pipelines?.refresh()
+    })
+    expect(deploymentsProps.mock.lastCall?.[0].autoDeploy?.on).toBe(true)
     await act(async () => completeTurn())
     expect(api.deploy.run).toHaveBeenCalledOnce()
   })

@@ -175,9 +175,9 @@ pub fn bring_forward(app: &AppHandle) {
 /// the configured window it starts hidden, and the renderer shows it once its
 /// first screen is painted (see `window_reveal`); should the page never get
 /// that far, it shows anyway after a few seconds. Closing it while app windows
-/// stay open stops the projects' local backends, dev servers and
-/// terminals, which nothing shows anymore, and lets other Fabricator windows
-/// open its projects.
+/// stay open stops the projects' local backends, dev servers, terminals and
+/// publish pipelines, which nothing shows anymore, and lets other Fabricator
+/// windows open its projects.
 pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   use tauri::Manager;
   if app.get_webview_window("main").is_some() {
@@ -190,11 +190,18 @@ pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   // terminal's Paste. The window only ever shows Fabricator's own page.
   let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.enable_clipboard_access().build()?;
   let handle = app.clone();
-  window.on_window_event(move |event| {
-    if let tauri::WindowEvent::Destroyed = event {
+  window.on_window_event(move |event| match event {
+    tauri::WindowEvent::CloseRequested { api, .. } => {
+      if let Some(pipeline) = crate::commands::pipelines::working(None) {
+        api.prevent_close();
+        confirm_close(&handle, &pipeline, |window| drop(window.destroy()));
+      }
+    }
+    tauri::WindowEvent::Destroyed => {
       crate::services::project_locks::shared().close_all();
       let handle = handle.clone();
       tauri::async_runtime::spawn(async move {
+        let _ = tokio::task::spawn_blocking(crate::commands::pipelines::leave_all).await;
         crate::services::store::set_active(None);
         crate::services::dev_server::kill_all(&handle);
         if let Some(terminals) = handle.try_state::<crate::services::terminal::Terminals>() {
@@ -203,13 +210,45 @@ pub fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
         crate::services::local_backend::stop_all(&handle).await;
       });
     }
+    _ => {}
   });
+  let handle = app.clone();
+  std::thread::spawn(move || crate::commands::pipelines::pick_up(&handle));
   let shown = window.as_ref().window();
   std::thread::spawn(move || {
     std::thread::sleep(std::time::Duration::from_secs(4));
     reveal(&shown);
   });
   Ok(())
+}
+
+/// Ask whether to `close` Fabricator although `pipeline` runs a step on this computer, which that
+/// cuts off.
+fn confirm_close(app: &AppHandle, pipeline: &str, close: impl FnOnce(tauri::Window) + Send + 'static) {
+  use std::sync::atomic::{AtomicBool, Ordering};
+  use tauri::Manager;
+  use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+  static ASKING: AtomicBool = AtomicBool::new(false);
+  let Some(window) = app.get_window("main") else { return };
+  if ASKING.swap(true, Ordering::AcqRel) {
+    return;
+  }
+  app
+    .dialog()
+    .message(t!("services.pipelines.closing.message", name = pipeline))
+    .title(t!("services.pipelines.closing.title"))
+    .kind(MessageDialogKind::Warning)
+    .buttons(MessageDialogButtons::OkCancelCustom(
+      t!("services.pipelines.closing.close"),
+      t!("services.pipelines.closing.keep"),
+    ))
+    .parent(&window)
+    .show(move |yes| {
+      ASKING.store(false, Ordering::Release);
+      if yes {
+        close(window);
+      }
+    });
 }
 
 fn parse_hex_color(value: &str) -> Option<tauri::window::Color> {
@@ -221,10 +260,14 @@ fn parse_hex_color(value: &str) -> Option<tauri::window::Color> {
   Some(tauri::window::Color(channel(0)?, channel(2)?, channel(4)?, 255))
 }
 
-/// Restart the app (used to pick up newly installed Node/Git on PATH).
+/// Restart the app (used to pick up newly installed Node/Git on PATH). `request_restart` ends what
+/// Fabricator runs first, as closing it does; `restart` doesn't on the main thread, where this runs.
 #[tauri::command]
 pub fn relaunch(app: AppHandle) {
-  app.restart();
+  match crate::commands::pipelines::working(None) {
+    Some(pipeline) => confirm_close(&app.clone(), &pipeline, move |_| app.request_restart()),
+    None => app.request_restart(),
+  }
 }
 
 #[cfg(test)]

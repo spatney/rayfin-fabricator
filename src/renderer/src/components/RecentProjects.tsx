@@ -10,7 +10,7 @@ import {
   type MouseEvent
 } from 'react'
 import type { StudioProject } from '@shared/ipc'
-import { ACTIVITY_LABEL, type ChatActivities } from '../chatActivity'
+import { ACTIVITY_LABEL, ACTIVITY_LOOK, type ProjectActivities } from '../chatActivity'
 import { useTranslation } from '../i18n'
 import { isMac } from '../platform'
 import { useProjectFacts } from '../projectFacts'
@@ -60,8 +60,8 @@ interface Props {
   onUpdateRayfin?: (project: StudioProject, version: string) => void
   /** Projects Fabricator is publishing right now, by id. */
   publishing?: ReadonlySet<string>
-  /** What Copilot is up to in each project's chat. */
-  activity?: ChatActivities
+  /** What goes on in each project: in its chat, or publishing it. */
+  activity?: ProjectActivities
 }
 
 interface MenuAt {
@@ -331,7 +331,9 @@ export default function RecentProjects({
                   </span>
                 )}
                 {doing && (
-                  <span className={`home-project-status home-project-status--copilot is-${doing}`}>
+                  <span
+                    className={`home-project-status home-project-status--copilot is-${ACTIVITY_LOOK[doing]}`}
+                  >
                     {t(ACTIVITY_LABEL[doing], { ns: 'app' })}
                   </span>
                 )}

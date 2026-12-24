@@ -77,7 +77,9 @@ async fn open_project(app: AppHandle, workspace_id: String, folder: String) -> T
       return with_project(store::find_project(&existing.id));
     }
     // The folder was deleted outside Fabricator: forget it and check out again.
+    crate::commands::pipelines::end(&existing.id).await;
     crate::services::local_backend::state(&app).forget(&existing.id).await;
+    crate::commands::pipelines::forget(&existing);
     store::remove_project(&existing.id);
   }
   let me = match viewer().await {
@@ -382,8 +384,10 @@ async fn remove_project(app: AppHandle, workspace_id: String, folder: String, de
   let _ = gh::delete_branch(&ws.repo, &branch).await;
   if let Some(local) = local_project(&ws.id, &folder) {
     // What Fabricator runs in the worktree stops before the worktree goes.
+    crate::commands::pipelines::end(&local.id).await;
     projects_impl::release_project(&app, &app.state::<AppState>(), &local.id).await;
     history::clear_history(&local.id);
+    crate::commands::pipelines::forget(&local);
     store::remove_project(&local.id);
   }
   let _ = repo::remove_worktree(&ws, &folder).await;

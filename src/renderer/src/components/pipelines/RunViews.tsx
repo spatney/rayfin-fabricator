@@ -16,13 +16,24 @@ import type {
 } from '@shared/pipelines'
 import { formatLocale, useTranslation } from '../../i18n'
 import { clockLabel } from '../../deployMeter'
+import { fabricItemUrl, fabricWorkspaceUrl } from '../../fabric'
 import ConfirmModal from '../ConfirmModal'
 import { Codicon } from '../icons'
 import { useNow } from '../team/runProgress'
-import { describeStep, destinations, failure, symbols, unfinished } from './model'
+import {
+  describeStep,
+  destinations,
+  failure,
+  isRemote,
+  symbols,
+  underWay,
+  unfinished,
+  workflowUrl
+} from './model'
 import {
   checkLabel,
   displayStatus,
+  providerOf,
   resolve,
   runProgress,
   stateOf,
@@ -30,6 +41,20 @@ import {
 } from './progress'
 
 type Status = PipelineTask['status']
+
+/** Where else to get help with a step that failed. */
+export interface RunHelp {
+  /** Ask Help why publishing failed. */
+  onDiagnose?: () => void
+  /** Have Copilot fix what makes a script fail. */
+  onFix?: (script: string, output: string) => void
+}
+
+/** What whoever runs the plan can do about its tasks. */
+interface Decisions extends RunHelp {
+  disabled: boolean
+  act: (action: RunAction, task: number) => void
+}
 
 export function RunStatus({ status }: { status: Status }): JSX.Element {
   const { t } = useTranslation('pipelines')
@@ -172,21 +197,40 @@ function Destination({
   )
 }
 
-function Link({ url, label }: { url?: string; label: string }): JSX.Element | null {
+function Link({
+  url,
+  label,
+  look = 'link-btn'
+}: {
+  url?: string
+  label: string
+  look?: string
+}): JSX.Element | null {
   if (!url || !URL.canParse(url) || new URL(url).protocol !== 'https:') return null
   return (
-    <button className="link-btn" onClick={() => void window.api.openExternal(url)}>
+    <button type="button" className={look} onClick={() => void window.api.openExternal(url)}>
       {label} <Codicon name="link-external" />
     </button>
   )
 }
 
-function Output({ log, live }: { log: string; live: boolean }): JSX.Element {
+function Output({
+  log,
+  live,
+  failed
+}: {
+  log: string
+  live: boolean
+  failed: boolean
+}): JSX.Element {
   const { t } = useTranslation('pipelines')
   const id = useId()
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState(failed)
   const ref = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
+  useEffect(() => {
+    if (failed) setShow(true)
+  }, [failed])
   useEffect(() => {
     if (show) ref.current?.scrollIntoView?.({ block: 'nearest' })
   }, [show])
@@ -278,11 +322,133 @@ function TaskDetail({
           <Link url={task.url} label={linkLabel} />
           <Link url={task.previewUrl} label={t('preview')} />
           {task.attempts > 1 && <small>{t('attempts', { number: task.attempts })}</small>}
-          {(log || live) && <Output log={log || t('live.noOutput')} live={live} />}
+          {(log || live) && (
+            <Output log={log || t('live.noOutput')} live={live} failed={task.status === 'failed'} />
+          )}
         </div>
       )}
     </>
   )
+}
+
+/** How long a run on GitHub or Azure DevOps may take to appear before that's worth a word. */
+const SLOW_START_MS = 3 * 60_000
+
+/** Nothing tells when a workflow isn't set up to run for a commit. It just never starts. */
+function SlowStart({
+  task,
+  step,
+  source
+}: {
+  task: PipelineTask
+  step: PipelineStep
+  source: PipelineSource
+}): JSX.Element | null {
+  const { t } = useTranslation('pipelines')
+  const waiting = task.status === 'waiting' && (task.phase === 'findRun' || task.phase === 'checks')
+  const now = useNow(waiting)
+  if (!waiting || !task.startedAt || now - Date.parse(task.startedAt) < SLOW_START_MS) return null
+  return (
+    <p className="pipe-hint">
+      {step.kind === 'review'
+        ? t('live.slowCheck', { workflow: step.check })
+        : step.kind === 'workflow' &&
+          t('live.slowRun', { workflow: step.workflow, provider: providerOf(step) })}{' '}
+      <Link url={workflowUrl(step, source)} label={t('viewRemote')} />
+    </p>
+  )
+}
+
+/** What to do about a task that didn't work, or may not have. */
+function Decision({
+  run,
+  index,
+  decisions
+}: {
+  run: PipelineRun
+  index: number
+  decisions: Decisions
+}): JSX.Element | null {
+  const { t } = useTranslation('pipelines')
+  const { t: publishing } = useTranslation('publish')
+  const task = run.tasks[index]
+  if (!unfinished(run) || underWay(run)) return null
+  const step = run.plan.steps[task.step]
+  const { disabled, act, onDiagnose, onFix } = decisions
+  const target =
+    step.kind === 'publish' && task.target !== undefined ? step.targets[task.target] : undefined
+  const dest = target && resolve(target, run.destinations)
+  const left = run.tasks.some(
+    (other) => other !== task && other.status !== 'succeeded' && other.status !== 'skipped'
+  )
+  const choice = (action: RunAction, label: string, look = ''): JSX.Element => (
+    <button
+      type="button"
+      className={`btn btn--sm${look}`}
+      disabled={disabled}
+      onClick={() => act(action, index)}
+    >
+      {label}
+    </button>
+  )
+  const skip = target && left && choice('skip', t('decide.skip'), ' btn--ghost')
+  switch (task.status) {
+    case 'uncertain':
+      return (
+        <div className="pipe-decision">
+          <p>{t(target ? 'decide.unknown' : 'decide.unknownStart')}</p>
+          <div>
+            <Link
+              url={
+                target
+                  ? (fabricItemUrl(target.workspaceId, dest?.itemId ?? target.itemId) ??
+                    fabricWorkspaceUrl(target.workspaceId))
+                  : workflowUrl(step, run.source)
+              }
+              label={t(target ? 'decide.look' : 'viewRemote')}
+              look="btn btn--sm"
+            />
+            {dest?.operation === 'update' && choice('done', t('decide.done'))}
+            {choice('again', t(target ? 'decide.again' : 'decide.startAgain'))}
+            {skip}
+          </div>
+        </div>
+      )
+    case 'destructive':
+      return (
+        <div className="pipe-decision">
+          <div>
+            {choice('force', `${t('decide.force')}…`, ' btn--danger')}
+            {skip}
+          </div>
+        </div>
+      )
+    case 'failed': {
+      const { log } = task
+      const why = target && log && onDiagnose
+      const fix = step.kind === 'script' && log && onFix
+      if (!why && !fix && !skip) return null
+      return (
+        <div className="pipe-decision">
+          <div>
+            {why && (
+              <button type="button" className="btn btn--sm" onClick={why}>
+                <Codicon name="sparkle" /> {publishing('findOutWhy')}
+              </button>
+            )}
+            {fix && (
+              <button type="button" className="btn btn--sm" onClick={() => fix(step.script, log)}>
+                <Codicon name="sparkle" /> {t('decide.fix')}
+              </button>
+            )}
+            {skip}
+          </div>
+        </div>
+      )
+    }
+    default:
+      return null
+  }
 }
 
 /** Keep the order and grouping stable as the reviewed steps become live tasks. */
@@ -290,12 +456,14 @@ function Timeline({
   plan,
   review,
   run,
-  progress
+  progress,
+  decisions
 }: {
   plan: PublishPipeline
   review?: PipelineReview
   run?: PipelineRun
   progress?: RunProgress
+  decisions?: Decisions
 }): JSX.Element {
   const { t } = useTranslation('pipelines')
   const context = run ?? review
@@ -310,7 +478,13 @@ function Timeline({
         const failed = tasks.some((task) =>
           ['failed', 'uncertain', 'destructive'].includes(task.status)
         )
-        const done = tasks.length > 0 && tasks.every((task) => task.status === 'succeeded')
+        const done =
+          tasks.length > 0 &&
+          tasks.every((task) => task.status === 'succeeded' || task.status === 'skipped')
+        const decision = (task: PipelineTask): JSX.Element | null =>
+          run && decisions ? (
+            <Decision run={run} index={run.tasks.indexOf(task)} decisions={decisions} />
+          ) : null
         return (
           <li
             key={i}
@@ -362,6 +536,7 @@ function Timeline({
                             step={step}
                             progress={current ? progress : undefined}
                           />
+                          {decision(task)}
                         </>
                       )}
                     </Destination>
@@ -396,7 +571,11 @@ function Timeline({
                 </>
               )}
               {single && (
-                <TaskDetail task={single} step={step} progress={active ? progress : undefined} />
+                <>
+                  <TaskDetail task={single} step={step} progress={active ? progress : undefined} />
+                  <SlowStart task={single} step={step} source={context.source} />
+                  {decision(single)}
+                </>
               )}
             </div>
           </li>
@@ -409,6 +588,7 @@ function Timeline({
 export function Review({
   review,
   plan,
+  replaces,
   busy,
   checking,
   navigation,
@@ -416,6 +596,8 @@ export function Review({
 }: {
   review: PipelineReview
   plan: PublishPipeline
+  /** The run that ends when this one starts. */
+  replaces?: PipelineRun
   busy: boolean
   checking?: PipelineCheck
   navigation: ReactNode
@@ -426,7 +608,7 @@ export function Review({
   const [approved, setApproved] = useState<PublishApp[]>([])
   const needsScripts = plan.steps.some((step) => step.kind === 'script')
   const replacements = review.destinations?.filter((d) => d.operation === 'replace') ?? []
-  const count = plan.steps.flatMap(destinations).length
+  const count = t('destinationCount', { count: plan.steps.flatMap(destinations).length })
   const approvalNeeded = (needsScripts && !scripts) || approved.length !== replacements.length
   return (
     <>
@@ -434,16 +616,24 @@ export function Review({
         <div>
           <div className="pipe-line">
             <h3>{plan.name}</h3>
-            {count > 0 && <span>{t('destinationCount', { count })}</span>}
+            {plan.steps.some((step) => destinations(step).length) && plan.name !== count && (
+              <span>{count}</span>
+            )}
           </div>
           <Facts {...review} />
         </div>
+        {replaces && (
+          <p className="pipe-note">{t('focus.replaces', { name: replaces.plan.name })}</p>
+        )}
         <Timeline plan={plan} review={review} />
         {(needsScripts || plan.steps.some((s) => s.kind === 'publish')) && (
           <p className="pipe-note">{t('sourceNote')}</p>
         )}
         {plan.steps.some((s) => s.kind === 'workflow') && (
           <p className="pipe-note">{t('remoteNote')}</p>
+        )}
+        {review.source.dirty && plan.steps.some((s) => s.kind === 'publish') && (
+          <p className="pipe-note">{t('savesVersion')}</p>
         )}
         {needsScripts && (
           <label className="pipe-consent">
@@ -493,30 +683,37 @@ export function Review({
 export function RunDetails({
   run,
   activity,
+  outdated,
   busy,
   stopping,
   error,
   back,
+  help,
   action,
+  onReviewAgain,
   onConfirming,
   onClose,
   refresh
 }: {
   run: PipelineRun
   activity?: PipelineActivity
+  /** What changed since the version or the steps this run was reviewed with. */
+  outdated?: 'app' | 'plan'
   busy: boolean
   stopping: boolean
   error?: string
   back: ReactNode
-  action: (kind: RunAction) => void
+  help: RunHelp
+  action: (kind: RunAction, task?: number) => void
+  onReviewAgain: () => void
   onConfirming: (open: boolean) => void
   onClose: () => void
   refresh: () => void
 }): JSX.Element {
   const { t } = useTranslation('pipelines')
-  const [confirm, setConfirm] = useState<'stop' | 'force'>()
+  const [confirm, setConfirm] = useState<'stop' | { force: number }>()
   const progress = runProgress(run, activity)
-  const { current, done, failed } = progress
+  const { current, done, failed, skipped } = progress
   const shown = displayStatus(run.status, progress.phase)
   const total = run.tasks.length
   const body = useRef<HTMLDivElement>(null)
@@ -528,24 +725,33 @@ export function RunDetails({
   useEffect(() => {
     if (follow.current && !body.current?.contains(document.activeElement)) jump()
   }, [current?.step, current?.target, current?.attempts])
-  const task = run.tasks.find((task) => task.status === 'destructive')
-  const step = task && run.plan.steps[task.step]
+  const forced = typeof confirm === 'object' ? run.tasks[confirm.force] : undefined
+  const step = forced && run.plan.steps[forced.step]
   const loss =
-    step?.kind === 'publish' && task?.target !== undefined ? step.targets[task.target] : undefined
+    step?.kind === 'publish' && forced?.target !== undefined
+      ? step.targets[forced.target]
+      : undefined
   const dest = loss && resolve(loss, run.destinations)
   const live = unfinished(run)
-  const ticking = run.status === 'running' || run.status === 'waiting' || run.status === 'paused'
-  const next =
-    run.status === 'paused'
-      ? 'continue'
-      : run.status === 'failed'
-        ? 'retry'
-        : run.status === 'interrupted'
-          ? 'resume'
-          : undefined
-  function ask(kind?: 'stop' | 'force'): void {
-    onConfirming(!!kind)
-    setConfirm(kind)
+  const waits = live && !underWay(run)
+  const ticking = underWay(run) || run.status === 'paused'
+  // Trying the old version again rarely helps once the app was fixed.
+  const again = outdated && run.status === 'failed'
+  const open =
+    run.status === 'waiting' && (progress.phase === 'approval' || progress.phase === 'merge')
+      ? current?.url
+      : undefined
+  const next: RunAction | undefined =
+    run.status === 'paused' ? 'continue' : run.status === 'interrupted' ? 'resume' : undefined
+  const publishing =
+    !!progress.phase && ['create', 'publish', 'receipt', 'activate'].includes(progress.phase)
+  const since = new Date(run.startedAt).toLocaleString(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  })
+  function ask(what?: typeof confirm): void {
+    onConfirming(!!what)
+    setConfirm(what)
   }
   return (
     <>
@@ -571,6 +777,7 @@ export function RunDetails({
           </div>
           <span>{t('progress', { done, total })}</span>
           {failed > 0 && <span className="pipe-failed">{t('live.failed', { count: failed })}</span>}
+          {skipped > 0 && <span>{t('live.skipped', { count: skipped })}</span>}
         </div>
         <div role="status" aria-atomic="true">
           {current ? (
@@ -584,7 +791,9 @@ export function RunDetails({
                 <span>
                   {progress.position} · {progress.subject}
                 </span>
-                <strong>{stopping ? t('stopping') : progress.label}</strong>
+                <strong>
+                  {stopping ? t(publishing ? 'stoppingPublish' : 'stopping') : progress.label}
+                </strong>
               </span>
               <Codicon name="target" />
             </button>
@@ -592,6 +801,16 @@ export function RunDetails({
             <span className="sr-only">{t(`status.${run.status}`)}</span>
           )}
         </div>
+        {waits && outdated && (
+          <p className="pipe-outdated">
+            {t(`outdated.${outdated}`, { time: since })}{' '}
+            {!again && (
+              <button className="link-btn" disabled={busy} onClick={onReviewAgain}>
+                {t('reviewAgain')}
+              </button>
+            )}
+          </p>
+        )}
       </div>
       <div
         className="modal-body pipe-run-body"
@@ -616,18 +835,21 @@ export function RunDetails({
             {failure(run.error)}
           </div>
         )}
-        {run.status === 'uncertain' && <p className="pipe-warning">{t('uncertain')}</p>}
-        <Timeline plan={run.plan} run={run} progress={progress} />
+        <Timeline
+          plan={run.plan}
+          run={run}
+          progress={progress}
+          decisions={{
+            ...help,
+            disabled: busy || stopping,
+            act: (kind, task) => (kind === 'force' ? ask({ force: task }) : action(kind, task))
+          }}
+        />
         <details className="pipe-run-facts">
           <summary tabIndex={0}>
             <Codicon name="chevron-right" />
             {t('live.details')}
-            <time dateTime={run.startedAt}>
-              {new Date(run.startedAt).toLocaleString(formatLocale(), {
-                dateStyle: 'medium',
-                timeStyle: 'short'
-              })}
-            </time>
+            <time dateTime={run.startedAt}>{since}</time>
           </summary>
           <Facts {...run} />
         </details>
@@ -643,24 +865,32 @@ export function RunDetails({
             {t('stop')}
           </button>
         )}
-        {next ? (
+        {waits && failed > 0 && (
+          <button
+            className={`btn${again || run.status !== 'failed' ? '' : ' btn--primary'}`}
+            disabled={busy || stopping}
+            onClick={() => action('retry')}
+          >
+            {busy && !again && <span className="btn-spin" />}
+            {t('retry')}
+          </button>
+        )}
+        {again && (
+          <button className="btn btn--primary" disabled={busy} onClick={onReviewAgain}>
+            {t('reviewAgain')}
+          </button>
+        )}
+        {next && (
           <button
             className="btn btn--primary"
             disabled={busy || stopping}
             onClick={() => action(next)}
           >
             {busy && <span className="btn-spin" />}
-            {t(next === 'continue' ? 'actions.continue' : next)}
+            {t(next === 'continue' ? 'actions.continue' : 'resume')}
           </button>
-        ) : run.status === 'destructive' && loss ? (
-          <button
-            className="btn btn--danger"
-            disabled={busy || stopping}
-            onClick={() => ask('force')}
-          >
-            {t('force')}
-          </button>
-        ) : (
+        )}
+        {!next && run.status !== 'failed' && (
           <button
             className={`btn${live ? '' : ' btn--primary'}`}
             title={live ? t('snapshot') : undefined}
@@ -670,6 +900,11 @@ export function RunDetails({
             {t(live ? 'focus.hide' : 'actions.done')}
           </button>
         )}
+        {open && (
+          <button className="btn btn--primary" onClick={() => void window.api.openExternal(open)}>
+            {t('focus.openReview')} <Codicon name="link-external" />
+          </button>
+        )}
       </div>
       {confirm &&
         createPortal(
@@ -677,7 +912,7 @@ export function RunDetails({
             title={run.plan.name}
             danger
             message={
-              confirm === 'force' && loss ? (
+              loss ? (
                 <>
                   <p>
                     {t('forceHelp', {
@@ -687,14 +922,19 @@ export function RunDetails({
                   <code>{dest?.itemId ?? loss.itemId}</code>
                 </>
               ) : (
-                t('stopHelp')
+                <p>
+                  {t('stopHelp')}
+                  {publishing && ` ${t('stopHelpPublish')}`}
+                  {run.plan.steps.some(isRemote) && ` ${t('stopHelpRemote')}`}
+                </p>
               )
             }
-            confirmLabel={t(confirm === 'force' ? 'force' : 'stop')}
+            confirmLabel={t(loss ? 'decide.force' : 'stop')}
             onCancel={() => ask()}
             onConfirm={() => {
               ask()
-              action(confirm)
+              if (confirm === 'stop') action('stop')
+              else action('force', confirm.force)
             }}
           />,
           document.body

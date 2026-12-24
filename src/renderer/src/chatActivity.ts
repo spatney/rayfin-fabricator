@@ -9,19 +9,61 @@ import type { UIChatMessage } from './components/chat/types'
  */
 export type ChatActivity = 'working' | 'waiting' | 'done' | 'failed'
 
+/** The same for the project's publish pipelines. */
+export type PublishActivity = 'publishing' | 'publishWaiting' | 'published' | 'publishFailed'
+
+export type ProjectActivity = ChatActivity | PublishActivity
+
 /** What an activity is called; keys in the `app` catalog. */
 export const ACTIVITY_LABEL = {
   working: 'activity.working',
   waiting: 'activity.waiting',
   done: 'activity.done',
-  failed: 'activity.failed'
-} as const satisfies Record<ChatActivity, string>
+  failed: 'activity.failed',
+  publishing: 'activity.publishing',
+  publishWaiting: 'activity.publishWaiting',
+  published: 'activity.published',
+  publishFailed: 'activity.publishFailed'
+} as const satisfies Record<ProjectActivity, string>
 
-/** Which activity to show for several chats at once: the one that most wants the user first. */
-export const ACTIVITY_URGENCY: readonly ChatActivity[] = ['waiting', 'failed', 'done', 'working']
+/** What an activity looks like: publishing looks like Copilot's work. */
+export const ACTIVITY_LOOK: Readonly<Record<ProjectActivity, ChatActivity>> = {
+  working: 'working',
+  waiting: 'waiting',
+  done: 'done',
+  failed: 'failed',
+  publishing: 'working',
+  publishWaiting: 'waiting',
+  published: 'done',
+  publishFailed: 'failed'
+}
 
-/** Chats' activity by project. A project with nothing to say isn't in it. */
+/** Which activity to show for several at once: the one that most wants the user first. */
+export const ACTIVITY_URGENCY: readonly ProjectActivity[] = [
+  'waiting',
+  'publishWaiting',
+  'failed',
+  'publishFailed',
+  'done',
+  'published',
+  'working',
+  'publishing'
+]
+
+/** Activity by project. A project with nothing to say isn't in it. */
+export type ProjectActivities = Readonly<Record<string, ProjectActivity>>
 export type ChatActivities = Readonly<Record<string, ChatActivity>>
+
+/** Every project's most urgent activity, of those in `all`. */
+export function mostUrgent(...all: ProjectActivities[]): ProjectActivities {
+  const found: Record<string, ProjectActivity> = {}
+  const rank = (activity: ProjectActivity): number => ACTIVITY_URGENCY.indexOf(activity)
+  for (const [projectId, activity] of all.flatMap((activities) => Object.entries(activities))) {
+    const known = found[projectId]
+    if (!known || rank(activity) < rank(known)) found[projectId] = activity
+  }
+  return found
+}
 
 /** Something in a chat the user might be waiting for. */
 export type ChatNews = Exclude<ChatActivity, 'working'>

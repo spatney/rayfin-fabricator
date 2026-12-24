@@ -68,6 +68,7 @@
     "restartsAutomatically": "O Fabricator será reiniciado automaticamente.",
     "restartAndUpdate": "Reiniciar e atualizar",
     "closeOtherWindows": "Feche as outras janelas do Fabricator para atualizar.",
+    "pipelineRuns": "O pipeline “{{name}}” está executando uma etapa neste computador. Instale a atualização quando ela terminar ou encerre a execução antes.",
     "required": "É preciso instalar uma atualização obrigatória para continuar."
   },
   "attention": {
@@ -107,6 +108,10 @@
     "working": "O Copilot está trabalhando",
     "waiting": "O Copilot está aguardando você",
     "done": "O Copilot terminou",
-    "failed": "O Copilot encontrou um problema"
+    "failed": "O Copilot encontrou um problema",
+    "publishing": "Publicando",
+    "publishWaiting": "A publicação está aguardando você",
+    "published": "Publicado",
+    "publishFailed": "Houve um problema ao publicar"
   }
 }

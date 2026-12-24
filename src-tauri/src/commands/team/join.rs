@@ -277,9 +277,11 @@ pub async fn team_leave(app: AppHandle, workspace_id: String) -> Result<Projects
 pub(crate) async fn forget_workspace(app: &AppHandle, ws: &TeamWorkspace) {
   for p in store::get_state().projects {
     if p.team.as_ref().is_some_and(|t| t.workspace_id == ws.id) {
+      crate::commands::pipelines::end(&p.id).await;
       // Its local backend holds files in the folder about to be trashed.
       crate::services::local_backend::state(app).forget(&p.id).await;
       history::clear_history(&p.id);
+      crate::commands::pipelines::forget(&p);
     }
   }
   store::remove_team_workspace(&ws.id);

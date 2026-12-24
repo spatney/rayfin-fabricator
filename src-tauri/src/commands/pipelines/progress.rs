@@ -2,18 +2,19 @@
 //! Readers with a different history revision must reload before applying it.
 
 use std::collections::VecDeque;
-use std::sync::{
-  atomic::{AtomicBool, Ordering},
-  Arc, Mutex,
-};
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
+use tokio::sync::Notify;
 
 use crate::commands::chat_tools::strip_ansi;
 use crate::services::{
   diagnostics,
-  exec::{OnData, Stream},
+  exec::{CancelToken, RunOptions, Stream},
+  local_backend::process::kill_command,
 };
 
 use super::model::{Mode, Run, Step};
@@ -58,6 +59,10 @@ pub enum Phase {
   RemoteQueued,
   RemoteRunning,
   RemoteWaiting,
+  /// The provider can't be reached. It's asked again.
+  Reconnect,
+  /// Another change to the project has to end first.
+  WaitForProject,
 }
 
 impl Phase {
@@ -70,6 +75,18 @@ impl Phase {
       Step::Workflow { .. } => Self::FindRun,
       _ => Self::Copy,
     }
+  }
+
+  /// A step cut off here may have changed something elsewhere, which only its own record could say.
+  pub fn leaves_a_mark(self) -> bool {
+    matches!(self, Self::Create | Self::Publish | Self::Receipt | Self::Dispatch)
+  }
+}
+
+#[cfg(test)]
+impl Activity {
+  pub fn is_at(&self, phase: Phase) -> bool {
+    self.phase == Some(phase)
   }
 }
 
@@ -88,8 +105,16 @@ pub struct Activity {
 
 pub(super) struct Worker {
   pub project_id: String,
-  pub stop: AtomicBool,
+  /// The plan has steps on GitHub or Azure DevOps.
+  pub remote: bool,
+  /// Ends the run, along with a script or an install that's running. A publish gets to finish.
+  pub stop: CancelToken,
+  /// Asks the provider now instead of after the wait.
+  pub look: Notify,
   current: Mutex<Option<Current>>,
+  /// The command the current step runs, which ends when Fabricator does.
+  process: Mutex<Option<u32>>,
+  left: AtomicBool,
 }
 
 struct Current {
@@ -97,16 +122,56 @@ struct Current {
   index: usize,
   phase: Option<Phase>,
   output: Tail,
+  /// The plan's name, while a step runs on this computer.
+  local: Option<String>,
 }
 
 impl Worker {
-  pub fn new(project_id: String) -> Self {
-    Self { project_id, stop: AtomicBool::new(false), current: Mutex::new(None) }
+  pub fn new(project_id: String, remote: bool) -> Self {
+    Self {
+      project_id,
+      remote,
+      stop: CancelToken::new(),
+      look: Notify::new(),
+      current: Mutex::new(None),
+      process: Mutex::new(None),
+      left: AtomicBool::new(false),
+    }
   }
 
   pub fn watch(&self, run: &Run, index: usize) {
-    *self.current.lock().unwrap() =
-      Some(Current { revision: run.updated_at.clone(), index, phase: run.tasks[index].phase, output: Tail::default() });
+    let task = &run.tasks[index];
+    *self.current.lock().unwrap() = Some(Current {
+      revision: run.updated_at.clone(),
+      index,
+      phase: task.phase,
+      output: Tail::default(),
+      local: run.plan.steps[task.step].local().then(|| run.plan.name.clone()),
+    });
+  }
+
+  /// The plan with a step running on this computer now, if any: closing Fabricator would cut it off.
+  pub fn working(&self) -> Option<String> {
+    self.current.lock().unwrap().as_ref()?.local.clone()
+  }
+
+  /// Fabricator closes: end what the step runs, a publish too, and leave the run as it is. Its
+  /// next start sorts the run out.
+  pub fn leave(&self) {
+    self.left.store(true, Ordering::Release);
+    self.stop.cancel();
+    if let Some(pid) = *self.process.lock().unwrap() {
+      kill_command(pid);
+    }
+  }
+
+  pub fn left(&self) -> bool {
+    self.left.load(Ordering::Acquire)
+  }
+
+  #[cfg(test)]
+  pub fn runs_something(&self) -> bool {
+    self.process.lock().unwrap().is_some()
   }
 
   pub fn phase(&self, phase: Phase) {
@@ -118,14 +183,36 @@ impl Worker {
     }
   }
 
-  pub fn command(self: &Arc<Self>, phase: Phase) -> OnData {
+  /// `opts` for a command of this step: its output shows as it comes, and nothing it starts
+  /// outlives it, or the next step couldn't have the folder. `stoppable` ends it with the run. Run
+  /// it with [`Self::run`].
+  pub fn command(self: &Arc<Self>, phase: Phase, stoppable: bool, mut opts: RunOptions) -> RunOptions {
     self.phase(phase);
     let worker = self.clone();
-    Arc::new(move |stream, chunk| {
+    opts.on_data = Some(Arc::new(move |stream, chunk| {
       if let Some(current) = worker.current.lock().unwrap().as_mut() {
         current.output.push(stream, chunk);
       }
-    })
+    }));
+    let worker = self.clone();
+    opts.on_spawn = Some(Arc::new(move |pid| {
+      *worker.process.lock().unwrap() = Some(pid);
+      // It started just as Fabricator closes.
+      if worker.left() {
+        kill_command(pid);
+      }
+    }));
+    opts.cancel = stoppable.then(|| self.stop.clone());
+    opts.alone = true;
+    opts
+  }
+
+  /// Wait for a command [`Self::command`] prepared. Once it ends, its process id can become
+  /// another program's.
+  pub async fn run<R>(&self, command: impl Future<Output = R>) -> R {
+    let result = command.await;
+    *self.process.lock().unwrap() = None;
+    result
   }
 
   pub fn activity(&self, revision: &str) -> Option<Activity> {
@@ -136,7 +223,7 @@ impl Worker {
       phase: current.phase,
       log: current.output.text(),
       rayfin: current.output.rayfin.clone(),
-      stopping: self.stop.load(Ordering::Acquire),
+      stopping: self.stop.is_cancelled(),
     })
   }
 
@@ -146,8 +233,8 @@ impl Worker {
 }
 
 pub(super) const CACHE_PARSE_WARNING: &str = "token cache could not be parsed";
-const MAX_LINES: usize = 18;
-const MAX_CHARS: usize = 3000;
+const MAX_LINES: usize = 40;
+const MAX_CHARS: usize = 6000;
 
 fn sensitive(text: &str) -> bool {
   text.to_ascii_lowercase().contains(CACHE_PARSE_WARNING)
@@ -155,7 +242,7 @@ fn sensitive(text: &str) -> bool {
 }
 
 pub(super) fn excerpt(text: &str) -> Option<String> {
-  let text = text.trim_end();
+  let text = text.trim_end().trim_start_matches(['\r', '\n']);
   if text.is_empty() || sensitive(text) {
     return None;
   }
@@ -218,24 +305,27 @@ impl Tail {
 
 #[cfg(test)]
 mod tests {
+  use std::time::Duration;
+
   use super::super::tests::started;
   use super::*;
+  use crate::services::exec;
 
   #[test]
   fn activity_tracks_only_the_current_persisted_attempt_and_clips_noisy_output() {
     let mut run = started();
-    let worker = Arc::new(Worker::new("app".into()));
+    let worker = Arc::new(Worker::new("app".into(), false));
     worker.watch(&run, 0);
-    let write = worker.command(Phase::Publish);
+    let write = worker.command(Phase::Publish, false, RunOptions::default()).on_data.unwrap();
     write(Stream::Stderr, "\x1b[1m[rayfin] static: Uploading (32%)\x1b[0m\r");
-    for i in 1..=40 {
+    for i in 1..=90 {
       write(Stream::Stdout, &format!("Chunk {i}\n"));
     }
     let live = worker.activity(&run.updated_at).unwrap();
     assert_eq!(live.rayfin.as_deref(), Some("[rayfin] static: Uploading (32%)"));
     let log = live.log.unwrap();
-    assert_eq!(log.lines().count(), 18);
-    assert!(log.ends_with("Chunk 40"));
+    assert_eq!(log.lines().count(), 40);
+    assert!(log.ends_with("Chunk 90"));
     assert!(worker.activity("old").is_none());
     worker.finish();
     assert!(worker.activity(&run.updated_at).is_none());
@@ -244,6 +334,28 @@ mod tests {
     let next = worker.activity("next").unwrap();
     assert_eq!(next.index, 1);
     assert!(next.log.is_none() && next.rayfin.is_none());
+  }
+
+  #[tokio::test]
+  async fn closing_fabricator_ends_even_a_publish_which_ending_a_run_doesnt() {
+    if which::which("node").is_err() {
+      return;
+    }
+    let worker = Arc::new(Worker::new("app".into(), false));
+    let opts = worker.command(Phase::Publish, false, RunOptions::timeout(60_000));
+    let publish = worker.run(exec::run("node", &["-e", "setTimeout(() => {}, 60000)"], opts));
+    let closes = async {
+      while !worker.runs_something() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+      }
+      worker.stop.cancel();
+      tokio::time::sleep(Duration::from_millis(500)).await;
+      assert!(worker.runs_something());
+      let worker = worker.clone();
+      tokio::task::spawn_blocking(move || worker.leave()).await.unwrap();
+    };
+    let ended = tokio::time::timeout(Duration::from_secs(20), async { tokio::join!(publish, closes) }).await;
+    assert!(!ended.expect("the publish ended").0.ok && worker.left());
   }
 
   #[test]

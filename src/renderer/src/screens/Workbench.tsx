@@ -60,7 +60,7 @@ import ChatPanel, { type UIChatMessage, type OutboundPrompt } from '../component
 import { segmentsForStorage, segmentsFromStorage } from '../components/chat/storage'
 import { filesChanged, mayChangeFiles } from '../components/chat/turnLayout'
 import { interruptQuestions, planForStorage, planFromStorage } from '../chatPlan'
-import { useChatActivity, type ChatNews } from '../chatActivity'
+import { mostUrgent, useChatActivity, type ChatNews } from '../chatActivity'
 import { ChatDrafts } from '../chatDrafts'
 import { useChatEventStore } from '../chatEventStore'
 import PreviewPane, {
@@ -86,8 +86,10 @@ import {
   useLocalBackend
 } from '../localBackend'
 import DeploymentsControl from '../components/DeploymentsControl'
+import { usePublishActivity, type RunNews } from '../components/pipelines/activity'
 import { usePipelines } from '../components/pipelines/Pipelines'
 import { usesPipeline } from '../components/pipelines/model'
+import { resolve as destinationOf, runProgress } from '../components/pipelines/progress'
 import { newerRayfin, publishesAfterTurn, recommendedUpdates, updatesTo } from '../localDevelopment'
 import GitControl from '../components/GitControl'
 import TeamPublishControl from '../components/team/TeamPublishControl'
@@ -135,6 +137,7 @@ import { Trans, translator, useTranslation } from '../i18n'
 import { errorMessage, setErrorProject } from '../errorReport'
 import { accountFacts, workbenchFacts } from '../helpFacts'
 import type { HelpAction, HelpIssueDraft, InstalledApp } from '@shared/ipc'
+import type { PipelineRun, PublishTarget } from '@shared/pipelines'
 import { Codicon } from '../components/icons'
 import { FabricatorMark } from '../components/FabricatorMark'
 import AccountMenu from '../components/AccountMenu'
@@ -390,6 +393,7 @@ export default function Workbench({
   onOpening
 }: Props): JSX.Element {
   const { t } = useTranslation('workbench')
+  const { t: pipe } = useTranslation('pipelines')
   const toast = useToast()
   const [versions, setVersions] = useState<AppVersions | null>(null)
   const [signingOut, setSigningOut] = useState(false)
@@ -931,6 +935,21 @@ export default function Workbench({
   const refreshProjects = useCallback(async (): Promise<void> => {
     setProjects(await window.api.projects.state())
   }, [])
+  /** A new version of a project's app is live, however it was published. */
+  const wentLive = useCallback(
+    (projectId: string): void => {
+      // Draw the app again for Home and the gallery, from the published version.
+      thumbnailCapture.published(projectId)
+      // Give the published app a description in Fabric when it has none, for
+      // everyone's gallery (best-effort; it never replaces one).
+      void Promise.resolve()
+        .then(() => window.api.gallery.describe(projectId))
+        .catch(() => undefined)
+      // Ask your apps now reads the published app.
+      indexProjects([projectId])
+    },
+    [thumbnailCapture]
+  )
   // Chat turns Fabric IQ on when you agree: its plugins show it on.
   useChatEventStore(setChats, () => void refreshProjects())
 
@@ -976,9 +995,8 @@ export default function Workbench({
   const manualDeploy = !publishesAfterTurn(settings)
   const manualDeployRef = useRef(manualDeploy)
   manualDeployRef.current = manualDeploy
-  const pipelinesEnabled = Boolean(settings?.experiments?.publishPipelines)
-  const pipelinesEnabledRef = useRef(pipelinesEnabled)
-  pipelinesEnabledRef.current = pipelinesEnabled
+  /** Pipelines can have steps on GitHub and Azure DevOps, which a team app's all go through. */
+  const pipelineProviders = Boolean(settings?.experiments?.publishPipelines)
   const pipelineProject = useRef<string | undefined>(undefined)
   /** A team workspace preselected for New project ("New app" in a workspace). */
   const [newAppTeamId, setNewAppTeamId] = useState<string | null>(null)
@@ -1275,15 +1293,7 @@ export default function Workbench({
           })
         } else {
           if (elsewhere) toast.success(t('publish.published', { name: elsewhere }))
-          // Draw the app again for Home and the gallery, from the published version.
-          thumbnailCapture.published(projectId)
-          // Give the published app a description in Fabric when it has none, for
-          // everyone's gallery (best-effort; it never replaces one).
-          void Promise.resolve()
-            .then(() => window.api.gallery.describe(projectId))
-            .catch(() => undefined)
-          // Ask your apps now reads the published app.
-          indexProjects([projectId])
+          wentLive(projectId)
         }
         try {
           await refreshProjects()
@@ -1308,7 +1318,7 @@ export default function Workbench({
       onAuthChanged,
       refreshAuthWithFeedback,
       stopDevServer,
-      thumbnailCapture
+      wentLive
     ]
   )
   const runDeploy = useCallback(
@@ -1940,9 +1950,10 @@ export default function Workbench({
       }
       try {
         const changed = await window.api.deploy.hasChanges(projectId)
-        if (changed && pipelinesEnabledRef.current) {
-          const index = await window.api.pipelines.index(projectId)
-          if (usesPipeline(index)) {
+        if (changed) {
+          // One that can't be read doesn't stand in the way: publishing itself checks again.
+          const index = await window.api.pipelines.index(projectId).catch(() => undefined)
+          if (index && usesPipeline(index)) {
             release()
             return
           }
@@ -3134,7 +3145,8 @@ export default function Workbench({
     }
   }
   const openChatRef = useRef(openChat)
-  openChatRef.current = openChat
+  // A notice shows over a pipeline that's being edited.
+  openChatRef.current = (projectId) => leavePipelines(() => openChat(projectId))
 
   // ── The open app's local backend ──────────────────────────────────────────
   // A personal app runs on its local backend (rayfin-local) from the moment it
@@ -3317,8 +3329,14 @@ export default function Workbench({
   const activeTarget = active ? deploymentKey(active) : ''
   const activeDeploying = Boolean(activeId && deploys[activeId]?.running)
   // Search can publish the open project even while Home is in front of it.
-  const { control: pipelines, dialog: pipelineDialog } = usePipelines(
-    pipelinesEnabled && depsReadyId === activeId ? active : null,
+  const {
+    control: pipelines,
+    dialog: pipelineDialog,
+    shown: pipelinesShown,
+    showRun,
+    leave: leavePipelines
+  } = usePipelines(
+    depsReadyId === activeId && (!active?.team || pipelineProviders) ? active : null,
     (id) => {
       void refreshProjects()
       void refreshPending(id)
@@ -3326,12 +3344,132 @@ export default function Workbench({
       indexProjects([id])
       setGitRefresh((n) => n + 1)
     },
-    { recent: recentDeployWorkspaces, refused: refusedWorkspaces, onSignedIn: onAuthChanged }
+    { recent: recentDeployWorkspaces, refused: refusedWorkspaces, onSignedIn: onAuthChanged },
+    { onDiagnose: () => openHelp(DEPLOY_QUESTION), onFix: fixPipelineScript },
+    pipelineProviders
+  )
+  /** Hand a script that failed in a publish pipeline to the app's chat. */
+  function fixPipelineScript(script: string, output: string): void {
+    if (!active) return
+    showProjectScreen()
+    setViewMode('build')
+    setFocusPane((pane) => (pane === 'preview' ? null : pane))
+    setChatOutbound({
+      id: `pipeline-fix-${Date.now()}`,
+      projectId: active.id,
+      display: pipe('decide.fixRequest', { script }),
+      prompt: [
+        `\`npm run ${script}\` failed as a step of this app's publish pipeline. The step ran in a separate copy of the app: the files git knows about, with the packages its lockfile names, and without ignored files, local settings or secrets.`,
+        'Find out why it fails and fix that in the app. Then run the script to check.',
+        `The end of its output:\n\n\`\`\`\n${output}\n\`\`\``
+      ].join('\n\n')
+    })
+  }
+
+  // ── Publish pipelines, in every project ───────────────────────────────────
+  // Like a chat turn, a run goes on wherever the user is, and says when it
+  // needs them or ends.
+  /** Show a run, opening its project if another is open. */
+  function openRun(projectId: string, run: PipelineRun): void {
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (!project) return
+    setShowHelp(false)
+    setTeamMap(null)
+    showRun(projectId, run)
+    if (projectId === active?.id) showProjectScreen()
+    else void selectProject(project)
+  }
+  const openRunRef = useRef(openRun)
+  openRunRef.current = (projectId, run) => leavePipelines(() => openRun(projectId, run))
+  /** Bumped to load the open app's published page again (see PreviewPane's `publishedReload`). */
+  const [publishedReload, setPublishedReload] = useState(0)
+  /** A pipeline published a project's app to `apps`, which can include the one Fabricator shows. */
+  async function publishedByPipeline(
+    projectId: string,
+    run: PipelineRun,
+    apps: PublishTarget[]
+  ): Promise<void> {
+    // Which one that is can have changed with it, and Home shows it for every project.
+    const now = await window.api.projects.state()
+    if (!mountedRef.current) return
+    setProjects(now)
+    const own = now.projects.find((p) => p.id === projectId)?.workspace?.toLowerCase()
+    const shown = apps.some((app) =>
+      [app.workspaceId, destinationOf(app, run.destinations)?.workspace].some(
+        (name) => !own || name?.toLowerCase() === own
+      )
+    )
+    if (!shown) return
+    // How an earlier publish ended doesn't say how it is now.
+    setDeploys((all) => {
+      const earlier = all[projectId]
+      return earlier?.result && !earlier.running
+        ? { ...all, [projectId]: { ...earlier, result: undefined } }
+        : all
+    })
+    if (projectId === activeIdRef.current) setPublishedReload((n) => n + 1)
+    wentLive(projectId)
+  }
+  /** The toast with each project's latest news of a run, until the run is on screen or goes on. */
+  const runToastsRef = useRef(new Map<string, { id: number; news: RunNews }>())
+  const publishActivity = usePublishActivity(
+    onProjectScreen && active ? active.id : null,
+    (projectId, run, news) => {
+      requestAttention()
+      const project = projects?.projects.find((p) => p.id === projectId)
+      if (!project || projectId === pipelinesShown) return
+      const told = runToastsRef.current.get(projectId)
+      if (told) toast.dismiss(told.id)
+      const { subject, label } = runProgress(run)
+      const id = toast.show(
+        news === 'published' ? 'success' : news === 'publishFailed' ? 'error' : 'info',
+        [project.name, subject, label].filter(Boolean).join(' · '),
+        {
+          title: pipe(`news.${news}`, { name: run.plan.name }),
+          duration: news === 'publishWaiting' && !homeOnScreen ? 0 : undefined,
+          // A full-screen flow, such as New project, keeps what's typed in it.
+          action:
+            showCreate || showClone
+              ? undefined
+              : { label: pipe('news.open'), run: () => openRunRef.current(projectId, run) },
+          record: false
+        }
+      )
+      runToastsRef.current.set(projectId, { id, news })
+    },
+    (projectId, run, apps) =>
+      void publishedByPipeline(projectId, run, apps).catch((reason) =>
+        console.warn('Could not show what a publish pipeline published', reason)
+      )
+  )
+  useEffect(() => {
+    for (const [projectId, { id, news }] of runToastsRef.current) {
+      const current = news === 'published' || publishActivity[projectId] === news
+      if (current && projectId !== pipelinesShown) continue
+      toast.dismiss(id)
+      runToastsRef.current.delete(projectId)
+    }
+  }, [publishActivity, pipelinesShown, toast])
+  useEffect(() => {
+    if (!homeOnScreen) return
+    // Home's rows say it too.
+    for (const [projectId, { id, news }] of runToastsRef.current) {
+      if (news !== 'publishWaiting') continue
+      toast.dismiss(id)
+      runToastsRef.current.delete(projectId)
+    }
+  }, [homeOnScreen, toast])
+  const projectActivity = useMemo(
+    () => mostUrgent(activity, publishActivity),
+    [activity, publishActivity]
   )
   const selectingPipeline = Boolean(pipelines?.selecting)
   const pipelineManual = Boolean(pipelines?.publish || selectingPipeline)
-  pipelineProject.current = pipelineManual ? activeId : undefined
-  const manualForApp = manualDeploy || pipelineManual || activeTeamApp
+  // A turn that ends before they're read asks for itself (see handleTurnComplete).
+  pipelineProject.current = pipelineManual && pipelines?.data ? activeId : undefined
+  const turnsDontPublish = manualDeploy || Boolean(pipelines?.publish) || activeTeamApp
+  // While the pipelines are being read that isn't clear yet: what runs stays, but nothing starts.
+  const manualForApp = turnsDontPublish || selectingPipeline
   const publishCurrent = (): void => {
     if (!active) return
     setViewMode('build')
@@ -3349,7 +3487,7 @@ export default function Workbench({
   const activePreviewTarget = activeId ? (devServers[activeId]?.target ?? '') : null
   const keepLocal = Boolean(
     settings &&
-    manualForApp &&
+    turnsDontPublish &&
     projectToolsReady &&
     active &&
     activeFallback &&
@@ -3656,7 +3794,7 @@ export default function Workbench({
                 project={active}
                 projects={listedProjects}
                 teamWorkspaces={projects?.teamWorkspaces}
-                activity={activity}
+                activity={projectActivity}
                 onSelect={(p) => void selectProject(p)}
                 onShowAll={goHome}
               />
@@ -4044,8 +4182,9 @@ export default function Workbench({
                               ? (devServers[active.id]?.url ?? null)
                               : null
                           }
-                          manualDeploy={manualForApp}
+                          manualDeploy={turnsDontPublish}
                           localReload={localReload}
+                          publishedReload={publishedReload}
                           turnRunning={activeChatBusy}
                           watching={watchDeploy === active.id}
                           onWatchChange={(watching) => setWatchDeploy(watching ? active.id : null)}
@@ -4182,7 +4321,7 @@ export default function Workbench({
                   onOpenUrl={(url) => void window.api.openExternal(url)}
                   onUpdateRayfin={(p) => updateRayfinFromHome(p)}
                   publishing={publishingIds}
-                  activity={activity}
+                  activity={projectActivity}
                   onNewProject={() => setShowCreate(true)}
                   onOpenExisting={openExisting}
                   onClone={() => setSource('repo')}

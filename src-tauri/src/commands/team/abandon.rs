@@ -761,7 +761,7 @@ mod tests {
     assert_eq!(merged.guidance.as_deref(), Some("Ask an admin."));
 
     let info = gh::repo_info(&serde_json::json!({ "full_name": "contoso/sales", "html_url": "u" })).unwrap();
-    let forbidden = gh::GhError { status: Some(403), message: "Must have admin rights to Repository.".into(), missing_cli: false, sso_url: None };
+    let forbidden = gh::GhError { status: Some(403), message: "Must have admin rights to Repository.".into(), ..Default::default() };
     let p = repo_problem(&info, &forbidden);
     assert!(p.message.starts_with("GitHub didn't let you delete contoso/sales"));
     assert!(p.guidance.unwrap().contains("owners"));

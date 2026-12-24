@@ -4,7 +4,7 @@
 use tauri::{AppHandle, State};
 
 use crate::error::AppResult;
-use crate::services::updater::{self, UpdaterState};
+use crate::services::updater::{self, UpdaterState, WaitsFor};
 use crate::types::UpdateInfo;
 
 /// Check for an available update without downloading it.
@@ -31,8 +31,8 @@ pub async fn update_install(app: AppHandle, state: State<'_, UpdaterState>) -> A
   updater::install(&app, state.inner()).await
 }
 
-/// Whether other Fabricator windows are open, which an update waits for.
+/// What has to end before the update can install, if anything.
 #[tauri::command]
-pub fn update_others_open() -> bool {
-  crate::services::other_windows::others_running()
+pub fn update_waits_for() -> Option<WaitsFor> {
+  updater::waits_for()
 }

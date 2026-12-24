@@ -36,6 +36,12 @@ app in as the user, and for its connectors and the functions that ask for tokens
 Microsoft Fabric workspace so other people can use it. It runs when the user asks; **Publish after \
 each chat turn** is off unless they turned it on. Publishing never touches the local data. \
 Fabricator's internal names didn't change, so `deploy.*` journal records are about publishing.\n\
+- **Publish pipelines.** A pipeline publishes in steps: run a script from the app's \
+`package.json`, publish to one or more workspaces, wait for the user. The publish control has **New \
+pipeline…** and **Run history**. A run shows for each step what happened, its output and what the \
+user can do, such as **Retry failed steps**, **Skip** or **Review the latest version**. The journal \
+records of a run's steps have `pipeline:` and the run's ID as their `operation`. Steps on GitHub and \
+Azure DevOps are an experiment, in **Settings → Experiments**.\n\
 - **What the user sees.** The preview shows the app running on this computer. The **Output** \
 button in its toolbar opens the local backend's output, in the **Output** tab of the terminal \
 panel below the project, and marks the app's state when it needs a look: a blinking dot while it \

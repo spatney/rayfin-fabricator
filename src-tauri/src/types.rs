@@ -869,7 +869,8 @@ pub struct ExperimentFlags {
   /// default); turning it off hides it and keeps the index.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub ask_apps: Option<bool>,
-  /// Manual publish pipelines. Shared project files are inert unless this is on.
+  /// GitHub and Azure DevOps steps in publish pipelines: pull request reviews and workflows. The
+  /// name is from when all of pipelines was the experiment, so those who had it on keep them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub publish_pipelines: Option<bool>,
   /// The flags of experiments a newer Fabricator added, which this one doesn't

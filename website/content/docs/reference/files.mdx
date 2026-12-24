@@ -26,6 +26,7 @@ Fabricator creates this folder when it needs to save app-owned files.
 | `logs/local-backend/` | Each project's recent local backend output, in files named for the project's ID, up to about 2 MB per project. | Yes. Fabricator starts new files as your apps run. |
 | `studio.json.lock`, `project-locks/`, `rayfin-cache.lock`, `windows.lock` | Empty or almost empty files that Fabricator's windows take turns with: for settings and project lists, each project, and the Rayfin CLI's sign-in, and to tell whether other windows are open. See [More than one window](/docs/reference/how-it-works#more-than-one-window). | Yes, while Fabricator is closed. |
 | `fabric-accounts.json`, `fabric-accounts/` | The Fabric accounts you added after the first, each in its own Rayfin CLI config folder, and which one is in use. | Only to sign out of those accounts. Use **Accounts** instead; see [Manage your accounts](/docs/start/accounts). |
+| `publish-pipelines/` | For each project, in a folder named by a hash: the [publish pipelines](/docs/ship/publish-pipelines) saved only on this computer, which one **Publish** uses, the history of runs, and the version each app was last published from. | Yes, but you lose those pipelines and the history. Published apps stay as they are. |
 | `training-data/` | The chat turns the **Collect training data** experiment recorded, compressed, with your ratings. See [Collect training data](/docs/build/training-data). | Yes, but you lose the recordings and ratings. Use **Delete all…** in **Training data** instead. |
 | `ask/` | What the **Ask your apps** experiment knows about your apps (their data models, functions, connectors and Copilot's descriptions), its conversation, copies of the files you attach to its questions, and copies of web files its answers show whose sites don't send them in parts. See [Ask your apps](/docs/build/ask-your-apps). | Yes. Fabricator reads your apps again; Copilot describes them again, and the conversation and its files are gone. |
 
@@ -83,6 +84,17 @@ While it checks a project or app file for security risks, Fabricator unpacks it 
 | macOS | `~/Library/Caches/com.rayfin.fabricator/checks` |
 
 It deletes each folder when its check ends, and anything left there the next time it starts. See [Check a project or app for security risks](/docs/build/security-check).
+
+## Copies for publish pipelines
+
+While a [publish pipeline](/docs/ship/publish-pipelines) runs, Fabricator keeps the reviewed source of the app, and the copy its scripts and publishes work in, in a cache folder that stays on this computer:
+
+| OS | Cache folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\com.rayfin.fabricator\publish-pipelines` |
+| macOS | `~/Library/Caches/com.rayfin.fabricator/publish-pipelines` |
+
+It deletes the copy when the run waits or ends, and the reviewed source once the run is over. Files that git ignores, `.env` files and npm sign-ins aren't copied.
 
 ## Packages for new projects
 

@@ -61,21 +61,22 @@ function examples(catalog: PipelineCatalog, apps: Place[], chosen: boolean): Exa
     }
   ]
   if (chosen) return starters
-  starters.push(
-    {
-      title: t('examples.review'),
-      icon: 'git-pull-request',
-      request: t('examples.approve'),
-      needs: !catalog.repo ? t('errors.github') : undefined
-    },
-    {
-      title: t('examples.github'),
-      icon: 'github',
-      request: t('examples.follow', { workflow }),
-      needs: !workflow ? t('examples.needWorkflow') : undefined
-    },
-    { title: t('examples.azure'), icon: 'run-all', request: t('examples.start') }
-  )
+  if (catalog.providers)
+    starters.push(
+      {
+        title: t('examples.review'),
+        icon: 'git-pull-request',
+        request: t('examples.approve'),
+        needs: !catalog.repo ? t('errors.github') : undefined
+      },
+      {
+        title: t('examples.github'),
+        icon: 'github',
+        request: t('examples.follow', { workflow }),
+        needs: !workflow ? t('examples.needWorkflow') : undefined
+      },
+      { title: t('examples.azure'), icon: 'run-all', request: t('examples.start') }
+    )
   if (rest.length)
     starters.push({ title: t('examples.batch'), icon: 'layers', request: t('examples.all') })
   return starters.sort((a, b) => Number(!!a.needs) - Number(!!b.needs))
@@ -123,6 +124,8 @@ interface CreateProps {
   saved: SavedPipeline[]
   disabled: boolean
   onUse: (plan: PublishPipeline) => void
+  /** Review a run of a plan that needs no more than its destinations. */
+  onReview?: (plan: PublishPipeline) => void
   onOpen: (entry: SavedPipeline) => void
 }
 
@@ -132,6 +135,7 @@ export function CreatePipeline({
   saved,
   disabled,
   onOpen,
+  onReview,
   onUse
 }: CreateProps): JSX.Element {
   const { t } = useTranslation('pipelines')
@@ -147,18 +151,19 @@ export function CreatePipeline({
   const last = turns[turns.length - 1]?.result
   const plan = last?.kind === 'proposal' ? last.plan : undefined
   const issue = plan && invalidPlan(plan, catalog, saved)
+  const isProtected = (target: PublishTarget): boolean => !!route(catalog, saved, target)
   const apps: Place[] = targets.length
     ? targets.flatMap((target) => {
         const place = recordedApp(catalog, target) ?? target.firstPublish
-        return place && !route(saved, target) ? [place] : []
+        return place && !isProtected(target) ? [place] : []
       })
-    : catalog.targets.filter((a) => !route(saved, a))
+    : catalog.targets.filter((a) => !isProtected(a))
   const stale = targets.length > 0 && apps.length !== targets.length
-  function manual(): void {
+  function chosen(): PublishPipeline {
     const steps: PipelineStep[] = targets.length
       ? [{ kind: 'publish', name: t('kinds.publish'), targets, finishStep: true }]
       : []
-    onUse({ id: crypto.randomUUID(), name: draftName(steps, catalog), steps })
+    return { id: crypto.randomUUID(), name: draftName(steps, catalog), steps }
   }
   const choices = {
     target: apps.map(destination),
@@ -257,12 +262,22 @@ export function CreatePipeline({
         )}
         {!plan && (
           <button
-            className={`btn btn--sm${targets.length && !text.trim() ? ' btn--primary' : ''}`}
+            className="btn btn--sm"
             disabled={working || stale}
-            onClick={manual}
+            onClick={() => onUse(chosen())}
           >
             <Codicon name="edit" />
             {t('guide.manual')}
+          </button>
+        )}
+        {!last && targets.length > 0 && (
+          <button
+            className={`btn btn--sm${text.trim() ? '' : ' btn--primary'}`}
+            disabled={disabled || working || stale || !onReview}
+            onClick={() => onReview?.(chosen())}
+          >
+            {t('review')}
+            <Codicon name="arrow-right" />
           </button>
         )}
       </div>
@@ -344,14 +359,14 @@ export function CreatePipeline({
                 {chips(choices.target)}
               </>
             )}
-            {catalog.targets.some((a) => route(saved, a)) && <p>{t('guide.protected')}</p>}
+            {catalog.targets.some(isProtected) && <p>{t('guide.protected')}</p>}
             {catalog.scripts.length > 0 && (
               <>
                 <b>{t('script')}</b>
                 {chips(choices.script)}
               </>
             )}
-            {catalog.workflows.length > 0 && (
+            {catalog.providers && catalog.workflows.length > 0 && (
               <>
                 <b>GitHub Actions</b>
                 {chips(choices.workflow)}

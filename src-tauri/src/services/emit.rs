@@ -40,6 +40,8 @@ pub const TRAINING_PROGRESS: &str = "training:progress";
 /// Event name for exporting a training dataset (matches
 /// `IpcChannels.trainingExportProgress`).
 pub const TRAINING_EXPORT_PROGRESS: &str = "training:export-progress";
+/// A publish pipeline's run moved on, in any project.
+pub const PIPELINE_RUN: &str = "pipeline:run";
 
 /// How long buffered output is held before a batched `proc:log` is emitted. A
 /// couple of frames: long enough to collapse a burst of small reads into one

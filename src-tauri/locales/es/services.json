@@ -430,7 +430,14 @@
     "selected": "Publicar usa una canalización guardada. Revísala en Canalizaciones de publicación o elige la aplicación activa.",
     "invalid": "Fabricator no pudo leer las canalizaciones de publicación. Comprueba fabricator.publish.json antes de publicar.",
     "protected": "Esta aplicación se publica mediante revisión. Abre Canalizaciones de publicación para ejecutar su flujo de trabajo.",
-    "busy": "Finaliza la canalización actual en Canalizaciones de publicación antes de volver a publicar."
+    "busy": "Finaliza la canalización actual en Canalizaciones de publicación antes de volver a publicar.",
+    "records": "Fabricator no puede leer las canalizaciones guardadas en este equipo. Abre Canalizaciones de publicación y vuelve a elegir qué hace Publicar.",
+    "closing": {
+      "title": "¿Cerrar Fabricator?",
+      "message": "La canalización «{{name}}» está ejecutando un paso en este equipo. Si cierras Fabricator, se detendrá a medias.",
+      "close": "Cerrar de todos modos",
+      "keep": "Mantener abierto"
+    }
   },
   "projectMutation": {
     "busyChat": "Copilot sigue trabajando en este proyecto. Espera a que termine el turno (o detenlo) y vuelve a intentarlo.",
@@ -484,7 +491,8 @@
   },
   "updater": {
     "nothingDownloaded": "No hay ninguna actualización descargada para instalar. Busca actualizaciones primero.",
-    "otherWindows": "Cierra las demás ventanas de Fabricator y luego instala la actualización."
+    "otherWindows": "Cierra las demás ventanas de Fabricator y luego instala la actualización.",
+    "pipeline": "La canalización «{{name}}» está ejecutando un paso en este equipo. Instala la actualización cuando termine o finaliza antes la ejecución."
   },
   "preview": {
     "noAnswer": "La vista previa no respondió, así que no se volvió a cargar."

@@ -41,6 +41,21 @@ pub async fn install_turn(project_dir: &Path) -> tokio::sync::OwnedMutexGuard<()
   lock.lock_owned().await
 }
 
+/// Each project's packages: read while a command from there works in another folder, written by
+/// an install.
+static PACKAGES_IN_USE: Lazy<Mutex<HashMap<PathBuf, Arc<tokio::sync::RwLock<()>>>>> =
+  Lazy::new(|| Mutex::new(HashMap::new()));
+
+async fn packages_of(project_dir: &Path) -> Arc<tokio::sync::RwLock<()>> {
+  PACKAGES_IN_USE.lock().await.entry(project_dir.to_path_buf()).or_default().clone()
+}
+
+/// Keeps Fabricator from installing packages in `project_dir` until it's dropped, for a command
+/// from there that works in another folder. Waits for an install under way.
+pub async fn use_packages(project_dir: &Path) -> tokio::sync::OwnedRwLockReadGuard<()> {
+  packages_of(project_dir).await.read_owned().await
+}
+
 /// Which output stream a chunk came from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stream {
@@ -123,6 +138,10 @@ pub struct RunOptions {
   pub stdin: Option<String>,
   /// Told the child's process id once it starts.
   pub on_spawn: Option<OnSpawn>,
+  /// Once the command is done, end what it left running, such as a server a
+  /// script started: it would keep the command's output open and work in its
+  /// folder for good.
+  pub alone: bool,
 }
 
 impl RunOptions {
@@ -864,11 +883,21 @@ pub async fn run_npm(args: &[&str], options: RunOptions) -> RunResult {
 /// was stopped left packages part way: the next has to start from scratch, so
 /// don't try another way on top of it.
 pub async fn npm_install(args: &[&str], mut options: RunOptions) -> RunResult {
+  let _nobody_else = match &options.cwd {
+    Some(dir) => Some(packages_of(dir).await.write_owned().await),
+    None => None,
+  };
   let under_way = options.cwd.clone().map(|dir| {
     // `npm ci` removes `node_modules` first; any install starts afresh without one.
     let from_scratch = args.first() == Some(&"ci") || !dir.join("node_modules").exists();
     let install = InstallUnderWay::start(&dir, from_scratch);
-    options.on_spawn = Some(install.on_spawn(&dir));
+    let (note, caller) = (install.on_spawn(&dir), options.on_spawn.take());
+    options.on_spawn = Some(Arc::new(move |pid| {
+      note(pid);
+      if let Some(caller) = &caller {
+        caller(pid);
+      }
+    }));
     install
   });
   let on_data = options.on_data.clone();
@@ -1381,9 +1410,22 @@ where
   }
 }
 
+#[cfg(test)]
+type StandIn = Arc<dyn Fn(&str, &[&str], &RunOptions) -> Option<RunResult> + Send + Sync>;
+
+#[cfg(test)]
+tokio::task_local! {
+  /// Answers for the commands a test doesn't want run, such as the GitHub CLI.
+  pub static STAND_IN: StandIn;
+}
+
 /// Run a command to completion, capturing (and optionally streaming) output.
 /// Never returns Err — failures surface via [`RunResult`].
 pub async fn run(file: &str, args: &[&str], opts: RunOptions) -> RunResult {
+  #[cfg(test)]
+  if let Ok(Some(answer)) = STAND_IN.try_with(|stand_in| stand_in(file, args, &opts)) {
+    return answer;
+  }
   spawn_and_run(resolve_program(file), args, opts).await
 }
 
@@ -1492,6 +1534,7 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
       };
     }
   };
+  let family = opts.alone.then(|| process::Family::of(&child));
   if let (Some(on_spawn), Some(pid)) = (&opts.on_spawn, child.id()) {
     on_spawn(pid);
   }
@@ -1539,10 +1582,13 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
     }
   };
 
+  if let Some(family) = family {
+    let _ = tokio::task::spawn_blocking(move || family.end()).await;
+  }
   // One that was stopped can leave something it started holding its output open,
   // such as the browser it opened for a sign-in: don't wait for that.
   let stopped = cancelled || timed_out;
-  let limit = stopped.then_some(STOPPED_OUTPUT_WAIT);
+  let limit = (stopped || opts.alone).then_some(STOPPED_OUTPUT_WAIT);
   for mut handle in [out_handle, err_handle].into_iter().flatten() {
     match limit {
       Some(limit) => {
@@ -1626,6 +1672,27 @@ mod tests {
       let node: u32 = res.stdout.trim().parse().expect("node said its id before it was stopped");
       assert_eq!(process::wait_for_exit(&[node], std::time::Duration::from_secs(5)), Vec::<u32>::new(), "node ended too");
     }
+  }
+
+  #[tokio::test]
+  async fn what_a_script_left_running_ends_with_it_when_it_runs_alone() {
+    if which::which("npm").is_err() {
+      return;
+    }
+    let dir = std::env::temp_dir().join(format!("exec-alone-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // As `vite preview & playwright test` does, which leaves the server.
+    let server = "node -e \"console.log(process.pid); setTimeout(() => {}, 60000)\"";
+    let script = if cfg!(windows) { format!("start /b {server} & ping -n 3 127.0.0.1 >nul") } else { format!("{server} & sleep 2") };
+    std::fs::write(dir.join("package.json"), serde_json::json!({ "scripts": { "test": script } }).to_string()).unwrap();
+    let began = std::time::Instant::now();
+    let options = RunOptions { cwd: Some(dir.clone()), alone: true, ..RunOptions::timeout(50_000) };
+    let res = run("npm", &["run", "--silent", "test"], options).await;
+    assert!(res.ok && !res.stopped, "{}", res.stderr);
+    assert!(began.elapsed() < std::time::Duration::from_secs(40), "{:?}", began.elapsed());
+    let server: u32 = res.stdout.trim().parse().expect("the server said its id");
+    assert_eq!(process::wait_for_exit(&[server], std::time::Duration::from_secs(5)), Vec::<u32>::new());
+    std::fs::remove_dir_all(&dir).expect("nothing works in its folder anymore");
   }
 
   #[tokio::test]
@@ -1907,6 +1974,30 @@ mod tests {
     assert_eq!(earlier_install(&dir), EarlierInstall::CutOff);
 
     forget_install(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[tokio::test]
+  async fn an_install_waits_for_a_command_that_uses_the_packages_from_elsewhere() {
+    let dir = temp_project("in-use");
+    let started = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = started.clone();
+    let options = RunOptions {
+      cwd: Some(dir.clone()),
+      on_spawn: Some(Arc::new(move |pid| seen.lock().unwrap().push(pid))),
+      ..Default::default()
+    };
+    let npm: StandIn = Arc::new(|_, _, options| {
+      options.on_spawn.as_ref().unwrap()(4242);
+      Some(RunResult { ok: true, exit_code: Some(0), stdout: String::new(), stderr: String::new(), not_found: false, stopped: false })
+    });
+    let publish = use_packages(&dir).await;
+    let mut install = std::pin::pin!(STAND_IN.scope(npm, npm_install(&["ci"], options)));
+    assert!(tokio::time::timeout(Duration::from_millis(100), &mut install).await.is_err());
+    assert!(started.lock().unwrap().is_empty());
+    drop(publish);
+    assert!(install.await.ok);
+    assert_eq!(*started.lock().unwrap(), [4242], "whoever installs can still end it");
     let _ = std::fs::remove_dir_all(&dir);
   }
 

@@ -5,18 +5,26 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::services::paths;
 use crate::types::StudioProject;
 
+use super::copy::WorkingCopy;
 use super::model::{App, Plan, Run, Saved, Scope, Status};
 use super::problem;
 
 const SHARED: &str = "fabricator.publish.json";
+/// How long the source of a run that isn't in any history has to be left alone before it's taken
+/// for a leftover: another Fabricator window may be starting that run.
+const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
+/// What stands for a selection that can't be read. No plan can have it as its ID.
+const UNREADABLE: &str = "?";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +36,25 @@ struct Document {
 pub struct Files {
   pub root: PathBuf,
   pub data: PathBuf,
+  /// Where runs keep the reviewed source, and the copies they work in.
+  pub cache: PathBuf,
+}
+
+/// What the history file holds, the latest run first. A run this Fabricator can't read, such as one
+/// a newer version saved, stays in the file and is otherwise left alone.
+#[derive(Default)]
+struct History {
+  entries: Vec<Value>,
+  /// The file isn't a history at all. The next save sets it aside.
+  damaged: bool,
+}
+
+fn data_root() -> PathBuf {
+  paths::data_dir().join("publish-pipelines")
+}
+
+fn cache_root() -> PathBuf {
+  paths::cache_dir().join("publish-pipelines")
 }
 
 pub fn read(path: &Path, max: u64) -> Result<Option<Vec<u8>>, String> {
@@ -45,17 +72,28 @@ pub fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
   let mut file = OpenOptions::new().create_new(true).write(true).open(&temp).map_err(|e| e.to_string())?;
   let result = file.write_all(&bytes).and_then(|_| file.write_all(b"\n")).and_then(|_| file.sync_all());
   drop(file);
-  if let Err(e) = result.and_then(|_| fs::rename(&temp, path)) {
+  if let Err(e) = result.and_then(|_| replace(path, &temp)) {
     let _ = fs::remove_file(temp);
     return Err(e.to_string());
   }
   Ok(())
 }
 
+/// Put `new` in the place of `path`, which antivirus or a backup tool can hold for a moment.
+fn replace(path: &Path, new: &Path) -> std::io::Result<()> {
+  for _ in 0..4 {
+    if fs::rename(new, path).is_ok() {
+      return Ok(());
+    }
+    std::thread::sleep(Duration::from_millis(25));
+  }
+  fs::rename(new, path)
+}
+
 impl Files {
   pub fn of(project: &StudioProject) -> Self {
     let key = hex::encode(Sha256::digest(project.id.as_bytes()));
-    Self { root: PathBuf::from(&project.path), data: paths::data_dir().join("publish-pipelines").join(key) }
+    Self { root: PathBuf::from(&project.path), data: data_root().join(key), cache: cache_root() }
   }
 
   fn file(&self, scope: Scope) -> PathBuf {
@@ -69,15 +107,16 @@ impl Files {
     let mut hash = Sha256::new();
     let mut entries = vec![];
     for scope in [Scope::Private, Scope::Shared] {
-      let Some(bytes) = read(&self.file(scope), 1024 * 1024)? else {
+      let unreadable = || problem(if scope == Scope::Shared { "file" } else { "records" });
+      let Some(bytes) = read(&self.file(scope), 1024 * 1024).map_err(|_| unreadable())? else {
         hash.update(0usize.to_le_bytes());
         continue;
       };
       hash.update(bytes.len().to_le_bytes());
       hash.update(&bytes);
-      let doc: Document = serde_json::from_slice(&bytes).map_err(|_| problem("file"))?;
+      let doc: Document = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
       if doc.version != 1 {
-        return Err(problem("file"));
+        return Err(unreadable());
       }
       entries.extend(doc.pipelines.into_iter().map(|plan| Saved { scope, plan }));
     }
@@ -119,12 +158,23 @@ impl Files {
     Ok(())
   }
 
+  /// Set the pipelines saved on this computer aside if they can't be read, so there can be others.
+  pub fn start_over(&self) -> Result<(), String> {
+    match self.plans() {
+      Err(e) if e == problem("records") => {
+        fs::rename(self.file(Scope::Private), self.data.join("plans.damaged.json")).map_err(|e| e.to_string())
+      }
+      _ => Ok(()),
+    }
+  }
+
   // Only this computer can choose what Publish does. A checkout may temporarily
   // lack the selected plan: keep its ID so Publish can't silently switch targets.
   pub fn selected_id(&self) -> Result<Option<String>, String> {
     match read(&self.data.join("selection.json"), 1024)? {
       None => Ok(None),
-      Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| problem("file")),
+      // Whatever it was, Publish mustn't go somewhere else instead. Choosing again repairs it.
+      Some(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| Some(UNREADABLE.into()))),
     }
   }
 
@@ -139,9 +189,29 @@ impl Files {
     write(&self.data.join("selection.json"), &id)
   }
 
+  fn history(&self) -> Result<History, String> {
+    let Some(bytes) = read(&self.data.join("runs.json"), 64 * 1024 * 1024)? else { return Ok(History::default()) };
+    Ok(match serde_json::from_slice(&bytes) {
+      Ok(entries) => History { entries, damaged: false },
+      Err(e) => {
+        log::warn!("The pipeline history in {} can't be read: {e}", self.data.display());
+        History { entries: vec![], damaged: true }
+      }
+    })
+  }
+
+  /// Whether the history has something in it that can't be shown.
+  pub fn unreadable_runs(&self) -> bool {
+    self.history().map_or(true, |h| h.damaged || h.entries.iter().any(|entry| Run::deserialize(entry).is_err()))
+  }
+
+  /// The run that's under way, or waits for someone.
+  pub fn unfinished(&self) -> Result<Option<Run>, String> {
+    Ok(self.runs()?.into_iter().next().filter(|run| !run.status.finished()))
+  }
+
   pub fn runs(&self) -> Result<Vec<Run>, String> {
-    let Some(bytes) = read(&self.data.join("runs.json"), 64 * 1024 * 1024)? else { return Ok(vec![]) };
-    let mut runs: Vec<Run> = serde_json::from_slice(&bytes).map_err(|_| problem("history"))?;
+    let mut runs: Vec<Run> = self.history()?.entries.iter().filter_map(|entry| Run::deserialize(entry).ok()).collect();
     // Earlier runs could save part of the cache in Rayfin's JSON parse diagnostic.
     for task in runs.iter_mut().flat_map(|run| &mut run.tasks) {
       if task.log.as_ref().is_some_and(|log| log.to_ascii_lowercase().contains(super::progress::CACHE_PARSE_WARNING)) {
@@ -155,12 +225,18 @@ impl Files {
   }
 
   pub fn save_run(&self, run: &mut Run) -> Result<(), String> {
-    let mut runs = self.runs()?;
-    runs.retain(|r| r.id != run.id);
-    runs.truncate(19);
+    let path = self.data.join("runs.json");
+    let History { mut entries, damaged } = self.history()?;
+    if damaged {
+      if let Err(e) = fs::rename(&path, self.data.join("runs.damaged.json")) {
+        log::warn!("Couldn't set the damaged pipeline history aside: {e}");
+      }
+    }
+    entries.retain(|entry| entry["id"] != run.id.as_str());
+    entries.truncate(19);
     run.updated_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    runs.insert(0, run.clone());
-    write(&self.data.join("runs.json"), &runs)
+    entries.insert(0, serde_json::to_value(&*run).map_err(|e| e.to_string())?);
+    write(&path, &entries)
   }
 
   /// This is a run lock, not the project's source-writing lease. A PR may wait overnight.
@@ -179,13 +255,28 @@ impl Files {
 
   pub fn snapshot(&self, id: &str) -> Result<PathBuf, String> {
     let key = Uuid::parse_str(id).map_err(|_| problem("history"))?;
-    Ok(paths::cache_dir().join("publish-pipelines").join(key.to_string()))
+    Ok(self.cache.join(key.to_string()))
+  }
+
+  /// Delete all that's kept here for the project's pipelines. Its apps stay published, and a
+  /// pipeline in the project file stays there.
+  pub fn forget(&self) {
+    for run in self.runs().unwrap_or_default() {
+      if let Ok(source) = self.snapshot(&run.id) {
+        let _ = fs::remove_dir_all(source);
+      }
+    }
+    if let Err(e) = fs::remove_dir_all(&self.data) {
+      if e.kind() != ErrorKind::NotFound {
+        log::warn!("Couldn't delete the pipelines of a removed project: {e}");
+      }
+    }
   }
 
   pub fn created(&self) -> Result<BTreeMap<String, App>, String> {
     match read(&self.data.join("created.json"), 4 << 20)? {
       None => Ok(BTreeMap::new()),
-      Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| problem("file")),
+      Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| problem("records")),
     }
   }
 
@@ -199,18 +290,60 @@ impl Files {
     write(&self.data.join("created.json"), &created)
   }
 
-  pub fn baselines(&self) -> Result<BTreeMap<String, Baseline>, String> {
-    match read(&self.data.join("versions.json"), 4 * 1024 * 1024)? {
-      Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| problem("history")),
-      None => Ok(BTreeMap::new()),
+  /// The version each app was last published from. Without it, what changed since isn't known,
+  /// which is all that a damaged file costs.
+  pub fn baselines(&self) -> BTreeMap<String, Baseline> {
+    match read(&self.data.join("versions.json"), 4 * 1024 * 1024) {
+      Ok(Some(bytes)) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        log::warn!("The published versions in {} can't be read: {e}", self.data.display());
+        BTreeMap::new()
+      }),
+      Ok(None) => BTreeMap::new(),
+      Err(e) => {
+        log::warn!("The published versions in {} can't be read: {e}", self.data.display());
+        BTreeMap::new()
+      }
     }
   }
 
   pub fn record(&self, app: &App, baseline: Baseline) -> Result<(), String> {
-    let mut entries = self.baselines()?;
+    let mut entries = self.baselines();
     entries.insert(app.key(), baseline);
     fs::create_dir_all(&self.data).map_err(|e| e.to_string())?;
     write(&self.data.join("versions.json"), &entries)
+  }
+}
+
+/// Delete what runs left in the cache when Fabricator stopped part way, and the source of runs
+/// that are over. For startup.
+pub fn clean_up() {
+  tidy(&data_root(), &cache_root(), ABANDONED_AFTER);
+}
+
+fn folders(dir: &Path) -> impl Iterator<Item = (String, PathBuf)> {
+  let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+  entries.filter(|e| e.path().is_dir()).map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+}
+
+pub(super) fn tidy(data: &Path, cache: &Path, idle: Duration) {
+  let mut needed = HashSet::new();
+  for (_, data) in folders(data) {
+    let history = Files { root: PathBuf::new(), cache: cache.into(), data }.history().unwrap_or_default();
+    let unfinished = history.entries.iter().filter(|run| run["status"] != "stopped" && run["status"] != "succeeded");
+    needed.extend(unfinished.filter_map(|run| run["id"].as_str().map(str::to_lowercase)));
+  }
+  let untouched = |dir: &Path| {
+    let changed = fs::metadata(dir).and_then(|m| m.modified());
+    changed.is_ok_and(|at| at.elapsed().is_ok_and(|age| age >= idle))
+  };
+  for (name, dir) in folders(cache) {
+    if Uuid::parse_str(&name).is_ok() {
+      if !needed.contains(&name) && untouched(&dir) {
+        let _ = fs::remove_dir_all(&dir);
+      }
+    } else {
+      WorkingCopy::discard(cache, &name);
+    }
   }
 }
 

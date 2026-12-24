@@ -432,6 +432,14 @@ export default function DeploymentsControl({
   const held = chatBusy && !running
   const heldTitle = t('control.held.publish')
   const deletingTitle = t('control.held.deleting')
+  /** Why the app can't be published to another workspace just now, besides a publish under way. */
+  const createWait = held
+    ? heldTitle
+    : deleting
+      ? deletingTitle
+      : pipelines?.run
+        ? pipe('errors.busy')
+        : undefined
   /** Why a published app can't be deleted just now: publishing and chat turns hold the project. */
   const deleteWait = running
     ? t('control.held.deleteWhilePublishing')
@@ -1015,8 +1023,8 @@ export default function DeploymentsControl({
                       <button
                         type="button"
                         className="btn btn--sm btn--primary"
-                        disabled={held}
-                        title={held ? heldTitle : undefined}
+                        disabled={Boolean(createWait)}
+                        title={createWait}
                         onClick={startCreate}
                       >
                         {t('region.chooseAnother')}
@@ -1325,8 +1333,8 @@ export default function DeploymentsControl({
                   type="button"
                   className="dep-new"
                   onClick={startCreate}
-                  disabled={running || held || Boolean(deleting)}
-                  title={held ? heldTitle : deleting ? deletingTitle : undefined}
+                  disabled={running || Boolean(createWait)}
+                  title={createWait}
                 >
                   <Codicon name="add" />
                   {hasDeployment

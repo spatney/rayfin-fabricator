@@ -445,10 +445,10 @@ pub fn ask_apps_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.ask_apps).unwrap_or(false))
 }
 
-pub fn publish_pipelines_enabled() -> bool {
+/// True when the experiment for GitHub and Azure DevOps steps in publish pipelines is on.
+pub fn pipeline_providers_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.publish_pipelines).unwrap_or(false))
 }
-
 
 /// The MCP servers the user added, in the order they were added.
 pub fn mcp_servers() -> Vec<McpServerEntry> {
@@ -908,7 +908,7 @@ mod tests {
   }
 
   #[test]
-  fn publish_pipelines_are_opt_in_and_merge_independently() {
+  fn pipeline_providers_are_opt_in_and_merge_independently() {
     let mut flags = default_settings().experiments;
     assert_eq!(flags.as_ref().unwrap().publish_pipelines, Some(false));
     let patch = |value| serde_json::from_value(value).unwrap();

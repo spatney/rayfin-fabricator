@@ -98,8 +98,8 @@
       "desc": "Record each chat turn, with your rating of it, to export a dataset that fine-tunes a smaller model, such as Gemma 4, on the work of stronger ones. Recordings stay on this computer until you export them."
     },
     "publishPipelines": {
-      "title": "Publish pipelines",
-      "desc": "Choose where and how to publish. Build a pipeline with Copilot or by hand, then use it once or select it for the Publish button. Review every run before it starts."
+      "title": "GitHub and Azure DevOps steps in publish pipelines",
+      "desc": "Open a pull request and wait for a teammate’s review, or start and follow workflows, as steps of a publish pipeline. Team apps can publish with a review, and an app can require one."
     },
     "askApps": {
       "title": "Ask your apps",

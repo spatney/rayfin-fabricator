@@ -208,13 +208,25 @@ fn public_inputs(values: &Inputs) -> bool {
     })
 }
 
+impl Step {
+  /// Runs on this computer, in the run's working copy.
+  pub fn local(&self) -> bool {
+    matches!(self, Self::Publish { .. } | Self::Script { .. })
+  }
+
+  /// Runs on GitHub or Azure DevOps.
+  pub fn remote(&self) -> bool {
+    matches!(self, Self::Review { .. } | Self::Workflow { .. })
+  }
+}
+
 impl Plan {
   pub fn has_local_steps(&self) -> bool {
-    self.steps.iter().any(|s| matches!(s, Step::Publish { .. } | Step::Script { .. }))
+    self.steps.iter().any(Step::local)
   }
 
   pub fn has_remote_steps(&self) -> bool {
-    self.steps.iter().any(|s| matches!(s, Step::Review { .. } | Step::Workflow { .. }))
+    self.steps.iter().any(Step::remote)
   }
 
   pub fn routes(&self) -> impl Iterator<Item = &App> {
@@ -390,6 +402,8 @@ pub enum Status {
   Interrupted,
   Stopped,
   Succeeded,
+  /// (A destination) the person running the plan chose to go on without.
+  Skipped,
 }
 
 impl Status {
@@ -401,7 +415,7 @@ impl Status {
   }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
   pub step: usize,
@@ -456,6 +470,20 @@ impl Task {
     self.detail = None;
     self.log = None;
   }
+
+  pub fn start(&mut self, phase: Phase, revision: String) {
+    self.requeue();
+    self.status = Status::Running;
+    self.attempts += 1;
+    self.started_at = Some(crate::commands::util::now_iso());
+    self.phase = Some(phase);
+    self.revision = Some(revision);
+  }
+
+  pub fn settle(&mut self, status: Status) {
+    self.status = status;
+    self.finished_at = Some(crate::commands::util::now_iso());
+  }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -506,22 +534,28 @@ impl Run {
     }
   }
 
+  /// The action to run next, or how the run stands when there's none. A destination that failed
+  /// or needs a decision doesn't keep the others in its step waiting, if the plan says to try them.
   pub fn next(&self) -> Result<usize, Status> {
-    let mut failed = None;
+    let mut held: Option<(usize, Status)> = None;
     for (index, task) in self.tasks.iter().enumerate() {
-      if failed.is_some_and(|step| step != task.step) {
-        return Err(Status::Failed);
+      if held.is_some_and(|(step, _)| step != task.step) {
+        break;
       }
       match task.status {
-        Status::Succeeded => {}
-        Status::Failed if matches!(self.plan.steps[task.step], Step::Publish { finish_step: true, .. }) => {
-          failed = Some(task.step)
-        }
+        Status::Succeeded | Status::Skipped => {}
         Status::Queued | Status::Waiting => return Ok(index),
+        status @ (Status::Failed | Status::Uncertain | Status::Destructive)
+          if matches!(self.plan.steps[task.step], Step::Publish { finish_step: true, .. }) =>
+        {
+          // What needs a decision comes before what can just be retried.
+          let first = held.map_or(status, |(_, first)| if first == Status::Failed { status } else { first });
+          held = Some((task.step, first));
+        }
         status => return Err(status),
       }
     }
-    Err(if failed.is_some() { Status::Failed } else { Status::Succeeded })
+    Err(held.map_or(Status::Succeeded, |(_, status)| status))
   }
 
   pub fn remote_ref(&self) -> (&str, &str) {

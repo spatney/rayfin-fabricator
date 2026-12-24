@@ -84,8 +84,11 @@ describe('Settings navigation', () => {
     expect(document.activeElement).toBe(experiments)
     expect(appearance.hasAttribute('aria-current')).toBe(false)
     expect(onChange).not.toHaveBeenCalled()
-    const pipelines = within(experiments).getByRole('checkbox', { name: /^Publish pipelines/, checked: false })
-    fireEvent.click(pipelines)
+    const steps = within(experiments).getByRole('checkbox', {
+      name: /^GitHub and Azure DevOps steps in publish pipelines/,
+      checked: false
+    })
+    fireEvent.click(steps)
     expect(onChange).toHaveBeenCalledWith({ experiments: { publishPipelines: true } })
   })
 })

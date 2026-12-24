@@ -3,7 +3,7 @@ import type { FabricDeployment } from '@shared/ipc'
 import { useTranslation } from '../../i18n'
 import { useToast } from '../../toast'
 import { Codicon } from '../icons'
-import { failure, pipelineSummary, sameApp } from './model'
+import { failure, pipelineSummary, sameApp, underWay } from './model'
 import type { PipelineControl } from './Pipelines'
 
 export function PublishWith({
@@ -22,7 +22,8 @@ export function PublishWith({
   const { t } = useTranslation('pipelines')
   const toast = useToast()
   const name = useId()
-  const { data, run, selecting } = control
+  const { data, selecting } = control
+  const locked = disabled || selecting || underWay(control.run)
   const saved = data?.saved ?? []
   const required = saved.find(({ plan }) => plan.id === data?.activeRoute)
   const missing =
@@ -44,7 +45,7 @@ export function PublishWith({
               <input
                 type="radio"
                 name={name}
-                disabled={disabled || selecting || !!run}
+                disabled={locked}
                 checked={!data?.selectedId}
                 onChange={() => choose(null)}
               />
@@ -73,7 +74,7 @@ export function PublishWith({
                     <input
                       type="radio"
                       name={name}
-                      disabled={disabled || selecting || !!run || !!control.error}
+                      disabled={locked || !!control.error}
                       checked={data?.selectedId === plan.id}
                       onChange={() => choose(plan.id)}
                     />

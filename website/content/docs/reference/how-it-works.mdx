@@ -138,6 +138,15 @@ An app installed from a `.rayfin` file runs on the same bundled rayfin-local, bu
 - **A window of its own.** The window shows the app from its backend's `localhost` address. Fabricator's own pages are on another origin, so the app can't use Fabricator's commands. Links to other sites open in your browser, and sign-in popups open as they do in the preview. On Windows, each app's window has its own taskbar identity and icon, and a Start menu shortcut opens Fabricator with the app.
 - **Apart from your projects.** Installed apps don't count toward the two projects that run at once. Each stops when its window closes, and when Fabricator exits or installs an update. Started only to open apps, Fabricator doesn't show its own window, and exits with the last app's window.
 
+## Publish pipelines
+
+A [publish pipeline](/docs/ship/publish-pipelines) runs in Fabricator, one step after the other:
+
+- **The reviewed source.** The review takes a hash of the app's files, without the ones git ignores, `.env` files and npm sign-ins. Starting the run copies those files to Fabricator's cache folder, and stops if the hash, the scripts, the account or a destination isn't what you reviewed.
+- **A copy to work in.** Each script and each publish starts from that source in a separate copy, with the packages `npm ci --ignore-scripts` installs from the lockfile. They stay for the run's next step, unless a step changed them.
+- **One destination at a time.** Fabricator runs `rayfin up` with the project's own Rayfin CLI and the reviewed account, in the copy, with a deployment record that names only that destination. It then adds what Rayfin recorded to the project's `rayfin/.deployments.json`.
+- **A record of every step.** The history in the app data folder is saved before and after each step. When Fabricator closes partway, the next start can tell a step it can run again from a publish that may have gone through, which it asks you about.
+
 ## Supporting items
 
 An app's supporting items are the Fabric items it relies on that aren't part of the Rayfin app: Power BI semantic models, and the lakehouses their data is staged in. Each one is a folder in the project's `supporting-items` folder, in Fabric's Git format. `supporting-items/<Name>.SemanticModel/` holds `.platform`, with the item's name and a logical id, `definition.pbism`, and the model in TMDL under `definition/`. `supporting-items/<Name>.Lakehouse/` holds `.platform`, `lakehouse.metadata.json`, and `tables.json`, which lists each table and the file or folder of files under `data/` it loads from. Copilot writes these files like any others, and they're committed with the app, except the lakehouse's `data/` folder: the folder's `.gitignore` keeps it out of git, and Fabricator leaves it out of the app's versions.
@@ -186,7 +195,7 @@ On Windows, each Fabricator window is a process of its own. The first one holds 
 The windows share the app data folder, and take turns with lock files in it:
 
 - **`studio.json`.** Each read or change of the settings and project lists holds `studio.json.lock`. A window reads the file again when another one changed it, which writes a new generation into the lock file, and a change replaces the file whole, through a temporary file. A window's open project stays its own.
-- **Projects.** A window holds `project-locks/<project id>.lock` for the project it shows, the one before it, and each project a chat turn, publish, team update, secret change, export, folder change or removal runs in. Another window can't open, move or remove the project meanwhile.
+- **Projects.** A window holds `project-locks/<project id>.lock` for the project it shows, the one before it, and each project a chat turn, publish, publish pipeline, team update, secret change, export, folder change or removal runs in. Another window can't open, move or remove the project meanwhile.
 - **The Rayfin CLI's token cache.** Rayfin commands that open it take turns across windows with `rayfin-cache.lock`, and each acts as the Fabric account active in **Accounts**, which another window may have switched.
 - **Updates.** Each window holds a shared lock on `windows.lock`. An update installs only when no other window holds it.
 

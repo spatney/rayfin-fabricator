@@ -73,6 +73,55 @@ pub fn kill_command(pid: u32) {
   kill_tree(pid);
 }
 
+/// What a command starts, to end what's left of it once the command is done. By
+/// then that can be the child of something that's gone, so who started it doesn't
+/// say: it stays in the command's process group, or on Windows in its job.
+pub struct Family(#[cfg(windows)] Option<std::os::windows::io::OwnedHandle>, #[cfg(unix)] Option<u32>);
+
+impl Family {
+  /// For a command [`configure`] prepared, which just started.
+  pub fn of(child: &tokio::process::Child) -> Self {
+    #[cfg(windows)]
+    {
+      let job = windows_processes::job(child.raw_handle());
+      if job.is_none() {
+        log::warn!("What a command leaves running won't end with it");
+      }
+      Self(job)
+    }
+    #[cfg(unix)]
+    {
+      Self(child.id())
+    }
+  }
+
+  /// Kill what still runs, except the browser (see [`kill_command`]).
+  pub fn end(self) {
+    #[cfg(windows)]
+    if let Some(job) = &self.0 {
+      let spare = windows_processes::browser();
+      let spared = |pid: u32| {
+        let image = image_path(pid);
+        let name = image.as_ref().and_then(|path| path.file_name()).and_then(|name| name.to_str());
+        name.is_some_and(|name| spare.as_ref().is_some_and(|spare| name.eq_ignore_ascii_case(spare)))
+      };
+      // One can start another while it's being killed.
+      for _ in 0..20 {
+        let left: Vec<u32> = windows_processes::in_job(job).into_iter().filter(|pid| !spared(*pid)).collect();
+        if left.is_empty() {
+          break;
+        }
+        left.iter().for_each(|pid| windows_processes::kill(*pid));
+        wait_for_exit(&left, Duration::from_secs(2));
+      }
+    }
+    #[cfg(unix)]
+    if let Some(group) = self.0 {
+      let _ = signal("-KILL", &format!("-{group}"));
+    }
+  }
+}
+
 /// A running process: its id, its parent's, and its executable's file name.
 #[cfg(any(windows, test))]
 type Listed = (u32, u32, String);
@@ -104,10 +153,15 @@ fn add_children(family: &mut Vec<Started>, listed: &[Listed], started: impl Fn(u
 
 #[cfg(windows)]
 mod windows_processes {
+  use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+
   use windows::core::{w, PCWSTR, PWSTR};
   use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
   use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+  };
+  use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicProcessIdList, QueryInformationJobObject,
   };
   use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
@@ -151,6 +205,31 @@ mod windows_processes {
 
   pub fn kill(pid: u32) {
     with(pid, PROCESS_TERMINATE, |process| unsafe { TerminateProcess(process, 1) }.ok());
+  }
+
+  /// A job with `process` in it, and what that starts from now on.
+  pub fn job(process: Option<RawHandle>) -> Option<OwnedHandle> {
+    let process = HANDLE(process?);
+    let job = unsafe { OwnedHandle::from_raw_handle(CreateJobObjectW(None, PCWSTR::null()).ok()?.0) };
+    unsafe { AssignProcessToJobObject(HANDLE(job.as_raw_handle()), process) }.ok()?;
+    Some(job)
+  }
+
+  /// The processes that run in `job`, or the first 500 of them.
+  pub fn in_job(job: &OwnedHandle) -> Vec<u32> {
+    #[repr(C)]
+    struct Found {
+      running: u32,
+      listed: u32,
+      ids: [usize; 500],
+    }
+    let mut found = Found { running: 0, listed: 0, ids: [0; 500] };
+    let size = std::mem::size_of::<Found>() as u32;
+    // It fails when there are more than fit, but lists those that do.
+    let _ = unsafe {
+      QueryInformationJobObject(Some(HANDLE(job.as_raw_handle())), JobObjectBasicProcessIdList, (&raw mut found).cast(), size, None)
+    };
+    found.ids.iter().take(found.listed as usize).map(|id| *id as u32).collect()
   }
 
   /// The executable of the browser that links open in, such as `msedge.exe`.

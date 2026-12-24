@@ -163,7 +163,7 @@ export function WorkspacePicker({
         (a) => a.workspaceId.toLowerCase() === ws.id.toLowerCase()
       )
       const app = { workspaceId: ws.id }
-      const required = route(saved, app)
+      const required = route(catalog, saved, app)
       const assigned = request.stage
         ? assignedStep(request.stage.plan, request.stage.index, app)
         : -1

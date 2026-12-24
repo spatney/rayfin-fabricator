@@ -3,21 +3,26 @@ title: Publish with a pipeline
 description: Choose the destinations and steps for publishing your app, then run the pipeline once or use it for the Publish button.
 ---
 
-> [!WARNING]
-> Publish pipelines are an experiment. Turn them on in **Settings → Experiments**. They may change or be removed in a future update.
-
 Use a pipeline to choose where your app goes and what happens along the way. A pipeline can be one step that updates two Microsoft Fabric workspaces, or a sequence that runs checks, updates a pilot, waits for you to try it and then updates the other workspaces. Preview and **Share** still use your active app.
+
+Fabricator runs the steps on this computer, so keep it open until the run is done or waits for you.
+
+![Pipeline run for the Contoso Expenses pipeline Pilot first: the check and Pilot are done, the run waits at Try the new version in Pilot, and North America and Europe are queued, with End run and Continue at the bottom.](/screenshots/pipeline-run.webp)
 
 ## Choose destinations and steps
 
 1. In the app bar, select the name next to **Publish**, then **New pipeline…**.
-2. Under **Destinations**, select **Choose workspace…** to add a destination, even if you've never published this project. You can also check apps already published from this project. **Select all available** selects those apps, not every workspace in your account. A lock links to the required pipeline. For a workflow that handles its own destinations, leave the selection empty.
-3. Select **Build manually**. Your chosen apps appear together in a **Publish to Fabric** step. Select a step to change its destinations or settings.
-4. Use **Add step** to add a check, a pause or another action. Move steps up or down to put them in order.
+2. Under **Destinations**, check the apps to update. **Select all available** selects the apps already published from this project, not every workspace in your account. To publish somewhere else, select **Choose workspace…**, even if you've never published this project.
+3. To publish to those destinations and do nothing else, select **Review run**. To add checks, pauses or more steps, select **Build manually** instead. Your chosen apps appear together in a **Publish to Fabric** step. Select a step to change its destinations or settings.
+4. Use **Add step** to add a check, a pause or another publish. Move steps up or down to put them in order.
 5. Select **Review run**. Check the steps, version, account and destinations. Expand a destination to check its workspace ID and, for an existing app, its item ID. **Back to editor** returns to the same step.
 6. Select **Start pipeline**. You don't have to save a pipeline to run it.
 
+![The pipeline Pilot first in the editor. Its steps check the app, publish to Pilot, wait for you to try the new version and publish to North America and Europe. Publish to the pilot is selected, with Pilot checked under Destinations.](/screenshots/pipeline-editor.webp)
+
 Apps in one step update one at a time from the same source. Choose whether to try the remaining apps in that step after a failure. Each step must succeed before the next starts. To check a pilot before updating the other apps, put the pilot in the first step, add **Wait for my confirmation**, then add another **Publish to Fabric** step for the rest. Each workspace can appear only once.
+
+The whole run publishes the version you reviewed, even if you or Copilot change the app meanwhile. If the app has edits that aren't in its history yet, Fabricator saves them as a version when the run starts, so [History](/docs/build/code-and-history) shows what went live.
 
 Your Fabric account must have access to every destination. A dash beside an app in the editor means Fabricator doesn't know which version was last published there.
 
@@ -36,7 +41,7 @@ The app is created or updated only when the run reaches the publish step. If a c
 ## Draft a pipeline with GitHub Copilot
 
 1. In the app bar, select the name next to **Publish**, then **New pipeline…**.
-2. Choose **Destinations** to specify exactly which apps to update, or leave them open for Copilot to suggest. Choose an example to edit or describe what should happen. **Available in this project** lists scripts and GitHub Actions workflows. Selecting an example doesn't send it.
+2. Choose **Destinations** to specify exactly which apps to update, or leave them open for Copilot to suggest. Choose an example to edit or describe what should happen. **Available in this project** lists the scripts Copilot can use. Selecting an example doesn't send it.
 3. Edit the request and select **Draft with Copilot**. If Copilot needs a detail, choose an answer or type your own, then select **Send answer**.
 4. Read the proposed steps in order. To make a change, describe it and select **Update draft**. Use **Back** to edit the previous request.
 5. Select **Use draft** to open the steps in the editor. Nothing has been saved or run.
@@ -47,7 +52,7 @@ For example, if you have a script named `check` and published copies named Pilot
 Run check. If it passes, publish to Pilot. Wait for me to try the new version before updating North America and Europe.
 ```
 
-Copilot uses the conversation in **New pipeline** and the available app, workspace, script and workflow names. Don't include secrets. Drafting doesn't give Copilot access to run commands, publish apps or start workflows. Configure destination settings, workflow inputs and protected apps yourself in the editor.
+Copilot uses the conversation in **New pipeline** and the available app, workspace and script names. Don't include secrets. Drafting doesn't give Copilot access to run commands, publish apps or start workflows. Configure destination settings yourself in the editor.
 
 ## Use a saved pipeline for Publish
 
@@ -56,7 +61,7 @@ Copilot uses the conversation in **New pipeline** and the available app, workspa
 3. Check **Use for Publish**. You can also open the app menu next to **Publish** and pick a saved pipeline under **Publish with**. The button shows the pipeline name.
 4. Select **Publish**. The review shows only the pipeline you're about to run. Select **Edit pipeline** to make changes, **Cancel** to leave without publishing, or **Start pipeline** to run it.
 
-The selection applies to this project on this computer. **Publish after each chat turn** pauses while a pipeline is selected. Choose **Active app** under **Publish with** to return to the usual behavior. If that app requires a review pipeline, **Publish** still opens its review. If the selected pipeline isn't available on this branch, choose another or switch back to **Active app**. Fabricator won't silently publish somewhere else.
+The selection applies to this project on this computer. **Publish after each chat turn** pauses while a pipeline is selected. Choose **Active app** under **Publish with** to return to the usual behavior. If the selected pipeline isn't available on this branch, choose another or switch back to **Active app**. Fabricator won't silently publish somewhere else.
 
 To share a pipeline, commit `fabricator.publish.json` at the root of your app. Use **Save a copy** to change where a saved plan lives. Sharing a pipeline doesn't change a teammate's **Publish** button selection.
 
@@ -69,37 +74,77 @@ In **Publish to Fabric**, choose a destination. Under **Destination settings**, 
 
 ### Run a script or pause
 
-**Run a project script** lists the scripts from `package.json`. Check the command and explicitly allow scripts for this run. Scripts and builds have your computer's permissions. Each local step uses a fresh copy of the reviewed source with its own packages, without local environment files or the local database. A script's file edits don't flow into later steps. Use a workflow if your build needs to pass artifacts between jobs.
+**Run a project script** lists the scripts from `package.json`. Check the command and explicitly allow scripts for this run. Scripts and builds have your computer's permissions. Each step on this computer starts from a fresh copy of the reviewed source with the packages your lockfile names, without ignored files, local environment files or the local database. A script's file edits don't flow into later steps, and what it leaves running, such as a server, ends with the step. Fabricator ends a script or a publish that takes more than 20 minutes.
 
-**Wait for my confirmation** pauses at your reminder. Open **Run history** and select **Continue** when you're ready. For another person's approval, use a pull request.
+**Wait for my confirmation** pauses at your reminder. Select **Continue** in the run when you're ready.
+
+## Follow a run
+
+The top of **Pipeline run** shows the current step, destination and elapsed time. Select the highlighted status to jump to the step. Each destination in a publish step counts as one action. A percentage next to a task such as uploading applies to that part of the publish, not the whole pipeline. Select **Live output** on a step to see its latest lines as it runs. Scroll up to stop following new lines, or scroll to the bottom to follow again.
+
+**Hide** leaves the run going. You can keep chatting, or open another project. Whichever project is open, Fabricator shows a notice with **Open run** when a run is done, needs you or ran into a problem, and Home and the project switcher mark the project. You can also select the status in the app bar, or open **Run history** from the publish menu. It keeps the project's latest 20 runs. Expand **Run details** to check the source and account.
+
+One run at a time can go on in a project. While one isn't over, **Publish** opens it, and publishing to another workspace has to wait.
+
+**End run** stops a script at once. An app that's publishing finishes first. What's already published stays live.
+
+If you close Fabricator's window while a step runs on this computer, it asks first. On macOS, quitting with `⌘Q` doesn't ask. The next time you open Fabricator, the run says where it stands: select **Resume** to go on with a run that was **Interrupted**.
+
+## When a run needs you
+
+The run says what happened and offers what you can do about it:
+
+| Status | What it means | What you can do |
+| --- | --- | --- |
+| **Waiting for you** | The run reached a pause. | Try the app, then select **Continue**. |
+| **Needs attention** | A step failed. The message and the output say why. | Select **Retry failed steps**. It keeps the reviewed version and doesn't repeat what succeeded. For a script, **Fix with Copilot** hands the output to the app's chat. For a publish, **Find out why** asks Help. |
+| **Data loss possible** | Rayfin stopped because the change would delete data in that app. | Select **Publish anyway…** only if you intend to delete that data. It applies to that destination and this version. |
+| **Outcome unknown** | Fabricator can't tell whether the new version is live, for example because it closed during the publish. | Select **Open in Fabric** to look at the app. Then select **It’s published** or **Publish again**. |
+| **Interrupted** | Fabricator closed or couldn't go on. | Select **Resume**. |
+
+To go on without a destination, select **Skip** on it. To give up on the run, select **End run**.
+
+When you fixed the app or changed the pipeline since the review, the run says so. Select **Review the latest version** to review a new run with the app as it is now. The earlier run ends once the new one starts.
+
+If a step says "Open the account menu and sign in to Fabric again.", your Fabric sign-in expired. Sign in with the account and tenant shown in **Run details**, then select **Retry failed steps**. If you still appear signed in, select [**Refresh Fabric authentication**](/docs/troubleshooting/deploy#fabric-authentication-blocks-publishing) in the account menu instead. If the step already created an app, retrying reuses it.
+
+## Steps on GitHub and Azure DevOps
+
+> [!WARNING]
+> Steps on GitHub and Azure DevOps are an experiment. Turn on **GitHub and Azure DevOps steps in publish pipelines** in **Settings → Experiments**. They may change or be removed in a future update.
+
+With the experiment on, a pipeline can also wait for a pull request, or start and follow a workflow you already have. Commit your changes and push the branch first. Fabricator doesn't push your work or write workflows for you.
+
+A run that waits on GitHub or Azure DevOps goes on asking until there's an answer, also after your connection comes back or Fabricator starts again. Select **End run** to stop waiting. What runs on GitHub or Azure DevOps goes on.
 
 ### Use an existing workflow
-
-Commit your changes and push the branch first. Fabricator doesn't push your work or write workflows for you.
 
 - **GitHub Actions** uses the GitHub CLI and the project's GitHub repository. Enter a workflow file name, for example `release.yml`. To start it, the workflow must accept manual dispatch. To follow an existing run, use a workflow that runs when you push.
 - **Azure DevOps** uses the Azure CLI with the Azure DevOps extension. Sign in and enter the organization name, project and numeric pipeline ID. The pipeline must use the project's repository and revision.
 
-**Start a run** accepts one public input per line, for example `region=EU`. To pass the Git revision, branch, app folder or Fabricator run ID, use `$revision`, `$branch`, `$folder` or `$runId` as the value. **Follow the run for this commit** watches the provider instead of starting a second run.
+**Start a run** accepts one public input per line, for example `region=EU`. To pass the Git revision, branch, app folder or Fabricator run ID, use `$revision`, `$branch`, `$folder` or `$runId` as the value. **Follow the run for this commit** watches the provider instead of starting a second run. For a workflow that handles its own destinations, leave **Destinations** empty.
 
 Workflow success alone doesn't confirm that a particular Fabric app is live. For GitHub Actions, you can require a matching GitHub deployment environment. The workflow must record the same commit, a successful deployment status and a log link to that Actions run.
 
+If the workflow fails, rerun it on the provider, then select **Retry failed steps**. When it isn't clear whether a workflow started, check the provider before you select **Start it again**.
+
+### Review a pull request
+
+Use **Review a pull request** on a working branch, not the base branch. Choose the base branch, an optional preview workflow file and whether a teammate must approve. Fabricator opens a pull request or uses the existing one and marks it ready. Select **Open pull request** to review and merge it on GitHub. If the head changes, review the new version in a new run.
+
+After the merge, use **Use an existing workflow** to follow the production workflow for the merge commit.
+
+### Require a pipeline for an app
+
+1. Add a review step with **Require a teammate’s approval for this revision**.
+2. After it, add a workflow step with **Follow the run for this commit** and a GitHub deployment environment. The deployment payload must include the matching `workspaceId` and `itemId`.
+3. Select the app under **Require this route for a published app**, then save the pipeline.
+
+Fabricator then blocks direct and automatic publishing to that app, and its lock under **Destinations** opens the pipeline. If it's your active app, **Publish** opens the pipeline's review.
+
+> [!IMPORTANT]
+> Enforce access in GitHub and Fabric too. This setting doesn't control publishing from outside Fabricator or when the experiment is off.
+
 ### Publish with your team
 
-Use **Review a pull request** on a working branch, not the base branch. Choose the base branch, an optional preview workflow file and whether a teammate must approve. Fabricator opens a pull request or uses the existing one and marks it ready. Open it on GitHub to review and merge. If the head changes, review the new version in a new run.
-
-After the merge, use **Use an existing workflow** to follow the production workflow for the merge commit. To require this route for an existing app, require approval in the review step, choose **Follow the run for this commit** with a GitHub deployment environment, then select the app under **Require this route for a published app**. The deployment payload must include the matching `workspaceId` and `itemId`. Save the pipeline. While this experiment is on, Fabricator blocks direct and automatic publishing to that destination. **Enforce access in GitHub and Fabric too**: this setting doesn't control publishing from outside Fabricator or when the experiment is off.
-
 For an existing [team workspace](/docs/team), open the team menu and select **Publish with review** to use the workspace's existing preview and production workflow. This doesn't move the app or create any infrastructure. The usual team **Publish** flow is still available. Use only one publishing flow at a time.
-
-## Check a run
-
-The top of **Pipeline run** shows the current step, destination and elapsed time. Select the highlighted status to jump to the step. Each destination in a publish step counts as one action. A percentage next to a task such as uploading applies to that part of the publish, not the whole pipeline.
-
-Select **Live output** on a local step to see the latest lines as it runs. Scroll up to stop following new lines, or scroll to the bottom to follow again. For a workflow or pull request, select its number to open it on the provider. The status tells you when a check is running, a teammate needs to approve or you need to merge on GitHub.
-
-**Hide** leaves the run going. While you work on this project, Fabricator shows a notice when the hidden run finishes or needs your attention. Select the status in the app bar to reopen it, or open **Run history** from the publish menu for earlier results. Expand **Run details** to check the source and account. After a restart, **Resume tracking** reconnects to known runs. **End run** stops further steps, not a remote job or changes already published.
-
-**Retry failed steps** keeps the reviewed version and skips successful destinations. For a failed remote job, rerun it on the provider first. If the outcome is unknown, check the app or provider before starting another run. If Rayfin reports a destructive change, confirm only if you intend to delete data in that specific destination.
-
-If you see "Silent token acquisition failed and interactive login was not allowed", open the account menu and select **Sign in to Fabric**. If you still appear signed in, select [**Refresh Fabric authentication**](/docs/troubleshooting/deploy#fabric-authentication-blocks-publishing) instead. Use the same account and tenant shown in the review. In **Run history**, open the failed run and select **Retry failed steps**. If the step already created an app, it reuses that app's ID.

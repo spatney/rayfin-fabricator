@@ -104,6 +104,10 @@ export type PipelinePhase =
   | 'remoteQueued'
   | 'remoteRunning'
   | 'remoteWaiting'
+  /** GitHub or Azure DevOps can't be reached. Fabricator keeps trying. */
+  | 'reconnect'
+  /** A chat turn, or another change to the project, has to end first. */
+  | 'waitForProject'
 
 /** Current attempt only. The task index belongs to the requested run revision. */
 export interface PipelineActivity {
@@ -128,7 +132,8 @@ export type PipelineStatus =
 export interface PipelineTask {
   step: number
   target?: number
-  status: PipelineStatus | 'queued'
+  /** `skipped`: whoever runs the plan chose to go on without this destination. */
+  status: PipelineStatus | 'queued' | 'skipped'
   revision?: string
   attempts: number
   startedAt?: string
@@ -165,6 +170,16 @@ export interface PipelineIndex {
   activeRoute?: string
   revision: string
   runs: PipelineRun[]
+  /** Some earlier runs can't be read, so they aren't in `runs`. */
+  unreadable?: boolean
+  /** Steps on GitHub and Azure DevOps are on: an experiment. */
+  providers: boolean
+}
+
+/** A run that's under way or waits for someone, or how one ended, in any project. */
+export interface ProjectRun {
+  projectId: string
+  run: PipelineRun
 }
 
 export interface PipelineCatalog {
@@ -175,6 +190,8 @@ export interface PipelineCatalog {
   workflows: string[]
   parameters: string[]
   connectors: string[]
+  /** Steps on GitHub and Azure DevOps are on: an experiment. */
+  providers: boolean
   branch: string
   repo?: string
 }
@@ -191,10 +208,32 @@ export type PipelineDraft =
   | { kind: 'question'; question: string; pick: 'target' | 'script' | 'workflow' | 'mode' | 'text' }
   | { kind: 'proposal'; plan: PublishPipeline; summary: string }
 
-export type RunAction = 'continue' | 'force' | 'retry' | 'resume' | 'stop'
+export type RunAction =
+  | 'continue'
+  | 'retry'
+  | 'resume'
+  | 'stop'
+  /** The rest is about one task. Publish although that deletes data there. */
+  | 'force'
+  /** Try again what may have worked the last time. */
+  | 'again'
+  /** It did get published. */
+  | 'done'
+  /** Go on without this destination. */
+  | 'skip'
 
 export interface PipelinesApi {
   index: (projectId: string) => Promise<PipelineIndex>
+  /** The runs that are under way or wait for someone, in every project. */
+  unfinished: () => Promise<ProjectRun[]>
+  /** A run moved on, in any project. */
+  onRun: (cb: (change: ProjectRun) => void) => () => void
+  /** Ask GitHub and Azure DevOps now about what waits on them. */
+  look: () => Promise<void>
+  /** Whether the app has changed since the version a run publishes. */
+  changed: (projectId: string, id: string) => Promise<boolean>
+  /** Go on without the pipelines saved on this computer when they can't be read. */
+  startOver: (projectId: string) => Promise<PipelineIndex>
   /** null when history must be refreshed (a transition, or a different worker). */
   activity: (projectId: string, id: string, updatedAt: string) => Promise<PipelineActivity | null>
   catalog: (projectId: string) => Promise<PipelineCatalog>
@@ -209,6 +248,8 @@ export interface PipelinesApi {
     projectId: string,
     plan: PublishPipeline,
     fromPublish: boolean,
+    /** The unfinished run that starting this one ends. */
+    replaces: string | undefined,
     onCheck: (check: PipelineCheck) => void
   ) => Promise<PipelineReview>
   start: (
@@ -222,6 +263,8 @@ export interface PipelinesApi {
     projectId: string,
     id: string,
     action: RunAction,
-    updatedAt: string
+    updatedAt: string,
+    /** The index of the task it's about. */
+    task?: number
   ) => Promise<PipelineRun>
 }

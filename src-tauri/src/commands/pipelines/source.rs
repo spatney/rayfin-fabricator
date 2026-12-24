@@ -8,11 +8,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
 use crate::commands::export;
 use crate::commands::util::linked;
-use crate::services::{exec::RunOptions, git, team::naming};
+use crate::services::{exec::RunOptions, git, team::naming, version_history};
 use crate::types::StudioProject;
 
 use super::files::{self, Files};
@@ -77,12 +76,14 @@ pub fn scripts(root: &Path) -> Result<Inputs, String> {
 pub(super) async fn workflow_files(root: &Path) -> Result<Vec<String>, String> {
   let names =
     git_text(root, &["ls-tree", "-r", "--name-only", "--full-tree", "HEAD", "--", ".github/workflows/"]).await?;
-  Ok(names
-    .lines()
-    .filter_map(|path| path.strip_prefix(".github/workflows/"))
-    .filter(|file| super::model::workflow_file(file))
-    .map(String::from)
-    .collect())
+  Ok(
+    names
+      .lines()
+      .filter_map(|path| path.strip_prefix(".github/workflows/"))
+      .filter(|file| super::model::workflow_file(file))
+      .map(String::from)
+      .collect(),
+  )
 }
 
 fn instruction_files(root: &Path, plan: &Plan) -> Result<Inputs, String> {
@@ -101,7 +102,12 @@ fn include(rel: &str) -> bool {
   let lower = rel.to_ascii_lowercase();
   !export::never(&lower)
     && !export::may_hold_secret(&lower)
-    && !lower.split('/').any(|p| matches!(p, ".npmrc" | ".git" | ".env" | ".rayfin-local" | "node_modules"))
+    && !lower.split('/').any(|p| matches!(p, ".git" | ".env" | ".rayfin-local" | "node_modules"))
+}
+
+/// npm's settings say where packages come from. One with a sign-in in it stays out of copies.
+fn signs_in(rel: &str, path: &Path) -> bool {
+  rel.rsplit('/').next() == Some(".npmrc") && version_history::holds_registry_token(path)
 }
 
 fn checked_file(root: &Path, rel: &str) -> Result<Option<PathBuf>, String> {
@@ -133,7 +139,7 @@ fn capture(root: &Path, names: BTreeSet<String>, dest: Option<&Path>) -> Result<
     if !include(&rel) {
       continue;
     }
-    let Some(source) = checked_file(root, &rel)? else { continue };
+    let Some(source) = checked_file(root, &rel)?.filter(|path| !signs_in(&rel, path)) else { continue };
     let file = match dest {
       Some(dir) => {
         let path = dir.join(&rel);
@@ -176,31 +182,22 @@ fn contents(root: &Path, dir: &Path, names: &mut BTreeSet<String>) -> Result<(),
   Ok(())
 }
 
-pub struct Scratch(pub PathBuf);
-
-impl Drop for Scratch {
-  fn drop(&mut self) {
-    if let Err(e) = fs::remove_dir_all(&self.0) {
-      log::warn!("Could not clean up the isolated publishing copy: {e}");
-    }
+/// Copy the reviewed source in `snapshot` to `dir`. Fails unless all of it is there, as reviewed.
+pub fn copy(snapshot: &Path, digest: &str, dir: &Path) -> Result<(), String> {
+  let mut names = BTreeSet::new();
+  contents(snapshot, snapshot, &mut names)?;
+  fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+  if capture(snapshot, names, Some(dir))? != digest {
+    return Err(problem("snapshot"));
   }
+  Ok(())
 }
 
-pub async fn scratch(snapshot: &Path, digest: &str) -> Result<Scratch, String> {
-  let (snapshot, expected) = (snapshot.to_owned(), digest.to_owned());
-  tokio::task::spawn_blocking(move || {
-    let mut names = BTreeSet::new();
-    contents(&snapshot, &snapshot, &mut names)?;
-    let dir = snapshot.with_file_name(Uuid::new_v4().to_string());
-    fs::create_dir(&dir).map_err(|e| e.to_string())?;
-    let copy = Scratch(dir);
-    if capture(&snapshot, names, Some(&copy.0))? != expected {
-      return Err(problem("snapshot"));
-    }
-    Ok(copy)
-  })
-  .await
-  .map_err(|e| e.to_string())?
+#[cfg(test)]
+pub fn digest(dir: &Path) -> Result<String, String> {
+  let mut names = BTreeSet::new();
+  contents(dir, dir, &mut names)?;
+  capture(dir, names, None)
 }
 
 pub async fn inspect(
@@ -246,8 +243,8 @@ mod tests {
   use super::super::tests::Fixture;
   use super::*;
 
-  #[tokio::test]
-  async fn build_copies_are_independent_and_never_include_local_state() {
+  #[test]
+  fn build_copies_are_independent_and_never_include_local_state() {
     let temp = Fixture::new();
     let dir = &temp.0.root;
     let snapshot = dir.join("snapshot");
@@ -258,14 +255,30 @@ mod tests {
     }
     let digest = capture(dir, names.into_iter().map(String::from).collect(), Some(&snapshot)).unwrap();
     fs::write(dir.join("app.ts"), "later").unwrap();
-    let first = scratch(&snapshot, &digest).await.unwrap();
+    let first = dir.join("first");
+    copy(&snapshot, &digest, &first).unwrap();
     for name in &names[1..] {
-      assert!(!first.0.join(name).exists());
+      assert!(!first.join(name).exists());
     }
-    fs::write(first.0.join("app.ts"), "generated").unwrap();
-    let next = scratch(&snapshot, &digest).await.unwrap();
-    assert_eq!(fs::read_to_string(next.0.join("app.ts")).unwrap(), "before");
+    fs::write(first.join("app.ts"), "generated").unwrap();
+    let next = dir.join("next");
+    copy(&snapshot, &digest, &next).unwrap();
+    assert_eq!(fs::read_to_string(next.join("app.ts")).unwrap(), "before");
     fs::write(snapshot.join("app.ts"), "changed").unwrap();
-    assert!(scratch(&snapshot, &digest).await.is_err());
+    assert!(copy(&snapshot, &digest, &dir.join("last")).is_err());
+  }
+
+  #[test]
+  fn copies_install_from_the_apps_registry_but_never_carry_its_sign_in() {
+    let temp = Fixture::new();
+    let dir = &temp.0.root;
+    let names = || [".npmrc", "packages/api/.npmrc"].map(String::from).into_iter().collect();
+    fs::create_dir_all(dir.join("packages/api")).unwrap();
+    fs::write(dir.join(".npmrc"), "legacy-peer-deps=true\n@contoso:registry=https://npm.contoso.test/\n").unwrap();
+    fs::write(dir.join("packages/api/.npmrc"), "//npm.contoso.test/:_authToken=not-a-real-one\n").unwrap();
+    let copied = dir.join("copy");
+    capture(dir, names(), Some(&copied)).unwrap();
+    assert!(copied.join(".npmrc").exists());
+    assert!(!copied.join("packages/api/.npmrc").exists());
   }
 }

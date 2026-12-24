@@ -1,177 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { JSX } from 'react'
-import type { StudioProject } from '@shared/ipc'
-import type {
-  PipelineCatalog,
-  PipelineDraft,
-  PipelineIndex,
-  PipelineReview,
-  PipelineRun,
-  PipelinesApi,
-  PublishPipeline,
-  SavedPipeline
-} from '@shared/pipelines'
-import { OverlayProvider } from '../../overlay'
+import type { PipelineDraft, PipelineRun, PublishPipeline } from '@shared/pipelines'
+import { catalog, click, itemId, reviewed, setup, workspaceId } from '../../../test/pipelines'
 import { ToastProvider } from '../../toast'
-import DeploymentsControl from '../DeploymentsControl'
-import { usePipelines } from './Pipelines'
 import { withReview } from './model'
 import { runProgress } from './progress'
 
-const project: StudioProject = {
-  id: 'app',
-  name: 'Expenses',
-  path: 'C:\\projects\\expenses',
-  addedAt: '2026-01-01',
-  workspace: 'lab',
-  workspaceName: 'Lab',
-  lastDeploy: { url: 'https://lab.example.test', status: 'success' }
-}
-const catalog: PipelineCatalog = {
-  targets: ['Lab', 'Europe', 'Production'].map((name, i) => ({
-    workspaceId: `00000000-0000-0000-0000-00000000000${i + 1}`,
-    itemId: `10000000-0000-0000-0000-00000000000${i + 1}`,
-    workspace: `Finance ${name}`,
-    name,
-    active: i === 0,
-    changes: i + 2
-  })),
-  branch: 'receipts',
-  repo: 'contoso/expenses',
-  scripts: ['check'],
-  workflows: ['release.yml'],
-  parameters: ['REGION'],
-  connectors: ['sales']
-}
-const reviewed: PipelineReview = {
-  ticket: 'reviewed-once',
-  account: 'Developer · Contoso',
-  scripts: {},
-  source: {
-    revision: 'd51a3cb',
-    digest: 'content',
-    folder: '',
-    branch: 'receipts',
-    repo: 'contoso/expenses',
-    dirty: false
-  }
-}
-const workspaceId = '44444444-4444-4444-8444-444444444444'
-const itemId = '55555555-5555-4555-8555-555555555555'
-function setup(protectedApp = false) {
-  const route = withReview({ base: 'main', folder: 'expenses', requireApproval: true })
-  const last = route.steps[1]
-  if (last.kind === 'workflow') {
-    const { workspaceId, itemId } = catalog.targets[2]
-    last.destination = { workspaceId, itemId }
-  }
-  let index: PipelineIndex = {
-    saved: [{ scope: 'shared', plan: route }],
-    activeRoute: protectedApp ? route.id : undefined,
-    revision: 'original',
-    runs: []
-  }
-  let checked: PublishPipeline
-  const pipelines = {
-    index: vi.fn(async () => index),
-    activity: vi.fn<PipelinesApi['activity']>().mockResolvedValue(null),
-    catalog: vi.fn(async () => catalog),
-    workspaces: vi.fn<PipelinesApi['workspaces']>().mockResolvedValue({
-      ok: true,
-      workspaces: [
-        {
-          id: workspaceId,
-          displayName: 'Contoso East',
-          region: 'East US',
-          capacityKind: 'fabric',
-          sku: 'F2',
-          eligible: true
-        },
-        {
-          id: catalog.targets[2].workspaceId,
-          displayName: 'Protected',
-          capacityKind: 'fabric',
-          eligible: true
-        },
-        { id: 'personal', displayName: 'My workspace', capacityKind: 'none', eligible: false }
-      ]
-    }),
-    workspaceApps: vi.fn<PipelinesApi['workspaceApps']>().mockResolvedValue([]),
-    select: vi.fn<PipelinesApi['select']>(async (_id, selectedId) => {
-      index = { ...index, selectedId: selectedId ?? undefined }
-      return index
-    }),
-    draft: vi.fn<PipelinesApi['draft']>(),
-    cancelDraft: vi.fn<PipelinesApi['cancelDraft']>().mockResolvedValue(undefined),
-    save: vi.fn(async (_id: string, entry: SavedPipeline) => {
-      index = { ...index, saved: [...index.saved, entry], revision: 'changed' }
-      return index
-    }),
-    review: vi.fn<PipelinesApi['review']>(async (_id: string, plan: PublishPipeline) => {
-      checked = plan
-      return plan.steps.some((s) => s.kind === 'script')
-        ? { ...reviewed, scripts: { check: 'node check.js' } }
-        : reviewed
-    }),
-    start: vi.fn<PipelinesApi['start']>(async () => {
-      const run: PipelineRun = {
-        id: 'one',
-        plan: checked,
-        source: reviewed.source,
-        startedAt: '2026-01-01',
-        updatedAt: 'now',
-        status: 'failed',
-        tasks: [
-          { step: 0, target: 0, attempts: 1, status: 'succeeded' },
-          { step: 0, target: 1, attempts: 1, status: 'failed', detail: 'pipeline:publishFailed' }
-        ]
-      }
-      index = { ...index, runs: [run] }
-      return run
-    }),
-    action: vi.fn(async () => {
-      const run: PipelineRun = {
-        ...index.runs[0],
-        status: 'succeeded',
-        tasks: index.runs[0].tasks.map((task) => ({ ...task, status: 'succeeded' }))
-      }
-      index = { ...index, runs: [run] }
-      return run
-    })
-  }
-  const direct = vi.fn()
-  const switchApp = vi.fn()
-  vi.stubGlobal('api', {
-    pipelines,
-    deploy: { list: vi.fn().mockResolvedValue(catalog.targets) },
-    fabric: {
-      projectSemanticModels: vi.fn().mockResolvedValue([]),
-      listWorkspaces: vi.fn().mockResolvedValue({ ok: true, workspaces: [] })
-    }
-  })
-  function Harness({ enabled }: { enabled: boolean }): JSX.Element {
-    const { control, dialog } = usePipelines(enabled ? project : null, vi.fn())
-    return (
-      <OverlayProvider>
-        <DeploymentsControl
-          project={project}
-          running={false}
-          pipelines={control}
-          onRedeploy={direct}
-          onCreate={vi.fn()}
-          onChanged={vi.fn()}
-          onSwitch={switchApp}
-        />
-        {dialog}
-      </OverlayProvider>
-    )
-  }
-  return { pipelines, direct, switchApp, Harness }
-}
-const click = async (name: string | RegExp): Promise<void> => {
-  fireEvent.click(await screen.findByRole('button', { name }))
-}
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -181,7 +15,7 @@ describe('Publish pipelines', () => {
   it('shows each preflight check before review and again while starting without reusing consent', async () => {
     const { Harness, pipelines } = setup(true)
     let finish!: () => void
-    pipelines.review.mockImplementationOnce(async (_project, _plan, _fromPublish, check) => {
+    pipelines.review.mockImplementationOnce(async (_project, _plan, _publish, _replaces, check) => {
       check({ phase: 'github' })
       await new Promise<void>((resolve) => {
         finish = resolve
@@ -234,7 +68,7 @@ describe('Publish pipelines', () => {
         { step: 1, attempts: 0, status: 'queued' }
       ]
     }
-    const index = { saved: [], revision: 'saved', runs: [run] }
+    const index = { saved: [], revision: 'saved', runs: [run], providers: false }
     pipelines.index.mockResolvedValue(index)
     pipelines.activity.mockResolvedValue({ index: 1, phase: 'install', stopping: false })
     render(<Harness enabled />, { wrapper: ToastProvider })
@@ -274,7 +108,6 @@ describe('Publish pipelines', () => {
     })
     pipelines.activity.mockResolvedValue(null)
     const paused = await screen.findByRole('button', { name: 'Waiting for you' }, { timeout: 3000 })
-    expect(await screen.findByText('Regional release')).toBeTruthy()
     fireEvent.click(paused)
     expect(screen.getByRole('button', { name: /Verify the total/ })).toBeTruthy()
     expect(screen.queryByText('Building assets…')).toBeNull()
@@ -305,6 +138,11 @@ describe('Publish pipelines', () => {
     expect(active.label).toBe('Workflow running')
     expect(active.done).toBe(1)
     run.status = 'failed'
+    // It went straight from queued to failed between two looks.
+    run.tasks[1] = { ...run.tasks[1], status: 'failed' }
+    expect(runProgress(run).label).toBe('Needs attention')
+    run.tasks[1].detail = 'pipeline:checkFailed'
+    expect(runProgress(run).label).toContain('The workflow didn’t succeed')
     run.tasks[1] = { ...run.tasks[1], status: 'failed', phase: 'receipt' }
     expect(runProgress(run).label).toBe('Failed: Verifying the deployment')
   })
@@ -505,7 +343,7 @@ describe('Publish pipelines', () => {
     expect(pipelines.review).not.toHaveBeenCalled()
   })
 
-  it('never reads a shared plan or changes the ordinary publish action with the experiment off', async () => {
+  it('leaves a project that can’t have pipelines, such as a team app, to the ordinary publish', async () => {
     const { Harness, pipelines, direct } = setup()
     render(<Harness enabled={false} />)
     await click(/^Published app:/)
@@ -548,7 +386,9 @@ describe('Publish pipelines', () => {
     await click('Close')
     await click('Needs attention')
     await click('Retry failed steps')
-    await waitFor(() => expect(pipelines.action).toHaveBeenCalledWith('app', 'one', 'retry', 'now'))
+    await waitFor(() =>
+      expect(pipelines.action).toHaveBeenCalledWith('app', 'one', 'retry', 'now', undefined)
+    )
     expect(switchApp).not.toHaveBeenCalled()
     expect(pipelines.save).not.toHaveBeenCalled()
     expect(pipelines.select).not.toHaveBeenCalled()
@@ -667,6 +507,7 @@ describe('Publish pipelines', () => {
       'app',
       expect.objectContaining({ name: 'Publish with review' }),
       true,
+      undefined,
       expect.any(Function)
     )
     expect(pipelines.start).not.toHaveBeenCalled()
@@ -690,9 +531,14 @@ describe('Publish pipelines', () => {
       selectedId: 'other-branch',
       revision: 'next',
       saved: [],
-      runs: []
+      runs: [],
+      providers: false
     })
     render(<Harness enabled />)
+    await click(/^Published app:/)
+    await click('New pipeline…')
+    await screen.findByText(/Your selected pipeline is unavailable/)
+    await click('Close')
     await click('Publish pipelines')
     await screen.findByText(/Your selected pipeline is unavailable/)
     expect(pipelines.review).not.toHaveBeenCalled()

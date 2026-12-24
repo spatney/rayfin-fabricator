@@ -332,8 +332,9 @@ pub fn run() {
       //     use, and what setting them aside left behind when Fabricator
       //     stopped part way (last: a spare is tens of thousands of files);
       //   - delete what installing, updating or removing an installed app left
-      //     when Fabricator stopped part way, and the folders security checks
-      //     of project and app files unpacked them into.
+      //     when Fabricator stopped part way, the folders security checks of
+      //     project and app files unpacked them into, and the copies publish
+      //     pipelines worked in.
       std::thread::spawn(|| {
         services::agent_skills::ensure_materialized();
         services::diagnostics::prune();
@@ -351,6 +352,7 @@ pub fn run() {
         services::exec::clean_up();
         services::apps::clean_up();
         commands::security::clean_up();
+        commands::pipelines::clean_up();
       });
 
       Ok(())
@@ -371,7 +373,7 @@ pub fn run() {
       commands::updates::update_check,
       commands::updates::update_download,
       commands::updates::update_install,
-      commands::updates::update_others_open,
+      commands::updates::update_waits_for,
       // settings
       commands::settings::settings_get,
       commands::settings::settings_set,
@@ -689,11 +691,15 @@ pub fn run() {
       commands::deploy::deploy_set_name,
       commands::deploy::deploy_reconcile,
       commands::pipelines::pipeline_index,
+      commands::pipelines::pipeline_unfinished,
       commands::pipelines::pipeline_activity,
+      commands::pipelines::pipeline_look,
+      commands::pipelines::pipeline_changed,
       commands::pipelines::pipeline_catalog,
       commands::pipelines::pipeline_workspaces,
       commands::pipelines::pipeline_workspace_apps,
       commands::pipelines::pipeline_select,
+      commands::pipelines::pipeline_start_over,
       commands::pipelines::draft::pipeline_draft,
       commands::pipelines::draft::pipeline_cancel_draft,
       commands::pipelines::pipeline_save,
@@ -800,6 +806,7 @@ pub fn run() {
         services::dev_server::kill_all(app);
         services::local_backend::kill_all(app);
         services::apps::kill_all(app);
+        commands::pipelines::leave_all();
         if let Some(terminals) = app.try_state::<services::terminal::Terminals>() {
           terminals.kill_all(None);
         }

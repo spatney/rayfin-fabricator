@@ -12,22 +12,69 @@ import { translator, useTranslation } from '../../i18n'
 import { useModalFocus } from '../../modalFocus'
 import { useSuppressPreview } from '../../overlay'
 import { Codicon } from '../icons'
-import { failure, unfinished, withReview } from './model'
+import { failure, underWay, unfinished, withReview } from './model'
 import type { PipelineControl } from './Pipelines'
 import { checkLabel } from './progress'
-import { Review, RunDetails } from './RunViews'
+import { Review, RunDetails, type RunHelp } from './RunViews'
 import './run.css'
 
 export type RunIntent =
-  'bridge' | { publish: string | undefined } | { draft: SavedPipeline } | { run: PipelineRun }
+  | 'bridge'
+  | { publish: string | undefined }
+  /** `replaces` is a run that needs someone, which this one ends once it starts. */
+  | { draft: SavedPipeline; replaces?: PipelineRun }
+  | { run: PipelineRun }
+
+/** What changed since a run that needs someone was reviewed, if anything. */
+function useOutdated(
+  projectId: string,
+  run: PipelineRun | undefined,
+  saved: SavedPipeline[]
+): 'app' | 'plan' | undefined {
+  const waits = unfinished(run) && !underWay(run)
+  const id = waits ? run?.id : undefined
+  const [changed, setChanged] = useState<string>()
+  useEffect(() => {
+    if (!id) return
+    let current = true
+    const check = (): void => {
+      window.api.pipelines
+        .changed(projectId, id)
+        .then((yes) => {
+          if (current) setChanged(yes ? id : undefined)
+        })
+        .catch((reason) => console.warn('Could not compare the app with the reviewed one', reason))
+    }
+    check()
+    window.addEventListener('focus', check)
+    return () => {
+      current = false
+      window.removeEventListener('focus', check)
+    }
+  }, [projectId, id, run?.updatedAt])
+  if (!run || !id) return
+  if (changed === id) return 'app'
+  const plan = saved.find((entry) => entry.plan.id === run.plan.id)?.plan
+  return plan && JSON.stringify(plan) !== JSON.stringify(run.plan) ? 'plan' : undefined
+}
+
+/** A run to show instead of a review: one that started elsewhere meanwhile. Not the one the review
+ * is to replace, unless someone had it go on. */
+function inTheWay(
+  last: PipelineRun | undefined,
+  replacesId: string | undefined
+): PipelineRun | undefined {
+  return unfinished(last) && (last?.id !== replacesId || underWay(last)) ? last : undefined
+}
 
 interface Props {
   project: StudioProject
   control: PipelineControl
+  help: RunHelp
   intent: RunIntent
   onClose: () => void
   onBack?: (ran: boolean) => void
-  returnTo?: 'history' | 'editor'
+  returnTo?: 'history' | 'editor' | 'create'
   onStarted?: () => void
 }
 
@@ -36,6 +83,7 @@ interface Props {
 export function RunDialog({
   project,
   control,
+  help,
   intent,
   onClose,
   onBack,
@@ -51,7 +99,13 @@ export function RunDialog({
   const [tracking, setTracking] = useState<PipelineRun | undefined>(() =>
     intent !== 'bridge' && 'run' in intent ? intent.run : undefined
   )
-  const run = tracking && (data?.runs.find((r) => r.id === tracking.id) ?? tracking)
+  const tracked = tracking && (data?.runs.find((r) => r.id === tracking.id) ?? tracking)
+  /** The run whose pipeline is reviewed once more, with the app as it is now. */
+  const [again, setAgain] = useState<PipelineRun>()
+  const run = again ? undefined : tracked
+  const outdated = useOutdated(id, run, data?.saved ?? [])
+  const replaces = again ?? (intent !== 'bridge' && 'draft' in intent ? intent.replaces : undefined)
+  const replacesId = replaces?.id
   const [entry, setEntry] = useState(() =>
     intent === 'bridge'
       ? undefined
@@ -80,14 +134,20 @@ export function RunDialog({
     let current = true
     async function check(): Promise<void> {
       const latest = await refresh()
-      if (!current || tracking || !latest) return
-      if (unfinished(latest.runs[0])) {
-        setTracking(latest.runs[0])
+      if (!current || (tracking && !again) || !latest) return
+      const other = inTheWay(latest.runs[0], replacesId)
+      if (other) {
+        setAgain(undefined)
+        setTracking(other)
         return
       }
       if (latest.error) throw latest.error
-      const next =
-        intent === 'bridge'
+      const next = again
+        ? (latest.saved.find((p) => p.plan.id === again.plan.id) ?? {
+            scope: 'private' as const,
+            plan: again.plan
+          })
+        : intent === 'bridge'
           ? latest.bridge && { scope: 'private' as const, plan: withReview(latest.bridge) }
           : 'draft' in intent
             ? intent.draft
@@ -96,15 +156,21 @@ export function RunDialog({
               : undefined
       setEntry(next)
       if (!next) throw new Error(translator('pipelines')('missing'))
-      const fromPublish = intent !== 'bridge' && 'publish' in intent
+      const fromPublish = !again && intent !== 'bridge' && 'publish' in intent
       if (fromPublish && (latest.selectedId ?? latest.activeRoute) !== next.plan.id)
         throw 'pipeline:stale'
-      const checked = await window.api.pipelines.review(id, next.plan, fromPublish, (progress) => {
-        if (current && !pending.current) setChecking(progress)
-      })
+      const checked = await window.api.pipelines.review(
+        id,
+        next.plan,
+        fromPublish,
+        replacesId,
+        (progress) => {
+          if (current && !pending.current) setChecking(progress)
+        }
+      )
       if (current) setReview(checked)
     }
-    if (!tracking || (intent !== 'bridge' && 'run' in intent)) {
+    if (!tracking || again || (intent !== 'bridge' && 'run' in intent)) {
       void check().catch((reason) => {
         if (current) setError(failure(reason))
       })
@@ -112,7 +178,18 @@ export function RunDialog({
     return () => {
       current = false
     }
-  }, [id, intent, tracking, refresh, attempt])
+  }, [id, intent, tracking, again, replacesId, refresh, attempt])
+  // What it waits on may just have been done on GitHub.
+  const waiting = run?.status === 'waiting'
+  useEffect(() => {
+    if (waiting) void window.api.pipelines.look()
+  }, [waiting])
+  function reviewAgain(of?: PipelineRun): void {
+    setAgain(of)
+    setReview(undefined)
+    setChecking(undefined)
+    setError('')
+  }
 
   const work = async (operation: () => Promise<void>): Promise<void> => {
     if (pending.current) return
@@ -126,8 +203,11 @@ export function RunDialog({
       // ticket twice or assume an ambiguous start did not take effect.
       setReview(undefined)
       setError(failure(reason))
-      const latest = await refresh()
-      if (!run && latest && unfinished(latest.runs[0])) setTracking(latest.runs[0])
+      const other = inTheWay((await refresh())?.runs[0], replacesId)
+      if (!run && other) {
+        setAgain(undefined)
+        setTracking(other)
+      }
     } finally {
       pending.current = false
       setBusy(false)
@@ -145,14 +225,15 @@ export function RunDialog({
         setChecking
       )
       control.track(started)
+      setAgain(undefined)
       setTracking(started)
       onStarted?.()
     })
   }
-  const action = (kind: RunAction): void => {
+  const action = (kind: RunAction, task?: number): void => {
     if (!run) return
     void work(async () => {
-      const next = await window.api.pipelines.action(id, run.id, kind, run.updatedAt)
+      const next = await window.api.pipelines.action(id, run.id, kind, run.updatedAt, task)
       control.track(next)
       setStopping(kind === 'stop' && unfinished(next))
     })
@@ -160,20 +241,29 @@ export function RunDialog({
   const blocked = busy || confirming
   const close = (): void => {
     if (blocked) return
-    if (!run && onBack) onBack(false)
+    if (again) reviewAgain()
+    else if (!run && onBack) onBack(false)
     else onClose()
   }
   const problem = error || control.error || (!run && missing ? t('missing') : undefined)
   const activity = run && control.run?.id === run.id ? control.activity : undefined
-  const back = onBack && (
+  const back = (again || onBack) && (
     <button
       type="button"
       className="btn btn--ghost pipe-left"
       disabled={busy}
-      onClick={() => onBack(!!run)}
+      onClick={() => (again ? reviewAgain() : onBack?.(!!run))}
     >
       <Codicon name="arrow-left" />
-      {t(returnTo === 'history' ? 'focus.backHistory' : 'focus.backEditor')}
+      {t(
+        again
+          ? 'focus.backRun'
+          : returnTo === 'history'
+            ? 'focus.backHistory'
+            : returnTo === 'create'
+              ? 'actions.back'
+              : 'focus.backEditor'
+      )}
     </button>
   )
   const edit = !onBack && entry && (
@@ -187,7 +277,7 @@ export function RunDialog({
       {t('focus.edit')}
     </button>
   )
-  const cancel = !onBack && (
+  const cancel = !onBack && !again && (
     <button className="btn btn--ghost" disabled={busy} onClick={close}>
       {t('actions.cancel')}
     </button>
@@ -232,14 +322,27 @@ export function RunDialog({
             key={run.id}
             run={run}
             activity={activity}
+            outdated={outdated}
             busy={busy}
-            stopping={
-              (stopping || !!activity?.stopping) &&
-              (run.status === 'running' || run.status === 'waiting')
-            }
+            stopping={(stopping || !!activity?.stopping) && underWay(run)}
             error={problem}
             back={back}
+            help={{
+              onDiagnose:
+                help.onDiagnose &&
+                (() => {
+                  onClose()
+                  help.onDiagnose?.()
+                }),
+              onFix:
+                help.onFix &&
+                ((script, output) => {
+                  onClose()
+                  help.onFix?.(script, output)
+                })
+            }}
             action={action}
+            onReviewAgain={() => reviewAgain(run)}
             onConfirming={setConfirming}
             onClose={close}
             refresh={() => {
@@ -252,6 +355,7 @@ export function RunDialog({
             key={review.ticket}
             plan={entry.plan}
             review={review}
+            replaces={replaces}
             busy={busy}
             checking={checking}
             onStart={start}

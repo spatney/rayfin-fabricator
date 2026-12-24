@@ -286,7 +286,7 @@ async fn provision(app: &AppHandle, ws: TeamWorkspace, scope: &str, cancel: &Can
     match created {
       Some(info) => info,
       None => {
-        let e = last_error.unwrap_or_else(|| gh::GhError { status: None, message: t!("team.setup.noRepoName"), missing_cli: false, sso_url: None });
+        let e = last_error.unwrap_or_else(|| gh::GhError { message: t!("team.setup.noRepoName"), ..Default::default() });
         return s.fail(github_problem("github", &t!("team.actions.createRepo"), &e));
       }
     }

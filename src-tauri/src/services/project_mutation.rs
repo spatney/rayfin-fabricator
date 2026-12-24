@@ -119,6 +119,22 @@ impl ProjectMutations {
     self.acquire(project_id, Owner::Restore)
   }
 
+  /// Run `write`, which updates the project's record of its published apps, once no other change
+  /// to the project is running. A chat turn has nothing to do with that record and can take long,
+  /// so it isn't waited for.
+  pub async fn record<R>(&self, project_id: &str, write: impl FnOnce() -> R) -> R {
+    loop {
+      {
+        // Nothing else starts while this is locked.
+        let map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if map.get(project_id).is_none_or(|lease| lease.owner == Owner::Chat) {
+          return write();
+        }
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+  }
+
   /// Whether a chat turn, publish or other change runs in the project.
   pub fn busy(&self, project_id: &str) -> bool {
     self.inner.lock().unwrap_or_else(|e| e.into_inner()).contains_key(project_id)
@@ -159,6 +175,23 @@ mod tests {
     assert!(state.chat("p").err().unwrap().contains("is publishing"));
     drop(deploy);
     assert!(!state.busy("p"));
+  }
+
+  #[tokio::test]
+  async fn the_published_apps_record_is_written_during_a_turn_but_not_during_a_switch() {
+    let state = ProjectMutations::default();
+    let turn = state.chat("p").unwrap();
+    assert_eq!(state.record("p", || "written").await, "written");
+    drop(turn);
+    let switch = state.deploy("p").unwrap();
+    let waiting = tokio::spawn({
+      let state = state.clone();
+      async move { state.record("p", || std::time::Instant::now()).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let switched = std::time::Instant::now();
+    drop(switch);
+    assert!(waiting.await.unwrap() >= switched);
   }
 
   #[test]

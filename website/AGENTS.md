@@ -184,6 +184,8 @@ in `.md`.
 | `skills` | The Skills view | `/docs/build/skills` |
 | `secrets` | The Secrets view: **Local value** and **Published value**, and a secret selected (sample data) | `/docs/build/secrets` |
 | `deployments` | The publish control's panel, open on the sample app's published app, with **Publish after each chat turn** off (sample data) | `/docs/ship/deploy` |
+| `pipeline-editor` | The sample app's publish pipeline in the editor: a check, the pilot, a pause and everyone else, with the pilot's step selected (sample data) | `/docs/ship/publish-pipelines` |
+| `pipeline-run` | That pipeline's run, waiting at its pause after publishing to the pilot (sample data) | `/docs/ship/publish-pipelines` |
 | `share` | The share dialog | `/docs/ship/share` |
 | `advisor` | The Advisor: grade, check strip, summary and issues | `/docs/ship/advisor` |
 | `advisor-finding` | An open Advisor issue with its fix actions | `/docs/ship/advisor` |

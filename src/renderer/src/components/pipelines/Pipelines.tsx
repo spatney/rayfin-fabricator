@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type JSX, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { StudioProject } from '@shared/ipc'
 import type {
@@ -12,20 +12,19 @@ import type {
 import { formatLocale, useTranslation } from '../../i18n'
 import { useModalFocus } from '../../modalFocus'
 import { useSuppressPreview } from '../../overlay'
-import { useToast } from '../../toast'
 import { Codicon } from '../icons'
 import ConfirmModal from '../ConfirmModal'
 import { CreatePipeline } from './CreatePipeline'
 import { Editor } from './Editor'
 import { RunDialog, type RunIntent } from './RunDialog'
-import { RunStatus } from './RunViews'
+import { RunStatus, type RunHelp } from './RunViews'
 import {
   ChooseWorkspace,
   WorkspacePicker,
   type AddDestination,
   type WorkspaceOptions
 } from './WorkspacePicker'
-import { failure, pipelineSummary, recordedApp, unfinished, withReview } from './model'
+import { failure, pipelineSummary, recordedApp, underWay, unfinished, withReview } from './model'
 import { displayStatus, resolve, runProgress } from './progress'
 import './pipelines.css'
 
@@ -50,7 +49,8 @@ export interface PipelineControl {
 }
 
 /** Poll only the running attempt, not every plan and historical log. A revision
- * change (or a run in another Fabricator process) falls back to the saved index. */
+ * change (or a run in another Fabricator process) falls back to the saved index.
+ * A wait can take days, and what changes about it comes as an event. */
 function useActivity(
   projectId: string | undefined,
   run: PipelineRun | undefined,
@@ -69,7 +69,7 @@ function useActivity(
     let current = true
     let timer: number
     const poll = async (): Promise<void> => {
-      let delay = status === 'waiting' ? 1500 : 450
+      let delay = status === 'waiting' ? 5000 : 450
       try {
         const activity = await window.api.pipelines.activity(projectId, id, revision)
         if (!current) return
@@ -87,13 +87,13 @@ function useActivity(
           })
         } else {
           setLive(undefined)
-          delay = 1800
+          delay = Math.max(delay, 1800)
           await refresh()
         }
       } catch (reason) {
         if (!current) return
         setLive({ key, error: failure(reason) })
-        delay = 1800
+        delay = Math.max(delay, 1800)
         await refresh()
       }
       if (current) timer = window.setTimeout(poll, delay)
@@ -107,21 +107,40 @@ function useActivity(
   return live?.key === key ? live : undefined
 }
 
-/** Keep watching a running project even with the dialog closed. No subscriptions, file
- * reads or menu entries for projects with the experiment turned off. */
+/** Go on with something, once unsaved edits may go. */
+type Leave = (go: () => void) => void
+
+/** The open project's pipelines, and its runs even with the dialog closed. Nothing for a project
+ * that can't have any. `providers` is whether steps on GitHub and Azure DevOps are on. */
 export function usePipelines(
   project: StudioProject | null,
   onChanged: (id: string) => void,
-  options: WorkspaceOptions = {}
+  options: WorkspaceOptions = {},
+  help: RunHelp = {},
+  providers = false
 ): {
   control?: PipelineControl
   dialog: JSX.Element | null
+  /** The project whose pipelines are on screen. */
+  shown?: string
+  /** Show a run once its project is the open one. */
+  showRun: (projectId: string, run: PipelineRun) => void
+  /** Close the dialog and go on with something else. It asks before unsaved edits go. */
+  leave: Leave
 } {
   const { t } = useTranslation('pipelines')
-  const toast = useToast()
   const [result, setResult] = useState<{ id: string; data?: PipelineIndex; error?: string }>()
   const [opened, setOpened] = useState<Open>()
   const [selecting, setSelecting] = useState<string>()
+  const leaving = useRef<Leave | null>(null)
+  const leave: Leave = (go) => {
+    const gone = (): void => {
+      setOpened(undefined)
+      go()
+    }
+    if (leaving.current) leaving.current(gone)
+    else gone()
+  }
   const id = project?.id
   const currentProject = useRef(id)
   currentProject.current = id
@@ -131,26 +150,30 @@ export function usePipelines(
   const prev = useRef<{ id: string; run?: PipelineRun } | undefined>(undefined)
   const change = useRef(onChanged)
   change.current = onChanged
+  const known = useRef<{ id: string; data: PipelineIndex } | undefined>(undefined)
+  const accept = useCallback((id: string, next: PipelineIndex): void => {
+    const before = prev.current
+    const after = next.runs[0]
+    prev.current = { id, run: after }
+    known.current = { id, data: next }
+    setResult({ id, data: next })
+    if (
+      after &&
+      before?.id === id &&
+      after.tasks.some(
+        (task, i) =>
+          task.status === 'succeeded' &&
+          (before.run?.id !== after.id || before.run.tasks[i]?.status !== 'succeeded')
+      )
+    )
+      change.current(id)
+  }, [])
   const refresh = useCallback(async (): Promise<PipelineIndex | undefined> => {
     if (!id) return
     const current = ++serial.current
     try {
       const next = await window.api.pipelines.index(id)
-      if (current !== serial.current) return next
-      const before = prev.current
-      const after = next.runs[0]
-      prev.current = { id, run: after }
-      setResult({ id, data: next })
-      if (
-        after &&
-        before?.id === id &&
-        after.tasks.some(
-          (task, i) =>
-            task.status === 'succeeded' &&
-            (before.run?.id !== after.id || before.run.tasks[i]?.status !== 'succeeded')
-        )
-      )
-        change.current(id)
+      if (current === serial.current) accept(id, next)
       return next
     } catch (reason) {
       if (current === serial.current)
@@ -160,9 +183,21 @@ export function usePipelines(
           data: last?.id === id ? last.data : undefined
         }))
     }
-  }, [id])
+  }, [id, accept])
   useEffect(() => {
-    setOpened((current) => (current?.projectId === id ? current : undefined))
+    if (!id) return
+    return window.api.pipelines.onRun(({ projectId, run }) => {
+      if (projectId !== id) return
+      // A reading that's under way may have come too early for this.
+      serial.current++
+      const index = known.current?.id === id ? known.current.data : undefined
+      if (!index) void refresh()
+      else accept(id, { ...index, runs: [run, ...index.runs.filter((r) => r.id !== run.id)] })
+    })
+  }, [id, accept, refresh])
+  useEffect(() => {
+    // A run can be about to show in a project that's still opening.
+    setOpened((current) => (!id || current?.projectId === id ? current : undefined))
     if (!id) {
       setResult(undefined)
       prev.current = undefined
@@ -171,32 +206,18 @@ export function usePipelines(
     return () => {
       serial.current++
     }
-  }, [id, project?.workspace, refresh])
+  }, [id, project?.workspace, providers, refresh])
   const live = useActivity(id, last, refresh)
-  const observed = useRef<PipelineRun | undefined>(undefined)
+  const waiting = last?.status === 'waiting'
   useEffect(() => {
-    const before = observed.current
-    observed.current = last
-    if (!last || before?.id !== last.id || opened?.projectId === id) return
-    if (before.status !== 'running' && before.status !== 'waiting') return
-    if (last.status === 'running') return
-    if (last.status === 'waiting') {
-      const merge = last.tasks.findIndex(
-        (task) => task.status === 'waiting' && task.phase === 'merge'
-      )
-      if (merge >= 0 && before.tasks[merge]?.phase !== 'merge')
-        toast.info(t('live.merge'), { title: last.plan.name, record: false })
-      return
-    }
-    const kind =
-      last.status === 'succeeded'
-        ? 'success'
-        : last.status === 'paused' || last.status === 'stopped'
-          ? 'info'
-          : 'error'
-    toast.show(kind, t(`status.${last.status}`), { title: last.plan.name, record: false })
-  }, [last, id, opened, t, toast])
-  if (!project || !id) return { dialog: null }
+    if (!waiting) return
+    const look = (): void => void window.api.pipelines.look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [waiting])
+  const showRun = (projectId: string, run: PipelineRun): void =>
+    setOpened({ projectId, view: { run } })
+  if (!project || !id) return { dialog: null, showRun, leave }
   const open = (view: View): void => setOpened({ projectId: id, view })
   const track = (run: PipelineRun): void => {
     if (currentProject.current !== id) return
@@ -234,12 +255,13 @@ export function usePipelines(
       : undefined
   const selectedId = data?.selectedId ?? data?.activeRoute
   const selected = data?.saved.find((entry) => entry.plan.id === selectedId)
+  // Publish can't tell where to go without its choice, or what's protected without the plans.
+  const unclear = error && (selectedId || data?.providers)
   let publish: PipelineControl['publish']
   if (run) {
     const progress = runProgress(run, live?.activity)
-    const active = run.status === 'running' || run.status === 'waiting'
     const label =
-      active && progress.current
+      underWay(run) && progress.current
         ? `${progress.current.step + 1}/${run.plan.steps.length} · ${progress.label}`
         : t(`status.${run.status}`)
     const title = [run.plan.name, progress.position, progress.subject, progress.label]
@@ -251,7 +273,7 @@ export function usePipelines(
       running: displayStatus(run.status, progress.phase) === 'running',
       run: () => open({ run })
     }
-  } else if (!project.team && (error || (selectedId && !selected))) {
+  } else if (!project.team && (unclear || (selectedId && !selected))) {
     publish = {
       label: t('title'),
       title: error || t('missing'),
@@ -276,29 +298,33 @@ export function usePipelines(
     select,
     selecting: selecting === id || (!data && !error)
   }
-  if (opened?.projectId !== id) return { control, dialog: null }
+  if (opened?.projectId !== id) return { control, dialog: null, showRun, leave }
   const { view } = opened
-  const props = { project, control, onClose: () => setOpened(undefined) }
+  const props = { project, control, help, onClose: () => setOpened(undefined) }
   const surface =
     view === 'bridge' || (typeof view === 'object' && !('id' in view)) ? (
       <RunDialog key={id} {...props} intent={view} />
     ) : (
-      <PipelineManager key={id} {...props} view={view} options={options} />
+      <PipelineManager key={id} {...props} view={view} options={options} leaving={leaving} />
     )
-  return { control, dialog: createPortal(surface, document.body) }
+  return { control, dialog: createPortal(surface, document.body), shown: id, showRun, leave }
 }
 
 function PipelineManager({
   project,
   control,
+  help,
   view,
   options,
+  leaving,
   onClose
 }: {
   project: StudioProject
   control: PipelineControl
+  help: RunHelp
   view: EditorView
   options: WorkspaceOptions
+  leaving: RefObject<Leave | null>
   onClose: () => void
 }): JSX.Element {
   useSuppressPreview()
@@ -359,6 +385,12 @@ function PipelineManager({
     if (dirty) setConfirmation({ message: t('discard'), accept })
     else accept()
   }
+  useEffect(() => {
+    leaving.current = discard
+    return () => {
+      leaving.current = null
+    }
+  })
   function close(): void {
     discard(onClose)
   }
@@ -371,7 +403,10 @@ function PipelineManager({
       show('edit')
     })
   }
-  const disabled = busy || control.selecting || !!run || !!control.error
+  const disabled = busy || control.selecting || underWay(run) || !!control.error
+  // One that needs someone ends once another starts, which its review says.
+  const reviewRun = (draft: SavedPipeline): void =>
+    setFocus({ draft, replaces: run && !underWay(run) ? run : undefined })
   const missing =
     data?.selectedId && !data.error && !data.saved.some(({ plan }) => plan.id === data.selectedId)
   const summary = (plan: PublishPipeline): string =>
@@ -382,15 +417,18 @@ function PipelineManager({
         <RunDialog
           project={project}
           control={control}
+          help={help}
           intent={focus}
           onClose={close}
           onBack={(ran) => {
             setFocus(undefined)
             if (ran) reload()
           }}
-          returnTo={page === 'history' ? 'history' : 'editor'}
+          returnTo={page === 'edit' ? 'editor' : page}
           onStarted={() => {
-            if (draft && !data?.saved.some((p) => p.plan.id === draft.plan.id)) setDirty(false)
+            // Its run keeps the plan, unless another one was started from here.
+            const ran = focus !== 'bridge' && 'draft' in focus && focus.draft === draft
+            if (ran && !data?.saved.some((p) => p.plan.id === draft?.plan.id)) setDirty(false)
           }}
         />
       )}
@@ -553,7 +591,21 @@ function PipelineManager({
                 )}
                 {(error || control.error) && (
                   <p role="alert" className="pipe-attention">
-                    {error || control.error}
+                    {error || control.error}{' '}
+                    {data?.error === 'pipeline:records' && (
+                      <button
+                        className="link-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void request(async () => {
+                            await window.api.pipelines.startOver(id)
+                            await refresh()
+                          })
+                        }
+                      >
+                        {t('startOver')}
+                      </button>
+                    )}
                   </p>
                 )}
                 {missing && (
@@ -561,7 +613,7 @@ function PipelineManager({
                     {t('missing')}{' '}
                     <button
                       className="link-btn"
-                      disabled={busy || !!run}
+                      disabled={busy || underWay(run)}
                       onClick={() => void request(() => control.select(null))}
                     >
                       {t('useActive')}
@@ -585,6 +637,9 @@ function PipelineManager({
                     disabled={busy || !!control.error}
                     onOpen={edit}
                     onUse={(plan) => edit({ scope: 'private', plan }, plan.steps.length > 0)}
+                    onReview={
+                      underWay(run) ? undefined : (plan) => reviewRun({ scope: 'private', plan })
+                    }
                   />
                 )}
                 {data && catalog && page === 'edit' && draft && (
@@ -598,7 +653,7 @@ function PipelineManager({
                       setDirty(true)
                       setDraft(next)
                     }}
-                    onReview={() => setFocus({ draft })}
+                    onReview={() => reviewRun(draft)}
                     onSave={() =>
                       void request(async () => {
                         const next = await window.api.pipelines.save(id, draft, version)
@@ -630,7 +685,10 @@ function PipelineManager({
                 {data && page === 'history' && (
                   <>
                     <h2>{t('history')}</h2>
-                    {!data.runs.length && <p className="pipe-empty">{t('noRuns')}</p>}
+                    {data.unreadable && <p className="pipe-attention">{t('unreadable')}</p>}
+                    {!data.runs.length && !data.unreadable && (
+                      <p className="pipe-empty">{t('noRuns')}</p>
+                    )}
                     {data.runs.map((r) => {
                       const progress = runProgress(
                         r,

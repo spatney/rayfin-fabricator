@@ -1,6 +1,6 @@
 [package]
 name = "rayfin-fabricator"
-version = "1.88.0"
+version = "1.89.0"
 description = "Fabricator — a desktop app for building Rayfin apps via chat, wrapping the GitHub Copilot CLI and the Rayfin CLI."
 authors = ["Fabricator"]
 license = "MIT"
@@ -87,6 +87,10 @@ png = "0.18"
 # on macOS. WezTerm's own PTY layer.
 portable-pty = "0.9"
 
+[dev-dependencies]
+# Tests of long waits skip the wait.
+tokio = { version = "1", features = ["test-util"] }
+
 # Windows-only: capture the native WebView2 preview to a PNG or JPEG (ICoreWebView2::CapturePreview).
 # webview2-com / windows versions are pinned to what the vendored wry (and tauri) resolve to,
 # so Cargo unifies them rather than pulling a second copy. See services/preview.rs.
@@ -111,6 +115,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
   "Win32_System_Memory",
   "Win32_System_ProcessStatus",
   "Win32_System_Registry",

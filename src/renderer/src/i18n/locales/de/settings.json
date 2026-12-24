@@ -98,8 +98,8 @@
       "desc": "Zeichnet jeden Chat-Durchgang mit deiner Bewertung auf, damit du einen Datensatz exportieren kannst, mit dem ein kleineres Modell wie Gemma 4 an der Arbeit stärkerer Modelle feinabgestimmt wird. Die Aufzeichnungen bleiben auf diesem Computer, bis du sie exportierst."
     },
     "publishPipelines": {
-      "title": "Veröffentlichungspipelines",
-      "desc": "Wähle, wo und wie du veröffentlichst. Erstelle mit Copilot oder von Hand eine Pipeline für eine einzelne Ausführung oder für die Schaltfläche „Veröffentlichen“. Prüfe jede Ausführung vor dem Start."
+      "title": "GitHub- und Azure DevOps-Schritte in Veröffentlichungspipelines",
+      "desc": "Öffne einen Pull Request und warte auf die Prüfung durch ein Teammitglied oder starte und verfolge Workflows als Schritte einer Veröffentlichungspipeline. Team-Apps können mit einer Prüfung veröffentlicht werden, und eine App kann sie voraussetzen."
     },
     "askApps": {
       "title": "Frag deine Apps",

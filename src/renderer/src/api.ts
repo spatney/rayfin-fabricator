@@ -75,7 +75,7 @@ import {
   type ZipProgressEvent
 } from '@shared/ipc'
 import type { PickCommand, PickLocateTarget, PickSetOptions } from '@shared/pick'
-import type { PipelineCheck } from '@shared/pipelines'
+import type { PipelineCheck, ProjectRun } from '@shared/pipelines'
 import { toLocalBackendError } from './localBackend'
 
 /** Subscribe to a Tauri event, returning a synchronous unsubscribe function. */
@@ -181,7 +181,7 @@ export const api: RayfinStudioApi = {
     check: () => invoke('update_check'),
     download: () => invoke('update_download'),
     install: () => invoke('update_install'),
-    othersOpen: () => invoke('update_others_open'),
+    waitsFor: () => invoke('update_waits_for'),
     onProgress: (cb: (progress: UpdateProgress) => void) =>
       subscribe<UpdateProgress>(IpcChannels.updateProgress, cb)
   },
@@ -538,6 +538,11 @@ export const api: RayfinStudioApi = {
 
   pipelines: {
     index: (projectId) => invoke('pipeline_index', { projectId }),
+    unfinished: () => invoke('pipeline_unfinished'),
+    onRun: (cb) => subscribe<ProjectRun>(IpcChannels.pipelineRun, cb),
+    look: () => invoke('pipeline_look'),
+    changed: (projectId, id) => invoke('pipeline_changed', { projectId, id }),
+    startOver: (projectId) => invoke('pipeline_start_over', { projectId }),
     activity: (projectId, id, updatedAt) => invoke('pipeline_activity', { projectId, id, updatedAt }),
     catalog: (projectId) => invoke('pipeline_catalog', { projectId }),
     workspaces: (projectId) => invoke('pipeline_workspaces', { projectId }),
@@ -547,9 +552,9 @@ export const api: RayfinStudioApi = {
     cancelDraft: (projectId, requestId) => invoke('pipeline_cancel_draft', { projectId, requestId }),
     save: (projectId, entry, revision) => invoke('pipeline_save', { projectId, entry, revision }),
     remove: (projectId, id, revision) => invoke('pipeline_remove', { projectId, id, revision }),
-    review: (projectId, plan, fromPublish, onCheck) =>
+    review: (projectId, plan, fromPublish, replaces, onCheck) =>
       invoke('pipeline_review', {
-        projectId, plan, fromPublish,
+        projectId, plan, fromPublish, replaces,
         onCheck: new Channel<PipelineCheck>(onCheck)
       }),
     start: (projectId, ticket, allowScripts, replacements, onCheck) =>
@@ -557,7 +562,8 @@ export const api: RayfinStudioApi = {
         projectId, ticket, allowScripts, replacements,
         onCheck: new Channel<PipelineCheck>(onCheck)
       }),
-    action: (projectId, id, action, updatedAt) => invoke('pipeline_action', { projectId, id, action, updatedAt })
+    action: (projectId, id, action, updatedAt, task) =>
+      invoke('pipeline_action', { projectId, id, action, updatedAt, task })
   },
 
   deploy: {

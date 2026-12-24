@@ -68,6 +68,7 @@
     "restartsAutomatically": "Fabricator will restart automatically.",
     "restartAndUpdate": "Restart & update",
     "closeOtherWindows": "Close your other Fabricator windows to update.",
+    "pipelineRuns": "The pipeline “{{name}}” is running a step on this computer. Install the update when it’s done, or end the run first.",
     "required": "A required update must be installed to continue."
   },
   "attention": {
@@ -107,6 +108,10 @@
     "working": "Copilot is working",
     "waiting": "Copilot is waiting for you",
     "done": "Copilot is done",
-    "failed": "Copilot ran into a problem"
+    "failed": "Copilot ran into a problem",
+    "publishing": "Publishing",
+    "publishWaiting": "Publishing is waiting for you",
+    "published": "Published",
+    "publishFailed": "Publishing ran into a problem"
   }
 }

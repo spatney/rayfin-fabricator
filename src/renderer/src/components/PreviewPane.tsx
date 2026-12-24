@@ -195,6 +195,8 @@ interface Props {
   /** Changes when the local page should load again: a chat turn ended that
    *  changed what hot updates don't bring, or the backend rebuilt. */
   localReload?: number
+  /** Changes when a publish pipeline published this app: its published page should load again. */
+  publishedReload?: number
   /** A chat turn is running for this app, so its local preview changes as
    *  Copilot works. */
   turnRunning?: boolean
@@ -308,6 +310,7 @@ export default function PreviewPane({
   localPreviewUrl,
   manualDeploy = false,
   localReload = 0,
+  publishedReload = 0,
   turnRunning = false,
   team = false,
   localBackend,
@@ -398,6 +401,7 @@ export default function PreviewPane({
   const hostRef = useRef<HTMLDivElement>(null)
   const prevRunningRef = useRef(running)
   const localReloadRef = useRef(localReload)
+  const publishedReloadRef = useRef(publishedReload)
   // The local page lost its dev server (the backend restarted, or stopped), so
   // it's loaded again once the backend runs, not merely shown again.
   const staleLocalRef = useRef(false)
@@ -580,13 +584,16 @@ export default function PreviewPane({
   useEffect(() => {
     const wasRunning = prevRunningRef.current
     prevRunningRef.current = running
-    if (wasRunning && !running && deploy?.result?.ok && previewUrl && !localView) {
+    const byPipeline = publishedReload !== publishedReloadRef.current
+    publishedReloadRef.current = publishedReload
+    const published = (wasRunning && !running && deploy?.result?.ok) || byPipeline
+    if (published && previewUrl && !localView) {
       if ((loadedUrlRef.current ?? surfaceShownUrl) === previewUrl) {
         beginTransition(previewUrl)
         void window.api.preview.reload()
       }
     }
-  }, [running, deploy?.result, previewUrl, localView, beginTransition])
+  }, [running, deploy?.result, publishedReload, previewUrl, localView, beginTransition])
 
   // A local page only takes Vite's hot updates, which keep the page's state
   // through a turn's edits and can leave it out of step with the app (a changed

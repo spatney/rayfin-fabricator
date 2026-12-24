@@ -98,8 +98,8 @@
       "desc": "Graba cada turno de chat, con tu valoración, para exportar un conjunto de datos con el que ajustar un modelo más pequeño, como Gemma 4, con el trabajo de modelos más capaces. Lo grabado se queda en este dispositivo hasta que lo exportes."
     },
     "publishPipelines": {
-      "title": "Canalizaciones de publicación",
-      "desc": "Elige dónde y cómo publicar. Crea una canalización con Copilot o a mano para usarla una vez o seleccionarla para el botón Publicar. Revisa cada ejecución antes de iniciarla."
+      "title": "Pasos de GitHub y Azure DevOps en canalizaciones de publicación",
+      "desc": "Abre una solicitud de incorporación de cambios y espera la revisión de un compañero, o inicia y sigue flujos de trabajo, como pasos de una canalización de publicación. Las aplicaciones de equipo pueden publicarse con revisión, y una aplicación puede exigirla."
     },
     "askApps": {
       "title": "Pregunta a tus aplicaciones",

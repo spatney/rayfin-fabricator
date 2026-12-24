@@ -58,6 +58,10 @@ export interface AppUpdateInfo {
   date?: string
 }
 
+/** What has to end before an update can install (mirrors the Rust `WaitsFor`): other Fabricator
+ * windows, or a step a publish pipeline runs on this computer. */
+export type UpdateWaitsFor = 'windows' | { pipeline: string }
+
 /** Background-download progress for an update (mirrors the Rust `UpdateProgress`). */
 export interface UpdateProgress {
   /** Bytes downloaded so far. */
@@ -2445,7 +2449,11 @@ export interface ExperimentFlags {
    * after you approve each call. Turning it off hides Ask and keeps the index.
    */
   askApps?: boolean
-  /** Manual publishing to multiple apps and saved project workflows. */
+  /**
+   * GitHub and Azure DevOps steps in publish pipelines: waiting for a pull
+   * request, and following or running a workflow. The pipelines themselves are
+   * always there.
+   */
   publishPipelines?: boolean
 }
 
@@ -4909,6 +4917,7 @@ export const IpcChannels = {
   exportOpened: 'export:opened',
   trainingProgress: 'training:progress',
   trainingExportProgress: 'training:export-progress',
+  pipelineRun: 'pipeline:run',
   appsState: 'apps:state',
   appsLog: 'apps:log',
   appsProgress: 'apps:progress',
@@ -4992,8 +5001,8 @@ export interface RayfinStudioApi {
     download: () => Promise<AppUpdateInfo | null>
     /** Install the downloaded update and restart the app. */
     install: () => Promise<void>
-    /** Whether other Fabricator windows are open: an update waits until they're closed. */
-    othersOpen: () => Promise<boolean>
+    /** What has to end before the update can install, if anything. */
+    waitsFor: () => Promise<UpdateWaitsFor | null>
     /** Subscribe to background download progress; returns an unsubscribe fn. */
     onProgress: (cb: (progress: UpdateProgress) => void) => () => void
   }

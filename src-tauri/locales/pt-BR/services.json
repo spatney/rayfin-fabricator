@@ -430,7 +430,14 @@
     "selected": "A opção Publicar usa um pipeline salvo. Revise-o em Pipelines de publicação ou escolha o aplicativo ativo.",
     "invalid": "O Fabricator não conseguiu ler os pipelines de publicação. Verifique fabricator.publish.json antes de publicar.",
     "protected": "Este aplicativo é publicado após revisão. Abra Pipelines de publicação para executar o fluxo de trabalho.",
-    "busy": "Conclua ou encerre o pipeline atual em Pipelines de publicação antes de publicar novamente."
+    "busy": "Conclua ou encerre o pipeline atual em Pipelines de publicação antes de publicar novamente.",
+    "records": "O Fabricator não consegue ler os pipelines salvos neste computador. Abra Pipelines de publicação e escolha novamente o que Publicar faz.",
+    "closing": {
+      "title": "Fechar o Fabricator?",
+      "message": "O pipeline “{{name}}” está executando uma etapa neste computador. Se você fechar o Fabricator, ela será interrompida no meio.",
+      "close": "Fechar mesmo assim",
+      "keep": "Manter aberto"
+    }
   },
   "projectMutation": {
     "busyChat": "O Copilot ainda está trabalhando neste projeto. Aguarde o turno do chat terminar (ou interrompa-o) e tente novamente.",
@@ -484,7 +491,8 @@
   },
   "updater": {
     "nothingDownloaded": "Não há nenhuma atualização baixada para instalar. Verifique se há atualizações primeiro.",
-    "otherWindows": "Feche as outras janelas do Fabricator e depois instale a atualização."
+    "otherWindows": "Feche as outras janelas do Fabricator e depois instale a atualização.",
+    "pipeline": "O pipeline “{{name}}” está executando uma etapa neste computador. Instale a atualização quando ela terminar ou encerre a execução antes."
   },
   "preview": {
     "noAnswer": "A visualização não respondeu, então não foi recarregada."

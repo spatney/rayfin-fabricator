@@ -3,9 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -14,14 +13,17 @@ use tauri::ipc::Channel;
 use crate::commands::{auth, deploy};
 use crate::services::{
   exec::{self, RunOptions},
-  fabric_accounts, fabric_auth, store,
+  fabric_accounts, fabric_auth, rayfin_sdk, store,
   supporting_items::fabric,
 };
 use crate::types::{DeployInfo, StudioProject};
 
+use super::copy::WorkingCopy;
 use super::files::{self, Baseline, Files};
+use super::host::Host;
 use super::model::{App, Identity, Operation, Plan, Run, Status, Step, Target, Task};
 use super::progress::{self, Check, Phase, Worker, CACHE_PARSE_WARNING};
+use super::runner::Job;
 use super::{model, problem, source, workspace};
 
 const REGISTRY: &str = "rayfin/.deployments.json";
@@ -50,6 +52,8 @@ pub struct Catalog {
   pub(super) workflows: Vec<String>,
   parameters: Vec<String>,
   connectors: Vec<String>,
+  /// Whether steps on GitHub and Azure DevOps are on.
+  pub(super) providers: bool,
   branch: String,
   pub(super) repo: Option<String>,
 }
@@ -75,7 +79,7 @@ fn parameters(text: &str) -> BTreeSet<String> {
 
 pub async fn catalog(project: &StudioProject, files: &Files) -> Result<Catalog, String> {
   let mut catalog = choices(project, files).await?;
-  let versions = files.baselines()?;
+  let versions = files.baselines();
   for target in &mut catalog.targets {
     let commit = match versions.get(&target.app.key()) {
       Some(b) if Some(&b.stamp) == target.deployed_at.as_ref() => b.commit.as_deref(),
@@ -122,9 +126,10 @@ pub(super) async fn choices(project: &StudioProject, files: &Files) -> Result<Ca
     if project.team.is_none() && source.repo.is_some() { source::workflow_files(&files.root).await? } else { vec![] };
   Ok(Catalog {
     targets,
-    created: files.created()?,
+    created: files.created().unwrap_or_default(),
     item_name: config["id"].as_str().map(str::to_owned),
     workflows,
+    providers: store::pipeline_providers_enabled(),
     branch: source.branch,
     repo: source.repo,
     scripts: source::scripts(&files.root)?
@@ -203,7 +208,7 @@ fn configure(text: &str, target: &Target) -> Result<String, String> {
   serde_yaml::to_string(&config).map_err(|_| problem("source"))
 }
 
-async fn identity(account: &fabric::Account) -> Result<Identity, String> {
+pub(super) async fn identity(account: &fabric::Account) -> Result<Identity, String> {
   let id = fabric_accounts::active_id();
   let profile = fabric_auth::one_at_a_time(fabric::signed_in(account)).await.map_err(workspace::fabric_error)?;
   let (Some(user), Some(tenant)) = (profile.user, profile.tenant) else {
@@ -216,6 +221,7 @@ async fn identity(account: &fabric::Account) -> Result<Identity, String> {
 }
 
 pub async fn preflight(
+  host: &dyn Host,
   files: &Files,
   project: &StudioProject,
   plan: &Plan,
@@ -248,12 +254,12 @@ pub async fn preflight(
     return Err(problem("publishCli"));
   }
   let registry = registry(&files.root)?;
-  let created = files.created()?;
+  let creates = plan.targets().any(|t| t.first_publish.as_ref().is_some_and(|first| first.create_id.is_some()));
+  let created = if creates { files.created()? } else { BTreeMap::new() };
   let text = yaml(&files.root)?;
   Check::Account.send(on_check);
   let _auth = auth::rayfin_auth_read().await;
-  let account = workspace::account(&files.root).await?;
-  let expected = identity(&account).await?;
+  let expected = host.account(&files.root).await?;
   let mut available = None;
   for (i, target) in plan.targets().enumerate() {
     Check::Destination { number: i + 1, total }.send(on_check);
@@ -263,7 +269,7 @@ pub async fn preflight(
       if !deploy::names_its_app(&files.root) {
         return Err(problem("firstCli"));
       }
-      let list = workspace::list(&files.root, &account).await?;
+      let list = host.workspaces(&files.root).await?;
       if !list.ok {
         if list.needs_login == Some(true) {
           return Err(problem("signIn"));
@@ -277,7 +283,7 @@ pub async fn preflight(
       r["fabricItemId"].as_str().map(|id| (label, id))
     });
     let mut dest = workspace::resolve(target, known, &created, available.as_ref())?;
-    let name = workspace::verify(&account, &dest).await?;
+    let name = host.check(&files.root, &dest).await?;
     if !name.is_empty() {
       dest.name = name;
     }
@@ -331,47 +337,84 @@ fn apply_receipt(
   Ok(initial)
 }
 
-fn update_active(project_id: &str, root: &Path, app: &App, revision: Option<String>) {
-  let Some(active) = deploy::registry_active(root).flatten() else { return };
-  if !active.workspace_id.as_ref().is_some_and(|id| id.eq_ignore_ascii_case(&app.workspace_id)) {
-    return;
+pub(super) fn update_active(project_id: &str, root: &Path, app: &App, revision: Option<String>) {
+  if let Some(active) = active_in(root, app) {
+    store::mutate_project(project_id, |p| went_live(p, active, revision));
   }
-  let url = active.hosting.or_else(|| active.api.clone()).or_else(|| active.portal.clone());
-  store::mutate_project(project_id, |p| {
-    if p.workspace.as_deref().is_none_or(|w| !w.eq_ignore_ascii_case(&app.workspace_id)) {
-      p.workspace = active.workspace_id;
-      p.workspace_name = Some(active.workspace_name);
-    }
-    p.last_deploy = Some(DeployInfo {
-      url,
-      api_url: active.api,
-      portal_url: active.portal,
-      status: Some("success".into()),
-      outcome: Some("success".into()),
-      error: None,
-      at: Some(crate::commands::util::now_iso()),
-      commit: revision,
-    });
+}
+
+/// `app`'s record, if it's the one the project publishes, previews and shares.
+fn active_in(root: &Path, app: &App) -> Option<deploy::ActiveDeployment> {
+  let active = deploy::registry_active(root).flatten()?;
+  active.workspace_id.as_ref().is_some_and(|id| id.eq_ignore_ascii_case(&app.workspace_id)).then_some(active)
+}
+
+fn went_live(p: &mut StudioProject, active: deploy::ActiveDeployment, revision: Option<String>) {
+  if p.workspace.as_deref().is_none_or(|w| !active.workspace_id.as_ref().is_some_and(|id| id.eq_ignore_ascii_case(w))) {
+    p.workspace = active.workspace_id;
+    p.workspace_name = Some(active.workspace_name);
+  }
+  p.last_deploy = Some(DeployInfo {
+    url: active.hosting.or_else(|| active.api.clone()).or_else(|| active.portal.clone()),
+    api_url: active.api,
+    portal_url: active.portal,
+    status: Some("success".into()),
+    outcome: Some("success".into()),
+    error: None,
+    at: Some(crate::commands::util::now_iso()),
+    commit: revision,
   });
 }
 
 /// Workflow-only updates don't rewrite the CLI's local settings. A merge may not have
 /// been pulled here yet, so don't ask Git to diff against an object we don't have.
-pub async fn record_workflow(project: &StudioProject, app: &App, sha: &str) -> Result<(), String> {
-  let files = Files::of(project);
-  let recorded = registry(&files.root)?;
-  let (_, row) = entry(&recorded, app)?;
-  let stamp = row["deployedAt"].as_str().unwrap_or_default().to_string();
-  let revision = source::git_text(&files.root, &["rev-parse", "--verify", &format!("{sha}^{{commit}}")])
+pub async fn record_workflow(job: &Job<'_>, app: &App, sha: &str) -> Result<(), String> {
+  let revision = source::git_text(&job.files.root, &["rev-parse", "--verify", &format!("{sha}^{{commit}}")])
     .await
     .map_err(|_| log::debug!("Published merge is not available in local history yet"))
     .ok();
+  record_elsewhere(job.host, job.project, job.files, app, revision).map(drop)
+}
+
+/// Note that `app`, which the project already published, has `revision` now, without a receipt of
+/// Rayfin's for it. Returns its address.
+fn record_elsewhere(
+  host: &dyn Host,
+  project: &StudioProject,
+  files: &Files,
+  app: &App,
+  revision: Option<String>,
+) -> Result<Option<String>, String> {
+  let recorded = registry(&files.root)?;
+  let (_, row) = entry(&recorded, app)?;
+  let stamp = row["deployedAt"].as_str().unwrap_or_default().to_string();
   files.record(app, Baseline { stamp, commit: revision.clone() })?;
-  update_active(&project.id, &files.root, app, revision);
+  host.published(project, app, revision, None);
+  Ok(row["hostingUrl"].as_str().map(String::from))
+}
+
+/// Whoever runs the plan saw that an app got published after all.
+pub fn published_after_all(
+  host: &dyn Host,
+  project: &StudioProject,
+  files: &Files,
+  run: &mut Run,
+  index: usize,
+) -> Result<(), String> {
+  let Step::Publish { targets, .. } = &run.plan.steps[run.tasks[index].step] else { return Err(problem("stale")) };
+  let target = run.tasks[index].target.and_then(|n| targets.get(n)).ok_or_else(|| problem("target"))?;
+  // A plan doesn't know the ID of an app it created. Its run does.
+  let reviewed = || {
+    let dest = run.destinations.iter().find(|d| d.workspace_id == target.workspace_id)?;
+    Some(App { workspace_id: dest.workspace_id.clone(), item_id: dest.item_id.clone()? })
+  };
+  let app = target.app().or_else(reviewed).ok_or_else(|| problem("target"))?;
+  let revision = (!run.source.dirty).then(|| run.source.revision.clone());
+  run.tasks[index].url = record_elsewhere(host, project, files, &app, revision)?;
   Ok(())
 }
 
-fn options(dir: &Path) -> RunOptions {
+pub(super) fn options(dir: &Path) -> RunOptions {
   RunOptions {
     cwd: Some(dir.to_owned()),
     timeout_ms: Some(COMMAND_TIMEOUT.as_millis() as u64),
@@ -386,14 +429,15 @@ fn options(dir: &Path) -> RunOptions {
 fn report(task: &mut Task, res: &exec::RunResult) -> String {
   let output = crate::commands::chat_tools::strip_ansi(&format!("{}\n{}", res.stdout, res.stderr));
   task.log = progress::excerpt(&output);
-  output.to_ascii_lowercase()
+  output
 }
 
-fn check_running(stop: &AtomicBool) -> Result<(), String> {
-  if stop.load(Ordering::Acquire) {
-    return Err(problem("stopped"));
+fn check_running(worker: &Worker) -> Result<(), String> {
+  if worker.stop.is_cancelled() {
+    Err(problem("stopped"))
+  } else {
+    Ok(())
   }
-  super::enabled()
 }
 
 fn publish_args(app: &App, force: bool) -> Vec<&str> {
@@ -406,52 +450,42 @@ fn publish_args(app: &App, force: bool) -> Vec<&str> {
   args
 }
 
-async fn create(
-  account: &fabric::Account,
-  files: &Files,
-  run: &mut Run,
-  index: usize,
-  stop: &AtomicBool,
-) -> Result<(), String> {
-  let task = &run.tasks[index];
-  let Step::Publish { targets, .. } = &run.plan.steps[task.step] else { return Err(problem("target")) };
-  let target = task.target.and_then(|n| targets.get(n)).ok_or_else(|| problem("target"))?;
+/// Save that the action is about to do something a restart couldn't tell the outcome of.
+fn enter(job: &Job<'_>, run: &mut Run, index: usize, phase: Phase) -> Result<(), String> {
+  run.tasks[index].phase = Some(phase);
+  job.save(run)?;
+  job.worker.watch(run, index);
+  Ok(())
+}
+
+async fn create(job: &Job<'_>, run: &mut Run, index: usize, target: &Target) -> Result<(), String> {
   let key = target.first_publish.as_ref().and_then(|f| f.create_id.as_ref()).ok_or_else(|| problem("target"))?;
-  let dest = run
+  let at = run
     .destinations
-    .iter_mut()
-    .find(|d| d.workspace_id == target.workspace_id)
-    .filter(|d| d.operation == Operation::Create && d.item_id.is_none())
+    .iter()
+    .position(|d| d.workspace_id == target.workspace_id && d.operation == Operation::Create && d.item_id.is_none())
     .ok_or_else(|| problem("stale"))?;
-  if files.created()?.contains_key(&key.to_lowercase()) {
+  if job.files.created()?.contains_key(&key.to_lowercase()) {
     return Err(problem("stale"));
   }
-  let expected = run.identity.as_ref().ok_or_else(|| problem("account"))?;
-  let response = fabric_auth::one_at_a_time(async {
-    check_running(stop)?;
-    if fabric_accounts::active_id() != expected.id {
-      return Err(problem("account"));
+  let expected = run.identity.clone().ok_or_else(|| problem("account"))?;
+  check_running(job.worker)?;
+  enter(job, run, index, Phase::Create)?;
+  let dest = run.destinations[at].clone();
+  let item_id = job.host.create(&job.files.root, &dest, &expected).await.map_err(|refused| {
+    if refused.maybe {
+      run.tasks[index].status = Status::Uncertain;
     }
-    Ok::<_, String>(fabric::create_app(account, &dest.workspace_id, &dest.name).await)
-  })
-  .await?;
-  let item_id = match response {
-    Ok(id) => id,
-    Err(e) if e.name_in_use => return Err(problem("nameTaken")),
-    Err(e) => {
-      if !matches!(e.status, Some(400 | 401 | 403 | 404 | 409 | 429)) {
-        run.tasks[index].status = Status::Uncertain;
-        return Err(e.message);
-      }
-      return Err(workspace::fabric_error(e));
-    }
-  };
-  let app = App { workspace_id: dest.workspace_id.clone(), item_id: item_id.clone() };
-  run.tasks[index].status = Status::Uncertain;
-  files.bind(key, &app)?;
-  dest.item_id = Some(item_id);
-  run.tasks[index].status = Status::Running;
-  files.save_run(run)
+    refused.message
+  })?;
+  // Without this record the app would be a stranger's to the next attempt.
+  let app = App { workspace_id: dest.workspace_id, item_id: item_id.clone() };
+  if let Err(e) = job.files.bind(key, &app) {
+    run.tasks[index].status = Status::Uncertain;
+    return Err(e);
+  }
+  run.destinations[at].item_id = Some(item_id);
+  enter(job, run, index, Phase::Destination)
 }
 
 fn install_args(root: &Path) -> [&'static str; 4] {
@@ -459,50 +493,74 @@ fn install_args(root: &Path) -> [&'static str; 4] {
   [install, "--ignore-scripts", "--no-audit", "--no-fund"]
 }
 
+/// Install the packages of the copy in `root`. Functions can have their own, which an install in
+/// the root leaves out and Rayfin builds them with.
+async fn install(root: &Path, task: &mut Task, worker: &Arc<Worker>) -> Result<(), String> {
+  install_in(root, None, task, worker).await?;
+  match rayfin_sdk::separate_functions_dir(root) {
+    Some(dir) => {
+      let name = dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().replace('\\', "/");
+      install_in(&dir, Some(&name), task, worker).await
+    }
+    None => Ok(()),
+  }
+}
+
+/// Install the packages the reviewed lockfile in `dir` names, like every install in a project:
+/// with the fallbacks some apps and networks need. `name` is what to call another folder than the
+/// app's own.
+async fn install_in(dir: &Path, name: Option<&str>, task: &mut Task, worker: &Arc<Worker>) -> Result<(), String> {
+  let npm = |args: [&'static str; 4]| {
+    let opts = worker.command(Phase::Install, true, options(dir));
+    async move { worker.run(exec::npm_install(&args, opts)).await }
+  };
+  let args = install_args(dir);
+  let mut res = npm(args).await;
+  // `npm ci` refuses a lockfile that doesn't match package.json, which a plain install puts right.
+  if args[0] == "ci" && !res.ok && !res.not_found && !res.stopped {
+    res = npm(["install", args[1], args[2], args[3]]).await;
+  }
+  if res.ok {
+    return Ok(());
+  }
+  check_running(worker)?;
+  report(task, &res);
+  Err(if res.not_found { t!("services.exec.npmMissing") } else { exec::npm_install_failure(&res, name) })
+}
+
 /// Resolve the CLI from the same installation that verified the Fabric account.
 /// The copy deliberately skips npm install hooks, including keytar's native build.
 /// Its CLI can mistake an encrypted cache for plaintext and discard the sign-in.
 /// Rayfin finds the app, build inputs, .env and deployment registry from cwd.
 fn publish_command<'a>(project: &'a Path, copy: &Path) -> Result<(&'a Path, RunOptions), String> {
-  if !exec::project_rayfin_cli_installed(copy) {
-    return Err(problem("install"));
-  }
-  let version = deploy::installed_cli_version(copy).ok_or_else(|| problem("install"))?;
+  let version = deploy::installed_cli_version(copy)
+    .filter(|_| exec::project_rayfin_cli_installed(copy))
+    .ok_or_else(|| problem("copyCli"))?;
   if !exec::project_rayfin_cli_installed(project) || deploy::installed_cli_version(project) != Some(version) {
     return Err(problem("publishCli"));
   }
   Ok((project, options(copy)))
 }
 
-fn publish_result(
-  task: &mut Task,
-  res: &exec::RunResult,
-  root: &Path,
-  isolated: &Value,
-  force: bool,
-  elapsed: Duration,
-) -> Result<(), String> {
+/// What became of a `rayfin up` that ended. Rayfin picks up where it left off, so a publish that
+/// failed or took too long can be repeated: nothing about it is unknown.
+fn publish_result(task: &mut Task, res: &exec::RunResult, force: bool) -> Result<(), String> {
   let output = report(task, res);
   if res.ok {
     return Ok(());
   }
-  if !force && (output.contains("use --force to apply destructive") || output.contains("use --force to apply storage"))
-  {
+  let said = output.to_ascii_lowercase();
+  if !force && (said.contains("use --force to apply destructive") || said.contains("use --force to apply storage")) {
     task.status = Status::Destructive;
     return Err(problem("loss"));
   }
-  let changed = !matches!(registry(root), Ok(ref after) if after == isolated);
-  if !res.not_found
-    && (changed
-      || elapsed >= COMMAND_TIMEOUT
-      || res.exit_code.is_none()
-      || ["timeout", "timed out", "econnreset", "socket hang up"].iter().any(|v| output.contains(v)))
-  {
-    task.status = Status::Uncertain;
-  } else if output.contains(CACHE_PARSE_WARNING) || fabric_auth::failure_flags(&output).0 {
+  if res.stopped {
+    return Err(problem("publishTimeout"));
+  }
+  if said.contains(CACHE_PARSE_WARNING) || fabric_auth::failure_flags(&said).0 {
     return Err(problem("signIn"));
   }
-  Err(problem("publishFailed"))
+  Err(deploy::why_up_failed(res, &output).unwrap_or_else(|| problem("publishFailed")))
 }
 
 async fn script_in_copy(
@@ -516,65 +574,76 @@ async fn script_in_copy(
   let mut opts = options(root);
   opts.env.push(("FABRICATOR_RUN_ID".into(), id.to_owned()));
   opts.env.push(("FABRICATOR_REVISION".into(), sha.to_owned()));
-  opts.on_data = Some(worker.command(Phase::Script));
-  let start = Instant::now();
-  let result = exec::run("npm", &["--ignore-scripts", "run", script], opts).await;
+  let opts = worker.command(Phase::Script, true, opts);
+  let result = worker.run(exec::run("npm", &["--ignore-scripts", "run", script], opts)).await;
   report(task, &result);
-  if !result.ok {
-    if result.exit_code.is_none() || start.elapsed() >= COMMAND_TIMEOUT {
-      task.status = Status::Uncertain;
-    }
-    return Err(problem("scriptFailed"));
+  if result.ok {
+    return Ok(());
   }
-  Ok(())
+  check_running(worker)?;
+  Err(problem(if result.stopped { "scriptTimeout" } else { "scriptFailed" }))
 }
 
+/// Run a script, or publish to one destination, from the reviewed source. Returns what's worth
+/// knowing about a publish that worked.
 pub async fn execute(
-  project: &StudioProject,
-  files: &Files,
+  job: &Job<'_>,
   run: &mut Run,
   index: usize,
   force: bool,
-  worker: &Arc<Worker>,
-) -> Result<(), String> {
-  let stop = &worker.stop;
-  let dir = source::scratch(&files.snapshot(&run.id)?, &run.source.digest).await?;
-  let root = &dir.0;
-  let task = &mut run.tasks[index];
-  let step = &run.plan.steps[task.step];
-  check_running(stop)?;
-  let mut install = options(root);
-  install.on_data = Some(worker.command(Phase::Install));
-  let installed = exec::run("npm", &install_args(root), install).await;
-  if !installed.ok {
-    report(task, &installed);
-    return Err(problem("install"));
+  copy: &mut Option<WorkingCopy>,
+) -> Result<Option<String>, String> {
+  let copy = match copy {
+    Some(copy) => copy,
+    None => copy.insert(WorkingCopy::new(&job.files.cache)?),
+  };
+  copy.renew(&job.files.snapshot(&run.id)?, &run.source.digest).await?;
+  let root = copy.dir.clone();
+  check_running(job.worker)?;
+  if !copy.has_packages() {
+    install(&root, &mut run.tasks[index], job.worker).await?;
+    copy.installed().await;
   }
-  check_running(stop)?;
-  if let Step::Script { script, .. } = step {
-    return script_in_copy(root, script, &run.id, &run.source.revision, task, worker).await;
+  check_running(job.worker)?;
+  if let Step::Script { script, .. } = &run.plan.steps[run.tasks[index].step] {
+    let (id, sha) = (&run.id, &run.source.revision);
+    script_in_copy(&root, script, id, sha, &mut run.tasks[index], job.worker).await?;
+    return Ok(None);
   }
-  let Step::Publish { targets, .. } = step else {
+  publish(job, run, index, force, &root).await
+}
+
+async fn publish(
+  job: &Job<'_>,
+  run: &mut Run,
+  index: usize,
+  force: bool,
+  root: &Path,
+) -> Result<Option<String>, String> {
+  let &Job { host, project, files, worker } = job;
+  let Step::Publish { targets, .. } = &run.plan.steps[run.tasks[index].step] else {
     return Err(problem("invalid"));
   };
-  let target = task.target.and_then(|n| targets.get(n)).ok_or_else(|| problem("target"))?;
-  let text = configure(&yaml(root)?, target)?;
+  let target = run.tasks[index].target.and_then(|n| targets.get(n)).cloned().ok_or_else(|| problem("target"))?;
+  let text = configure(&yaml(root)?, &target)?;
   std::fs::write(root.join(YAML), text).map_err(|e| e.to_string())?;
-  let (cli, mut opts) = publish_command(&files.root, root)?;
-
   worker.phase(Phase::Account);
-  let _auth = auth::rayfin_auth_read().await;
-  let account = workspace::account(cli).await?;
+  let auth = auth::rayfin_auth_read().await;
+  // An install in the project would replace its Rayfin CLI while this publishes with it. A
+  // sign-in can install, so this comes second.
+  let packages = exec::use_packages(&files.root).await;
+  let (cli, opts) = publish_command(&files.root, root)?;
   let expected = run.identity.clone().ok_or_else(|| problem("account"))?;
-  if identity(&account).await? != expected {
+  if host.account(cli).await? != expected {
     return Err(problem("account"));
   }
   worker.phase(Phase::Destination);
   let workspace_id = target.workspace_id.clone();
   let registry_before = registry(&files.root)?;
   let previous = recorded(&registry_before, &workspace_id)?;
-  let mut dest = match run.destinations.iter().find(|d| d.workspace_id == workspace_id) {
-    Some(d) => d.clone(),
+  let find = |run: &Run| run.destinations.iter().find(|d| d.workspace_id == workspace_id).cloned();
+  let mut dest = match find(run) {
+    Some(d) => d,
     // Runs made before first-publish support always carried exact recorded IDs.
     None if target.first_publish.is_none() => model::Destination {
       workspace_id: workspace_id.clone(),
@@ -602,16 +671,11 @@ pub async fn execute(
   if previous.is_none() && !deploy::names_its_app(root) {
     return Err(problem("firstCli"));
   }
-  workspace::verify(&account, &dest).await?;
+  host.check(cli, &dest).await?;
   if dest.item_id.is_none() {
-    worker.phase(Phase::Create);
-    create(&account, files, run, index, stop).await?;
-    // Creation persisted a new item ID and history revision.
-    worker.watch(run, index);
-    worker.phase(Phase::Destination);
-    dest =
-      run.destinations.iter().find(|d| d.workspace_id == workspace_id).cloned().ok_or_else(|| problem("target"))?;
-    workspace::verify(&account, &dest).await?;
+    create(job, run, index, &target).await?;
+    dest = find(run).ok_or_else(|| problem("target"))?;
+    host.check(cli, &dest).await?;
   }
   // Some CLI versions compare the workspace ID to the seeded record case-sensitively.
   let workspace_id =
@@ -630,60 +694,60 @@ pub async fn execute(
     }}})
   };
   files::write(&root.join(REGISTRY), &isolated)?;
-  let task = &mut run.tasks[index];
-  let config = fabric_accounts::dir_of(&expected.id).ok_or_else(|| problem("account"))?;
-  opts.env.push((fabric_accounts::CONFIG_DIR_ENV.into(), config.to_string_lossy().into_owned()));
-  let args = publish_args(&app, force);
   deploy::copy_thumbnail(&project.id, root);
-  check_running(stop)?;
-  if fabric_accounts::active_id() != expected.id {
-    return Err(problem("account"));
-  }
-  let start = Instant::now();
-  let res = fabric_auth::one_at_a_time(async {
-    check_running(stop)?;
-    if fabric_accounts::active_id() != expected.id {
-      return Err(problem("account"));
-    }
-    opts.on_data = Some(worker.command(Phase::Publish));
-    Ok::<_, String>(exec::run_project_rayfin(cli, &args, opts).await)
-  })
-  .await?;
-  publish_result(task, &res, root, &isolated, force, start.elapsed())?;
-  // A reported success followed by an unreadable/mismatched receipt must not be replayed.
+  check_running(worker)?;
+  enter(job, run, index, Phase::Publish)?;
+  let opts = worker.command(Phase::Publish, false, opts);
+  let res = worker.run(host.up(cli, &publish_args(&app, force), &expected, opts)).await?;
+  // The rest waits for other changes to the project, which can themselves be waiting for these.
+  drop((auth, packages));
+  publish_result(&mut run.tasks[index], &res, force)?;
   worker.phase(Phase::Receipt);
-  task.status = Status::Uncertain;
-  let updated = registry(root)?;
   let revision = (!run.source.dirty).then(|| run.source.revision.clone());
-  let initial = apply_receipt(files, &app, previous.map(|(_, row)| row), &updated, revision.clone())?;
-  if previous.is_none() {
-    store::mutate_project(&project.id, |p| {
-      p.deployment_names.get_or_insert_with(Default::default).entry(app.workspace_id.clone()).or_insert(dest.workspace);
-    });
-  }
-  if initial {
-    // Only the very first copy initializes preview and Share. Let the CLI update
-    // both its registry and the project's local environment together.
-    worker.phase(Phase::Activate);
-    let result = exec::run_project_rayfin(
-      &files.root,
-      &["up", "switch", "--workspace-id", &app.workspace_id],
-      options(&files.root),
-    )
-    .await;
-    if !result.ok
-      || !deploy::registry_active(&files.root)
-        .flatten()
-        .and_then(|r| r.workspace_id)
-        .is_some_and(|id| id.eq_ignore_ascii_case(&app.workspace_id))
-    {
-      return Err(problem("activate"));
+  let receipt = registry(root);
+  let before = previous.map(|(_, row)| row);
+  let merged = match &receipt {
+    Ok(updated) => {
+      let write = || apply_receipt(files, &app, before, updated, revision.clone());
+      host.leases().record(&project.id, write).await
     }
-  }
-  update_active(&project.id, &files.root, &app, revision);
-  task.url =
+    Err(e) => Err(e.clone()),
+  };
+  // Rayfin said it worked, but not where: repeating it can't tell, only a look at the app can.
+  let first = merged.inspect_err(|_| run.tasks[index].status = Status::Uncertain)?;
+  let updated = receipt?;
+  run.tasks[index].url =
     updated["active"].as_str().and_then(|key| updated["deployments"][key]["hostingUrl"].as_str()).map(String::from);
-  Ok(())
+  // Only the very first copy initializes preview and Share. Let the CLI update
+  // both its registry and the project's local environment together.
+  let note = if first {
+    // It's live already, whether that can be saved now or only with the rest.
+    if let Err(e) = enter(job, run, index, Phase::Activate) {
+      log::warn!("Couldn't save that a first publish is live: {e}");
+    }
+    (!activate(job, &app).await).then(|| problem("activate"))
+  } else {
+    None
+  };
+  host.published(project, &app, revision, previous.is_none().then_some(dest.workspace));
+  Ok(note)
+}
+
+/// Unlike the publish, this changes the project's own settings: a chat turn, or whatever else
+/// changes the project, has to end first.
+async fn activate(job: &Job<'_>, app: &App) -> bool {
+  let _lease = loop {
+    if let Ok(lease) = job.host.leases().deploy(&job.project.id) {
+      break lease;
+    }
+    job.worker.phase(Phase::WaitForProject);
+    tokio::select! {
+      () = tokio::time::sleep(Duration::from_secs(1)) => {}
+      () = job.worker.stop.wait_cancelled() => return false,
+    }
+  };
+  job.worker.phase(Phase::Activate);
+  job.host.activate(&job.files.root, &app.workspace_id).await
 }
 
 #[cfg(test)]
@@ -734,32 +798,40 @@ mod tests {
 
     files::write(&cli(project).join("package.json"), &json!({"version":"2.2.0"})).unwrap();
     assert_eq!(publish_command(project, copy).err(), Some(problem("publishCli")));
+    std::fs::remove_dir_all(cli(copy)).unwrap();
+    assert_eq!(publish_command(project, copy).err(), Some(problem("copyCli")));
   }
 
   #[test]
-  fn a_failed_sign_in_never_logs_cache_bytes_or_makes_an_uncertain_publish_retryable() {
-    let temp = Fixture::new();
-    let root = &temp.0.root;
-    let seed = registry(root).unwrap();
+  fn a_failed_publish_says_why_without_what_only_the_sign_in_may_see() {
     let mut task = super::super::tests::started().tasks.remove(0);
     task.status = Status::Running;
-    let mut result = exec::RunResult {
-      ok: false,
-      not_found: false,
-      stopped: false,
-      exit_code: Some(1),
-      stdout: String::new(),
-      stderr: "Silent token acquisition failed and interactive login was not allowed".into(),
+    let mut check = |stderr: &str, stopped: bool, force: bool| {
+      let ended = exec::RunResult {
+        ok: false,
+        not_found: false,
+        stopped,
+        exit_code: (!stopped).then_some(1),
+        stdout: String::new(),
+        stderr: stderr.into(),
+      };
+      let said = publish_result(&mut task, &ended, force).unwrap_err();
+      (said, std::mem::replace(&mut task.status, Status::Running), task.log.take())
     };
-    let check = |task: &mut Task, res: &exec::RunResult| publish_result(task, res, root, &seed, false, Duration::ZERO);
-    assert_eq!(check(&mut task, &result), Err(problem("signIn")));
-    result.stderr.insert_str(0, "Token cache could not be parsed (Unexpected token '\x01', \"private bytes\").\n");
-    assert_eq!(check(&mut task, &result), Err(problem("signIn")));
-    assert!(task.log.is_none());
-    assert_ne!(task.status, Status::Uncertain);
-    files::write(&root.join(REGISTRY), &json!({"active":"eu","deployments":{}})).unwrap();
-    assert_eq!(check(&mut task, &result), Err(problem("publishFailed")));
-    assert_eq!(task.status, Status::Uncertain);
+    let expired = "Silent token acquisition failed and interactive login was not allowed";
+    assert_eq!(check(expired, false, false).0, problem("signIn"));
+    let cache = format!("Token cache could not be parsed (Unexpected token '\x01', \"private bytes\").\n{expired}");
+    assert_eq!(check(&cache, false, false), (problem("signIn"), Status::Running, None));
+    // Rayfin can take up a publish where it left off, so none of these leaves anything unknown.
+    let (said, status, log) = check("Building\nError: connect ETIMEDOUT 20.1.2.3:443", false, false);
+    assert!(said.contains("ETIMEDOUT") && log.unwrap().starts_with("Building"), "{said}");
+    assert_eq!(status, Status::Running);
+    assert_eq!(check("Uploading", true, false).0, problem("publishTimeout"));
+    assert_eq!(check("", false, false).0, problem("publishFailed"));
+    let loss = "Error: Dropping a column. Use --force to apply destructive changes";
+    let (said, status, _) = check(loss, false, false);
+    assert_eq!((said, status), (problem("loss"), Status::Destructive));
+    assert_eq!(check(loss, false, true).1, Status::Running, "it was agreed to");
   }
 
   #[tokio::test]
@@ -773,7 +845,7 @@ mod tests {
     }});
     files::write(&root.join("package.json"), &package).unwrap();
     let mut run = super::super::tests::started();
-    let worker = Arc::new(Worker::new("app".into()));
+    let worker = Arc::new(Worker::new("app".into(), false));
     worker.watch(&run, 3);
     let mut task = run.tasks.remove(3);
     script_in_copy(root, "check", "test", "reviewed", &mut task, &worker).await.unwrap();
@@ -811,10 +883,27 @@ mod tests {
     assert_eq!(current["deployments"]["eu"]["hostingUrl"], "new");
     assert_eq!(std::fs::read_to_string(files.root.join("rayfin/.env")).unwrap(), "region=us");
     assert!(apply_receipt(files, &app, Some(before), &updated, None).is_err());
-    assert_eq!(files.baselines().unwrap()[&app.key()].commit.as_deref(), Some("revision"));
+    assert_eq!(files.baselines()[&app.key()].commit.as_deref(), Some("revision"));
     assert!(!publish_args(&app, false).contains(&"--force"));
     assert!(!publish_args(&app, false).contains(&"--yes"));
     assert!(publish_args(&app, true).contains(&"--force"));
+  }
+
+  #[test]
+  fn only_the_active_app_changes_what_the_project_says_is_live() {
+    let temp = Fixture::new();
+    let root = &temp.0.root;
+    let row = |id: &str, url: &str| json!({"fabricWorkspaceId":id,"fabricItemId":ITEM,"hostingUrl":url});
+    let rows = json!({"us":row(US, "https://us.test"),"eu":row(EU, "https://eu.test")});
+    files::write(&root.join(REGISTRY), &json!({"active":"us","deployments":rows})).unwrap();
+    let app = |id: &str| App { workspace_id: id.into(), item_id: ITEM.into() };
+    assert!(active_in(root, &app(EU)).is_none());
+    let project = json!({"id":"expenses","name":"Expenses","path":root,"workspace":"Finance","addedAt":"2026"});
+    let mut project: StudioProject = serde_json::from_value(project).unwrap();
+    went_live(&mut project, active_in(root, &app(US)).unwrap(), Some("revision".into()));
+    let live = project.last_deploy.unwrap();
+    assert_eq!((live.url.as_deref(), live.commit.as_deref()), (Some("https://us.test"), Some("revision")));
+    assert_eq!(project.workspace.as_deref(), Some(US), "its ID, where there was only a name");
   }
 
   #[test]

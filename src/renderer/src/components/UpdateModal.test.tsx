@@ -19,7 +19,7 @@ const updates = vi.hoisted(() => ({
   progress: null,
   blocking: false,
   modalOpen: true,
-  othersOpen: false as boolean,
+  heldBack: null as string | null,
   checkNow: vi.fn(),
   install: vi.fn(),
   later: vi.fn(),
@@ -49,11 +49,11 @@ describe('UpdateModal', () => {
     )
   })
 
-  it('asks to close the other Fabricator windows while they hold the update back', () => {
+  it('says what holds the update back', () => {
     ;(window as unknown as { api: unknown }).api = { openExternal: vi.fn() }
-    updates.othersOpen = true
+    updates.heldBack = 'Close your other Fabricator windows to update.'
     render(<UpdateModal />)
-    updates.othersOpen = false
+    updates.heldBack = null
     expect(screen.getByRole('alert').textContent).toBe(
       'Close your other Fabricator windows to update.'
     )

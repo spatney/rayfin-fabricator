@@ -98,8 +98,8 @@
       "desc": "Grave cada turno do chat, com a sua avaliação, para exportar um conjunto de dados que ajusta um modelo menor, como o Gemma 4, com o trabalho de modelos mais capazes. As gravações ficam neste computador até você exportá-las."
     },
     "publishPipelines": {
-      "title": "Pipelines de publicação",
-      "desc": "Escolha onde e como publicar. Crie um pipeline com o Copilot ou manualmente para usar uma vez ou selecionar para o botão Publicar. Revise cada execução antes de iniciá-la."
+      "title": "Etapas do GitHub e do Azure DevOps em pipelines de publicação",
+      "desc": "Abra uma solicitação de pull e aguarde a revisão de um colega, ou inicie e acompanhe fluxos de trabalho, como etapas de um pipeline de publicação. Aplicativos de equipe podem ser publicados com revisão, e um aplicativo pode exigi-la."
     },
     "askApps": {
       "title": "Pergunte aos seus aplicativos",

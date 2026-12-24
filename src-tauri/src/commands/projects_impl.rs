@@ -934,6 +934,9 @@ pub async fn relocate_project(app: &AppHandle, state: &AppState, id: String, pat
       Ok(lease) => lease,
       Err(error) => return err(error),
     };
+    if crate::commands::pipelines::working(Some(&id)).is_some() {
+      return err(t!("services.projectMutation.busyDeploy"));
+    }
     release_project(app, state, &id).await;
     crate::commands::skills::ensure_project_skills(&abs);
     store::mutate_project(&id, |p| p.path = abs);
@@ -957,10 +960,12 @@ pub async fn remove_project(
 ) -> Result<ProjectsState, String> {
   // What Fabricator runs in the folder stops first, and doesn't outlive a
   // project that's only forgotten either.
+  crate::commands::pipelines::end(&id).await;
   release_project(app, state, &id).await;
 
+  let project = store::find_project(&id);
   if delete_files {
-    if let Some(project) = store::find_project(&id) {
+    if let Some(project) = &project {
       let path = project.path.clone();
       if Path::new(&path).exists() {
         // The trash move is blocking and can take a while for a project with a
@@ -975,6 +980,9 @@ pub async fn remove_project(
     }
   }
   history::clear_history(&id);
+  if let Some(project) = &project {
+    crate::commands::pipelines::forget(project);
+  }
   Ok(crate::commands::util::annotate_state(store::remove_project(&id)))
 }
 

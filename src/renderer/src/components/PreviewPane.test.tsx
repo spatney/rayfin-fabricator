@@ -35,6 +35,7 @@ function Harnessed({
   localPreviewUrl,
   manualDeploy,
   localReload,
+  publishedReload,
   onRefreshAuth,
   authBusy,
   onDiagnoseDeploy,
@@ -48,6 +49,7 @@ function Harnessed({
   localPreviewUrl?: string | null
   manualDeploy?: boolean
   localReload?: number
+  publishedReload?: number
   onRefreshAuth?: () => void
   authBusy?: boolean
   onDiagnoseDeploy?: () => void
@@ -67,6 +69,7 @@ function Harnessed({
         localPreviewUrl={localPreviewUrl}
         manualDeploy={manualDeploy}
         localReload={localReload}
+        publishedReload={publishedReload}
         focused={false}
         onToggleFocus={() => {}}
         onSettle={onSettle}
@@ -851,6 +854,24 @@ describe('PreviewPane local preview', () => {
 
     // Rendering again with the same value doesn't reload again.
     rerender(pane(1))
+    await settle(e)
+    expect(e.api.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads the published app once, hidden, when a publish pipeline published it', async () => {
+    const project = makeProject('p1')
+    const pane = (publishedReload: number): JSX.Element => (
+      <Harnessed project={project} suppressed={false} publishedReload={publishedReload} />
+    )
+    const { rerender } = render(pane(3))
+    await settle(e)
+    expect(e.api.reload).not.toHaveBeenCalled()
+    const mark = e.calls.length
+    rerender(pane(4))
+    await settle(e)
+    expect(e.api.reload).toHaveBeenCalledTimes(1)
+    expect(e.methodsAfter(mark), 'parked while the fresh page loads').toContain('suppress')
+    rerender(pane(4))
     await settle(e)
     expect(e.api.reload).toHaveBeenCalledTimes(1)
   })

@@ -37,6 +37,9 @@ pub struct GhError {
   pub message: String,
   /// The `gh` executable wasn't found.
   pub missing_cli: bool,
+  /// GitHub couldn't be reached, or can't answer now (it's down, or this account asked it too
+  /// much). The same request may work later; whether this one got through isn't known.
+  pub away: bool,
   /// GitHub's link for authorizing this sign-in (token) for an organization's
   /// SAML single sign-on, when that's what blocked the request.
   pub sso_url: Option<String>,
@@ -45,6 +48,10 @@ pub struct GhError {
 static HTTP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\(HTTP (\d{3})\)").unwrap());
 static AUTH_RE: Lazy<Regex> = Lazy::new(|| {
   Regex::new(r"(?i)bad credentials|requires authentication|gh auth login|authentication (?:failed|required)").unwrap()
+});
+/// How the GitHub CLI says that it couldn't reach GitHub.
+static OFFLINE_RE: Lazy<Regex> = Lazy::new(|| {
+  Regex::new(r"(?i)error connecting to|dial tcp|no such host|i/o timeout|tls handshake|connection (?:was )?(?:reset|refused)|\bEOF\b|network is (?:unreachable|down)|wsarecv|wsasend|deadline exceeded|server misbehaving|proxyconnect|stream error|http2: ").unwrap()
 });
 static SSO_URL_RE: Lazy<Regex> = Lazy::new(|| {
   Regex::new(r"https://github\.com/(?:enterprises|orgs)/[A-Za-z0-9_.-]+/sso\?authorization_request=[A-Za-z0-9_=-]+").unwrap()
@@ -55,6 +62,10 @@ static SSO_ENTERPRISE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"github\.com/en
 impl GhError {
   fn new(message: impl Into<String>) -> Self {
     GhError { message: message.into(), ..Default::default() }
+  }
+
+  fn no_cli() -> Self {
+    GhError { missing_cli: true, ..Self::new(t!("team.gh.missingCli")) }
   }
 
   pub fn is_auth(&self) -> bool {
@@ -159,7 +170,7 @@ fn error_message(body: &Value) -> Option<String> {
 
 fn parse_error(res: &RunResult) -> GhError {
   if res.not_found {
-    return GhError { message: t!("team.gh.missingCli"), missing_cli: true, ..Default::default() };
+    return GhError::no_cli();
   }
   let status = HTTP_RE.captures(&res.stderr).and_then(|c| c[1].parse().ok());
   let message = serde_json::from_str::<Value>(res.stdout.trim())
@@ -175,7 +186,13 @@ fn parse_error(res: &RunResult) -> GhError {
     .or_else(|| SSO_URL_RE.find(&res.stderr))
     .or_else(|| SSO_URL_RE.find(&res.stdout))
     .map(|m| m.as_str().to_string());
-  GhError { status, message, missing_cli: false, sso_url }
+  let away = match status {
+    Some(408 | 429 | 500..=599) => true,
+    Some(403) => message.to_ascii_lowercase().contains("rate limit"),
+    Some(_) => false,
+    None => res.stopped || OFFLINE_RE.is_match(&res.stderr),
+  };
+  GhError { status, message, missing_cli: false, away, sso_url }
 }
 
 /// Percent-encode a query-string value.
@@ -300,7 +317,7 @@ async fn token_for(account: &str) -> Result<String, GhError> {
   let login = login.as_str();
   let res = exec::run("gh", &["auth", "token", "--hostname", &host, "--user", login], gh_options_for(&host, 20_000)).await;
   if res.not_found {
-    return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
+    return Err(GhError::no_cli());
   }
   let token = res.stdout.trim().to_string();
   if !res.ok || token.is_empty() || token.contains(char::is_whitespace) {
@@ -371,7 +388,7 @@ fn parse_accounts(stdout: &str, enterprise: bool) -> Option<Vec<Account>> {
 pub async fn accounts() -> Result<Vec<Account>, GhError> {
   let res = exec::run("gh", &["auth", "status", "--hostname", DEFAULT_HOST, "--json", "hosts"], gh_options(45_000)).await;
   if res.not_found {
-    return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
+    return Err(GhError::no_cli());
   }
   if let Some(list) = parse_accounts(&res.stdout, false) {
     return Ok(list);
@@ -430,7 +447,7 @@ pub async fn accounts_on(host: &str) -> Result<Vec<Account>, GhError> {
   }
   let res = exec::run("gh", &["auth", "status", "--hostname", host, "--json", "hosts"], gh_options_for(host, 45_000)).await;
   if res.not_found {
-    return Err(GhError { status: None, message: t!("team.gh.missingCli"), missing_cli: true, sso_url: None });
+    return Err(GhError::no_cli());
   }
   parse_accounts(&res.stdout, true)
     .map(|list| list.into_iter().filter(|a| a.host == host).collect())
@@ -516,7 +533,9 @@ pub async fn api(method: &str, path: &str, body: Option<&Value>) -> Result<Value
   if text.is_empty() {
     return Ok(Value::Null);
   }
-  serde_json::from_str(text).map_err(|e| GhError::new(t!("team.gh.unexpectedResponse", error = e)))
+  // Not GitHub's answer, but one from something in between, such as a network's sign-in page.
+  serde_json::from_str(text)
+    .map_err(|e| GhError { away: true, ..GhError::new(t!("team.gh.unexpectedResponse", error = e)) })
 }
 
 /// GET every page of a list endpoint (`--paginate` concatenates the pages).
@@ -1779,6 +1798,31 @@ mod tests {
   }
 
   #[test]
+  fn a_request_github_didnt_get_to_answer_may_work_later() {
+    let error = |stderr: &str| parse_error(&result(false, "", stderr));
+    for later in [
+      "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+      "Get \"https://api.github.com/user\": dial tcp: lookup api.github.com: no such host",
+      "Get \"https://api.github.com/user\": EOF",
+      "gh: Server Error (HTTP 502)",
+      "gh: You have exceeded a secondary rate limit. Please wait a few minutes (HTTP 403)",
+      "gh: Too Many Requests (HTTP 429)",
+    ] {
+      assert!(error(later).away, "{later}");
+    }
+    assert!(parse_error(&RunResult { stopped: true, ..result(false, "", "") }).away);
+    for answer in [
+      "gh: Not Found (HTTP 404)",
+      "gh: Resource not accessible by personal access token (HTTP 403)",
+      "gh: Validation Failed (HTTP 422)",
+      "gh: Bad credentials (HTTP 401)",
+      "To get started with GitHub CLI, please run:  gh auth login",
+    ] {
+      assert!(!error(answer).away, "{answer}");
+    }
+  }
+
+  #[test]
   fn repositories_a_workspace_could_use_are_suggested() {
     let repo = |over: Value| {
       let mut v = json!({ "full_name": "contoso/sales", "private": true, "permissions": { "admin": true, "push": true } });
@@ -1993,7 +2037,7 @@ mod tests {
 
   #[tokio::test]
   async fn sign_in_problems_name_the_account_in_use() {
-    let expired = GhError { status: Some(401), message: "Bad credentials".into(), missing_cli: false, sso_url: None };
+    let expired = GhError { status: Some(401), message: "Bad credentials".into(), ..Default::default() };
     assert!(expired.describe("Open the repository").ends_with("your GitHub sign-in has expired. Sign in to GitHub again."));
     let named = as_account(Some("octo_contoso".into()), async { expired.describe("Open the repository") }).await;
     assert_eq!(

@@ -9,13 +9,18 @@ use crate::services::{exec, fabric_auth, supporting_items::fabric as items};
 use crate::types::FabricWorkspacesResult;
 
 use super::model::{guid, App, Destination, Operation, Target};
-use super::{enabled, problem};
+use super::problem;
+
+/// The Fabric sign-in of `root`'s Rayfin installation, once [`account`] found that it works.
+pub(super) fn installed(root: &Path) -> Result<items::Account, String> {
+  items::Account::of(root).map_err(|_| problem("publishCli"))
+}
 
 /// Probe the native dependency from Rayfin's own auth directory, without
 /// initializing Rayfin or opening its cache. Even with fallback disabled,
 /// Rayfin can treat an existing encrypted cache as plaintext if this import fails.
 pub(super) async fn account(root: &Path) -> Result<items::Account, String> {
-  let account = items::Account::of(root).map_err(|_| problem("publishCli"))?;
+  let account = installed(root)?;
   let dir = account.auth_module().parent().ok_or_else(|| problem("publishCli"))?;
   let probe = exec::run(
     "node",
@@ -41,12 +46,10 @@ pub(super) fn fabric_error(error: items::Failure) -> String {
 }
 
 pub(super) async fn list(root: &Path, account: &items::Account) -> Result<FabricWorkspacesResult, String> {
-  enabled()?;
   Ok(fabric::workspaces_for(Some(root), Ok(account.auth_module().to_owned())).await)
 }
 
 pub(super) async fn apps(root: &Path, workspace_id: &str) -> Result<Vec<WorkspaceApp>, String> {
-  enabled()?;
   let account = account(root).await?;
   let mut apps = fabric::app_items_in(account.auth_module(), workspace_id).await?;
   if apps.iter().any(|app| !guid(&app.id) || app.name.trim().is_empty()) {

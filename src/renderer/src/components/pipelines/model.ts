@@ -2,6 +2,7 @@ import type {
   PipelineCatalog,
   PipelineIndex,
   PipelineRun,
+  PipelineSource,
   PipelineStep,
   PublishDestination,
   PublishPipeline,
@@ -35,7 +36,14 @@ export function recordedApp(
   return catalog.targets.find((candidate) => sameApp(app, candidate))
 }
 
-export function route(saved: SavedPipeline[], app: PublishTarget): SavedPipeline | undefined {
+/** The pipeline an app has to go live through. Its steps on GitHub see to that, so there's none
+ * while they're off. */
+export function route(
+  { providers }: Pick<PipelineCatalog, 'providers'>,
+  saved: SavedPipeline[],
+  app: PublishTarget
+): SavedPipeline | undefined {
+  if (!providers) return
   return saved.find(({ plan }) =>
     plan.steps.some(
       (step) =>
@@ -47,6 +55,31 @@ export function route(saved: SavedPipeline[], app: PublishTarget): SavedPipeline
 
 export function unfinished(run: PipelineRun | undefined): boolean {
   return !!run && run.status !== 'stopped' && run.status !== 'succeeded'
+}
+
+/** Whether Fabricator works on a run now, or follows it on GitHub or Azure DevOps. */
+export function underWay(run: PipelineRun | undefined): boolean {
+  return run?.status === 'running' || run?.status === 'waiting'
+}
+
+/** Runs on GitHub or Azure DevOps. */
+export function isRemote(step: { kind: PipelineStep['kind'] }): boolean {
+  return step.kind === 'review' || step.kind === 'workflow'
+}
+
+/** Where to see whether a workflow started. */
+export function workflowUrl(step: PipelineStep, source: PipelineSource): string | undefined {
+  if (step.kind !== 'workflow') return
+  const [organization, project, repo, workflow] = [
+    step.organization ?? '',
+    step.project ?? '',
+    source.repo ?? '',
+    step.workflow
+  ].map((part) => part.split('/').map(encodeURIComponent).join('/'))
+  if (step.provider === 'azure')
+    return `https://dev.azure.com/${organization}/${project}/_build?definitionId=${workflow}`
+  const host = source.githubAccount?.split('@')[1] ?? 'github.com'
+  return repo && `https://${host}/${repo}/actions/workflows/${workflow}`
 }
 
 export function failure(reason: unknown): string {
@@ -77,6 +110,16 @@ export function destinations(step: PipelineStep): PublishTarget[] {
   return step.kind === 'workflow' && step.destination ? [step.destination] : []
 }
 
+/** Where `run` published since it was `before`, whether from this computer or by a workflow. */
+export function publishedSince(before: PipelineRun | undefined, run: PipelineRun): PublishTarget[] {
+  return run.tasks.flatMap((task, i) => {
+    const already = before?.id === run.id && before.tasks[i]?.status === 'succeeded'
+    if (task.status !== 'succeeded' || already) return []
+    const apps = destinations(run.plan.steps[task.step])
+    return task.target === undefined ? apps : apps.slice(task.target, task.target + 1)
+  })
+}
+
 export function assignedStep(plan: PublishPipeline, index: number, app: PublishTarget): number {
   return plan.steps.findIndex(
     (step, i) =>
@@ -105,8 +148,15 @@ export function pipelineSummary(
   return labels.map((stage) => stage.join(', ')).join(' → ')
 }
 
+/** Whether Publish goes through a pipeline now, or has to wait for one. Plans that can't be read
+ * could protect an app, as long as the steps that do are on. */
 export function usesPipeline(index: PipelineIndex): boolean {
-  return Boolean(index.selectedId || index.activeRoute || index.error || unfinished(index.runs[0]))
+  return Boolean(
+    index.selectedId ||
+    index.activeRoute ||
+    (index.error && index.providers) ||
+    unfinished(index.runs[0])
+  )
 }
 
 export function withReview(bridge: NonNullable<PipelineIndex['bridge']>): PublishPipeline {
@@ -190,6 +240,7 @@ export function invalidPlan(
   let approved = false
   const seen = new Set<string>()
   if (!plan.name.trim() || !plan.steps.length) return t('errors.invalid')
+  if (!catalog.providers && plan.steps.some(isRemote)) return t('errors.providers')
   for (const step of plan.steps) {
     if (!step.name.trim()) return t('errors.invalid')
     if (reviewed && (step.kind === 'script' || step.kind === 'publish' || step.kind === 'review'))
@@ -208,7 +259,7 @@ export function invalidPlan(
           )
             return t('errors.target')
           seen.add(key)
-          if (route(saved, target)) return t('errors.protected')
+          if (route(catalog, saved, target)) return t('errors.protected')
           if (
             Object.values(target.connections ?? {}).some(
               (app) => !id.test(app.itemId) || !id.test(app.workspaceId)
@@ -233,7 +284,7 @@ export function invalidPlan(
           return t('errors.invalid')
         if (step.destination) {
           const key = step.destination.workspaceId.toLowerCase()
-          const required = route(saved, step.destination)
+          const required = route(catalog, saved, step.destination)
           if (
             !approved ||
             !step.environment ||

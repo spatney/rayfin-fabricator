@@ -6,9 +6,10 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type JSX,
+  type JSX
 } from 'react'
-import type { AppUpdateInfo, UpdateProgress } from '@shared/ipc'
+import type { AppUpdateInfo, UpdateProgress, UpdateWaitsFor } from '@shared/ipc'
+import { useTranslation } from './i18n'
 
 /**
  * In-app update state, shared by the app-wide {@link UpdateBanner} and the
@@ -32,13 +33,7 @@ import type { AppUpdateInfo, UpdateProgress } from '@shared/ipc'
  * forced via `checkNow({ mandatory: true })`.
  */
 
-export type UpdateStatus =
-  | 'idle'
-  | 'checking'
-  | 'downloading'
-  | 'ready'
-  | 'installing'
-  | 'error'
+export type UpdateStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'installing' | 'error'
 
 export interface UpdateApi {
   status: UpdateStatus
@@ -58,10 +53,10 @@ export interface UpdateApi {
    */
   modalOpen: boolean
   /**
-   * True when installing found other Fabricator windows open: the installer
-   * would close them, so the update stays ready until they're closed.
+   * Why installing has to wait, when it found something it would cut off, such
+   * as other Fabricator windows. The update stays ready until that ends.
    */
-  othersOpen: boolean
+  heldBack: string | null
   /** Check now, and download in the background if an update is found. */
   checkNow: (opts?: { mandatory?: boolean; auto?: boolean }) => Promise<void>
   /** Install the downloaded update and restart the app. */
@@ -84,13 +79,14 @@ export const RECHECK_MS = 4 * 60 * 60 * 1000
 const UpdateContext = createContext<UpdateApi | null>(null)
 
 export function UpdateProvider({ children }: { children: ReactNode }): JSX.Element {
+  const { t } = useTranslation('app')
   const [status, setStatus] = useState<UpdateStatus>('idle')
   const statusRef = useRef(status)
   statusRef.current = status
   const [info, setInfo] = useState<AppUpdateInfo | null>(null)
   const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const [mandatory, setMandatory] = useState(false)
-  const [othersOpen, setOthersOpen] = useState(false)
+  const [waitsFor, setWaitsFor] = useState<UpdateWaitsFor | null>(null)
   // Was the in-flight check the automatic startup one (vs. a later background
   // check)? Only the startup check surfaces the centered modal.
   const [auto, setAuto] = useState(false)
@@ -104,17 +100,21 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
   useEffect(() => window.api.updates.onProgress((p) => setProgress(p)), [])
 
   const install = useCallback(async (): Promise<void> => {
-    try {
-      const others = await window.api.updates.othersOpen()
-      setOthersOpen(others)
-      if (others) {
-        // Nothing installs while they're open, so nothing may wait for it either.
-        mandatoryRef.current = false
-        setMandatory(false)
-        return
+    const hasToWait = async (): Promise<boolean> => {
+      try {
+        const found = await window.api.updates.waitsFor()
+        setWaitsFor(found)
+        return !!found
+      } catch (err) {
+        console.error('[update] could not check what the update waits for', err)
+        return false
       }
-    } catch (err) {
-      console.error('[update] could not check for other windows', err)
+    }
+    if (await hasToWait()) {
+      // Nothing installs meanwhile, so nothing may wait for it either.
+      mandatoryRef.current = false
+      setMandatory(false)
+      return
     }
     setStatus('installing')
     try {
@@ -126,7 +126,8 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
       // user can keep working and retry later.
       mandatoryRef.current = false
       setMandatory(false)
-      setStatus('error')
+      // Something may have started while it waited for npm installs to end.
+      setStatus((await hasToWait()) ? 'ready' : 'error')
     }
   }, [])
 
@@ -242,7 +243,11 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
     progress,
     blocking,
     modalOpen,
-    othersOpen,
+    heldBack:
+      waitsFor &&
+      (waitsFor === 'windows'
+        ? t('update.closeOtherWindows')
+        : t('update.pipelineRuns', { name: waitsFor.pipeline })),
     checkNow,
     install,
     later,
