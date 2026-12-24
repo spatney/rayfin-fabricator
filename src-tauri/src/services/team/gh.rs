@@ -466,6 +466,7 @@ pub(crate) async fn gh(args: &[&str], timeout_ms: u64) -> RunResult {
           stdout: String::new(),
           stderr: format!("{} (HTTP {})", e.message, e.status.unwrap_or(401)),
           not_found: e.missing_cli,
+          stopped: false,
         }
       }
     }
@@ -1774,7 +1775,7 @@ mod tests {
   use super::*;
 
   fn result(ok: bool, stdout: &str, stderr: &str) -> RunResult {
-    RunResult { ok, exit_code: Some(if ok { 0 } else { 1 }), stdout: stdout.into(), stderr: stderr.into(), not_found: false }
+    RunResult { ok, exit_code: Some(if ok { 0 } else { 1 }), stdout: stdout.into(), stderr: stderr.into(), not_found: false, stopped: false }
   }
 
   #[test]

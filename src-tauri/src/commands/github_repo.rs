@@ -417,6 +417,7 @@ mod tests {
       stdout: String::new(),
       stderr: "remote: Permission to contoso/sales.git denied to octo.\nhint: see git help\nfatal: unable to access\n".into(),
       not_found: false,
+      stopped: false,
     };
     assert_eq!(reason(&res), "remote: Permission to contoso/sales.git denied to octo. fatal: unable to access");
     assert_eq!(reason(&RunResult { stderr: String::new(), ..res }), "Git didn't say why.");

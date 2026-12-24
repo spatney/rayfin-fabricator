@@ -604,7 +604,10 @@ function CloneForm(props: FormProps): JSX.Element {
   const [progress, setProgress] = useState('')
   const [started, setStarted] = useState(0)
   const [seconds, setSeconds] = useState(0)
+  /** Cancel was pressed: the clone is being stopped and cleared away. */
+  const [cancelling, setCancelling] = useState(false)
   const inFlight = useRef(false)
+  const cancelAsked = useRef(false)
   const current = listKey && loaded === listKey ? selected : undefined
   const target = input || current?.url || current?.nameWithOwner || ''
   const identity = JSON.stringify(options)
@@ -688,6 +691,8 @@ function CloneForm(props: FormProps): JSX.Element {
   async function clone(useExisting = false): Promise<void> {
     if (!target || busy || inFlight.current || props.disabled) return
     inFlight.current = true
+    cancelAsked.current = false
+    setCancelling(false)
     props.setBusy(true)
     setError(undefined)
     setProgress('')
@@ -695,6 +700,7 @@ function CloneForm(props: FormProps): JSX.Element {
     setSeconds(0)
     try {
       if (!useExisting) await props.verify?.()
+      if (cancelAsked.current) return
       const destination = useExisting ? conflict?.folder : folder.trim()
       const result = await window.api.repositories.clone(provider, target, {
         ...options,
@@ -706,15 +712,30 @@ function CloneForm(props: FormProps): JSX.Element {
       } else if ('conflict' in result) {
         setConflict(result.conflict)
         setFolder(result.conflict.suggestion)
-      } else {
+      } else if (!('cancelled' in result)) {
         throw new Error(result.error)
       }
     } catch (reason) {
+      if (cancelAsked.current) return
       setError(authErrorMessage(reason, t('clone.errors.failedRetry')))
       void props.refresh?.()
     } finally {
       inFlight.current = false
+      setCancelling(false)
       props.setBusy(false)
+    }
+  }
+
+  /** Stop the clone, and go back to the form as it was filled in. */
+  async function cancelClone(): Promise<void> {
+    cancelAsked.current = true
+    setCancelling(true)
+    try {
+      await window.api.repositories.cancelClone()
+    } catch (reason) {
+      cancelAsked.current = false
+      setCancelling(false)
+      console.error('Could not cancel the clone', reason)
     }
   }
 
@@ -739,18 +760,26 @@ function CloneForm(props: FormProps): JSX.Element {
           <div className="create-progress clone-progress" role="status">
             <div className="clone-progress-head">
               <span className="ws-spinner" aria-hidden="true" />
-              <strong>{scanning ? t('clone.phases.verifying') : t('clone.phases.cloning')}</strong>
+              <strong>
+                {cancelling
+                  ? t('clone.phases.cancelling')
+                  : scanning
+                    ? t('clone.phases.verifying')
+                    : t('clone.phases.cloning')}
+              </strong>
             </div>
             <progress
               className="repo-progress"
               max={100}
-              value={!scanning && percent ? Number(percent) : undefined}
+              value={!scanning && !cancelling && percent ? Number(percent) : undefined}
             />
             <div className="create-progress-meta">
               <span>{t('progress.elapsed', { time: elapsed })}</span>
               {!scanning && percent && <span>{percent}%</span>}
             </div>
-            {!scanning && !percent && <span className="field-hint">{t('clone.waitHint')}</span>}
+            {!scanning && !percent && !cancelling && (
+              <span className="field-hint">{t('clone.waitHint')}</span>
+            )}
           </div>
         ) : (
           <>
@@ -882,8 +911,12 @@ function CloneForm(props: FormProps): JSX.Element {
             </span>
           </div>
         )}
-        <button className="btn btn--ghost" disabled={busy} onClick={props.onCancel}>
-          {t('actions.cancel')}
+        <button
+          className="btn btn--ghost"
+          disabled={cancelling}
+          onClick={busy ? () => void cancelClone() : props.onCancel}
+        >
+          {busy ? t('clone.cancel') : t('actions.cancel')}
         </button>
         <button
           className="btn btn--primary"

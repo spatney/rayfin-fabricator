@@ -9,14 +9,15 @@ use regex::Regex;
 
 use crate::commands::github_repo::network_auth;
 use crate::commands::util::{looks_binary, safe_resolve};
-use crate::services::exec::RunOptions;
+use crate::services::exec::{self, RunOptions};
 use crate::services::git::run;
 use crate::services::journal::{self, Area, Level};
 use crate::services::store::find_project;
-use crate::services::version_history;
+use crate::services::version_history::{self, merging, SinceTurn, NEVER_SAVED};
+use crate::state::AppState;
 use crate::types::{
-  GitBranch, GitBranches, GitChange, GitCommitResult, GitCommitSummary, GitFileDiff, GitHistory, GitRemoteStatus,
-  GitStatus, GitSyncResult, RevertResult, SavedTurn,
+  AppSnapshot, GitBranch, GitBranches, GitChange, GitCommitResult, GitCommitSummary, GitFileDiff, GitHistory,
+  GitRemoteStatus, GitStatus, GitSyncResult, RevertResult, SavedTurn, StudioProject, TurnFiles, UndoneTurn,
 };
 
 /// Working-tree sentinel ref (matches `GIT_WORKING_REF` in src/shared/ipc.ts).
@@ -148,11 +149,6 @@ async fn marker_files(cwd: &str) -> Vec<String> {
   files
 }
 
-/// Whether a merge is waiting to be finished.
-async fn merging(cwd: &str) -> bool {
-  git(cwd, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).await.ok
-}
-
 /// None outside a working tree. Never treat a failed check as permission to
 /// restore the whole repository from a subfolder.
 async fn nested_app(cwd: &str) -> Option<bool> {
@@ -277,25 +273,37 @@ pub async fn git_commit(id: String, message: String) -> GitCommitResult {
   GitCommitResult { ok: true, error: None, status: git_status(id).await }
 }
 
+/// Before a chat turn: the app as the turn starts from it, unsaved changes and
+/// all, for undoing the turn later. Saves nothing. `None` for a team app, and
+/// when git can't say.
+pub async fn git_before_turn(id: String) -> Option<AppSnapshot> {
+  let project = find_project(&id).filter(|project| project.team.is_none())?;
+  let start = match version_history::ensure_project_tracked(&project).await {
+    Ok(()) => version_history::snapshot(Path::new(&project.path), "Save before the next chat turn").await,
+    Err(error) => Err(error),
+  };
+  start.map_err(|error| log::warn!("couldn't tell what a chat turn starts from in {}: {error}", project.path)).ok()
+}
+
 /// After a chat turn that changed a personal app: save what it changed as a
 /// version, named after what the user asked (`request`), so History lists one
-/// per turn and Restore goes back turn by turn. Nothing else saves a turn while
-/// chat turns don't publish. A team app saves each turn to its working branch
-/// instead.
-pub async fn git_save_turn(id: String, request: String) -> SavedTurn {
+/// per turn and Restore goes back turn by turn. What wasn't saved when the turn
+/// started (`start`, from `git_before_turn`) becomes a version of its own first.
+/// Nothing else saves a turn while chat turns don't publish. A team app saves
+/// each turn to its working branch instead.
+pub async fn git_save_turn(id: String, request: String, start: Option<AppSnapshot>) -> SavedTurn {
   let Some(project) = find_project(&id) else {
-    return SavedTurn { commit: None, error: Some(t!("commands.shared.projectNotFound")) };
+    return SavedTurn { error: Some(t!("commands.shared.projectNotFound")), ..Default::default() };
   };
   if project.team.is_some() {
     return SavedTurn::default();
   }
-  let message = version_history::turn_message(&request, &format!("Update {}", project.name));
   let saved = match version_history::ensure_project_tracked(&project).await {
-    Ok(()) => version_history::save_version(Path::new(&project.path), &message).await,
+    Ok(()) => save_turn(Path::new(&project.path), start.as_ref(), &turn_name(&project, &request)).await,
     Err(error) => Err(error),
   };
   match saved {
-    Ok(commit) => SavedTurn { commit, error: None },
+    Ok((commit, apart)) => SavedTurn { undoable: apart && commit.is_some(), commit, error: None },
     Err(error) => {
       journal::entry(
         Level::Warn,
@@ -306,8 +314,94 @@ pub async fn git_save_turn(id: String, request: String) -> SavedTurn {
       .detail(Some(error.clone()))
       .project(Some(id))
       .write();
-      SavedTurn { commit: None, error: Some(error) }
+      SavedTurn { error: Some(error), ..Default::default() }
     }
+  }
+}
+
+/// Save what the chat turn called `name` changed in the app in `dir`. Also says
+/// whether that could be told from the rest (see [`version_history::save_turn`]).
+async fn save_turn(dir: &Path, start: Option<&AppSnapshot>, name: &str) -> Result<(Option<String>, bool), String> {
+  if merging(dir).await {
+    return Err(t!("commands.git.merging"));
+  }
+  match start {
+    Some(start) => version_history::save_turn(dir, start, name).await,
+    None => version_history::save_version(dir, name).await.map(|commit| (commit, false)),
+  }
+}
+
+/// What a personal app's chat turn is called in its history: what the user asked.
+fn turn_name(project: &StudioProject, request: &str) -> String {
+  version_history::turn_message(request, &format!("Update {}", project.name))
+}
+
+/// After a chat turn that changed a personal app and was stopped or failed: the
+/// commit with the app's files as it left them, for undoing it later. Saves
+/// nothing. `None` when it can't be undone (see [`version_history::unfinished_turn`]).
+pub async fn git_stopped_turn(id: String, start: AppSnapshot) -> Option<String> {
+  let project = find_project(&id).filter(|project| project.team.is_none())?;
+  version_history::unfinished_turn(Path::new(&project.path), &start).await
+}
+
+/// Undo a personal app's latest chat turn, or bring it back once it's undone.
+/// See [`undo_turn`].
+pub async fn git_undo_turn(state: &AppState, id: String, turn: TurnFiles, request: String) -> UndoneTurn {
+  let failed = |error: String| UndoneTurn { error: Some(error), ..Default::default() };
+  let Some(project) = find_project(&id) else {
+    return failed(t!("commands.shared.projectNotFound"));
+  };
+  if project.team.is_some() {
+    return UndoneTurn { changed_since: true, ..Default::default() };
+  }
+  // An npm install that's running writes its package-lock.json over the one that comes back.
+  let _installs = exec::install_turn(Path::new(&project.path)).await;
+  match state.mutations.restore(&id) {
+    Ok(_lease) => undo_turn(&project.path, turn, &turn_name(&project, &request)).await,
+    Err(error) => failed(error),
+  }
+}
+
+/// Undo the chat turn called `name`: the app's files go back to how the turn
+/// found them, as a new version. Once undone, what it changed comes back the same
+/// way. Nothing happens when the app changed since, which that would undo too.
+async fn undo_turn(cwd: &str, turn: TurnFiles, name: &str) -> UndoneTurn {
+  let dir = Path::new(cwd);
+  let failed = |after: Option<String>, error: String| UndoneTurn { after, error: Some(error), ..Default::default() };
+  let changed = UndoneTurn { changed_since: true, ..Default::default() };
+  let undoing = turn.undone.is_none();
+  let mut after = turn.after;
+  if merging(cwd).await {
+    return failed(None, t!("commands.git.merging"));
+  }
+  let (target, message) = if undoing { (&turn.before, format!("Undo — {name}")) } else { (&after, format!("Redo — {name}")) };
+  let Some(target) = commit_of(cwd, target).await else {
+    return failed(None, t!("commands.git.versionGone"));
+  };
+  match version_history::since_turn(dir, turn.undone.as_deref().unwrap_or(&after)).await {
+    Ok(SinceTurn::Saved) => {}
+    Ok(SinceTurn::Changed) => return changed,
+    Ok(SinceTurn::Unsaved) => {
+      // Nothing saved what this turn changed. Saved now, it can come back.
+      let start = AppSnapshot { version: head(cwd).await, files: target.clone() };
+      match version_history::save_turn(dir, &start, name).await {
+        Ok((Some(commit), _)) => after = commit,
+        Ok((None, _)) => return changed,
+        Err(error) => return failed(None, error),
+      }
+    }
+    Err(error) => return failed(None, error),
+  }
+  let restored = restore(cwd, &target, &message).await;
+  if !restored.ok {
+    return failed(Some(after), restored.error.unwrap_or_else(|| t!("commands.git.cantRestore")));
+  }
+  UndoneTurn {
+    ok: true,
+    packages_changed: restored.packages_changed,
+    after: if undoing { Some(after) } else { restored.head.clone() },
+    undone: restored.head.filter(|_| undoing),
+    ..Default::default()
   }
 }
 
@@ -1040,12 +1134,14 @@ mod tests {
     run_git(&root, &["init", "-q", "-b", "main"]);
     run_git(&root, &["config", "core.autocrlf", "false"]);
     std::fs::write(root.join("app/a.txt"), "v1\n").unwrap();
+    std::fs::write(root.join("app/package.json"), "{\"v\":1}\n").unwrap();
     std::fs::write(root.join("other/b.txt"), "theirs v1\n").unwrap();
     std::fs::write(root.join("shared.json"), "{\"v\":1}\n").unwrap();
     run_git(&root, &["add", "-A"]);
     commit("first");
     let old = run_git(&root, &["rev-parse", "HEAD"]);
     std::fs::write(root.join("app/a.txt"), "v2\n").unwrap();
+    std::fs::write(root.join("app/package.json"), "{\"v\":2}\n").unwrap();
     std::fs::write(root.join("other/b.txt"), "theirs v2\n").unwrap();
     std::fs::write(root.join("shared.json"), "{\"v\":2}\n").unwrap();
     commit("second");
@@ -1059,21 +1155,222 @@ mod tests {
     run_git(&root, &["add", "other/draft.txt"]);
     assert_eq!(status_in(&app).await.changed_count, 0);
     assert_eq!(save_first(&app, "before switching", "failed".into()).await.unwrap_err(), t!("commands.git.otherChanges"));
-    let result = revert_folder(&app, &old, "first").await;
+    let result = restore(&app, &old, "first").await;
     assert!(result.ok, "{:?}", result.error);
+    assert!(result.packages_changed, "its package.json went back too");
     assert_eq!(std::fs::read_to_string(root.join("app/a.txt")).unwrap(), "v1\n");
     // Teammates' apps and shared files keep their latest version.
     assert_eq!(std::fs::read_to_string(root.join("other/b.txt")).unwrap(), "theirs v2\n");
     assert_eq!(std::fs::read_to_string(root.join("shared.json")).unwrap(), "{\"v\":2}\n");
     let changed = run_git(&root, &["show", "--name-only", "--pretty=format:", "HEAD"]);
-    assert_eq!(changed, "app/a.txt");
+    assert_eq!(changed, "app/a.txt\napp/package.json");
     assert_eq!(run_git(&root, &["log", "-1", "--pretty=%an"]), "Me");
 
     // Restoring the same version again changes nothing.
-    let again = revert_folder(&app, &old, "first").await;
-    assert_eq!(again.no_changes, Some(true));
+    let again = restore(&app, &old, "first").await;
+    assert_eq!((again.no_changes, again.packages_changed), (Some(true), false));
     assert_eq!(run_git(&root, &["diff", "--cached", "--name-only"]), "other/draft.txt");
+
+    // A version from before the app was in the repository doesn't empty its folder.
+    std::fs::create_dir_all(root.join("later")).unwrap();
+    std::fs::write(root.join("later/c.txt"), "new app\n").unwrap();
+    let later = root.join("later").to_string_lossy().to_string();
+    assert_eq!(restore(&later, &old, "first").await.error, Some(t!("commands.git.versionWithoutApp")));
+    assert_eq!(std::fs::read_to_string(root.join("later/c.txt")).unwrap(), "new app\n");
     let _ = std::fs::remove_dir_all(&root);
+  }
+
+  impl TestRepo {
+    fn write(&self, path: &str, text: &str) {
+      let file = self.dir.join(path);
+      std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+      std::fs::write(file, text).unwrap();
+    }
+
+    fn read(&self, path: &str) -> String {
+      std::fs::read_to_string(self.dir.join(path)).unwrap_or_default()
+    }
+
+    fn versions(&self) -> Vec<String> {
+      run_git(&self.dir, &["log", "--format=%s"]).lines().map(str::to_string).collect()
+    }
+
+    /// An app with one version, a local database nothing ignores, and an edit nobody saved.
+    fn with_app() -> Self {
+      let repo = Self::new();
+      repo.write("src/App.tsx", "v1\n");
+      repo.write("package.json", "{\"v\":1}\n");
+      run_git(&repo.dir, &["add", "-A"]);
+      run_git(&repo.dir, &["commit", "-qm", "Start the app"]);
+      repo.write(".rayfin-local/db.sqlite", "rows");
+      repo.write("notes.md", "mine\n");
+      repo
+    }
+
+    /// What a chat turn does to the app.
+    fn turn(&self) {
+      self.write("src/App.tsx", "v2\n");
+      self.write("src/Tasks.tsx", "tasks\n");
+      self.write("package.json", "{\"v\":2}\n");
+    }
+  }
+
+  #[tokio::test]
+  async fn undoing_a_turn_and_bringing_it_back_loses_nothing_and_leaves_local_data_alone() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let repo = TestRepo::with_app();
+    let cwd = repo.dir.to_str().unwrap();
+    let start = version_history::snapshot(&repo.dir, "Before the turn").await.unwrap();
+    repo.turn();
+    let (after, apart) = version_history::save_turn(&repo.dir, &start, "Add tasks").await.unwrap();
+    assert!(apart);
+    let turn = TurnFiles { before: start.files, after: after.unwrap(), undone: None };
+
+    let undone = undo_turn(cwd, turn.clone(), "Add tasks").await;
+    assert!(undone.ok && undone.packages_changed, "{undone:?}");
+    assert_eq!((undone.after.as_ref(), undone.undone.as_ref()), (Some(&turn.after), Some(&run_git(&repo.dir, &["rev-parse", "HEAD"]))));
+    assert_eq!((repo.read("src/App.tsx"), repo.dir.join("src/Tasks.tsx").exists()), ("v1\n".into(), false));
+    assert_eq!(repo.read("notes.md"), "mine\n", "the edit from before the turn stays");
+    assert_eq!(repo.versions(), ["Undo — Add tasks", "Add tasks", "Before the turn", "Start the app"]);
+
+    let again = TurnFiles { after: undone.after.unwrap(), undone: undone.undone, ..turn };
+    let redone = undo_turn(cwd, again, "Add tasks").await;
+    assert!(redone.ok && redone.packages_changed && redone.undone.is_none(), "{redone:?}");
+    assert_eq!((repo.read("src/App.tsx"), repo.read("src/Tasks.tsx")), ("v2\n".into(), "tasks\n".into()));
+    assert_eq!(redone.after, Some(run_git(&repo.dir, &["rev-parse", "HEAD"])));
+    assert_eq!(repo.versions()[0], "Redo — Add tasks");
+    assert_eq!(repo.read(".rayfin-local/db.sqlite"), "rows");
+    assert!(!run_git(&repo.dir, &["ls-files"]).contains(".rayfin-local"), "local data isn't part of a version");
+  }
+
+  #[tokio::test]
+  async fn undoing_a_stopped_turn_never_takes_back_what_changed_after_it() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let repo = TestRepo::with_app();
+    let cwd = repo.dir.to_str().unwrap();
+    let start = version_history::snapshot(&repo.dir, "Before the turn").await.unwrap();
+    repo.turn();
+    let after = version_history::unfinished_turn(&repo.dir, &start).await.expect("it can be undone");
+    assert_eq!(repo.versions(), ["Start the app"], "a turn that didn't finish saves nothing");
+    let turn = TurnFiles { before: start.files, after, undone: None };
+    let untouched = |why: &str, undone: UndoneTurn| {
+      assert_eq!(undone, UndoneTurn { changed_since: true, ..Default::default() }, "{why}");
+    };
+
+    repo.write("src/App.tsx", "fixed by hand\n");
+    untouched("an edit", undo_turn(cwd, turn.clone(), "Add tasks").await);
+    assert_eq!(repo.read("src/App.tsx"), "fixed by hand\n");
+    repo.write("src/App.tsx", "v2\n");
+
+    // Work from a teammate, with the turn's own changes still as they were.
+    run_git(&repo.dir, &["commit", "-qm", "Theirs", "--allow-empty"]);
+    untouched("a commit", undo_turn(cwd, turn.clone(), "Add tasks").await);
+    assert_eq!(repo.versions()[0], "Theirs");
+    run_git(&repo.dir, &["reset", "-q", "--soft", "HEAD~1"]);
+
+    let undone = undo_turn(cwd, turn.clone(), "Add tasks").await;
+    assert!(undone.ok, "{undone:?}");
+    assert_eq!((repo.read("src/App.tsx"), repo.read("notes.md")), ("v1\n".into(), "mine\n".into()));
+    assert_eq!(repo.versions(), ["Undo — Add tasks", "Add tasks", "Before the turn", "Start the app"]);
+    let again = TurnFiles { after: undone.after.unwrap(), undone: undone.undone, ..turn };
+    assert!(undo_turn(cwd, again, "Add tasks").await.ok);
+    assert_eq!(repo.read("src/Tasks.tsx"), "tasks\n");
+  }
+
+  #[tokio::test]
+  async fn an_undo_git_cant_finish_leaves_everything_as_it_was() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let repo = TestRepo::with_app();
+    let cwd = repo.dir.to_str().unwrap();
+    let start = version_history::snapshot(&repo.dir, "Before the turn").await.unwrap();
+    repo.turn();
+    let after = version_history::unfinished_turn(&repo.dir, &start).await.expect("it can be undone");
+    let turn = TurnFiles { before: start.files.clone(), after, undone: None };
+    let state = || (repo.versions(), run_git(&repo.dir, &["status", "--porcelain", "--untracked-files=all"]));
+
+    // A merge that isn't finished: saving or restoring anything would finish it.
+    let theirs = run_git(&repo.dir, &["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Theirs"]);
+    run_git(&repo.dir, &["merge", "-q", "--no-commit", "--no-ff", &theirs]);
+    let (before, merging) = (state(), t!("commands.git.merging"));
+    let undone = undo_turn(cwd, turn.clone(), "Add tasks").await;
+    assert_eq!(undone, UndoneTurn { error: Some(merging.clone()), ..Default::default() });
+    assert_eq!(save_turn(&repo.dir, Some(&start), "Add tasks").await, Err(merging.clone()));
+    assert_eq!(restore(cwd, &start.version, "Back").await.error, Some(merging));
+    assert_eq!(state(), before);
+    run_git(&repo.dir, &["merge", "--quit"]);
+
+    // A commit hook that refuses to save what the turn changed.
+    run_git(&repo.dir, &["config", "core.hooksPath", ".git/hooks"]);
+    let hook = repo.dir.join(".git/hooks/pre-commit");
+    repo.write(".git/hooks/pre-commit", "#!/bin/sh\necho not today >&2\nexit 1\n");
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    run_git(&repo.dir, &["add", "notes.md"]);
+    let before = state();
+    let undone = undo_turn(cwd, turn.clone(), "Add tasks").await;
+    assert!(undone.error.as_ref().is_some_and(|error| error.contains("not today")), "{undone:?}");
+    assert_eq!((undone.after, state()), (None, before), "nor is anything more staged");
+    std::fs::remove_file(&hook).unwrap();
+
+    assert!(undo_turn(cwd, turn, "Add tasks").await.ok);
+    assert_eq!(repo.read("src/App.tsx"), "v1\n");
+  }
+
+  #[tokio::test]
+  async fn function_types_generated_after_a_turn_dont_stop_its_undo() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let repo = TestRepo::with_app();
+    let cwd = repo.dir.to_str().unwrap();
+    let types = "packages/functions/src/types.ts";
+    repo.write("rayfin/rayfin.yml", "services:\n  functions:\n    path: packages/functions\n");
+    repo.write(types, "v1\n");
+    let start = version_history::snapshot(&repo.dir, "Before the turn").await.unwrap();
+    repo.turn();
+    let (after, _) = version_history::save_turn(&repo.dir, &start, "Add tasks").await.unwrap();
+    let turn = TurnFiles { before: start.files, after: after.unwrap(), undone: None };
+    repo.write(types, "v2\n");
+
+    let undone = undo_turn(cwd, turn.clone(), "Add tasks").await;
+    assert!(undone.ok, "{undone:?}");
+    assert_eq!((repo.read("src/App.tsx"), repo.read(types)), ("v1\n".into(), "v1\n".into()));
+
+    // The app's own types aren't generated: a change to them is the user's.
+    repo.write("src/types.ts", "mine\n");
+    let again = TurnFiles { after: undone.after.unwrap(), undone: undone.undone, ..turn };
+    assert!(undo_turn(cwd, again, "Add tasks").await.changed_since);
+    assert_eq!(repo.read("src/types.ts"), "mine\n");
+  }
+
+  #[tokio::test]
+  async fn restoring_keeps_local_data_even_where_git_tracks_it() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let repo = TestRepo::with_app();
+    let cwd = repo.dir.to_str().unwrap();
+    run_git(&repo.dir, &["add", "-A"]);
+    run_git(&repo.dir, &["commit", "-qm", "Track everything"]);
+    let tracked = run_git(&repo.dir, &["rev-parse", "HEAD"]);
+    repo.turn();
+    repo.write(".rayfin-local/db.sqlite", "newer rows");
+    assert!(restore(cwd, &tracked, "Back").await.ok);
+    assert_eq!((repo.read("src/App.tsx"), repo.read(".rayfin-local/db.sqlite")), ("v1\n".into(), "newer rows".into()));
+
+    // The turn that stopped tracking it, undone.
+    run_git(&repo.dir, &["rm", "-rq", "--cached", ".rayfin-local"]);
+    repo.write(".gitignore", ".rayfin-local/\n");
+    version_history::save_version(&repo.dir, "Ignore local data").await.unwrap();
+    run_git(&repo.dir, &["commit", "-qm", "Untrack local data", "--allow-empty"]);
+    assert!(restore(cwd, &tracked, "Back again").await.ok);
+    assert_eq!((repo.read(".gitignore"), repo.read(".rayfin-local/db.sqlite")), (String::new(), "newer rows".into()));
   }
 
   #[tokio::test]
@@ -1417,56 +1714,68 @@ mod tests {
 }
 
 fn revert_err(message: impl Into<String>) -> RevertResult {
-  RevertResult { ok: false, head: None, no_changes: None, error: Some(message.into()) }
+  RevertResult { ok: false, head: None, no_changes: None, packages_changed: false, error: Some(message.into()) }
 }
 
-/// Restore only this app's folder in a shared repository.
-async fn revert_folder(cwd: &str, target_sha: &str, subject: &str) -> RevertResult {
-  version_history::ensure_identity(Path::new(cwd)).await;
-  let dirty = git(cwd, &["status", "--porcelain", "--", "."]).await;
-  if !dirty.ok {
-    return revert_err(t!("commands.git.cantSaveBeforeRestore"));
+/// The commit `reference` names, if it names one.
+async fn commit_of(cwd: &str, reference: &str) -> Option<String> {
+  if reference.starts_with('-') {
+    return None;
   }
-  if !dirty.stdout.trim().is_empty() {
-    if !git(cwd, &["add", "-A", "--", "."]).await.ok
-      || !git(cwd, &["commit", "-m", "Save before restoring an earlier version", "--", "."]).await.ok
-    {
-      return revert_err(t!("commands.git.cantSaveBeforeRestore"));
-    }
+  let commit = git(cwd, &["rev-parse", "--verify", "--quiet", &format!("{reference}^{{commit}}")]).await;
+  commit.ok.then(|| commit.stdout.trim().to_string()).filter(|sha| !sha.is_empty())
+}
+
+/// Make the app's files, and what's staged of them, those of `commit`: all but
+/// what versions never hold, which stays as it is even where git tracks it.
+async fn check_out_files(cwd: &str, commit: &str) -> Git {
+  let source = format!("--source={commit}");
+  git(cwd, &["restore", &source, "--staged", "--worktree", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]]).await
+}
+
+/// Put the app's files back to how commit `target` has them, as a new version
+/// named `message`. In a repository it shares, only the app's folder changes.
+async fn restore(cwd: &str, target: &str, message: &str) -> RevertResult {
+  if merging(cwd).await {
+    return revert_err(t!("commands.git.merging"));
   }
-  let orig_res = git(cwd, &["rev-parse", "HEAD"]).await;
-  let orig = orig_res.stdout.trim().to_string();
-  if !orig_res.ok || orig.is_empty() {
-    return revert_err(t!("commands.git.cantReadCurrent"));
-  }
-  let source = format!("--source={target_sha}");
-  let restored = git(cwd, &["restore", &source, "--staged", "--worktree", "--", "."]).await;
-  if !restored.ok {
-    let back = format!("--source={orig}");
-    git(cwd, &["restore", &back, "--staged", "--worktree", "--", "."]).await;
+  if !git(cwd, &["rev-parse", "--verify", "--quiet", &format!("{target}:./")]).await.ok {
     return revert_err(t!("commands.git.versionWithoutApp"));
   }
-  if git(cwd, &["diff", "--cached", "--quiet", "--", "."]).await.ok {
-    return RevertResult { ok: true, head: Some(orig), no_changes: Some(true), error: None };
+  if let Err(error) = version_history::save_version(Path::new(cwd), "Save before restoring an earlier version").await {
+    log::warn!("couldn't save {cwd} before restoring a version: {error}");
+    return revert_err(t!("commands.git.cantSaveBeforeRestore"));
   }
-  let restore_msg = format!("Restore earlier version — {subject}");
-  let commit = git(cwd, &["commit", "-m", &restore_msg, "--", "."]).await;
+  version_history::ensure_identity(Path::new(cwd)).await;
+  let current = head(cwd).await;
+  if current.is_empty() {
+    return revert_err(t!("commands.git.cantReadCurrent"));
+  }
+  let restored = check_out_files(cwd, target).await;
+  if !restored.ok {
+    check_out_files(cwd, &current).await;
+    let said = Some(restored.stderr.trim()).filter(|text| !text.is_empty()).map(str::to_string);
+    return revert_err(said.unwrap_or_else(|| t!("commands.git.cantRestore")));
+  }
+  if git(cwd, &["diff", "--cached", "--quiet", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]]).await.ok {
+    return RevertResult { ok: true, head: Some(current), no_changes: Some(true), packages_changed: false, error: None };
+  }
+  let commit = version_history::commit(Path::new(cwd), message).await;
   if !commit.ok {
-    let back = format!("--source={orig}");
-    git(cwd, &["restore", &back, "--staged", "--worktree", "--", "."]).await;
-    let e = commit.stderr.trim();
-    return revert_err(if e.is_empty() { t!("commands.git.cantSaveRestored") } else { e.to_string() });
+    check_out_files(cwd, &current).await;
+    return revert_err(version_history::git_said(&commit).unwrap_or_else(|| t!("commands.git.cantSaveRestored")));
   }
-  let head = git(cwd, &["rev-parse", "HEAD"]).await;
+  let after = head(cwd).await;
   RevertResult {
     ok: true,
-    head: head.ok.then(|| head.stdout.trim().to_string()).filter(|h| !h.is_empty()),
+    packages_changed: packages_changed(cwd, &current, &after).await,
+    head: Some(after).filter(|commit| !commit.is_empty()),
     no_changes: None,
     error: None,
   }
 }
 
-pub async fn git_revert(id: String, reference: String) -> RevertResult {
+pub async fn git_revert(state: &AppState, id: String, reference: String) -> RevertResult {
   let Some(project) = find_project(&id) else {
     return revert_err(t!("commands.shared.projectNotFound"));
   };
@@ -1475,88 +1784,20 @@ pub async fn git_revert(id: String, reference: String) -> RevertResult {
   if reference.is_empty() || reference == GIT_WORKING_REF {
     return revert_err(t!("commands.git.pickVersion"));
   }
-
-  let Some(nested) = nested_app(&cwd).await else {
+  let _installs = exec::install_turn(Path::new(&cwd)).await;
+  let _lease = match state.mutations.restore(&id) {
+    Ok(lease) => lease,
+    Err(error) => return revert_err(error),
+  };
+  if nested_app(&cwd).await.is_none() {
     return revert_err(t!("commands.git.notTrackedRestore"));
-  };
-
-  let target = git(&cwd, &["rev-parse", "--verify", &format!("{reference}^{{commit}}")]).await;
-  if !target.ok || target.stdout.trim().is_empty() {
+  }
+  let Some(target) = commit_of(&cwd, &reference).await else {
     return revert_err(t!("commands.git.versionGone"));
-  }
-  let target_sha = target.stdout.trim().to_string();
-  let subject_res = git(&cwd, &["log", "-1", "--pretty=%s", &target_sha]).await;
-  let subject = if subject_res.ok && !subject_res.stdout.trim().is_empty() {
-    subject_res.stdout.trim().to_string()
-  } else {
-    target_sha[..target_sha.len().min(7)].to_string()
   };
-
-  if nested || project.team.is_some() {
-    return revert_folder(&cwd, &target_sha, &subject).await;
-  }
-
-  // 1) Don't lose uncommitted work — commit it first.
-  let dirty = git(&cwd, &["status", "--porcelain"]).await;
-  if dirty.ok && !dirty.stdout.trim().is_empty() {
-    git(&cwd, &["add", "-A"]).await;
-    let mut args: Vec<&str> = COMMIT_IDENT.to_vec();
-    args.extend_from_slice(&["commit", "-m", "Save before restoring an earlier version"]);
-    let saved = git(&cwd, &args).await;
-    if !saved.ok {
-      return revert_err(t!("commands.git.cantSaveBeforeRestore"));
-    }
-  }
-
-  let orig_res = git(&cwd, &["rev-parse", "HEAD"]).await;
-  if !orig_res.ok || orig_res.stdout.trim().is_empty() {
-    return revert_err(t!("commands.git.cantReadCurrent"));
-  }
-  let orig = orig_res.stdout.trim().to_string();
-  if orig == target_sha {
-    return RevertResult { ok: true, head: Some(orig), no_changes: Some(true), error: None };
-  }
-
-  // 2) Make the working tree + index exactly match the target tree…
-  let hard = git(&cwd, &["reset", "--hard", &target_sha]).await;
-  if !hard.ok {
-    let e = hard.stderr.trim();
-    return revert_err(if e.is_empty() { t!("commands.git.cantRestore") } else { e.to_string() });
-  }
-  // 3) …then move the branch pointer back so the change becomes a new commit.
-  let soft = git(&cwd, &["reset", "--soft", &orig]).await;
-  if !soft.ok {
-    git(&cwd, &["reset", "--hard", &orig]).await;
-    let e = soft.stderr.trim();
-    return revert_err(if e.is_empty() { t!("commands.git.cantRestore") } else { e.to_string() });
-  }
-
-  let staged = git(&cwd, &["diff", "--cached", "--quiet"]).await;
-  if staged.ok {
-    return RevertResult { ok: true, head: Some(orig), no_changes: Some(true), error: None };
-  }
-
-  let restore_msg = format!("Restore earlier version — {subject}");
-  let mut args: Vec<&str> = COMMIT_IDENT.to_vec();
-  args.extend_from_slice(&["commit", "-m", &restore_msg]);
-  let commit = git(&cwd, &args).await;
-  if !commit.ok {
-    git(&cwd, &["reset", "--hard", &orig]).await;
-    let e = commit.stderr.trim();
-    return revert_err(if e.is_empty() { t!("commands.git.cantSaveRestored") } else { e.to_string() });
-  }
-  let new_head = git(&cwd, &["rev-parse", "HEAD"]).await;
-  RevertResult {
-    ok: true,
-    head: if new_head.ok {
-      let h = new_head.stdout.trim().to_string();
-      if h.is_empty() { None } else { Some(h) }
-    } else {
-      None
-    },
-    no_changes: None,
-    error: None,
-  }
+  let subject = git(&cwd, &["log", "-1", "--pretty=%s", &target]).await;
+  let subject = Some(subject.stdout.trim()).filter(|text| subject.ok && !text.is_empty()).unwrap_or(&target[..target.len().min(7)]);
+  restore(&cwd, &target, &format!("Restore earlier version — {subject}")).await
 }
 
 /* ------------------------------ remote sync ------------------------------- */

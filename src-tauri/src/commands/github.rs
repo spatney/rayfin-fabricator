@@ -442,6 +442,7 @@ mod tests {
       stdout: "octocat\n".into(),
       stderr: String::new(),
       not_found: false,
+      stopped: false,
     };
     assert!(status_from_result(&res).signed_in);
     assert_eq!(status_from_result(&res).user.as_deref(), Some("octocat"));
@@ -521,6 +522,7 @@ mod tests {
       stdout: String::new(),
       stderr: "HTTP 401: Bad credentials".into(),
       not_found: false,
+      stopped: false,
     };
     assert!(command_error("List failed", &res).contains("Sign in to github.com again"));
     res.stderr = "HTTP 403: Resource not accessible by integration".into();

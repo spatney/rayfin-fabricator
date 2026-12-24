@@ -237,7 +237,8 @@
     },
     "phases": {
       "cloning": "リポジトリのクローン",
-      "verifying": "Rayfin アプリを検索しています"
+      "verifying": "Rayfin アプリを検索しています",
+      "cancelling": "停止して後片付けをしています"
     },
     "errors": {
       "check": "GitHub CLI を確認できませんでした。もう一度お試しください。",
@@ -249,7 +250,8 @@
       "accountChanged": "選択した GitHub アカウントを確認できませんでした。接続を確認するか、[アカウント] からサインインし直してください。",
       "failedRetry": "クローンに失敗しました。もう一度お試しください。"
     },
-    "cloning": "クローンしています…"
+    "cloning": "クローンしています…",
+    "cancel": "クローンを停止"
   },
   "progress": {
     "installing": "依存関係をインストールしています",

@@ -15,6 +15,8 @@ When you start a project from scratch, **Apps you can build** lists built-in exa
 2. Type in the message box, whose placeholder is `Message Fabricator about <project name>…`.
 3. Press **Enter** or select **Send**.
 
+Fabricator keeps what you've typed but not sent when you go to another view or project, and when it closes. In an empty message box, press `↑` to bring back the last message you sent, again for the ones before it, and `↓` to go forward.
+
 Use `Shift+Enter` for a new line. If you type `@`, Fabricator opens **Reference a file** so you can point Copilot at a project file. To point it at a file or folder outside the project, type a path after `@`: `../` for the folder that holds the project, `~/` for your home folder, or a full path such as `C:\`. The list then shows that folder's contents. Use the arrow keys or the pointer to move through the list. Select a folder to look inside it, a file to reference it, or **This folder** to reference the folder itself. A path with spaces is put in quotes. The **+** button (**Add images, files, data or AI**) opens a menu with:
 
 - **Image**. You can also paste an image, or drop one into the box. Click an image waiting in the box to see it large and draw on it, to show Copilot what you mean. See [Draw on a screenshot](/docs/build/touch-up#draw-on-a-screenshot).
@@ -79,7 +81,18 @@ While Copilot is working, the composer changes:
 - Select **Interject this message** to send an extra instruction without waiting for the turn to finish.
 - Select **Stop generating** to stop the current turn.
 
+Stopping can take a few seconds, while Copilot finishes the step it's on. The status says `Stopping…` until then. The turn then says "You stopped this response." and, when it had already changed files, "What it already changed is still in your app." To take those changes back, see [Undo a turn's changes](/docs/build/chat#undo-a-turns-changes).
+
 If Copilot asks a question, answer it in the card. The status changes to **Waiting for your answer** or **Waiting for your decision**.
+
+## Do something else while Copilot works
+
+A turn carries on when you go to another view, open another project or use another app. Fabricator tells you when Copilot is done, needs your answer or runs into a problem:
+
+- In another view or project, a message such as "Copilot is done in Contoso Expenses" shows at the top left. Select **Open chat** to go to it.
+- In another app, Fabricator's taskbar button flashes. On macOS, its Dock icon bounces.
+
+A dot also shows where Copilot is busy: on the **Build** tab while its chat is off screen, and on the arrow beside the project name when it's another project. The project switcher's menu and **Your projects** say what it's doing in each project: **Copilot is working**, **Copilot is waiting for you**, **Copilot is done** or **Copilot ran into a problem**. The last two go away once you look at the chat.
 
 ## Review the work log
 
@@ -105,6 +118,16 @@ Finished assistant turns end with **Changed** file chips. Select a chip to see w
 ![A changed-file chip opened to show the turn’s diff for the new Expense.ts file, with an Open button.](/screenshots/chat-diff.webp)
 
 If a file was edited more than once in the same turn, Fabricator combines the turn's changes into one view when it can. Select **Open** to jump to the file in the **Code** tab. File paths in Copilot's answer are also clickable when they refer to project files.
+
+## Undo a turn's changes
+
+The latest turn that changed files shows **Undo changes** below it. Select it to put your app back to how it was before that turn. The turn is then marked **Undone**, and **Redo changes** brings its changes back.
+
+Nothing is lost: undoing makes a new version, and the turn's own version stays in **Code → History**. When you send your next message, Fabricator tells Copilot that you undid the changes. If the turn changed your app's packages, Fabricator installs the earlier ones again, and your next message waits until that's done. A published app doesn't change until you publish. The data your app stores on this computer isn't part of a version. If going back changes the data model in a way that would delete some of it, Fabricator asks first. See [When a data model change would delete local data](/docs/build/local-development#when-a-data-model-change-would-delete-local-data).
+
+If your app changed in another way since the turn, such as an edit you made, Fabricator undoes nothing and says "Your app has changed since then". Select **Open History** to choose a version to restore. While a merge waits to be finished, finish it or cancel it before you undo a turn.
+
+Some turns don't have **Undo changes**: a team app's turns, a turn that Fabricator closed in the middle of, and a turn where Copilot used git itself, such as to commit or switch branches. To go back, [restore an earlier version](/docs/build/code-and-history#restore-an-earlier-version).
 
 ## Copy, retry, or start over
 

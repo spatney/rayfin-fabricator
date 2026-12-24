@@ -78,7 +78,8 @@
       "desc": "Diagnostics for your chat sessions are saved on this device. Export them to attach to a bug report.",
       "export": "Export diagnostics",
       "exporting": "Exporting…",
-      "openFolder": "Open logs folder"
+      "openFolder": "Open logs folder",
+      "failed": "Couldn’t save the diagnostics file. Check that there’s free disk space, then try again."
     }
   },
   "experiments": {

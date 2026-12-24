@@ -221,6 +221,7 @@
     "npmFailedIn": "npm {{command}} ist in {{folder}} fehlgeschlagen (Exitcode {{code}})",
     "npmFailedWhy": "npm {{command}} ist fehlgeschlagen (Exitcode {{code}}): {{cause}}",
     "npmFailedInWhy": "npm {{command}} ist in {{folder}} fehlgeschlagen (Exitcode {{code}}): {{cause}}",
+    "tookTooLong": "Es hat zu lange gedauert, deshalb hat Fabricator den Vorgang beendet",
     "npmLog": "Vollständiges npm-Protokoll: {{log}}"
   },
   "apps": {
@@ -438,6 +439,7 @@
     "busySecrets": "Fabricator aktualisiert gerade die Geheimnisse dieser App. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busyExport": "Fabricator exportiert gerade dieses Projekt. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "busyRelocate": "Fabricator ändert gerade den Ordner dieses Projekts. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
+    "busyRestore": "Fabricator stellt gerade eine Version dieses Projekts wieder her. Warte, bis das abgeschlossen ist, und versuche es dann noch einmal.",
     "unavailable": "Die Sperre für Projektänderungen ist nicht verfügbar."
   },
   "projectLocks": {

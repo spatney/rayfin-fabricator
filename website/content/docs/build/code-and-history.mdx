@@ -110,7 +110,9 @@ Select **History** inside **Code** to open the timeline.
 
 The timeline shows saved git snapshots. It also shows **Uncommitted changes** when the working tree has files changed since the last snapshot. Fabricator records snapshots as it works, so this view is the safest way to see what changed without using a terminal.
 
-Fabricator saves a snapshot after each chat turn that changed your app, named after your request, so you can go back turn by turn. It also saves one each time it publishes your app. See [Develop on this computer](/docs/build/local-development).
+Fabricator saves a snapshot after each chat turn that changed your app, named after your request, so you can go back turn by turn. If you had changed files yourself since the last snapshot, those changes get one of their own first, "Save before the next chat turn", so the turn's snapshot has only what the turn changed. Fabricator also saves a snapshot each time it publishes your app. See [Develop on this computer](/docs/build/local-development).
+
+When you select **Undo changes** below a chat turn, the timeline gets a snapshot named "Undo — `<your request>`". **Redo changes** adds "Redo — `<your request>`". See [Undo a turn's changes](/docs/build/chat#undo-a-turns-changes).
 
 A project you open from a folder that git doesn't track yet gets a repository when it opens. Its timeline starts with a **Start version history** snapshot. See [Open an existing local project](/docs/build/projects#open-an-existing-local-project).
 
@@ -137,7 +139,7 @@ The History view can stage context in the Build chat:
 - **Send comparison** sends the selected base-to-target comparison.
 - The chat icon in the diff header sends the selected file's change.
 
-Fabricator switches back to **Build** and places the context in the composer so you can add your own request before sending.
+Fabricator switches back to **Build** and places the context in the composer, after anything you've already typed there, so you can add your own request before sending.
 
 ## Restore an earlier version
 
@@ -149,6 +151,10 @@ Fabricator saves your current work first if there are uncommitted changes, resto
 
 - A team app's restore is saved to your working copy on GitHub, and your app on this computer shows the restored version. The dialog says "Fabricator then saves it to your working copy on GitHub. The published app doesn’t change until you publish."
 - Any other app's restore stays on this computer, and your app on this computer shows the restored version. For a published app, the dialog says "Your published app doesn’t change until you publish."
+
+Once it's done, Fabricator says "Restored “`<version name>`”" and shows the restored version at the top of the timeline. If it changes your app's packages, Fabricator installs them again.
+
+The data your app stores on this computer isn't part of a snapshot, so restoring one doesn't change it. While a merge waits to be finished, finish it or cancel it before you restore.
 
 Your current version stays in the timeline, so you can restore it again later. For a team app or an [app in a subfolder of a repository](/docs/build/projects#choose-apps-from-one-repository), restore only changes that app's folder. Files outside it stay as they are.
 

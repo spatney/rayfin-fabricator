@@ -32,4 +32,10 @@ describe('AgentStatus', () => {
     render(<AgentStatus message={turn([card('working')])} />)
     expect(screen.queryByText('Waiting for your approval')).toBeNull()
   })
+
+  it('says a turn is stopping once the user stops it, whatever it waited for', () => {
+    const stopped = { ...turn([card('pending')]), stopped: true }
+    render(<AgentStatus message={stopped} notice="Copilot is busy. Trying again…" />)
+    expect(screen.getByRole('status').textContent).toBe('Stopping…')
+  })
 })

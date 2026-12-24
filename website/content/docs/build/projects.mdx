@@ -79,6 +79,8 @@ An app that's already published runs on this computer too: its data here starts 
 3. Check the account. Use **Accounts** to sign in or add another account without leaving the picker.
 4. Select **Clone and review**. Fabricator downloads the default branch into your projects folder and [shows the apps it finds](/docs/build/projects#choose-apps-from-one-repository).
 
+To stop a download, such as one waiting for a sign-in you don't want to finish, select **Stop cloning**. Fabricator removes what it downloaded and goes back to the form as you filled it in.
+
 If the folder name is taken, enter a **New folder name** or keep the suggested name. When the folder already holds the same repository, **Review the local copy instead** lets you use it as it is, without downloading or replacing files.
 
 ### Clone from GitHub
@@ -141,6 +143,7 @@ Each project shows:
 - **Its folder**, or for a team app, its team workspace.
 - **How its publish stands**, as a small dot and a word: **Published 2 days ago**, **Changes not published** when the folder changed since the last publish, **Publish failed** (point at it to see why), **Publishing…** or **Not published**.
 - **Open now**, **Running locally** or **Missing** beside its name, when the project is open, its app runs on this computer, or Fabricator can't find its folder.
+- **What Copilot is doing in its chat**, such as **Copilot is working** or **Copilot is waiting for you**. See [Do something else while Copilot works](/docs/build/chat#do-something-else-while-copilot-works).
 - **Its Rayfin version, with Update**, only when an update is out for it, such as `Rayfin 1.35.1 · Update`: Rayfin's latest release that Fabricator runs on this computer. Select **Update** to open the project and have Copilot update its Rayfin packages, as **Update with Copilot** does. Releases newer than Rayfin's latest, such as previews, are offered only in the status bar. See [Keep Rayfin up to date](/docs/ship/rayfin-versions).
 - **When you last opened it**, such as "Opened 3 hours ago", on the right.
 
@@ -157,7 +160,7 @@ While a project is open, you can switch to another one from the app bar.
 1. In the app bar, select the arrow beside the project name.
 2. Under **Recent projects**, select the project you want to open.
 
-The menu lists up to six of your most recently opened projects. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**. To find it again, see [Point a project at its folder](/docs/build/projects#point-a-project-at-its-folder).
+The menu lists up to six of your most recently opened projects, and any other project Copilot is busy with. A dot on the arrow means Copilot is working, done or waiting for you in another project, and the menu says which. A project whose folder is missing isn't listed there; it appears on **Your projects** marked **Missing**. To find it again, see [Point a project at its folder](/docs/build/projects#point-a-project-at-its-folder).
 
 To see every project, select the project name itself, or **All projects** in the menu. The project you had open keeps running behind **Your projects**, and the `Back to <project name>` button returns you to it.
 

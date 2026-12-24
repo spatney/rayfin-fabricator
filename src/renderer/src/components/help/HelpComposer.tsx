@@ -4,6 +4,7 @@ import { Codicon } from '../icons'
 import { useToast } from '../../toast'
 import { reportThrown } from '../../errorReport'
 import { savePastedImage } from './paste'
+import { isComposing } from '../../keyboard'
 
 export interface HelpComposerProps {
   busy: boolean
@@ -57,7 +58,7 @@ export function HelpComposer({ busy, onAsk, onStop }: HelpComposerProps): JSX.El
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
       // Enter sends; Shift+Enter makes a new line.
-      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      if (event.key === 'Enter' && !event.shiftKey && !isComposing(event.nativeEvent)) {
         event.preventDefault()
         submit()
       }

@@ -11,6 +11,7 @@ import { canTry, logoModel, modelUse, roleFor, type ModelAuth } from '../../foun
 import { Codicon } from '../icons'
 import { SendIcon } from '../chat/icons'
 import { ModelLogo } from '../models/ModelLogo'
+import { isComposing } from '../../keyboard'
 
 export type AccessLoad =
   | { status: 'loading' }
@@ -484,7 +485,7 @@ function TryIt({
           spellCheck={false}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            if (e.key !== 'Enter' || e.shiftKey || isComposing(e.nativeEvent)) return
             e.preventDefault()
             e.stopPropagation()
             void send()

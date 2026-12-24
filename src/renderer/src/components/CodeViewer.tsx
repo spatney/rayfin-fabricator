@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import Editor, { type OnMount } from '@monaco-editor/react'
-import type { FileContent, FileNode, StudioProject } from '@shared/ipc'
+import type { FileContent, FileNode, RevertResult, StudioProject } from '@shared/ipc'
 import { currentLanguage, formatLocale, translator, useTranslation } from '../i18n'
 import { moveTabFocus } from '../menuFocus'
 import { monacoLanguage } from '../monaco'
@@ -27,6 +27,8 @@ interface Props {
   onSkillsChanged?: () => void
   /** Called after a secret is added or deleted in the Secrets sub-view (parent refreshes). */
   onSecretsChanged?: () => void
+  /** Called after an earlier version is restored in History (parent refreshes). */
+  onRestored?: (result: RevertResult) => void
 }
 
 /** A file's size, with the decimal separator of the interface's language. */
@@ -498,7 +500,8 @@ export default function CodeViewer({
   openRequest,
   tabRequest,
   onSkillsChanged,
-  onSecretsChanged
+  onSecretsChanged,
+  onRestored
 }: Props): JSX.Element {
   const { t } = useTranslation('code')
   const [tabState, setTabState] = useState(() => ({
@@ -598,6 +601,7 @@ export default function CodeViewer({
           theme={theme}
           onRequestDeploy={onRequestDeploy}
           onSendToChat={onSendToChat}
+          onRestored={onRestored}
         />
       ) : tab === 'skills' ? (
         <SkillsView project={project} onChanged={() => onSkillsChanged?.()} />

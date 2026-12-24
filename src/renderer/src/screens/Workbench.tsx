@@ -6,14 +6,16 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type JSX,
 } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
 import {
   type AdvisorFinding,
   type AppSelection,
   type AppSettings,
+  type AppSnapshot,
   type AppVersions,
   type AuthStatus,
   type ChatAdvisorSummary,
@@ -29,6 +31,7 @@ import {
   type RayfinVersionInfo,
   type StudioProject,
   type SupportingReview,
+  type UndoneTurn,
   type UnsupportedWorkspace
 } from '@shared/ipc'
 import CreateProjectScreen from '../components/CreateProjectScreen'
@@ -47,6 +50,7 @@ import PortConflictModal, {
   type PortPromptContext
 } from '../components/PortConflictModal'
 import SettingsModal from '../components/SettingsModal'
+import ShortcutsModal from '../components/ShortcutsModal'
 import McpServersModal from '../components/mcp/McpServersModal'
 import ChatDefaultsModal from '../components/ChatDefaultsModal'
 import CustomInstructionsModal from '../components/CustomInstructionsModal'
@@ -54,8 +58,10 @@ import TrainingDataModal from '../components/training/TrainingDataModal'
 import { applyUiScale, UI_SCALES } from '../theme'
 import ChatPanel, { type UIChatMessage, type OutboundPrompt } from '../components/ChatPanel'
 import { segmentsForStorage, segmentsFromStorage } from '../components/chat/storage'
-import { filesChanged } from '../components/chat/turnLayout'
-import { planForStorage, planFromStorage } from '../chatPlan'
+import { filesChanged, mayChangeFiles } from '../components/chat/turnLayout'
+import { interruptQuestions, planForStorage, planFromStorage } from '../chatPlan'
+import { useChatActivity, type ChatNews } from '../chatActivity'
+import { ChatDrafts } from '../chatDrafts'
 import { useChatEventStore } from '../chatEventStore'
 import PreviewPane, {
   type DeployUiState,
@@ -196,11 +202,7 @@ function toUi(m: ChatMessage): UIChatMessage {
     ...m,
     segments: segmentsFromStorage(m.segments),
     plan: planFromStorage(m.plan),
-    // A standalone question left pending at persist time can't be answered on a
-    // reloaded transcript (its turn/session is gone) — show it as interrupted.
-    questions: m.questions?.map((q) =>
-      q.state === 'pending' ? { ...q, state: 'interrupted' } : q
-    ),
+    questions: m.questions && interruptQuestions(m.questions),
     supportingReviews: settleSupporting(m.supportingReviews),
     pending: false
   }
@@ -234,7 +236,11 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
       files,
       prompt,
       fusion,
-      turnId
+      turnId,
+      stopped,
+      before,
+      after,
+      undone
     }) => {
       const cutOff = (role === 'assistant' && pending) || interrupted
       return {
@@ -259,11 +265,7 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         elapsedMs,
         createdAt,
         plan: planForStorage(plan, Boolean(cutOff)),
-        // Mirror plan-question handling: a question still pending when the turn
-        // was cut off can never be answered, so persist it as interrupted.
-        questions: cutOff
-          ? questions?.map((q) => (q.state === 'pending' ? { ...q, state: 'interrupted' } : q))
-          : questions,
+        questions: cutOff && questions ? interruptQuestions(questions) : questions,
         supportingReviews: cutOff ? settleSupporting(supportingReviews) : supportingReviews,
         interrupted: cutOff ? true : undefined,
         picks,
@@ -273,7 +275,12 @@ function toStored(messages: UIChatMessage[]): ChatMessage[] {
         prompt,
         fusion,
         // A finished assistant turn keeps its id: Collect training data rates it by it.
-        turnId: role === 'assistant' && !cutOff ? turnId : undefined
+        turnId: role === 'assistant' && !cutOff ? turnId : undefined,
+        stopped: stopped && !pending ? true : undefined,
+        // A turn that never got to say how it left the app can't be undone.
+        before: after ? before : undefined,
+        after,
+        undone
       }
     }
   )
@@ -292,6 +299,24 @@ function deploymentKey(project: StudioProject): string {
 function lastDeployFailed(project: StudioProject, deploy: DeployUiState | undefined): boolean {
   if (deploy?.running) return false
   return deploy?.result ? !deploy.result.ok : project.lastDeploy?.status === 'error'
+}
+
+/** The project's views, in the order of Ctrl+1 to Ctrl+4 (Cmd on macOS). */
+const VIEW_KEYS: readonly ProjectView[] = ['build', 'code', 'blueprint', 'advisor']
+
+/** The least and most of the build view the chat takes, and how far an arrow key moves the divider. */
+const SPLIT = { min: 0.2, max: 0.8, step: 0.02, bigStep: 0.1 }
+
+/** Point someone in another app at this one (its taskbar button, or Dock icon).
+ *  Nothing happens while Fabricator is in front. */
+function requestAttention(): void {
+  try {
+    void getCurrentWindow()
+      .requestUserAttention(UserAttentionType.Informational)
+      .catch(() => {})
+  } catch {
+    // Only a hint: the app says the same thing inside.
+  }
 }
 
 /** What a chat turn asked for, to name the version it saves: the user's words. */
@@ -392,6 +417,8 @@ export default function Workbench({
   const [showCustomInstructions, setShowCustomInstructions] = useState(false)
   /** Training data (the Collect training data experiment), opened from Settings. */
   const [showTrainingData, setShowTrainingData] = useState(false)
+  /** Every keyboard shortcut, opened from Search or Ctrl/Cmd+/. */
+  const [showShortcuts, setShowShortcuts] = useState(false)
   /** The full-screen Help assistant, opened from the status bar or Ctrl/Cmd+J. */
   const [showHelp, setShowHelp] = useState(false)
   /** What Help was opened to ask, such as why a deploy failed. */
@@ -535,8 +562,10 @@ export default function Workbench({
   /** Chat's share of the build split (0..1); the rest goes to the preview. */
   const [chatFrac, setChatFrac] = useState<number>(() => {
     const v = parseFloat(localStorage.getItem('rayfin.splitFrac') ?? '')
-    return Number.isFinite(v) && v >= 0.2 && v <= 0.8 ? v : 0.5
+    return Number.isFinite(v) && v >= SPLIT.min && v <= SPLIT.max ? v : 0.5
   })
+  /** Changes to put the keyboard in the chat's message box. */
+  const [focusChat, setFocusChat] = useState(0)
   /** True while the user is dragging the chat/preview divider. */
   const [resizing, setResizing] = useState(false)
   const panesRef = useRef<HTMLDivElement>(null)
@@ -549,7 +578,7 @@ export default function Workbench({
     const el = panesRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    const frac = Math.min(0.8, Math.max(0.2, (e.clientX - rect.left) / rect.width))
+    const frac = Math.min(SPLIT.max, Math.max(SPLIT.min, (e.clientX - rect.left) / rect.width))
     setChatFrac(frac)
   }
   function endResize(): void {
@@ -559,9 +588,28 @@ export default function Workbench({
       return f
     })
   }
-  function resetSplit(): void {
-    setChatFrac(0.5)
-    localStorage.setItem('rayfin.splitFrac', '0.5')
+  function splitAt(frac: number): void {
+    setChatFrac(frac)
+    localStorage.setItem('rayfin.splitFrac', String(frac))
+  }
+  /** The divider by keyboard: arrows move it (further with Shift), Home and End go to its ends, Enter resets it. */
+  function onDividerKey(e: ReactKeyboardEvent): void {
+    const step = e.shiftKey ? SPLIT.bigStep : SPLIT.step
+    const next =
+      e.key === 'ArrowLeft'
+        ? chatFrac - step
+        : e.key === 'ArrowRight'
+          ? chatFrac + step
+          : e.key === 'Home'
+            ? SPLIT.min
+            : e.key === 'End'
+              ? SPLIT.max
+              : e.key === 'Enter'
+                ? 0.5
+                : null
+    if (next === null) return
+    e.preventDefault()
+    splitAt(Math.round(Math.min(SPLIT.max, Math.max(SPLIT.min, next)) * 100) / 100)
   }
   const [chats, setChats] = useState<Record<string, UIChatMessage[]>>({})
   const [deploys, setDeploys] = useState<Record<string, DeployUiState>>({})
@@ -628,9 +676,16 @@ export default function Workbench({
   const previewSkippedRef = useRef<Set<string>>(new Set())
   /** Region screenshots staged per project for the next chat message. */
   const [shots, setShots] = useState<Record<string, PendingShot[]>>({})
-  /** Composer drafts staged per project — a typed-but-unsent prompt persists here
-   * so it survives ChatPanel unmounting when switching tabs (Build ⇄ Code). */
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  /** What's typed but not sent in each project's chat (see ChatDrafts). */
+  const [drafts] = useState(() => new ChatDrafts())
+  useEffect(() => {
+    const flush = (): void => drafts.flush()
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [drafts])
   /** The project whose `rayfin up` is currently streaming (routes deploy:run logs). */
   const deployingIdRef = useRef<string | null>(null)
   /** Latest chats snapshot, for reading inside async callbacks / save timers. */
@@ -864,10 +919,6 @@ export default function Workbench({
       ...all,
       [key]: paths ? (all[key] ?? []).filter((s) => !paths.includes(s.path)) : []
     }))
-  }, [])
-
-  const setDraftFor = useCallback((key: string, value: string): void => {
-    setDrafts((all) => ({ ...all, [key]: value }))
   }, [])
 
   const setMessagesFor = useCallback(
@@ -1209,12 +1260,21 @@ export default function Workbench({
         })
         // Publishing takes a while and the user may be on another tab, so still
         // surface failures wherever they are. Success needs no toast — it's
-        // already reflected in the preview pane and the publish status.
+        // already reflected in the preview pane and the publish status — unless
+        // another project is open by now.
+        requestAttention()
+        const elsewhere =
+          activeIdRef.current === projectId
+            ? undefined
+            : projectsRef.current?.projects.find((p) => p.id === projectId)?.name
         if (!result.ok) {
           toast.error(result.error ?? t('publish.didNotFinish'), {
-            title: t('publish.failedTitle')
+            title: elsewhere
+              ? t('publish.failedNamed', { name: elsewhere })
+              : t('publish.failedTitle')
           })
         } else {
+          if (elsewhere) toast.success(t('publish.published', { name: elsewhere }))
           // Draw the app again for Home and the gallery, from the published version.
           thumbnailCapture.published(projectId)
           // Give the published app a description in Fabric when it has none, for
@@ -1572,16 +1632,12 @@ export default function Workbench({
   )
 
   /**
-   * After git changed the open app's files (a commit, pull, merge or switch of
-   * branch): History and the rest read them again, and when its packages
-   * changed, Fabricator installs them again and restarts the app on them. Its
-   * local backend stops for the install and starts again after; a preview on
-   * its published backend has its own dev server, which does the same.
+   * Install an app's packages again after git changed them, and restart the app
+   * on them. Its local backend stops for the install and starts again after; a
+   * preview on its published backend has its own dev server, which does the same.
    */
-  const afterGitSync = useCallback(
-    async (projectId: string, packagesChanged = false): Promise<void> => {
-      setGitRefresh((n) => n + 1)
-      if (!packagesChanged) return
+  const reinstallPackages = useCallback(
+    async (projectId: string): Promise<void> => {
       const t = translator('workbench')
       const notice = toast.info(t('packages.installing'), {
         title: t('packages.changedTitle'),
@@ -1611,7 +1667,163 @@ export default function Workbench({
     },
     [toast, stopDevServer, keepLocalPreview]
   )
+
+  /** The apps whose packages are being installed again, until that's done. */
+  const installsRef = useRef(new Map<string, Promise<void>>())
+  /**
+   * After git changed the open app's files (a commit, pull, merge or switch of
+   * branch): History and the rest read them again, and when its packages
+   * changed, Fabricator installs them again.
+   */
+  const afterGitSync = useCallback(
+    async (projectId: string, packagesChanged = false): Promise<void> => {
+      setGitRefresh((n) => n + 1)
+      if (!packagesChanged) return
+      const installs = installsRef.current
+      const both = [installs.get(projectId), reinstallPackages(projectId)]
+      const installing: Promise<void> = Promise.all(both).then(() => {
+        if (installs.get(projectId) === installing) installs.delete(projectId)
+      })
+      installs.set(projectId, installing)
+      await installing
+    },
+    [reinstallPackages]
+  )
   afterGitSyncRef.current = afterGitSync
+
+  /** Projects whose saved conversation couldn't be read. */
+  const unreadRef = useRef(new Set<string>())
+  /** Show a project's saved conversation, before any messages newer than it. */
+  const readChat = useCallback(async (projectId: string): Promise<void> => {
+    const stored = await window.api.chat.history(projectId)
+    unreadRef.current.delete(projectId)
+    setChats((all) => {
+      const saved = stored.map(toUi)
+      const newer = all[projectId] ?? []
+      if (newer.length > 0) return { ...all, [projectId]: [...saved, ...newer] }
+      // It's as it is on disk, so there's nothing to save.
+      savedChatsRef.current[projectId] = saved
+      return { ...all, [projectId]: saved }
+    })
+  }, [])
+  /** Save a project's conversation. One that couldn't be read is read first, so
+   *  saving never replaces it; showing it then saves it with the new messages. */
+  const saveChat = useCallback(
+    async (projectId: string): Promise<void> => {
+      if (unreadRef.current.has(projectId)) return readChat(projectId)
+      const messages = toStored(chatsRef.current[projectId] ?? [])
+      await window.api.chat.saveHistory(projectId, messages)
+    },
+    [readChat]
+  )
+
+  const openHistoryRef = useRef<(projectId: string) => void>(() => {})
+  /** What each project's running turn started from. */
+  const startsRef = useRef(new Map<string, AppSnapshot>())
+  /** How each project's last turn left the app, known a moment after it ends, by the turn's message. */
+  const endsRef = useRef(
+    new Map<string, { turn?: string; after: Promise<string | undefined> }>()
+  )
+  const patchMessage = useCallback(
+    (projectId: string, messageId: string, patch: Partial<UIChatMessage>): void =>
+      setMessagesFor(projectId, (messages) =>
+        messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m))
+      ),
+    [setMessagesFor]
+  )
+
+  /**
+   * A personal app's turn remembers what it starts from, unsaved changes and
+   * all (the user's own edits, or what a stopped turn left): undoing it goes
+   * back there, and undoes no more than the turn changed.
+   */
+  const startTurn = useCallback(
+    async (projectId: string): Promise<void> => {
+      startsRef.current.delete(projectId)
+      if (isTeamProject(projectId)) return
+      try {
+        await endsRef.current.get(projectId)?.after
+        const start = await window.api.projects.git.beforeTurn(projectId)
+        if (!start) return
+        startsRef.current.set(projectId, start)
+        setMessagesFor(projectId, (messages) => {
+          const turn = messages[messages.length - 1]
+          return turn?.role === 'assistant' && turn.pending
+            ? [...messages.slice(0, -1), { ...turn, before: start.files }]
+            : messages
+        })
+      } catch (reason) {
+        console.warn('Could not tell what the turn starts from', reason)
+      }
+    },
+    [isTeamProject, setMessagesFor]
+  )
+
+  /**
+   * Get an app ready for a turn, before it's sent. Packages being installed come
+   * first: Copilot would find them half there, and its own npm would clash with
+   * that install. Stopping the turn ends the wait.
+   */
+  const prepareTurn = useCallback(
+    async (projectId: string, stopped: AbortSignal): Promise<void> => {
+      const installs = installsRef.current
+      if (installs.has(projectId)) {
+        const say = (notice?: string): void =>
+          setMessagesFor(projectId, (messages) =>
+            messages.map((m) => (m.role === 'assistant' && m.pending ? { ...m, notice } : m))
+          )
+        say(translator('workbench')('packages.first'))
+        const stop = new Promise((resolve) => stopped.addEventListener('abort', resolve))
+        // Restoring a version meanwhile can start another.
+        while (installs.has(projectId) && !stopped.aborted) {
+          await Promise.race([installs.get(projectId), stop])
+        }
+        say(undefined)
+        if (stopped.aborted) return
+      }
+      await Promise.all([
+        handleTurnStart(projectId),
+        startTurn(projectId),
+        rememberBeforeTurn(projectId)
+      ])
+    },
+    [handleTurnStart, startTurn, setMessagesFor]
+  )
+
+  /**
+   * A turn that may have changed a personal app has ended. What a finished one
+   * changed becomes a version, named after `request`; one that was stopped or
+   * failed leaves it unsaved. The turn remembers how it left the app, so undoing
+   * it later undoes nothing else. One whose changes can't be told from others,
+   * such as when Copilot used git itself, can't be undone, nor is it saved
+   * unless Copilot said it `edited` files: it may have meant to leave them so.
+   */
+  const endTurn = useCallback(
+    async (
+      projectId: string,
+      turn: UIChatMessage | undefined,
+      { request, finished, edited }: { request: string; finished: boolean; edited: boolean }
+    ): Promise<string | undefined> => {
+      const { git } = window.api.projects
+      const start = startsRef.current.get(projectId)
+      startsRef.current.delete(projectId)
+      let after: string | undefined
+      try {
+        const left =
+          start && !(finished && edited) ? await git.stoppedTurn(projectId, start) : undefined
+        if (!finished) after = left ?? undefined
+        else if (edited || left) {
+          const saved = await git.saveTurn(projectId, request, start)
+          if (saved.undoable) after = saved.commit
+        }
+      } catch (reason) {
+        console.warn('Could not tell how the turn left the app', reason)
+      }
+      if (turn?.before) patchMessage(projectId, turn.id, after ? { after } : { before: undefined })
+      return after
+    },
+    [patchMessage]
+  )
 
   // After a chat turn, persist the transcript, save what a personal app's turn
   // changed as a version, and, when chat turns publish (see
@@ -1636,18 +1848,17 @@ export default function Workbench({
         ...result.filesModified,
         ...(answer ? filesChanged(answer.tools, projectPath).map((file) => file.path) : [])
       ]
-      const changedFiles = turnFiles.length > 0
+      const edited = turnFiles.length > 0
       // A personal app's turn that changed files is saved as a version, named
       // after what was asked, so History goes back turn by turn: while turns
-      // don't publish, nothing else saves it. (A team app saves each turn to its
+      // don't publish, nothing else saves it. Copilot doesn't say what the
+      // commands it ran changed, so git does. (A team app saves each turn to its
       // working branch, below.)
       const saving =
-        result.ok && !team && changedFiles
-          ? window.api.projects.git.saveTurn(projectId, turnRequest(lastUser)).then(
-              () => undefined,
-              () => undefined
-            )
-          : Promise.resolve()
+        !team && (edited || mayChangeFiles(answer?.tools ?? []))
+          ? endTurn(projectId, answer, { request: turnRequest(lastUser), finished: result.ok, edited })
+          : Promise.resolve(undefined)
+      endsRef.current.set(projectId, { turn: answer?.id, after: saving })
       // Publishing after a turn updates the published app. A first publish is
       // the user's to start: it chooses where the app goes.
       const published = Boolean(
@@ -1702,13 +1913,11 @@ export default function Workbench({
       // History and the published app's check read the version this turn saved.
       await saving
       setGitRefresh((n) => n + 1)
-      void window.api.chat
-        .saveHistory(projectId, toStored(chatsRef.current[projectId] ?? []))
-        .catch((reason) => {
-          toast.error(authErrorMessage(reason, t('turn.saveChatFailed')), {
-            title: t('turn.saveChatFailedTitle')
-          })
+      void saveChat(projectId).catch((reason) => {
+        toast.error(authErrorMessage(reason, t('turn.saveChatFailed')), {
+          title: t('turn.saveChatFailedTitle')
         })
+      })
       // The agent may have changed the Rayfin deps (e.g. an upgrade) — re-check.
       void refreshRayfinVer(projectId).catch((reason) => {
         toast.error(authErrorMessage(reason, t('turn.versionCheckFailed')), {
@@ -1760,8 +1969,72 @@ export default function Workbench({
       toast,
       settlePortPrompt,
       isTeamProject,
-      fallsBack
+      fallsBack,
+      endTurn,
+      saveChat
     ]
+  )
+
+  /** An earlier version was restored: everything that reads the app's files reads them again. */
+  const afterRestore = useCallback(
+    async (projectId: string, packagesChanged = false): Promise<void> => {
+      indexProjects([projectId])
+      await afterGitSync(projectId, packagesChanged)
+    },
+    [afterGitSync]
+  )
+
+  /** The turn each project is undoing, or bringing back, by its message. */
+  const [undoing, setUndoing] = useState<Record<string, string | undefined>>({})
+  /**
+   * Undo the latest turn: put the app back to how the turn found it. Or, once
+   * undone, bring its changes back. Each is a new version, so nothing is lost.
+   * When the app changed since, that would be undone too: History shows its
+   * versions to choose from instead.
+   */
+  const undoTurn = useCallback(
+    async (projectId: string, messageId: string): Promise<void> => {
+      const t = translator('workbench')
+      const messages = chatsRef.current[projectId] ?? []
+      const at = messages.findIndex((m) => m.id === messageId)
+      const turn = messages[at]
+      if (!turn?.before) return
+      const { before, undone } = turn
+      const failed = (reason: unknown): void => {
+        toast.error(errorMessage(reason, t(undone ? 'undo.redoFailed' : 'undo.failed')), {
+          title: t(undone ? 'undo.redoFailedTitle' : 'undo.failedTitle')
+        })
+      }
+      setUndoing((all) => ({ ...all, [projectId]: messageId }))
+      try {
+        const last = endsRef.current.get(projectId)
+        const after = turn.after ?? (last?.turn === messageId ? await last.after : undefined)
+        const request = turnRequest(messages[at - 1])
+        const result: UndoneTurn = after
+          ? await window.api.projects.git.undoTurn(projectId, { before, after, undone }, request)
+          : { ok: false, changedSince: true }
+        if (result.changedSince) {
+          toast.info(t('undo.changedSince'), {
+            title: t('undo.changedSinceTitle'),
+            action: { label: t('undo.openHistory'), run: () => openHistoryRef.current(projectId) }
+          })
+          return
+        }
+        if (!result.ok) {
+          // What a stopped turn changed may have been saved by now.
+          if (result.after) patchMessage(projectId, messageId, { after: result.after })
+          return failed(result.error)
+        }
+        patchMessage(projectId, messageId, { after: result.after, undone: result.undone })
+        // The chat doesn't wait for the app's packages, which can take a while.
+        void afterRestore(projectId, result.packagesChanged)
+      } catch (reason) {
+        failed(reason)
+      } finally {
+        setUndoing((all) => ({ ...all, [projectId]: undefined }))
+      }
+    },
+    [toast, patchMessage, afterRestore]
   )
 
   // Supporting items enabled during a turn need a new message whose session has their tools.
@@ -1794,17 +2067,20 @@ export default function Workbench({
     const id = active.id
     if (hydratedRef.current.has(id)) return
     hydratedRef.current.add(id)
-    void window.api.chat.history(id).then((stored) => {
+    readChat(id).catch((reason) => {
+      unreadRef.current.add(id)
+      const t = translator('workbench')
+      toast.error(authErrorMessage(reason, t('chat.loadFailed')), {
+        title: t('chat.loadFailedTitle')
+      })
       setChats((all) => {
         if (all[id] !== undefined) return all
-        const hydrated = stored.map(toUi)
-        // Seed the saved snapshot so a hydrated-but-untouched transcript isn't
-        // immediately written straight back to disk by the debounce below.
-        savedChatsRef.current[id] = hydrated
-        return { ...all, [id]: hydrated }
+        const empty: UIChatMessage[] = []
+        savedChatsRef.current[id] = empty
+        return { ...all, [id]: empty }
       })
     })
-  }, [active?.id])
+  }, [active?.id, readChat, toast])
 
   // Hand a Rayfin upgrade to the Copilot agent: build a precise "from X → to Y"
   // prompt and queue it into the chat (the agent edits package.json + installs).
@@ -1938,6 +2214,12 @@ export default function Workbench({
     setCodeTab({ tab: 'history', nonce: Date.now() })
     setViewMode('code')
   }, [])
+  // From a toast, which may outlast the project's time on screen.
+  openHistoryRef.current = (projectId) => {
+    if (activeIdRef.current !== projectId) return
+    showProjectScreen()
+    openHistoryInCode()
+  }
 
   // Open the Code tab on one of its views (from Search).
   const showCodeTab = useCallback((tab: CodeTab): void => {
@@ -2083,6 +2365,25 @@ export default function Workbench({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Ctrl+1 to Ctrl+4 (Cmd on macOS) show the project's views, Ctrl+, opens
+  // Settings and Ctrl+/ lists the shortcuts. Not over a dialog or Search, which
+  // keep the keyboard, nor in a terminal, whose programs use these keys.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return
+      if (event.repeat || topLayerOpen() || terminalFocused()) return
+      const digit = event.shiftKey ? null : /^Digit([1-4])$/.exec(event.code)
+      const done = digit
+        ? showViewRef.current(VIEW_KEYS[Number(digit[1]) - 1])
+        : event.key === '/' || event.key === '?'
+          ? openDialogRef.current('shortcuts')
+          : event.key === ',' && !event.shiftKey && openDialogRef.current('settings')
+      if (done) event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // Reflect the active project in the OS window title so users running one
   // instance per project can tell them apart in the taskbar / Alt-Tab. The
   // project name leads so it stays visible when the title is truncated.
@@ -2102,11 +2403,11 @@ export default function Workbench({
         if (!msgs) continue
         if (savedChatsRef.current[projectId] === msgs) continue
         savedChatsRef.current[projectId] = msgs
-        void window.api.chat.saveHistory(projectId, toStored(msgs))
+        void saveChat(projectId)
       }
     }, 600)
     return () => clearTimeout(t)
-  }, [chats])
+  }, [chats, saveChat])
 
   useEffect(() => {
     void window.api.getVersions().then(setVersions)
@@ -2589,6 +2890,27 @@ export default function Workbench({
     showProjectScreen()
     terminalStore.add(id)
   }
+  /** Show one of the open project's views, from wherever it's in the background. False when it can't. */
+  function showView(view: ProjectView): boolean {
+    if (!active || depsReadyId !== active.id || terminalBlocked) return false
+    showProjectScreen()
+    setViewMode(view)
+    if (view === 'build') {
+      setFocusPane((pane) => (pane === 'preview' ? null : pane))
+      setFocusChat((n) => n + 1)
+    }
+    return true
+  }
+  const showViewRef = useRef(showView)
+  showViewRef.current = showView
+  function openDialog(dialog: 'settings' | 'shortcuts'): boolean {
+    if (signingOut || showHelp || (dialog === 'settings' && !settings)) return false
+    if (dialog === 'settings') setShowSettings(true)
+    else setShowShortcuts(true)
+    return true
+  }
+  const openDialogRef = useRef(openDialog)
+  openDialogRef.current = openDialog
   const toggleTerminalRef = useRef(toggleTerminal)
   toggleTerminalRef.current = toggleTerminal
   const newTerminalRef = useRef(newTerminal)
@@ -2733,6 +3055,86 @@ export default function Workbench({
     : undefined
   /** Tabs and deploys unlock with the project's dependencies, like the pane below. */
   const projectToolsReady = onProjectScreen && depsReadyId === active?.id
+
+  // ── What Copilot is up to, in every project's chat ────────────────────────
+  // Turns take minutes, and carry on while the user is in another view, project
+  // or app. Wherever they are, the app says when one waits for them or ends.
+  /** The project whose chat is on screen. */
+  const chatOnScreen =
+    active && projectToolsReady && viewMode === 'build' && focusPane !== 'preview' && !showHelp
+      ? active.id
+      : null
+  /** Home, whose project rows say what Copilot does in each. */
+  const homeOnScreen =
+    (showHome || !active) && !teamMap && !gallery && !askScreen && !showCreate && !showClone
+  /** The toast with each project's latest chat news, up until the chat is seen or it's out of date. */
+  const newsToastsRef = useRef(new Map<string, { id: number; news: ChatNews }>())
+  const activity = useChatActivity(chats, chatOnScreen, (projectId: string, news: ChatNews) => {
+    requestAttention()
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (!project || projectId === chatOnScreen) return
+    // A full-screen flow, such as New project, keeps what's typed in it.
+    const action =
+      showCreate || showClone
+        ? undefined
+        : { label: t('chatNews.open'), run: () => openChatRef.current(projectId) }
+    const { name } = project
+    const told = newsToastsRef.current.get(projectId)
+    if (told) toast.dismiss(told.id)
+    const id =
+      news === 'waiting'
+        ? toast.info(t('chatNews.waiting'), {
+            title: t('chatNews.waitingTitle', { name }),
+            duration: homeOnScreen ? undefined : 0,
+            action,
+            record: false
+          })
+        : news === 'done'
+          ? toast.success(t('chatNews.done'), {
+              title: t('chatNews.doneTitle', { name }),
+              action,
+              record: false
+            })
+          : toast.error(t('chatNews.failed'), {
+              title: t('chatNews.failedTitle', { name }),
+              action,
+              record: false
+            })
+    newsToastsRef.current.set(projectId, { id, news })
+  })
+  useEffect(() => {
+    for (const [projectId, { id, news }] of newsToastsRef.current) {
+      // How a turn ended is in `activity` a render after its news.
+      const now = activity[projectId] ?? (news === 'waiting' ? undefined : news)
+      if (projectId !== chatOnScreen && now === news) continue
+      toast.dismiss(id)
+      newsToastsRef.current.delete(projectId)
+    }
+  }, [activity, chatOnScreen, toast])
+  useEffect(() => {
+    if (!homeOnScreen) return
+    for (const [projectId, { id, news }] of newsToastsRef.current) {
+      if (news !== 'waiting') continue
+      toast.dismiss(id)
+      newsToastsRef.current.delete(projectId)
+    }
+  }, [homeOnScreen, toast])
+  /** Show a project's chat, opening the project if another is open. */
+  function openChat(projectId: string): void {
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (!project) return
+    setShowHelp(false)
+    setFocusPane((pane) => (pane === 'preview' ? null : pane))
+    setTeamMap(null)
+    if (projectId === active?.id) {
+      showProjectScreen()
+      setViewMode('build')
+    } else {
+      void selectProject(project)
+    }
+  }
+  const openChatRef = useRef(openChat)
+  openChatRef.current = openChat
 
   // ── The open app's local backend ──────────────────────────────────────────
   // A personal app runs on its local backend (rayfin-local) from the moment it
@@ -3032,6 +3434,7 @@ export default function Workbench({
       deployed: Boolean(active && (active.lastDeploy?.url || active.workspace)),
       deploying: activeDeploying || selectingPipeline,
       chatBusy: activeChatBusy,
+      chatEmpty: !active || (chats[active.id] ?? []).length === 0,
       pending: active && !pipelineManual ? (pending[active.id] ?? undefined) : undefined,
       pipeline: pipelines?.publish,
       autoDeploy: pipelineManual ? undefined : !manualDeploy,
@@ -3146,6 +3549,20 @@ export default function Workbench({
           toProject()
           connectModelData()
         },
+        newChat: () => {
+          if (!active) return
+          toProject()
+          setViewMode('build')
+          setFocusPane((pane) => (pane === 'preview' ? null : pane))
+          setChatOutbound({
+            id: `new-chat-${Date.now()}`,
+            projectId: active.id,
+            display: '',
+            prompt: '',
+            newChat: true
+          })
+        },
+        showShortcuts: () => setShowShortcuts(true),
         openChatDefaults: () => setShowChatDefaults(true),
         openCustomInstructions: () => setShowCustomInstructions(true),
         refreshFabricAuth: () => {
@@ -3239,6 +3656,7 @@ export default function Workbench({
                 project={active}
                 projects={listedProjects}
                 teamWorkspaces={projects?.teamWorkspaces}
+                activity={activity}
                 onSelect={(p) => void selectProject(p)}
                 onShowAll={goHome}
               />
@@ -3269,6 +3687,7 @@ export default function Workbench({
                 view={viewMode}
                 onChange={setViewMode}
                 advisorBadge={advisor.derived.badge}
+                chatActivity={active && !chatOnScreen ? activity[active.id] : undefined}
               />
             )}
           </div>
@@ -3443,7 +3862,20 @@ export default function Workbench({
                 : ''
             }`}
           >
-            {notice && <div className="alert alert--error content-alert">{notice}</div>}
+            {notice && (
+              <div className="alert alert--error content-alert" role="alert">
+                <span className="content-alert-text">{notice}</span>
+                <button
+                  type="button"
+                  className="content-alert-close"
+                  aria-label={t('actions.dismiss')}
+                  title={t('actions.dismiss')}
+                  onClick={() => setNotice(null)}
+                >
+                  <Codicon name="close" />
+                </button>
+              </div>
+            )}
             {active ? (
               <ProjectDependencyGuard
                 project={active}
@@ -3465,6 +3897,7 @@ export default function Workbench({
                         tabRequest={codeTab ?? undefined}
                         onSkillsChanged={() => setGitRefresh((n) => n + 1)}
                         onSecretsChanged={() => setGitRefresh((n) => n + 1)}
+                        onRestored={(result) => void afterRestore(active.id, result.packagesChanged)}
                       />
                     </Suspense>
                   ) : viewMode === 'blueprint' ? (
@@ -3507,18 +3940,24 @@ export default function Workbench({
                             onCopilotAuthChanged={onAuthChanged}
                             recentWorkspaces={appWorkspaces}
                             messages={chats[active.id] ?? []}
+                            loading={chats[active.id] === undefined}
                             onChange={(updater) => setMessagesFor(active.id, updater)}
                             onTurnComplete={(result) => void handleTurnComplete(active.id, result)}
-                            onTurnStart={async () => {
-                              await Promise.all([handleTurnStart(active.id), rememberBeforeTurn(active.id)])
-                            }}
+                            onTurnStart={(stopped) => prepareTurn(active.id, stopped)}
                             onPlanExecutionStart={() => void handleTurnStart(active.id, 'plan')}
+                            onUndoTurn={
+                              active.team ? undefined : (messageId) => undoTurn(active.id, messageId)
+                            }
+                            undoingId={undoing[active.id]}
                             attachments={shots[active.id] ?? []}
                             onAddAttachment={(shot) => addShot(active.id, shot)}
                             onRemoveAttachment={(path) => removeShot(active.id, path)}
                             onReplaceAttachment={(path, shot) => replaceShot(active.id, path, shot)}
                             onAttachmentsConsumed={(paths) => clearShots(active.id, paths)}
-                            onClearHistory={() => void window.api.chat.saveHistory(active.id, [])}
+                            onClearHistory={() => {
+                              unreadRef.current.delete(active.id)
+                              void window.api.chat.saveHistory(active.id, [])
+                            }}
                             onOptionsChanged={() => void refreshProjects()}
                             onManageKeys={openModelProviders}
                             onOpenAccounts={() => setShowAccounts(true)}
@@ -3528,6 +3967,7 @@ export default function Workbench({
                             outbound={chatOutbound?.projectId === active.id ? chatOutbound : null}
                             onOutboundConsumed={() => setChatOutbound(null)}
                             onAdvisorRerun={rerunAdvisorFix}
+                            focusRequest={focusChat}
                             focused={focusPane === 'chat'}
                             onToggleFocus={() => setFocusPane((f) => (f === 'chat' ? null : 'chat'))}
                             deploying={
@@ -3538,8 +3978,8 @@ export default function Workbench({
                             submitBlockedTitle={active.team ? t('team.savingToGitHub') : undefined}
                             eventsManagedExternally
                             onOpenMention={openMention}
-                            draft={drafts[active.id] ?? ''}
-                            onDraftChange={(value) => setDraftFor(active.id, value)}
+                            draft={drafts.read(active.id)}
+                            onDraftChange={(value) => drafts.write(active.id, value)}
                             picks={touchUp.picks}
                             pickOn={touchUp.on}
                             onPickRemove={touchUp.remove}
@@ -3555,11 +3995,16 @@ export default function Workbench({
                         <div
                           className="pane-divider"
                           role="separator"
+                          tabIndex={0}
                           aria-orientation="vertical"
                           aria-label={t('divider.label')}
+                          aria-valuemin={SPLIT.min * 100}
+                          aria-valuemax={SPLIT.max * 100}
+                          aria-valuenow={Math.round(chatFrac * 100)}
                           title={t('divider.title')}
                           onMouseDown={onDividerDown}
-                          onDoubleClick={resetSplit}
+                          onDoubleClick={() => splitAt(0.5)}
+                          onKeyDown={onDividerKey}
                         >
                           <span className="pane-divider-grip" />
                         </div>
@@ -3737,6 +4182,7 @@ export default function Workbench({
                   onOpenUrl={(url) => void window.api.openExternal(url)}
                   onUpdateRayfin={(p) => updateRayfinFromHome(p)}
                   publishing={publishingIds}
+                  activity={activity}
                   onNewProject={() => setShowCreate(true)}
                   onOpenExisting={openExisting}
                   onClone={() => setSource('repo')}
@@ -3894,7 +4340,7 @@ export default function Workbench({
           <button
             className="statusbar-report statusbar-help"
             onClick={() => openHelp()}
-            title={t('statusBar.helpTitle', { shortcut: `${t('keys.ctrl')}+J` })}
+            title={t('statusBar.helpTitle', { shortcut: shortcut('J') })}
           >
             <Codicon name="comment-discussion" className="statusbar-ico" />
             {t('statusBar.help')}
@@ -3994,6 +4440,8 @@ export default function Workbench({
       )}
 
       {showTrainingData && <TrainingDataModal onClose={() => setShowTrainingData(false)} />}
+
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
 
       {mcpDialog && (
         <McpServersModal

@@ -27,7 +27,8 @@
     "team": "Equipe",
     "back": "Voltar para {{name}}",
     "backToProjects": "Voltar aos projetos",
-    "backTitle": "Voltar para {{name}} — ele continuou em execução enquanto você navegava pelos projetos"
+    "backTitle": "Voltar para {{name}} — ele continuou em execução enquanto você navegava pelos projetos",
+    "inAnother": "Outro projeto: {{activity}}"
   },
   "splash": {
     "stages": {
@@ -101,5 +102,11 @@
     "remove": "Remover {{label}}",
     "show": "Mostrar a imagem de {{label}}",
     "showTitle": "Ampliar"
+  },
+  "activity": {
+    "working": "O Copilot está trabalhando",
+    "waiting": "O Copilot está aguardando você",
+    "done": "O Copilot terminou",
+    "failed": "O Copilot encontrou um problema"
   }
 }

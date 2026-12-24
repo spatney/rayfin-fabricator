@@ -272,6 +272,7 @@ mod tests {
         stdout: String::new(),
         stderr: stderr.to_string(),
         not_found: false,
+        stopped: false,
       })
     };
     assert_eq!(
@@ -290,6 +291,7 @@ mod tests {
       stdout: "Unable to create 'a.lock': File exists".into(),
       stderr: String::new(),
       not_found: false,
+      stopped: false,
     })
     .is_none());
   }

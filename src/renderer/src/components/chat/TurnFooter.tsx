@@ -216,12 +216,21 @@ function InstructionsLine({ followed }: { followed: FollowedInstruction[] }): JS
   )
 }
 
+/** Undo puts the app back to how it was before a turn; Redo brings the turn's changes back. */
+export interface TurnUndo {
+  /** One of them is running. */
+  busy: boolean
+  /** The app is publishing, which reads its files. */
+  blocked: boolean
+  run: () => void
+}
+
 /**
  * The foot of a finished assistant turn, in one wrapping row: the files it
  * changed, then its duration, timestamp, and actions (Copy, Good example and
- * Bad example while Collect training data records it, Try again). What
- * Copilot Fusion chose, and the user's custom instructions the turn followed,
- * go on lines above it.
+ * Bad example while Collect training data records it, Undo changes, Try again).
+ * What Copilot Fusion chose, and the user's custom instructions the turn
+ * followed, go on lines above it.
  */
 export const TurnFooter = memo(function TurnFooter({
   message: m,
@@ -230,7 +239,8 @@ export const TurnFooter = memo(function TurnFooter({
   rating,
   onRate,
   onOpenFile,
-  onTryAgain
+  onTryAgain,
+  undo
 }: {
   message: UIChatMessage
   projectPath: string
@@ -241,9 +251,12 @@ export const TurnFooter = memo(function TurnFooter({
   onRate?: (rating: TrainingRating | null) => void
   onOpenFile?: (path: string) => void
   onTryAgain?: () => void
+  /** Offered on the latest turn, when it changed files. */
+  undo?: TurnUndo
 }): JSX.Element | null {
   const { t } = useTranslation('chat')
   const files = useMemo(() => filesChanged(m.tools, projectPath), [m.tools, projectPath])
+  const undone = Boolean(m.undone)
   const copy = useMemo(() => answerText(m), [m])
   const [shown, setShown] = useState<string | null>(null)
   const panelId = useId()
@@ -311,11 +324,35 @@ export const TurnFooter = memo(function TurnFooter({
           </button>
         </>
       )}
+      {undo && (files.length > 0 || m.after) && (
+        <button
+          type="button"
+          className="turn-action"
+          onClick={undo.run}
+          disabled={undo.busy || undo.blocked}
+          aria-busy={undo.busy}
+          title={
+            undo.blocked
+              ? t('turnFooter.undoBlocked')
+              : undone
+                ? t('turnFooter.redoTitle')
+                : t('turnFooter.undoTitle')
+          }
+        >
+          {undo.busy ? (
+            <span className="btn-spin" aria-hidden="true" />
+          ) : (
+            <Codicon name={undone ? 'redo' : 'discard'} />
+          )}
+          {undone ? t('turnFooter.redo') : t('turnFooter.undo')}
+        </button>
+      )}
       {onTryAgain && (
         <button
           type="button"
           className="turn-action"
           onClick={onTryAgain}
+          disabled={undo?.busy}
           title={t('turnFooter.tryAgainTitle')}
         >
           <ReloadIcon /> {t('actions.tryAgain')}
@@ -338,15 +375,22 @@ export const TurnFooter = memo(function TurnFooter({
       )}
     </div>
   ) : null
-  const chips = files.length > 0 && (
-    <div className="turn-footer">
-      <FilesChanged
-        files={files}
-        shown={shown}
-        panelId={panelId}
-        onToggle={toggle}
-        onOpenFile={onOpenFile}
-      />
+  const chips = (files.length > 0 || undone) && (
+    <div className={`turn-footer${undone ? ' turn-footer--undone' : ''}`}>
+      {undone && (
+        <span className="turn-undone" role="status" title={t('turnFooter.undoneTitle')}>
+          {t('turnFooter.undone')}
+        </span>
+      )}
+      {files.length > 0 && (
+        <FilesChanged
+          files={files}
+          shown={shown}
+          panelId={panelId}
+          onToggle={toggle}
+          onOpenFile={onOpenFile}
+        />
+      )}
       {!float && actions}
     </div>
   )

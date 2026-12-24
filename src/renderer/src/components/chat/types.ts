@@ -36,6 +36,8 @@ export interface OutboundPrompt {
    * so the user can append their actual request before sending.
    */
   stage?: boolean
+  /** Ask to start a new chat, as the New chat button does, instead of sending anything. */
+  newChat?: boolean
   /**
    * Open Add data and AI instead of sending anything (the Blueprint's Add data
    * or AI): on Fabric data for `true` or `'data'`, on AI models for `'models'`.

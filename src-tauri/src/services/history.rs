@@ -3,7 +3,7 @@
 //! `<projectId>.json` under `<dataDir>/chats/`, and what its chat has used is
 //! `<projectId>.usage.json` beside it.
 
-use super::paths;
+use super::{paths, store};
 use crate::types::{ChatMessage, ChatUsage};
 
 /// Keep transcripts bounded; older messages beyond this are dropped on save.
@@ -60,11 +60,8 @@ pub fn save_history(project_id: &str, messages: Vec<ChatMessage>) {
     let _ = std::fs::remove_file(&file);
     return;
   }
-  if let Err(e) = std::fs::create_dir_all(paths::chats_dir()) {
-    log::warn!("failed to create chats dir {}: {e}", paths::chats_dir().display());
-  }
   if let Ok(text) = serde_json::to_string(&clean) {
-    if let Err(e) = std::fs::write(&file, text) {
+    if let Err(e) = store::replace_file(&file, &text) {
       log::warn!("failed to save chat history to {}: {e}", file.display());
     }
   }

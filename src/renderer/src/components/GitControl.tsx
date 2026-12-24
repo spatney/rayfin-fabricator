@@ -9,6 +9,7 @@ import GithubRepoFields, {
   githubRepoName,
   type GithubRepoChoice
 } from './github/GithubRepoFields'
+import { isComposing } from '../keyboard'
 
 interface Props {
   projectId: string
@@ -742,7 +743,7 @@ export default function GitControl({
                       disabled={busy || writing || syncing !== null}
                       onChange={(e) => setMessage(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') void commit()
+                        if (e.key === 'Enter' && !isComposing(e.nativeEvent)) void commit()
                       }}
                     />
                     <button

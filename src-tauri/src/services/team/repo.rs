@@ -86,6 +86,7 @@ async fn git_in(dir: &Path, args: &[&str], timeout_ms: u64, on: Option<OnData>) 
           stdout: String::new(),
           stderr: format!("Authentication failed: {}", e.message),
           not_found: false,
+          stopped: false,
         }
       }
     }

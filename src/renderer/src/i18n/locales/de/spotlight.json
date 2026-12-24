@@ -323,6 +323,14 @@
     "askApps": {
       "title": "Frag deine Apps",
       "subtitle": "Eine Frage stellen, beantwortet aus den Daten deiner Apps"
+    },
+    "newChat": {
+      "title": "Neuer Chat",
+      "subtitle": "Die Unterhaltung zu {{name}} löschen und von vorn beginnen"
+    },
+    "shortcuts": {
+      "title": "Tastenkombinationen",
+      "subtitle": "Alle Tastenkombinationen, nach Bereich geordnet"
     }
   }
 }

@@ -1,0 +1,36 @@
+{
+  "title": "Keyboard shortcuts",
+  "anywhere": {
+    "title": "Anywhere",
+    "search": "Search projects, actions and docs",
+    "help": "Open or close Help",
+    "settings": "Open Settings",
+    "shortcuts": "Show these shortcuts"
+  },
+  "project": {
+    "title": "In a project",
+    "build": "Build, with the chat ready to type in",
+    "code": "Code",
+    "blueprint": "Blueprint",
+    "advisor": "Advisor",
+    "pick": "Turn {{feature}} on or off"
+  },
+  "chat": {
+    "title": "In the chat",
+    "send": "Send",
+    "newLine": "New line",
+    "recall": "In an empty box, bring back your last message",
+    "mention": "Reference a file"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "toggle": "Show or hide the terminal",
+    "new": "New terminal",
+    "find": "Find in the terminal"
+  },
+  "lists": {
+    "title": "On Home and in the App gallery",
+    "filter": "Filter the list"
+  },
+  "note": "While you’re using your app in the preview, your app gets the keys. Select anywhere else in Fabricator first."
+}

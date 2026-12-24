@@ -94,6 +94,38 @@ describe('what a toast puts in the activity journal', () => {
   })
 })
 
+describe('a toast with something to do', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('stays long enough to reach its button, which does it and closes the toast', () => {
+    vi.useFakeTimers()
+    const run = vi.fn()
+    act(() => {
+      api.success('See what it changed.', { action: { label: 'Open chat', run } })
+    })
+    act(() => vi.advanceTimersByTime(8_000))
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
+    expect(run).toHaveBeenCalledOnce()
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(screen.queryByText('See what it changed.')).toBeNull()
+  })
+
+  it('does what the latest news with the same words is about', () => {
+    const [first, second] = [vi.fn(), vi.fn()]
+    for (const run of [first, second]) {
+      act(() => {
+        api.success('The chat says what it did.', {
+          title: 'Copilot is done in Field Notes',
+          action: { label: 'Open chat', run }
+        })
+      })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledOnce()
+  })
+})
+
 describe('staying out of the way', () => {
   afterEach(() => vi.useRealTimers())
 

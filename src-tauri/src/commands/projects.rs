@@ -8,9 +8,10 @@ use crate::commands::util::{annotate_project, annotate_state};
 use crate::services::store;
 use crate::state::AppState;
 use crate::types::{
-  CommunityGalleryResult, CreateProjectInput, FileContent, FileNode, GitChange, GitCommitResult,
+  AppSnapshot, CommunityGalleryResult, CreateProjectInput, FileContent, FileNode, GitChange, GitCommitResult,
   GitBranches, GitCommitSummary, GitFileDiff, GitHistory, GitRemoteStatus, GitStatus, GitSyncResult,
   ProjectActionResult, ProjectLocationCheck, ProjectNameCheck, ProjectsState, RevertResult, SavedTurn,
+  TurnFiles, UndoneTurn,
 };
 
 /// Show a native folder picker, returning the chosen absolute path (or None).
@@ -279,8 +280,23 @@ pub async fn projects_git_commit(id: String, message: String) -> GitCommitResult
 }
 
 #[tauri::command]
-pub async fn projects_git_save_turn(id: String, request: String) -> SavedTurn {
-  crate::commands::git::git_save_turn(id, request).await
+pub async fn projects_git_before_turn(id: String) -> Option<AppSnapshot> {
+  crate::commands::git::git_before_turn(id).await
+}
+
+#[tauri::command]
+pub async fn projects_git_save_turn(id: String, request: String, start: Option<AppSnapshot>) -> SavedTurn {
+  crate::commands::git::git_save_turn(id, request, start).await
+}
+
+#[tauri::command]
+pub async fn projects_git_stopped_turn(id: String, start: AppSnapshot) -> Option<String> {
+  crate::commands::git::git_stopped_turn(id, start).await
+}
+
+#[tauri::command]
+pub async fn projects_git_undo_turn(app: AppHandle, id: String, turn: TurnFiles, request: String) -> UndoneTurn {
+  crate::commands::git::git_undo_turn(app.state::<AppState>().inner(), id, turn, request).await
 }
 
 #[tauri::command]
@@ -337,8 +353,8 @@ pub async fn projects_git_file_log(id: String, path: String) -> Vec<GitCommitSum
 }
 
 #[tauri::command]
-pub async fn projects_git_revert(id: String, r#ref: String) -> RevertResult {
-  crate::commands::git::git_revert(id, r#ref).await
+pub async fn projects_git_revert(app: AppHandle, id: String, r#ref: String) -> RevertResult {
+  crate::commands::git::git_revert(app.state::<AppState>().inner(), id, r#ref).await
 }
 
 #[tauri::command]

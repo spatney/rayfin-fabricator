@@ -28,6 +28,7 @@ import type { DeployUiState } from './PreviewPane'
 import { timeAgo, useNow } from './team/runProgress'
 import type { PipelineControl } from './pipelines/Pipelines'
 import { PublishWith } from './pipelines/PublishWith'
+import { isComposing } from '../keyboard'
 import './supporting/supporting.css'
 
 interface Props {
@@ -797,7 +798,7 @@ export default function DeploymentsControl({
         disabled={busy}
         onChange={(e) => setRenameValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') void saveRename()
+          if (e.key === 'Enter' && !isComposing(e.nativeEvent)) void saveRename()
           else if (e.key === 'Escape') {
             e.stopPropagation()
             setRenamingKey(null)

@@ -3011,8 +3011,22 @@ pub struct RevertResult {
   pub head: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub no_changes: Option<bool>,
+  /// It changed the app's packages (a `package.json` or npm lockfile), so they need installing again.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub packages_changed: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
+}
+
+/// An app at one moment, as commits in its git history.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSnapshot {
+  /// The version it was at.
+  pub version: String,
+  /// Its files: `version` or, with changes that weren't saved, a commit that has
+  /// them and isn't in the history.
+  pub files: String,
 }
 
 /// A chat turn's changes, saved as a version of the app (`projects_git_save_turn`).
@@ -3022,7 +3036,43 @@ pub struct SavedTurn {
   /// The new version's commit; absent when nothing was saved.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub commit: Option<String>,
+  /// The new version has what the turn changed and nothing else, so the turn can be undone.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub undoable: bool,
   /// Why the changes couldn't be saved: they stay as uncommitted changes.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub error: Option<String>,
+}
+
+/// The chat turn to undo or bring back (`projects_git_undo_turn`), as its message has it.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnFiles {
+  /// The commit with the app's files as the turn started.
+  pub before: String,
+  /// The commit with the app's files as the turn left them.
+  pub after: String,
+  /// The version that undid it, while it's undone.
+  pub undone: Option<String>,
+}
+
+/// A chat turn undone, or brought back (`projects_git_undo_turn`).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoneTurn {
+  pub ok: bool,
+  /// The app changed since the turn, so undoing it would undo that too: nothing was done.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub changed_since: bool,
+  /// The version that has what the turn changed.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub after: Option<String>,
+  /// The version that undid it, while it's undone.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub undone: Option<String>,
+  /// The app's packages changed, so they need installing again.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub packages_changed: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
 }
@@ -3830,6 +3880,19 @@ pub struct ChatMessage {
   /// data records the turn by, so the turn can still be rated after a restart.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub turn_id: Option<String>,
+  /// The user stopped an assistant turn, so its work may be unfinished.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub stopped: Option<bool>,
+  /// For an assistant turn that can be undone, the commits with the app's files
+  /// as it started, and as it left them. They must round-trip or a reloaded chat
+  /// can't undo it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub before: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub after: Option<String>,
+  /// The commit that undid an assistant turn's changes, while they're undone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub undone: Option<String>,
 }
 
 /// What Copilot Fusion chose for an assistant turn: the tier it ran at, how it
@@ -4780,6 +4843,10 @@ mod tests {
       prompt: None,
       fusion: None,
       turn_id: None,
+      stopped: None,
+      before: None,
+      after: None,
+      undone: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -4824,6 +4891,10 @@ mod tests {
       prompt: None,
       fusion: None,
       turn_id: None,
+      stopped: None,
+      before: None,
+      after: None,
+      undone: None,
     };
     let json = serde_json::to_string(&msg).unwrap();
     let back: ChatMessage = serde_json::from_str(&json).unwrap();
@@ -4927,6 +4998,10 @@ mod tests {
       "role": "assistant",
       "text": "Done",
       "elapsedMs": 83000,
+      "stopped": true,
+      "before": "aaa111",
+      "after": "abc123",
+      "undone": "def456",
       "createdAt": 1790412554990.0,
       "fusion": {
         "level": "hydrafusion", "patterns": ["critique"], "hint": "Using Critique.",
@@ -4949,6 +5024,9 @@ mod tests {
     let back = serde_json::to_value(&msg).unwrap();
     assert_eq!(back["elapsedMs"], 83000.0);
     assert_eq!(back["createdAt"], 1790412554990.0);
+    for field in ["stopped", "before", "after", "undone"] {
+      assert_eq!(back[field], raw[field], "{field}");
+    }
     let tool = &back["tools"][0];
     assert_eq!(tool["command"], "npm run build");
     assert_eq!(tool["paths"][0], "C:/p/src/App.tsx");
@@ -4962,6 +5040,31 @@ mod tests {
     assert_eq!(back["segments"][0]["elapsedMs"], 1200.0);
     assert_eq!(back["segments"][1]["thumbs"][0], "data:image/png;base64,AA");
     assert_eq!(back["fusion"], raw["fusion"]);
+  }
+
+  #[test]
+  fn undoing_a_turn_speaks_the_renderers_json() {
+    use serde_json::json;
+    let turn: TurnFiles = serde_json::from_value(json!({ "before": "a", "after": "b" })).unwrap();
+    assert_eq!((turn.before.as_str(), turn.after.as_str(), turn.undone), ("a", "b", None));
+    let start = json!({ "version": "a", "files": "mine" });
+    assert_eq!(serde_json::to_value(serde_json::from_value::<AppSnapshot>(start.clone()).unwrap()).unwrap(), start);
+
+    let saved = SavedTurn { commit: Some("b".into()), undoable: true, error: None };
+    assert_eq!(serde_json::to_value(saved).unwrap(), json!({ "commit": "b", "undoable": true }));
+    let undone = UndoneTurn {
+      ok: true,
+      changed_since: true,
+      after: Some("b".into()),
+      undone: Some("c".into()),
+      packages_changed: true,
+      error: Some("why".into()),
+    };
+    assert_eq!(
+      serde_json::to_value(undone).unwrap(),
+      json!({ "ok": true, "changedSince": true, "after": "b", "undone": "c", "packagesChanged": true, "error": "why" })
+    );
+    assert_eq!(serde_json::to_value(UndoneTurn { ok: true, ..Default::default() }).unwrap(), json!({ "ok": true }));
   }
 
   #[test]

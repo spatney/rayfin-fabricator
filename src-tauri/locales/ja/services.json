@@ -220,6 +220,7 @@
     "npmFailedIn": "{{folder}} で npm {{command}} が失敗しました (終了コード {{code}})。",
     "npmFailedWhy": "npm {{command}} が失敗しました (終了コード {{code}}): {{cause}}",
     "npmFailedInWhy": "{{folder}} で npm {{command}} が失敗しました (終了コード {{code}}): {{cause}}",
+    "tookTooLong": "時間がかかりすぎたため、Fabricator が停止しました。",
     "npmLog": "npm の完全なログ: {{log}}"
   },
   "apps": {
@@ -432,6 +433,7 @@
     "busySecrets": "Fabricator がこのアプリのシークレットを更新しています。完了するまで待ってから、もう一度お試しください。",
     "busyExport": "Fabricator がこのプロジェクトをエクスポートしています。完了するまで待ってから、もう一度お試しください。",
     "busyRelocate": "Fabricator がこのプロジェクトのフォルダーを変更しています。完了するまで待ってから、もう一度お試しください。",
+    "busyRestore": "Fabricator がこのプロジェクトのバージョンを復元しています。完了するまで待ってから、もう一度お試しください。",
     "unavailable": "プロジェクトの変更ロックを利用できません。"
   },
   "projectLocks": {

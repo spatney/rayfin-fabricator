@@ -32,8 +32,9 @@ use once_cell::sync::Lazy;
 
 use super::exec::{RunOptions, RunResult};
 use super::journal::{self, Area, Level};
+use super::project_layout::ProjectLayout;
 use super::{git, team};
-use crate::types::StudioProject;
+use crate::types::{AppSnapshot, StudioProject};
 
 /// Files larger than this stay out of the history (GitHub warns at 50 MB).
 const LARGE_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -329,7 +330,10 @@ async fn run(dir: &Path, args: &[&str], timeout_ms: u64) -> RunResult {
 }
 
 /// What git said about a failed run, clipped; `None` when it said nothing.
-fn git_said(res: &RunResult) -> Option<String> {
+pub(crate) fn git_said(res: &RunResult) -> Option<String> {
+  if res.stopped {
+    return Some(t!("services.exec.tookTooLong"));
+  }
   [res.stderr.trim(), res.stdout.trim()].into_iter().find(|s| !s.is_empty()).map(|detail| detail.chars().take(400).collect())
 }
 
@@ -386,7 +390,7 @@ fn started_message(started: &Started) -> String {
 /// database, its signing keys and the local values of its secrets), or the data
 /// files Fabricator loads into the app's supporting lakehouses, even when
 /// nothing ignores them.
-const NEVER_SAVED: [&str; 2] = [":(glob,exclude)**/.rayfin-local/**", ":(glob,exclude)supporting-items/*.Lakehouse/data/**"];
+pub(crate) const NEVER_SAVED: [&str; 2] = [":(glob,exclude)**/.rayfin-local/**", ":(glob,exclude)supporting-items/*.Lakehouse/data/**"];
 
 /// The longest message a turn's version gets: a commit subject's usual limit.
 const SUBJECT_CHARS: usize = 72;
@@ -441,7 +445,8 @@ pub fn turn_message(request: &str, fallback: &str) -> String {
 /// Save the app in `dir` as a new version with `message`: every change in its
 /// folder that git doesn't ignore, committed by the user's git identity
 /// (Fabricator's when git has none). Changes elsewhere in a repository the app
-/// shares stay as they are. `Ok(None)` when nothing changed.
+/// shares stay as they are. `Ok(None)` when nothing changed. What's staged stays
+/// as it was then, and when it can't be saved (a commit hook refuses it, say).
 pub async fn save_version(dir: &Path, message: &str) -> Result<Option<String>, String> {
   let status = run(dir, &["status", "--porcelain", "--untracked-files=all", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]], 30_000).await;
   if !status.ok {
@@ -450,21 +455,250 @@ pub async fn save_version(dir: &Path, message: &str) -> Result<Option<String>, S
   if status.stdout.trim().is_empty() {
     return Ok(None);
   }
+  let (index, staged) = copy_index(dir).await;
+  let committed = commit_changes(dir, message).await;
+  if committed != Ok(true) {
+    if let Err(error) = put_index_back(&index, &staged) {
+      log::warn!("couldn't put back what was staged in {}: {error}", dir.display());
+    }
+  }
+  Ok(if committed? { commit_at(dir, "HEAD").await } else { None })
+}
+
+/// Commit every change [`save_version`] saves. False when there was none after all.
+async fn commit_changes(dir: &Path, message: &str) -> Result<bool, String> {
   let add = run(dir, &["add", "-A", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]], 300_000).await;
   if !add.ok {
     return Err(failure(&add, |detail| t!("services.versionHistory.addChangesFailed", detail = detail)));
   }
   ensure_identity(dir).await;
-  let commit = run(dir, &["commit", "--quiet", "-m", message, "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]], 120_000).await;
+  let commit = commit(dir, message).await;
   if !commit.ok {
     let said = format!("{}\n{}", commit.stdout, commit.stderr).to_lowercase();
     if said.contains("nothing to commit") || said.contains("no changes added") {
-      return Ok(None);
+      return Ok(false);
     }
     return Err(failure(&commit, |detail| t!("services.versionHistory.saveFailed", detail = detail)));
   }
-  let head = run(dir, &["rev-parse", "HEAD"], 30_000).await;
-  Ok(head.ok.then(|| head.stdout.trim().to_string()).filter(|sha| !sha.is_empty()))
+  Ok(true)
+}
+
+/// Commit the app's changes git knows of, with time for the user's commit hooks.
+pub(crate) async fn commit(dir: &Path, message: &str) -> RunResult {
+  commit_within(dir, message, 120_000).await
+}
+
+async fn commit_within(dir: &Path, message: &str, timeout_ms: u64) -> RunResult {
+  let commit = run(dir, &["commit", "--quiet", "-m", message, "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]], timeout_ms).await;
+  if commit.stopped {
+    // Git holds the index's lock while hooks run, and didn't get to let go of it.
+    let _ = std::fs::remove_file(index_of(dir).await.with_extension("lock"));
+  }
+  commit
+}
+
+/// The commit `rev` names, if it names one.
+async fn commit_at(dir: &Path, rev: &str) -> Option<String> {
+  if rev.starts_with('-') {
+    return None;
+  }
+  let commit = run(dir, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")], 30_000).await;
+  commit.ok.then(|| commit.stdout.trim().to_string()).filter(|sha| !sha.is_empty())
+}
+
+/// Whether a merge is waiting to be finished in the repository `dir` is in.
+pub(crate) async fn merging(dir: impl AsRef<Path>) -> bool {
+  run(dir.as_ref(), &["rev-parse", "-q", "--verify", "MERGE_HEAD"], 30_000).await.ok
+}
+
+/// A temporary git index, removed with what git leaves beside it.
+struct TempIndex(PathBuf);
+
+impl Drop for TempIndex {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_file(&self.0);
+    let _ = std::fs::remove_file(self.0.with_extension("index.lock"));
+  }
+}
+
+/// Where the index of the repository `dir` is in is.
+async fn index_of(dir: &Path) -> PathBuf {
+  dir.join(run(dir, &["rev-parse", "--git-path", "index"], 30_000).await.stdout.trim())
+}
+
+/// The index of the repository `dir` is in, and a copy of it.
+async fn copy_index(dir: &Path) -> (PathBuf, TempIndex) {
+  let copy = TempIndex(std::env::temp_dir().join(format!("fabricator-{}.index", uuid::Uuid::new_v4())));
+  let index = index_of(dir).await;
+  let _ = std::fs::copy(&index, &copy.0);
+  (index, copy)
+}
+
+/// Make `copy` the index again, the way git writes it: as its lock file first.
+fn put_index_back(index: &Path, copy: &TempIndex) -> std::io::Result<()> {
+  let lock = index.with_extension("lock");
+  let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+  let written = std::fs::File::open(&copy.0).and_then(|mut copy| std::io::copy(&mut copy, &mut file));
+  drop(file);
+  let put = written.and_then(|_| std::fs::rename(&lock, index));
+  if put.is_err() {
+    let _ = std::fs::remove_file(&lock);
+  }
+  put
+}
+
+/// The tree of the files that commit `rev` has.
+async fn tree_at(dir: &Path, rev: &str) -> Option<String> {
+  let tree = run(dir, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{tree}}")], 30_000).await;
+  tree.ok.then(|| tree.stdout.trim().to_string()).filter(|sha| !sha.is_empty())
+}
+
+/// The version the app in `dir` is at, and the tree of its files as they are
+/// now, with the changes [`save_version`] would save. What's staged stays as it is.
+async fn files_now(dir: &Path) -> Result<(String, String), String> {
+  let read_failed = |res: &RunResult| failure(res, |detail| t!("services.versionHistory.readChangesFailed", detail = detail));
+  let (Some(version), Some(saved)) = (commit_at(dir, "HEAD").await, tree_at(dir, "HEAD").await) else {
+    return Err(t!("services.versionHistory.gitNoReason"));
+  };
+  let status = run(dir, &["status", "--porcelain", "--untracked-files=all", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]], 30_000).await;
+  if !status.ok {
+    return Err(read_failed(&status));
+  }
+  if status.stdout.trim().is_empty() {
+    return Ok((version, saved));
+  }
+
+  // The real index keeps git from reading files it knows didn't change.
+  let (_, index) = copy_index(dir).await;
+  let in_index = |args: Vec<String>| {
+    let env = vec![("GIT_INDEX_FILE".to_string(), index.0.to_string_lossy().into_owned())];
+    let opts = RunOptions { cwd: Some(dir.to_path_buf()), env, timeout_ms: Some(300_000), ..Default::default() };
+    async move { git::run(&args.iter().map(String::as_str).collect::<Vec<_>>(), opts).await }
+  };
+  let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+  let start = in_index(args(&["read-tree", "--reset", "HEAD"])).await;
+  if !start.ok {
+    return Err(read_failed(&start));
+  }
+  let add = in_index(args(&["add", "-A", "--", ".", NEVER_SAVED[0], NEVER_SAVED[1]])).await;
+  if !add.ok {
+    return Err(failure(&add, |detail| t!("services.versionHistory.addChangesFailed", detail = detail)));
+  }
+  let tree = in_index(args(&["write-tree"])).await;
+  if !tree.ok {
+    return Err(read_failed(&tree));
+  }
+  Ok((version, tree.stdout.trim().to_string()))
+}
+
+/// The app in `dir` as it is now. Nothing is saved: with changes that aren't,
+/// its files are a commit named `message` that's on no branch.
+pub async fn snapshot(dir: &Path, message: &str) -> Result<AppSnapshot, String> {
+  let (version, tree) = files_now(dir).await?;
+  if tree_at(dir, &version).await.as_ref() == Some(&tree) {
+    return Ok(AppSnapshot { files: version.clone(), version });
+  }
+  ensure_identity(dir).await;
+  let commit = run(dir, &["commit-tree", &tree, "-p", &version, "-m", message], 30_000).await;
+  if !commit.ok {
+    return Err(failure(&commit, |detail| t!("services.versionHistory.saveFailed", detail = detail)));
+  }
+  Ok(AppSnapshot { version, files: commit.stdout.trim().to_string() })
+}
+
+/// Save what a chat turn changed as a version named `message`, after what wasn't
+/// saved when it started (`start`), which becomes a version of its own. Also says
+/// whether the turn's changes could be told from the rest (see [`keep_snapshot`]).
+/// When there's nothing to save, or it can't be saved, the history stays as it was.
+pub async fn save_turn(dir: &Path, start: &AppSnapshot, message: &str) -> Result<(Option<String>, bool), String> {
+  let apart = keep_snapshot(dir, start).await;
+  let saved = save_version(dir, message).await;
+  if apart && !matches!(saved, Ok(Some(_))) {
+    if let (Some(version), Some(kept)) = (commit_at(dir, &start.version).await, commit_at(dir, &start.files).await) {
+      // Only when that's still the latest version.
+      run(dir, &["update-ref", "HEAD", &version, &kept], 30_000).await;
+    }
+  }
+  saved.map(|commit| (commit, apart))
+}
+
+/// Before a chat turn's changes are saved: what wasn't saved when it started
+/// (`start`) becomes a version of its own. False when the app isn't at the
+/// version the turn started from any more, because something else used git
+/// meanwhile, such as Copilot to commit, reset or switch branches. The branch is
+/// then left alone, and what the turn changed can't be told from the rest.
+async fn keep_snapshot(dir: &Path, start: &AppSnapshot) -> bool {
+  let version = commit_at(dir, "HEAD").await;
+  if version.is_none() || version != commit_at(dir, &start.version).await {
+    return false;
+  }
+  if let Some(files) = commit_at(dir, &start.files).await.filter(|files| Some(files) != version.as_ref()) {
+    if commit_at(dir, &format!("{files}^")).await == version {
+      let kept = run(dir, &["reset", "--soft", &files], 30_000).await;
+      if !kept.ok {
+        log::warn!("couldn't keep {files} in {}: {}", dir.display(), kept.stderr.trim());
+      }
+    }
+  }
+  true
+}
+
+/// Names the commit with an app's files as a chat turn that didn't finish left
+/// them. It's on no branch, so a commit with this name is never a version.
+const UNFINISHED_TURN: &str = "After a chat turn that didn't finish";
+
+/// After a chat turn that was stopped or failed: the commit with the app's files
+/// as it left them, which stay unsaved. `None` when it changed nothing, or when
+/// what it changed can't be told from the rest (see [`keep_snapshot`]).
+pub async fn unfinished_turn(dir: &Path, start: &AppSnapshot) -> Option<String> {
+  let end = match snapshot(dir, UNFINISHED_TURN).await {
+    Ok(end) => end,
+    Err(error) => {
+      log::warn!("couldn't tell how a chat turn left {}: {error}", dir.display());
+      return None;
+    }
+  };
+  let changed = tree_at(dir, &end.files).await != tree_at(dir, &start.files).await;
+  (end.version == start.version && changed).then_some(end.files)
+}
+
+/// How an app stands against a chat turn.
+#[derive(Debug, PartialEq)]
+pub enum SinceTurn {
+  /// It changed since, or git was used in it.
+  Changed,
+  /// It's as the turn left it, in the version it's at.
+  Saved,
+  /// It's as the turn left it, with changes that aren't saved: the turn didn't finish.
+  Unsaved,
+}
+
+/// Whether the app in `dir` has the same files in `one` commit and the `other`
+/// tree, but for the types its local backend generates from the functions a moment
+/// after they change, which can be after the turn that changed them.
+async fn same_app(dir: &Path, one: &str, other: &str) -> bool {
+  let functions = ProjectLayout::read(dir).functions_src();
+  let types = format!(":(exclude,literal){functions}/types.ts");
+  let secrets = format!(":(exclude,literal){functions}/secrets.generated.ts");
+  run(dir, &["diff", "--quiet", "--no-ext-diff", one, other, "--", ".", &types, &secrets], 30_000).await.ok
+}
+
+/// How the app in `dir` stands against the turn that left its files as commit
+/// `after` has them.
+pub async fn since_turn(dir: &Path, after: &str) -> Result<SinceTurn, String> {
+  let (version, tree) = files_now(dir).await?;
+  let Some(after) = commit_at(dir, after).await else {
+    return Ok(SinceTurn::Changed);
+  };
+  if !same_app(dir, &after, &tree).await {
+    return Ok(SinceTurn::Changed);
+  }
+  if after == version {
+    return Ok(SinceTurn::Saved);
+  }
+  let name = run(dir, &["log", "-1", "--pretty=%s", &after], 30_000).await;
+  let unfinished = name.stdout.trim() == UNFINISHED_TURN && commit_at(dir, &format!("{after}^")).await == Some(version);
+  Ok(if unfinished { SinceTurn::Unsaved } else { SinceTurn::Changed })
 }
 
 #[cfg(test)]
@@ -659,6 +893,132 @@ mod tests {
     // Nothing else changed: no empty version.
     assert_eq!(save_version(&app.0, "Explain the app").await.unwrap(), None);
     assert_eq!(app.git(&app.0, &["rev-parse", "HEAD"]).trim(), saved);
+  }
+
+  #[tokio::test]
+  async fn a_snapshot_has_your_changes_without_saving_them_until_its_kept() {
+    if !can_test() {
+      return;
+    }
+    let repo = TempDir::new();
+    repo.git(&repo.0, &["init", "--quiet"]);
+    repo.git(&repo.0, &["config", "core.autocrlf", "false"]);
+    repo.write("apps/notes/src/App.tsx", "v1\n");
+    repo.write("other/README.md", "v1\n");
+    repo.git(&repo.0, &["add", "-A"]);
+    repo.git(&repo.0, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "First"]);
+    let first = repo.git(&repo.0, &["rev-parse", "HEAD"]).trim().to_string();
+    let app = repo.0.join("apps").join("notes");
+    let clean = snapshot(&app, "Before").await.unwrap();
+    assert_eq!((clean.version, clean.files), (first.clone(), first.clone()), "nothing changed: it's the current version");
+
+    // Someone's work: an edit, a staged file, a new one, and the local database.
+    repo.write("apps/notes/src/App.tsx", "mine\n");
+    repo.write("apps/notes/src/Staged.ts", "staged\n");
+    repo.write("apps/notes/src/New.ts", "new\n");
+    repo.write("apps/notes/.rayfin-local/db.sqlite", "rows");
+    repo.write("other/README.md", "v2\n");
+    repo.git(&repo.0, &["add", "apps/notes/src/Staged.ts", "other/README.md"]);
+    let status = || repo.git(&repo.0, &["status", "--porcelain", "--untracked-files=all"]);
+    let before = status();
+    let taken = snapshot(&app, "Before").await.unwrap();
+    assert_eq!(taken.version, first);
+    assert_eq!(repo.git(&repo.0, &["rev-parse", "HEAD"]).trim(), first, "asking a question saves nothing");
+    assert_eq!(status(), before, "what's staged stays staged");
+    assert_eq!(unfinished_turn(&app, &taken).await, None, "a stopped turn that changed nothing has nothing to undo");
+    let has = repo.git(&repo.0, &["show", "--name-only", "--pretty=format:%s", &taken.files]);
+    assert_eq!(
+      has.trim().lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(),
+      vec!["Before", "apps/notes/src/App.tsx", "apps/notes/src/New.ts", "apps/notes/src/Staged.ts"],
+      "the app's changes, and no local data or other apps'"
+    );
+
+    // A turn that changed nothing in the end doesn't save your work either.
+    assert_eq!(save_turn(&app, &taken, "Rename the notes").await.unwrap(), (None, true));
+    assert_eq!((repo.git(&repo.0, &["rev-parse", "HEAD"]).trim(), status()), (first.as_str(), before));
+
+    // The turn changes the app: your work goes in the history first, apart from it.
+    repo.write("apps/notes/src/App.tsx", "copilot\n");
+    let (saved, apart) = save_turn(&app, &taken, "Rename the notes").await.unwrap();
+    assert!(saved.is_some() && apart);
+    assert_eq!(repo.git(&repo.0, &["log", "--format=%s"]).trim(), "Rename the notes\nBefore\nFirst");
+    assert_eq!(repo.git(&repo.0, &["show", "HEAD~1:apps/notes/src/App.tsx"]).trim(), "mine");
+    let turn = repo.git(&repo.0, &["show", "--name-only", "--pretty=format:", "HEAD"]);
+    assert_eq!(turn.trim(), "apps/notes/src/App.tsx");
+    assert_eq!(repo.git(&repo.0, &["diff", "--cached", "--name-only"]).trim(), "other/README.md", "still staged");
+
+    // Once the history has moved on, an old snapshot isn't put in it.
+    assert!(!keep_snapshot(&app, &taken).await);
+    assert_eq!(repo.git(&repo.0, &["log", "--format=%s"]).trim(), "Rename the notes\nBefore\nFirst");
+  }
+
+  #[tokio::test]
+  async fn a_commit_whose_hook_takes_too_long_doesnt_leave_git_locked() {
+    if !can_test() {
+      return;
+    }
+    let app = TempDir::new();
+    app.git(&app.0, &["init", "--quiet"]);
+    app.git(&app.0, &["config", "core.hooksPath", ".git/hooks"]);
+    app.write("src/App.tsx", "v1\n");
+    save_version(&app.0, "Start the app").await.unwrap().expect("a version");
+    // Git for Windows' sleep outlives the hook, so it keeps away from the app and our output.
+    app.write(".git/hooks/pre-commit", "#!/bin/sh\ntouch .git/hook-ran\ncd / && sleep 15 >/dev/null 2>&1\n");
+    #[cfg(unix)]
+    std::fs::set_permissions(
+      app.0.join(".git/hooks/pre-commit"),
+      std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+
+    app.write("src/App.tsx", "v2\n");
+    let stopped = commit_within(&app.0, "Change the app", 4_000).await;
+    assert!(app.0.join(".git/hook-ran").exists());
+    assert_eq!(git_said(&stopped).as_deref(), Some("it took too long, so Fabricator stopped it"));
+    assert!(!app.0.join(".git/index.lock").exists());
+    assert_eq!(app.git(&app.0, &["log", "--format=%s"]).trim(), "Start the app");
+  }
+
+  #[tokio::test]
+  async fn a_turn_that_used_git_itself_never_has_its_branch_moved() {
+    if !can_test() {
+      return;
+    }
+    let app = TempDir::new();
+    let git = |args: &[&str]| app.git(&app.0, args).trim().to_string();
+    let log = || git(&["log", "--format=%s"]);
+    git(&["init", "--quiet", "-b", "main"]);
+    git(&["config", "core.autocrlf", "false"]);
+    git(&["config", "user.name", "Ana"]);
+    git(&["config", "user.email", "ana@example.com"]);
+    app.write("src/App.tsx", "v1\n");
+    save_version(&app.0, "Start the app").await.unwrap();
+    git(&["switch", "--quiet", "-c", "feature"]);
+    app.write("keys.txt", "secret\n");
+    save_version(&app.0, "Add the keys").await.unwrap();
+
+    // Asked to take its last version back: that version stays gone, with or
+    // without changes that weren't saved.
+    for unsaved in [false, true] {
+      if unsaved {
+        app.write("notes.md", "mine\n");
+      }
+      let start = snapshot(&app.0, "Before").await.unwrap();
+      git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+      app.write("src/App.tsx", "without the keys\n");
+      assert!(!keep_snapshot(&app.0, &start).await, "{unsaved}");
+      assert_eq!(log(), "Start the app", "{unsaved}");
+      assert_eq!(unfinished_turn(&app.0, &start).await, None, "{unsaved}");
+      git(&["reset", "--quiet", "--hard", &start.version]);
+    }
+
+    // Asked to go to main: it doesn't get what's only on the feature branch.
+    let start = snapshot(&app.0, "Before").await.unwrap();
+    git(&["switch", "--quiet", "main"]);
+    app.write("src/App.tsx", "a new title\n");
+    assert!(!keep_snapshot(&app.0, &start).await);
+    save_version(&app.0, "Change the title").await.unwrap().expect("a version");
+    assert_eq!(log(), "Change the title\nStart the app");
   }
 
   #[tokio::test]

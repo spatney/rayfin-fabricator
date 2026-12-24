@@ -62,6 +62,7 @@ import { MarkdownLinksContext, type MarkdownLinks } from './Markdown'
 import {
   buildRecoveredPlanPrompt,
   createPlanArtifact,
+  interruptQuestions,
   modeForPlanAction,
   setPlanSubmitting
 } from '../chatPlan'
@@ -98,10 +99,14 @@ import {
 import { createFileResolver } from './chat/paths'
 import { MessageRow } from './chat/MessageRow'
 import { useTrainingRatings } from './chat/trainingRatings'
-import { tryAgainPrompt } from './chat/prompts'
+import { owesUndoneNote, tryAgainPrompt, UNDONE_NOTE } from './chat/prompts'
 import { PickTray } from '../pick/PickTray'
+import { afterPictures } from '../pick/prompt'
 import type { PickedElement, PickTurn } from '../pick/useTouchUp'
 import { useFileDrop } from '../fileDrop'
+import { isComposing } from '../keyboard'
+import { topLayerOpen } from '../overlay'
+import Skeleton from './Skeleton'
 import './chat/chat.css'
 
 export type { OutboundPrompt, UIChatMessage } from './chat/types'
@@ -115,6 +120,66 @@ function rerunPrompt(user: UIChatMessage): string | null {
   if (user.prompt) return user.prompt
   if (!user.text || user.text === '(screenshot)') return null
   return user.text
+}
+
+/** The user's message `m`, which Copilot doesn't have yet, with what they added to it. */
+function withMore(
+  m: UIChatMessage,
+  text: string,
+  extra: TurnExtra | undefined,
+  thumbs: string[] = []
+): UIChatMessage {
+  const both = <T,>(some?: T[], more?: T[]): T[] | undefined =>
+    some || more ? [...(some ?? []), ...(more ?? [])] : undefined
+  const prompt = [rerunPrompt(m), extra?.storedPrompt ?? text].filter(Boolean).join('\n\n')
+  const earlier = m.attachmentThumbs?.length ?? 0
+  return {
+    ...m,
+    text: m.text === '(screenshot)' ? text : `${m.text}\n\n${text}`,
+    prompt: m.prompt || extra ? prompt : undefined,
+    attachments: (m.attachments ?? 0) + thumbs.length || undefined,
+    attachmentThumbs: both(m.attachmentThumbs, thumbs),
+    picks: both(
+      m.picks,
+      extra?.picks?.map((p) => (p.shot == null ? p : { ...p, shot: p.shot + earlier }))
+    ),
+    files: both(m.files, extra?.files)
+  }
+}
+
+/** The messages the up arrow brings back, newest first: what the user typed, also while
+ *  Copilot worked, but not the requests other parts of Fabricator hand to the chat. */
+function recallable(messages: readonly UIChatMessage[]): string[] {
+  const sent = messages.flatMap((m) => {
+    if (m.role === 'assistant') {
+      return (m.segments ?? []).flatMap((s) => (s.kind === 'interjection' ? [s.text] : []))
+    }
+    const typed = !m.prompt || m.picks || m.data || m.models || m.files
+    return typed && !m.advisor && m.text && m.text !== '(screenshot)' ? [m.text] : []
+  })
+  return sent.filter((text, i) => text !== sent[i + 1]).reverse()
+}
+
+/** A message for Copilot, with the paths of its pictures. */
+type AddedMessage = { prompt: string; pictures: string[] }
+
+/** Turns still being prepared, by id: one that's stopped then never reaches Copilot,
+ *  and what the user adds goes with it, after its own `pictures`. Here because a
+ *  tab switch unmounts the panel that's preparing one. */
+const preparing = new Map<
+  string,
+  { stop: AbortController; pictures: number; added: AddedMessage[] }
+>()
+
+/** Someone moving by keyboard is there now, or typing: the chat doesn't take the focus from them. */
+function keyboardElsewhere(): boolean {
+  const focused = document.activeElement
+  if (!focused || focused === document.body) return false
+  try {
+    return focused.matches(':focus-visible')
+  } catch {
+    return true
+  }
 }
 
 /** What a user message carries beyond its text: the elements it picked in the
@@ -145,17 +210,26 @@ function rerunExtra(user: UIChatMessage): TurnExtra | undefined {
 interface Props {
   project: StudioProject
   messages: UIChatMessage[]
+  /** The conversation is still being read from disk: nothing is sent into it yet. */
+  loading?: boolean
   onChange: (updater: (prev: UIChatMessage[]) => UIChatMessage[]) => void
   /** Called after a turn completes (used later to trigger deploy/preview refresh). */
   onTurnComplete?: (result: ChatTurnResult) => void
   /** Called when a fresh turn starts (a new send/retry/resume — not an interjection).
    *  Lets the host kick off the live local preview for the turn's duration. The
    *  turn is sent once a returned promise settles (the host may ask the user to
-   *  resolve a port conflict first); a rejection never blocks the turn. */
-  onTurnStart?: () => void | Promise<void>
+   *  resolve a port conflict first), unless the user stopped it by then, which
+   *  `stopped` tells the host; a rejection never blocks the turn. */
+  onTurnStart?: (stopped: AbortSignal) => void | Promise<void>
   /** Called when a reviewed Plan begins executing within its existing turn.
    *  Lets the host ensure live local preview is running for the edit phase. */
   onPlanExecutionStart?: () => void
+  /** Put the app back to how it was before this (the latest) turn, or, once
+   *  that's done, bring the turn's changes back. Absent for apps whose turns
+   *  aren't saved as versions here. */
+  onUndoTurn?: (messageId: string) => Promise<void>
+  /** The turn being undone, or brought back. Nothing is sent until that's done. */
+  undoingId?: string
   /** Region screenshots staged for the next message. */
   attachments?: PendingShot[]
   /** Stage an image the user added, pasted, or dropped into the composer. */
@@ -181,6 +255,8 @@ interface Props {
   /** A message that handed Advisor findings to Copilot is being re-run (Retry,
    *  Try again, Resume), so the host can record the hand-off again. */
   onAdvisorRerun?: (summary: ChatAdvisorSummary) => void
+  /** Changes to put the keyboard in the message box. */
+  focusRequest?: number
   /** True when chat is expanded to fill the build view (preview hidden). */
   focused?: boolean
   /** Toggle chat focus (full-width chat ⇄ split with preview). */
@@ -236,10 +312,13 @@ interface Props {
 export default function ChatPanel({
   project,
   messages,
+  loading = false,
   onChange,
   onTurnComplete,
   onTurnStart,
   onPlanExecutionStart,
+  onUndoTurn,
+  undoingId,
   attachments,
   onAddAttachment,
   onRemoveAttachment,
@@ -251,6 +330,7 @@ export default function ChatPanel({
   outbound,
   onOutboundConsumed,
   onAdvisorRerun,
+  focusRequest = 0,
   focused,
   onToggleFocus,
   deploying = false,
@@ -315,6 +395,8 @@ export default function ChatPanel({
     () => [...messages].reverse().find((m) => m.role === 'assistant'),
     [messages]
   )
+  /** Stop was pressed, and the turn hasn't ended yet. */
+  const stopping = Boolean(latestAssistant?.pending && latestAssistant.stopped)
   const authFailed = Boolean(
     latestAssistant?.turnId && !latestAssistant.authResolved && isCopilotAuthError(latestAssistant.error)
   )
@@ -343,6 +425,7 @@ export default function ChatPanel({
   /** The supporting item whose model is open for review. */
   const [supportingModel, setSupportingModel] = useState<SupportingReviewItem | null>(null)
   const [confirmNewChat, setConfirmNewChat] = useState<'confirm' | 'resetting' | null>(null)
+  const [newChatError, setNewChatError] = useState<string | null>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
   // Referentially-stable wrappers for the per-row callbacks so memoized
@@ -367,6 +450,9 @@ export default function ChatPanel({
   resumePlanRef.current = resumePlan
   const exportPlanRef = useRef(exportPlan)
   exportPlanRef.current = exportPlan
+  const undoTurnRef = useRef(undoTurn)
+  undoTurnRef.current = undoTurn
+  const onUndo = useCallback((id: string) => void undoTurnRef.current(id), [])
   const onRetry = useCallback((id: string) => void retryRef.current(id), [])
   const onTryAgain = useCallback((id: string) => void tryAgainRef.current(id), [])
   const onResume = useCallback((id: string) => void resumeRef.current(id), [])
@@ -445,6 +531,8 @@ export default function ChatPanel({
   const actionsRef = useRef<HTMLDivElement>(null)
   const actionsFit = useComposerFit(actionsRef)
   const [attaching, setAttaching] = useState(false)
+  /** Why what was just added isn't in the box. */
+  const [attachError, setAttachError] = useState<string | null>(null)
   /** Add data and AI, open on a tab: Fabric data on one kind or every kind, or AI models on one model. */
   const [connect, setConnect] = useState<{
     tab: ConnectTab
@@ -503,8 +591,20 @@ export default function ChatPanel({
       else onPickShot?.(target.pick, shot)
     } catch (err) {
       console.error('Failed to keep the drawing', err)
+      setAttachError(t('composer.drawingFailed'))
     }
   }
+
+  useEffect(() => {
+    if (focusRequest > 0) taRef.current?.focus({ preventScroll: true })
+  }, [focusRequest])
+
+  // A chat that opens is ready to type in, unless something else is in use.
+  useEffect(() => {
+    if (!loading && !topLayerOpen() && !keyboardElsewhere()) {
+      taRef.current?.focus({ preventScroll: true })
+    }
+  }, [loading])
 
   // Something new to send, such as a pick or a screenshot made in the preview
   // (where the user just clicked), brings the keyboard here, so what they type
@@ -809,6 +909,7 @@ export default function ChatPanel({
   async function attachImages(reads: Array<() => Promise<string>>): Promise<void> {
     if (!onAddAttachment || reads.length === 0) return
     setAttaching(true)
+    setAttachError(null)
     try {
       for (const read of reads) {
         const { png, thumb } = await toPngAndThumb(await read())
@@ -817,6 +918,7 @@ export default function ChatPanel({
       }
     } catch (err) {
       console.error('Failed to attach image', err)
+      setAttachError(t('composer.attachFailed'))
     } finally {
       setAttaching(false)
     }
@@ -845,11 +947,13 @@ export default function ChatPanel({
    */
   async function addPaths(paths: string[]): Promise<void> {
     if (paths.length === 0) return
+    setAttachError(null)
     let found: ChatPathInfo[]
     try {
       found = await window.api.chat.inspectPaths(paths)
     } catch (err) {
       console.error('Failed to look at the files to add', err)
+      setAttachError(t('composer.addFilesFailed'))
       return
     }
     const images = onAddAttachment ? found.filter((f) => !f.dir && isImagePath(f.path)) : []
@@ -866,6 +970,7 @@ export default function ChatPanel({
       await addPaths(await window.api.chat.pickPaths())
     } catch (err) {
       console.error('Failed to pick files', err)
+      setAttachError(t('composer.addFilesFailed'))
     }
   }
 
@@ -874,14 +979,15 @@ export default function ChatPanel({
   const submitBlocked = deploying && blockSubmitWhileDeploying
 
   async function send(): Promise<void> {
-    if (imagesBlocked) return
+    if (imagesBlocked || loading || undoingId) return
+    setAttachError(null)
     const text = input.trim()
     const shots = attachments ?? []
     // Mid-turn: interrupt the running reply with this message (conversation
     // steering) instead of waiting for it to finish. Screenshot-only sends are
     // ignored while busy — interjections are about saying something now.
     if (sending) {
-      if (!text) return
+      if (!text || stopping) return
       const awaiting = [...messages]
         .reverse()
         .find(
@@ -1088,6 +1194,7 @@ export default function ChatPanel({
    * shows it inline in the live assistant feed, then asks the backend to deliver
    * it immediately. If the turn happened to finish first (`steered: false`), the
    * optimistic bubble is rolled back and the message is sent as a fresh turn.
+   * Before the turn is sent, `text` becomes part of its message instead.
    * Copilot gets a reference to each of `files` too, and `picked` elements with
    * their pictures.
    */
@@ -1099,9 +1206,27 @@ export default function ChatPanel({
   ): Promise<void> {
     const prompt = filesTurnPrompt(picked ? picked.prompt : text, files, project.path)
     const sent = picked ? [...picked.shots, ...shots] : shots
+    const extra: TurnExtra | undefined = picked
+      ? {
+          picks: picked.picks,
+          files: files.length > 0 ? files : undefined,
+          storedPrompt: filesTurnPrompt(picked.storedPrompt, files, project.path)
+        }
+      : files.length > 0
+        ? { files, storedPrompt: prompt }
+        : undefined
     if (picked) onPicksSent?.(picked)
     const liveTurnId = [...messages].reverse().find((m) => m.pending && m.turnId)?.turnId
     const thumbs = sent.length ? sent.map((s) => s.thumb) : undefined
+    const early = preparing.get(liveTurnId ?? '')
+    if (early) {
+      const before = early.added.reduce((n, m) => n + m.pictures.length, early.pictures)
+      early.added.push({ prompt: afterPictures(prompt, before), pictures: sent.map((s) => s.path) })
+      onChange((prev) =>
+        prev.map((m, i) => (prev[i + 1]?.turnId === liveTurnId ? withMore(m, text, extra, thumbs) : m))
+      )
+      return
+    }
     if (liveTurnId) {
       onChange((prev) =>
         prev.map((m) =>
@@ -1130,22 +1255,7 @@ export default function ChatPanel({
           )
         )
       }
-      await dispatch(
-        text,
-        prompt,
-        sent,
-        undefined,
-        undefined,
-        picked
-          ? {
-              picks: picked.picks,
-              files: files.length > 0 ? files : undefined,
-              storedPrompt: filesTurnPrompt(picked.storedPrompt, files, project.path)
-            }
-          : files.length > 0
-            ? { files, storedPrompt: prompt }
-            : undefined
-      )
+      await dispatch(text, prompt, sent, undefined, undefined, extra)
     }
   }
 
@@ -1156,6 +1266,10 @@ export default function ChatPanel({
           ? {
               ...message,
               pending: false,
+              stopped: result.ok ? undefined : message.stopped,
+              questions: result.ok
+                ? message.questions
+                : message.questions && interruptQuestions(message.questions),
               error: result.ok ? undefined : message.error ?? result.error,
               tools: settleRunningTools(message.tools, result.ok ? 'success' : 'error'),
               elapsedMs: message.elapsedMs ?? (message.startedAt ? Date.now() - message.startedAt : undefined)
@@ -1170,20 +1284,35 @@ export default function ChatPanel({
   /**
    * Let the host prepare a fresh turn before it's sent (the live preview may need
    * the user to settle a port conflict). A failure there never blocks the turn,
-   * and time spent waiting isn't counted as the turn's own work.
+   * and time spent waiting isn't counted as the turn's own work. Returns what the
+   * user added meanwhile, or null once they stopped the turn, which ends it.
    */
-  async function beginTurn(assistantId: string): Promise<void> {
+  async function beginTurn(turnId: string, pictures = 0): Promise<AddedMessage[] | null> {
     const started = Date.now()
+    const early = { stop: new AbortController(), pictures, added: [] as AddedMessage[] }
+    preparing.set(turnId, early)
     try {
-      await onTurnStart?.()
+      await onTurnStart?.(early.stop.signal)
     } catch (error) {
       console.error('Turn start hook failed', error)
     }
+    preparing.delete(turnId)
+    if (early.stop.signal.aborted) {
+      finishTurn(turnId, { ok: false, filesModified: [], ranDeploy: false })
+      setSending(false)
+      return null
+    }
     if (Date.now() - started > 250) {
       const now = Date.now()
-      onChange((prev) => prev.map((m) => (m.id === assistantId ? { ...m, startedAt: now } : m)))
+      onChange((prev) => prev.map((m) => (m.turnId === turnId ? { ...m, startedAt: now } : m)))
     }
+    return early.added
   }
+
+  /** What Copilot gets for `prompt`: first, that the user undid its last changes, and
+   *  then what they `added` before it was sent. */
+  const sentPrompt = (prompt: string, added: AddedMessage[]): string =>
+    [owesUndoneNote(messages) ? `${UNDONE_NOTE}${prompt}` : prompt, ...added.map((m) => m.prompt)].join('\n\n')
 
   /** Append a fresh turn and stream its result. Shared by send + retry. `extra`
    *  carries the chips or card a message shows and the prompt reruns re-send. */
@@ -1231,13 +1360,14 @@ export default function ChatPanel({
     }
     onChange((prev) => [...prev, userMsg, assistantMsg])
     setSending(true)
-    await beginTurn(assistantId)
+    const added = await beginTurn(turnId, shots.length)
+    if (!added) return
     try {
       const result = await window.api.chat.send(
         project.id,
         turnId,
-        prompt,
-        shots.map((s) => s.path),
+        sentPrompt(prompt, added),
+        [...shots.map((s) => s.path), ...added.flatMap((m) => m.pictures)],
         sendMode
       )
       finishTurn(turnId, result)
@@ -1255,7 +1385,7 @@ export default function ChatPanel({
 
   /** Re-send the user prompt that produced a failed assistant turn. */
   async function retry(assistantId: string): Promise<void> {
-    if (sending) return
+    if (sending || undoingId) return
     const idx = messages.findIndex((m) => m.id === assistantId)
     if (idx <= 0) return
     const user = messages[idx - 1]
@@ -1266,7 +1396,7 @@ export default function ChatPanel({
 
   /** Re-run the latest prompt for a fresh attempt (its context and file changes stay). */
   async function tryAgain(assistantId: string): Promise<void> {
-    if (sending || submitBlocked) return
+    if (sending || undoingId || submitBlocked) return
     const idx = messages.findIndex((m) => m.id === assistantId)
     if (idx <= 0 || idx !== messages.length - 1) return
     const turn = messages[idx]
@@ -1280,12 +1410,13 @@ export default function ChatPanel({
 
   /**
    * Resume a turn that was interrupted by the app closing/crashing mid-stream.
-   * The preceding user prompt is re-run in place: the stranded (partial)
-   * assistant turn is dropped and a fresh one streams in its slot. The backend
-   * resumes the same Copilot session, so the agent keeps the prior context.
+   * The preceding user prompt is re-run: the stranded (partial) assistant turn
+   * is dropped and a fresh one streams after the prompt, at the end of the chat.
+   * The backend resumes the same Copilot session, so the agent keeps the prior
+   * context.
    */
   async function resume(assistantId: string): Promise<void> {
-    if (sending) return
+    if (sending || undoingId) return
     const idx = messages.findIndex((m) => m.id === assistantId)
     if (idx <= 0) return
     const user = messages[idx - 1]
@@ -1305,11 +1436,22 @@ export default function ChatPanel({
       startedAt: now,
       createdAt: now
     }
-    onChange((prev) => [...prev.filter((m) => m.id !== assistantId), assistantMsg])
+    onChange((prev) => [
+      ...prev.filter((m) => m.id !== assistantId && m.id !== user.id),
+      user,
+      assistantMsg
+    ])
     setSending(true)
-    await beginTurn(assistantMsg.id)
+    const added = await beginTurn(turnId)
+    if (!added) return
     try {
-      const result = await window.api.chat.send(project.id, turnId, original, [], 'agent')
+      const result = await window.api.chat.send(
+        project.id,
+        turnId,
+        sentPrompt(original, added),
+        added.flatMap((m) => m.pictures),
+        'agent'
+      )
       finishTurn(turnId, result)
     } catch (error) {
       finishTurn(turnId, {
@@ -1323,8 +1465,25 @@ export default function ChatPanel({
     }
   }
 
+  /** Stopping takes a moment: Copilot finishes the step it's on. The turn says so meanwhile. */
   async function stop(): Promise<void> {
-    await window.api.chat.cancel(project.id)
+    const mark = (stopped: boolean | undefined): void =>
+      onChange((prev) =>
+        prev.map((m) => (m.role === 'assistant' && m.pending ? { ...m, stopped } : m))
+      )
+    mark(true)
+    const early = preparing.get(latestAssistant?.turnId ?? '')
+    if (early) return early.stop.abort()
+    try {
+      await window.api.chat.cancel(project.id)
+    } catch (err) {
+      console.error('Failed to stop the turn', err)
+      mark(undefined)
+    }
+  }
+
+  function undoTurn(messageId: string): void {
+    if (!undoingId) void onUndoTurn?.(messageId)
   }
 
   function changePlan(
@@ -1503,7 +1662,7 @@ export default function ChatPanel({
     action?: string,
     feedback?: string
   ): Promise<void> {
-    if (sending) return
+    if (sending || undoingId) return
     const idx = messages.findIndex((message) => message.id === msgId)
     const message = idx >= 0 ? messages[idx] : undefined
     const original = idx > 0 && messages[idx - 1]?.role === 'user' ? messages[idx - 1].text : ''
@@ -1569,8 +1728,14 @@ export default function ChatPanel({
     }
   }
 
+  function askNewChat(): void {
+    setNewChatError(null)
+    setConfirmNewChat('confirm')
+  }
+
   async function newChat(): Promise<void> {
     setConfirmNewChat('resetting')
+    setNewChatError(null)
     try {
       const changed = await window.api.chat.reset(project.id)
       const next: IdeaMode = changed ? 'manual' : ideaMode(project.id) === 'apps' ? 'apps' : 'none'
@@ -1579,8 +1744,11 @@ export default function ChatPanel({
       setSupportingAllowed(false)
       onChange(() => [])
       onClearHistory?.()
-    } finally {
       setConfirmNewChat(null)
+    } catch (err) {
+      console.error('Failed to start a new chat', err)
+      setNewChatError(t('panel.newChatFailed'))
+      setConfirmNewChat('confirm')
     }
   }
 
@@ -1783,7 +1951,31 @@ export default function ChatPanel({
     }
   }, [input])
 
+  /** Which of the `recallable` messages the box shows, brought back with the arrows. */
+  const recalledAt = useRef(0)
+
+  /**
+   * In an empty box, up brings back the last message sent, then the ones before
+   * it, and down goes forward again to the empty box. Once a message is edited,
+   * or the caret leaves its end, the arrows move through its text as usual.
+   */
+  function recall(step: 1 | -1): boolean {
+    const ta = taRef.current
+    const caretAtEnd = ta?.selectionStart === input.length && ta.selectionEnd === input.length
+    const sentTexts = recallable(messages)
+    const at = input === '' ? -1 : input === sentTexts[recalledAt.current] ? recalledAt.current : null
+    if (at === null || !caretAtEnd) return false
+    const next = at + step
+    if (next < -1 || next >= sentTexts.length) return at >= 0
+    recalledAt.current = next
+    const text = next < 0 ? '' : sentTexts[next]
+    pendingCaret.current = text.length
+    setInput(text)
+    return true
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (isComposing(e.nativeEvent)) return
     if (atCapture) {
       const len = atOptions.length
       if (e.key === 'ArrowDown') {
@@ -1819,21 +2011,35 @@ export default function ChatPanel({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       void send()
+      return
+    }
+    if (
+      (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+      !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) &&
+      recall(e.key === 'ArrowUp' ? 1 : -1)
+    ) {
+      e.preventDefault()
     }
   }
 
   // Send a prompt queued from outside (e.g. the status-bar Rayfin upgrade). If a
-  // turn is mid-flight we drop it into the composer instead of dropping it. We
-  // notify the parent so it clears the one-shot prompt; otherwise it would
-  // replay every time this panel remounts (e.g. after switching tabs).
+  // turn is mid-flight we put it in the composer instead of dropping it, after
+  // anything the user already typed there. We notify the parent so it clears the
+  // one-shot prompt; otherwise it would replay every time this panel remounts
+  // (e.g. after switching tabs). It waits for the conversation it goes into.
   const handledOutbound = useRef<string | null>(null)
   useEffect(() => {
-    if (!outbound || outbound.id === handledOutbound.current) return
+    if (!outbound || loading || undoingId || outbound.id === handledOutbound.current) return
     handledOutbound.current = outbound.id
-    if (outbound.connectData) {
+    if (outbound.newChat) {
+      if (!sending && messages.length > 0) askNewChat()
+    } else if (outbound.connectData) {
       setConnect({ tab: outbound.connectData === 'models' ? 'models' : 'data' })
     } else if (sending || outbound.stage) {
-      setInput(outbound.prompt)
+      const typed = inputRef.current.trimEnd()
+      const text = typed ? `${typed}\n\n${outbound.prompt}` : outbound.prompt
+      pendingCaret.current = text.length
+      setInput(text)
       taRef.current?.focus()
     } else {
       // Keep the full prompt when the bubble shows a short label, so Retry,
@@ -1844,7 +2050,7 @@ export default function ChatPanel({
       })
     }
     onOutboundConsumed?.()
-  }, [outbound?.id])
+  }, [outbound?.id, loading, undoingId])
 
   // Precompute the conversation rows so a keystroke in the composer (which only
   // touches local `input` state) doesn't re-run `messages.map` and re-create N
@@ -1868,6 +2074,14 @@ export default function ChatPanel({
         const working = m.role === 'user' && next?.role === 'assistant' && next.pending
         const canTryAgain =
           latest && rerunnable && !m.pending && !m.error && !m.interrupted && !m.plan
+        const undo =
+          !onUndoTurn || !latest || !m.before || m.pending || sending
+            ? undefined
+            : undoingId === m.id
+              ? 'busy'
+              : submitBlocked
+                ? 'blocked'
+                : 'ready'
         return (
           <MessageRow
             key={m.id}
@@ -1882,6 +2096,8 @@ export default function ChatPanel({
             onResume={onResume}
             canTryAgain={canTryAgain}
             onTryAgain={onTryAgain}
+            undo={undo}
+            onUndo={onUndo}
             planBusy={m.plan?.id === planBusyId}
             questionBusy={planBusyId === m.id}
             supportingBusyId={
@@ -1914,6 +2130,10 @@ export default function ChatPanel({
       onRetry,
       onResume,
       onTryAgain,
+      Boolean(onUndoTurn),
+      undoingId,
+      submitBlocked,
+      onUndo,
       onChangePlanContent,
       onResolvePlan,
       onAnswerPlanQuestion,
@@ -1954,7 +2174,7 @@ export default function ChatPanel({
         <button
           type="button"
           className="chat-tool chat-tool--label"
-          onClick={() => setConfirmNewChat('confirm')}
+          onClick={askNewChat}
           disabled={sending || messages.length === 0}
           title={t('panel.newChatTitle')}
         >
@@ -1980,14 +2200,19 @@ export default function ChatPanel({
             }}
           />
         )}
-        {messages.length === 0 && (
-          <Welcome
-            key={project.id}
-            projectId={project.id}
-            projectName={project.name}
-            onPick={applySuggestion}
-          />
-        )}
+        {messages.length === 0 &&
+          (loading ? (
+            <div className="chat-loading" role="status" aria-label={t('panel.loading')}>
+              <Skeleton rows={4} />
+            </div>
+          ) : (
+            <Welcome
+              key={project.id}
+              projectId={project.id}
+              projectName={project.name}
+              onPick={applySuggestion}
+            />
+          ))}
 
         <MarkdownLinksContext.Provider value={markdownLinks}>{messageList}</MarkdownLinksContext.Provider>
         {showJump && messages.length > 0 && (
@@ -2096,6 +2321,12 @@ export default function ChatPanel({
             <p className="chat-attachments-note" role="alert">
               <Codicon name="warning" />
               {connectError}
+            </p>
+          )}
+          {attachError && (
+            <p className="chat-attachments-note" role="alert">
+              <Codicon name="warning" />
+              {attachError}
             </p>
           )}
           <FileTray
@@ -2242,7 +2473,7 @@ export default function ChatPanel({
                     type="button"
                     className="composer-send composer-send--interject"
                     onClick={send}
-                    disabled={!input.trim()}
+                    disabled={!input.trim() || stopping}
                     title={t('composer.interjectTitle')}
                     aria-label={t('composer.interject')}
                   >
@@ -2251,11 +2482,13 @@ export default function ChatPanel({
                   <button
                     type="button"
                     className="composer-send composer-send--stop"
-                    onClick={stop}
-                    title={t('composer.stop')}
-                    aria-label={t('composer.stop')}
+                    onClick={() => void stop()}
+                    disabled={stopping}
+                    aria-busy={stopping}
+                    title={stopping ? t('composer.stopping') : t('composer.stop')}
+                    aria-label={stopping ? t('composer.stopping') : t('composer.stop')}
                   >
-                    <StopIcon />
+                    {stopping ? <span className="btn-spin" aria-hidden="true" /> : <StopIcon />}
                   </button>
                 </>
               ) : (
@@ -2275,6 +2508,8 @@ export default function ChatPanel({
                     onClick={send}
                     disabled={
                       submitBlocked ||
+                      loading ||
+                      Boolean(undoingId) ||
                       pickSending ||
                       preparingKeys ||
                       imagesBlocked ||
@@ -2352,7 +2587,16 @@ export default function ChatPanel({
       {confirmNewChat && (
         <ConfirmModal
           title={t('panel.newChatConfirm')}
-          message={t('panel.newChatMessage')}
+          message={
+            <>
+              <p>{t('panel.newChatMessage')}</p>
+              {newChatError && (
+                <p className="confirm-error" role="alert">
+                  {newChatError}
+                </p>
+              )}
+            </>
+          }
           confirmLabel={t('panel.newChat')}
           busy={confirmNewChat === 'resetting'}
           onConfirm={() => void newChat()}

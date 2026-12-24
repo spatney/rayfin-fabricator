@@ -22,6 +22,7 @@ import {
   tableLine,
   writtenText
 } from './text'
+import { isComposing } from '../../keyboard'
 import './supporting.css'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -341,7 +342,7 @@ function NewWorkspace({
         disabled={busy}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') void create()
+          if (e.key === 'Enter' && !isComposing(e.nativeEvent)) void create()
           else if (e.key === 'Escape') {
             // Escape leaves this form, not what's around the card.
             e.stopPropagation()

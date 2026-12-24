@@ -196,6 +196,7 @@ mod tests {
       stdout: r#"{"ok":true,"workspaces":[]}"#.into(),
       stderr: "process terminated".into(),
       not_found: false,
+      stopped: false,
     };
     assert!(parse_helper_output::<serde_json::Value>(&res).is_err());
   }
@@ -266,6 +267,7 @@ mod tests {
       stdout: String::new(),
       stderr: "Request rejected: Bearer synthetic-test-value".into(),
       not_found: false,
+      stopped: false,
     };
     assert_eq!(failure_message(&res), "Request rejected: Bearer [redacted]");
   }

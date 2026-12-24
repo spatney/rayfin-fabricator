@@ -46,7 +46,8 @@
     "working": "Working",
     "waitingDecision": "Waiting for your decision",
     "waitingAnswer": "Waiting for your answer",
-    "waitingApproval": "Waiting for your approval"
+    "waitingApproval": "Waiting for your approval",
+    "stopping": "Stopping"
   },
   "assistant": {
     "needsInput": "Fabricator needs your input",
@@ -103,7 +104,9 @@
     "resume": "Resume",
     "resumeApprovedPlan": "Resume the approved plan",
     "reviseRecoveredPlan": "Revise the recovered plan",
-    "resumePlanning": "Resume planning"
+    "resumePlanning": "Resume planning",
+    "stopped": "You stopped this response.",
+    "stoppedWithChanges": "You stopped this response. What it already changed is still in your app."
   },
   "thinking": {
     "live": "Thinking…",
@@ -308,7 +311,14 @@
     "rateBad": "Bad example",
     "rateBadTitle": "Bad example: leave this turn out of training data",
     "tryAgainTitle": "Run your last message again for a fresh attempt",
-    "durationTitle": "How long this took"
+    "durationTitle": "How long this took",
+    "undo": "Undo changes",
+    "undoTitle": "Put your app back to how it was before this turn",
+    "redo": "Redo changes",
+    "redoTitle": "Bring this turn’s changes back",
+    "undoBlocked": "Wait for publishing to finish",
+    "undone": "Undone",
+    "undoneTitle": "Your app is back to how it was before this turn. History keeps the turn’s version."
   },
   "markdown": {
     "note": "Note",
@@ -343,7 +353,9 @@
     "newMessages": "New messages",
     "jump": "Jump to latest",
     "newChatConfirm": "Start a new chat?",
-    "newChatMessage": "This clears the conversation and starts Fabricator fresh. Your app and its files stay exactly as they are."
+    "newChatMessage": "This clears the conversation and starts Fabricator fresh. Your app and its files stay exactly as they are.",
+    "loading": "Loading the conversation",
+    "newChatFailed": "Couldn’t start a new chat, so your conversation is still here. Try again."
   },
   "mention": {
     "filesAndFolders": "Files and folders",
@@ -387,6 +399,10 @@
     "placeholderMixed": "Say what to build with these, or just press Enter to add them",
     "keyFailed": "Couldn’t store the API key for {{resource}}: {{error}}",
     "sendAdd_one": "Send, and add this to the app (Enter)",
-    "sendAdd_other": "Send, and add these {{count}} to the app (Enter)"
+    "sendAdd_other": "Send, and add these {{count}} to the app (Enter)",
+    "attachFailed": "Couldn’t add that picture. Try a PNG or JPEG file.",
+    "addFilesFailed": "Couldn’t add those files. Try again.",
+    "drawingFailed": "Couldn’t keep the drawing. Try again.",
+    "stopping": "Stopping…"
   }
 }

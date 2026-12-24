@@ -245,7 +245,8 @@
     },
     "phases": {
       "cloning": "Repository wird geklont",
-      "verifying": "Rayfin-Apps werden gesucht"
+      "verifying": "Rayfin-Apps werden gesucht",
+      "cancelling": "Wird gestoppt und aufgeräumt"
     },
     "errors": {
       "check": "Die GitHub CLI konnte nicht geprüft werden. Versuche es erneut.",
@@ -257,7 +258,8 @@
       "accountChanged": "Das gewählte GitHub-Konto konnte nicht geprüft werden. Prüfe deine Verbindung oder melde dich unter „Konten“ erneut an.",
       "failedRetry": "Klonen fehlgeschlagen. Versuche es erneut."
     },
-    "cloning": "Wird geklont…"
+    "cloning": "Wird geklont…",
+    "cancel": "Klonen stoppen"
   },
   "progress": {
     "installing": "Abhängigkeiten werden installiert",

@@ -25,7 +25,8 @@
     "team": "チーム",
     "back": "{{name}} に戻る",
     "backToProjects": "プロジェクト一覧に戻る",
-    "backTitle": "{{name}} に戻る (プロジェクトを見ている間も実行されていました)"
+    "backTitle": "{{name}} に戻る (プロジェクトを見ている間も実行されていました)",
+    "inAnother": "別のプロジェクト: {{activity}}"
   },
   "splash": {
     "stages": {
@@ -96,5 +97,11 @@
     "remove": "{{label}} を削除",
     "show": "{{label}} の画像を表示",
     "showTitle": "拡大表示"
+  },
+  "activity": {
+    "working": "Copilot が作業中",
+    "waiting": "Copilot があなたを待っています",
+    "done": "Copilot が完了しました",
+    "failed": "Copilot で問題が発生しました"
   }
 }

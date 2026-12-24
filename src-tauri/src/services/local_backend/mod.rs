@@ -743,7 +743,8 @@ impl LocalBackends {
     let (dir, installed) = match reported {
       Some(dir) => {
         rt.log("fabricator", "info", &t!("services.localBackend.installingIn", dir = dir.display()), None);
-        let installed = npm("install", &dir, output.clone()).await;
+        let _turn = crate::services::exec::install_turn(project).await;
+        let installed = npm(&["install"], &dir, output.clone()).await;
         (dir, installed)
       }
       None => {
@@ -759,7 +760,10 @@ impl LocalBackends {
       }
     };
     let result = match installed {
-      Ok(()) => hoist_rayfin_core(&rt, project, &dir, output).await,
+      Ok(()) => {
+        let _turn = crate::services::exec::install_turn(project).await;
+        hoist_rayfin_core(&rt, project, &dir, output).await
+      }
       Err(message) => Err(message),
     };
     match result {
@@ -776,23 +780,26 @@ impl LocalBackends {
 
   /// Install the app's npm packages again after git changed them (a pull, a
   /// merge or a switch of branch): `npm install` in the project, and in its
-  /// functions folder when that has packages of its own, then the check
+  /// functions folder when that has packages of its own, as the lockfiles git
+  /// brought have them (`--no-save` leaves those as they are), then the check
   /// [`Self::install_packages`] makes for `@microsoft/rayfin-core`. A backend
   /// that runs stops first, so npm can replace the files it holds open (on
   /// Windows it can't otherwise), and starts again after, even when npm fails:
   /// the packages it had may still do.
   pub async fn reinstall_packages(&self, project_id: &str, project: &Path) -> Result<(), LocalCommandError> {
     let rt = self.runtime(project_id);
+    // Undoing a chat turn and bringing it back can each ask for this.
+    let turn = crate::services::exec::install_turn(project).await;
     let was_live = rt.is_live();
     if was_live {
       self.stop(project_id).await;
     }
     let output = install_output(rt.clone());
     rt.log("fabricator", "info", &t!("services.localBackend.reinstalling"), None);
-    let mut installed = npm("install", project, output.clone()).await;
+    let mut installed = npm(&["install", "--no-save"], project, output.clone()).await;
     if installed.is_ok() {
       if let Some(functions) = crate::services::rayfin_sdk::separate_functions_dir(project) {
-        installed = npm("install", &functions, output.clone()).await;
+        installed = npm(&["install", "--no-save"], &functions, output.clone()).await;
       }
     }
     let result = match installed {
@@ -803,6 +810,7 @@ impl LocalBackends {
       Ok(()) => rt.log("fabricator", "info", &t!("services.localBackend.installed"), None),
       Err(message) => rt.log("fabricator", "error", message, None),
     }
+    drop(turn);
     if was_live && !self.closing() {
       self.start(project_id, project.to_path_buf(), LocalStartOptions::default()).await;
     }
@@ -995,10 +1003,11 @@ fn install_output(rt: Arc<Runtime>) -> crate::services::exec::OnData {
   })
 }
 
-/// `npm <command>` (`install` or `dedupe`) in `dir`, streaming its output.
-async fn npm(command: &str, dir: &Path, output: crate::services::exec::OnData) -> Result<(), String> {
+/// `npm <command>` (`install` or `dedupe`, with its options) in `dir`, streaming
+/// its output.
+async fn npm(command: &[&str], dir: &Path, output: crate::services::exec::OnData) -> Result<(), String> {
   let result = crate::services::exec::npm_install(
-    &[command, "--no-audit", "--no-fund"],
+    &[command, &["--no-audit", "--no-fund"]].concat(),
     crate::services::exec::RunOptions {
       cwd: Some(dir.to_path_buf()),
       env: crate::services::npm_env::fresh_registry_env(),
@@ -1014,7 +1023,7 @@ async fn npm(command: &str, dir: &Path, output: crate::services::exec::OnData) -
   if result.not_found {
     return Err(t!("services.localBackend.npmMissing"));
   }
-  Err(crate::services::exec::npm_failure(command, &result, Some(&dir.display().to_string())))
+  Err(crate::services::exec::npm_failure(command[0], &result, Some(&dir.display().to_string())))
 }
 
 /// After an install, make sure the backend finds `@microsoft/rayfin-core`, the
@@ -1035,7 +1044,7 @@ async fn hoist_rayfin_core(
     return Ok(());
   }
   rt.log("fabricator", "info", &t!("services.localBackend.dedupe"), None);
-  npm("dedupe", dir, output).await?;
+  npm(&["dedupe"], dir, output).await?;
   if !rayfin_core_found(project) {
     rt.log("fabricator", "warn", &t!("services.localBackend.coreStillMissing"), None);
   }

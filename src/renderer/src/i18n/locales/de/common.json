@@ -48,7 +48,9 @@
     "yes": "Ja"
   },
   "keys": {
-    "ctrl": "Strg"
+    "ctrl": "Strg",
+    "shift": "Umschalt",
+    "enter": "Eingabe"
   },
   "status": {
     "checking": "Wird geprüft…",

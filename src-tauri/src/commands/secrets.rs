@@ -742,7 +742,7 @@ mod tests {
   use super::*;
 
   fn run_result(ok: bool, exit: Option<i32>, stdout: &str, stderr: &str) -> exec::RunResult {
-    exec::RunResult { ok, exit_code: exit, stdout: stdout.into(), stderr: stderr.into(), not_found: false }
+    exec::RunResult { ok, exit_code: exit, stdout: stdout.into(), stderr: stderr.into(), not_found: false, stopped: false }
   }
 
   #[test]

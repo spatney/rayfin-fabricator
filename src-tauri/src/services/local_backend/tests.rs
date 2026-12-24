@@ -550,6 +550,45 @@ fn output_is_masked_before_the_ring_and_the_file_keep_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn packages_git_brought_are_installed_one_install_at_a_time_without_changing_the_lockfiles() {
+  let Some(h) = harness(fast()).filter(|_| which::which("npm").is_ok()) else {
+    return;
+  };
+  // Packages on this computer, so npm needs no network.
+  let core = h.root.join("node_modules/@microsoft/rayfin-core");
+  for (dir, name) in [(h.root.join("lib"), "lib"), (core, "@microsoft/rayfin-core")] {
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("package.json"), format!(r#"{{ "name": "{name}", "version": "1.0.0" }}"#)).unwrap();
+  }
+  let app = h.project("app", "");
+  let functions = app.join("rayfin/functions");
+  std::fs::create_dir_all(&functions).unwrap();
+  // A lockfile another npm wrote: this one would write it its own way.
+  let packages = |dir: &Path, lib: &str| {
+    let wants = format!(r#"{{ "name": "app", "version": "1.0.0", "dependencies": {{ "lib": "file:{lib}" }} }}"#);
+    let lock = format!(
+      r#"{{ "name": "app", "note": "theirs", "lockfileVersion": 3, "packages": {{ "": {wants},
+        "{lib}": {{ "version": "1.0.0" }}, "node_modules/lib": {{ "resolved": "{lib}", "link": true }} }} }}"#
+    );
+    std::fs::write(dir.join("package.json"), wants).unwrap();
+    std::fs::write(dir.join("package-lock.json"), &lock).unwrap();
+    lock
+  };
+  let locks = [(app.clone(), packages(&app, "../lib")), (functions.clone(), packages(&functions, "../../../lib"))];
+
+  let (first, second) = tokio::join!(h.backends.reinstall_packages("app", &app), h.backends.reinstall_packages("app", &app));
+  let output = || h.lines("app").iter().map(|line| line.line.clone()).collect::<Vec<_>>();
+  assert!(first.is_ok() && second.is_ok(), "{:#?}", output());
+  for (dir, lock) in locks {
+    assert!(dir.join("node_modules/lib/package.json").is_file(), "{}", dir.display());
+    assert_eq!(std::fs::read_to_string(dir.join("package-lock.json")).unwrap(), lock, "{}", dir.display());
+  }
+  let (began, ended) = (t!("services.localBackend.reinstalling"), t!("services.localBackend.installed"));
+  let said: Vec<String> = output().into_iter().filter(|line| *line == began || *line == ended).collect();
+  assert_eq!(said, [began.clone(), ended.clone(), began, ended]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_missing_or_incompatible_binary_is_an_error_state() {
   let root = std::env::temp_dir().join(format!("fab-local-backend-{}", uuid::Uuid::new_v4()));
   std::fs::create_dir_all(&root).unwrap();

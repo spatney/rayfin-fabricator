@@ -1,0 +1,36 @@
+{
+  "title": "Atalhos de teclado",
+  "anywhere": {
+    "title": "Em qualquer lugar",
+    "search": "Pesquisar projetos, ações e documentação",
+    "help": "Abrir ou fechar a Ajuda",
+    "settings": "Abrir Configurações",
+    "shortcuts": "Mostrar estes atalhos"
+  },
+  "project": {
+    "title": "Em um projeto",
+    "build": "Criar, com o chat pronto para digitar",
+    "code": "Código",
+    "blueprint": "Blueprint",
+    "advisor": "Consultor",
+    "pick": "Ativar ou desativar {{feature}}"
+  },
+  "chat": {
+    "title": "No chat",
+    "send": "Enviar",
+    "newLine": "Nova linha",
+    "recall": "Em uma caixa vazia, trazer de volta sua última mensagem",
+    "mention": "Referenciar um arquivo"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "toggle": "Mostrar ou ocultar o terminal",
+    "new": "Novo terminal",
+    "find": "Localizar no terminal"
+  },
+  "lists": {
+    "title": "No Início e na Galeria de aplicativos",
+    "filter": "Filtrar a lista"
+  },
+  "note": "Enquanto você usa seu aplicativo na visualização, ele recebe as teclas. Primeiro, clique em qualquer outro lugar do Fabricator."
+}

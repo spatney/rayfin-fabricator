@@ -14,6 +14,7 @@ import { useToast } from '../toast'
 import { authErrorMessage } from '../authErrors'
 import { Trans, translator, useTranslation } from '../i18n'
 import { Codicon } from './icons'
+import { isComposing } from '../keyboard'
 
 interface Props {
   project: StudioProject
@@ -310,12 +311,13 @@ export default function ShareDeploymentModal({
         setActiveSuggest((i) => (i - 1 + suggestions.length) % suggestions.length)
         return
       }
-      if (e.key === 'Enter' && activeSuggest >= 0) {
+      if (e.key === 'Enter' && activeSuggest >= 0 && !isComposing(e.nativeEvent)) {
         e.preventDefault()
         selectPerson(suggestions[activeSuggest])
         return
       }
     }
+    if (isComposing(e.nativeEvent)) return
     if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
       e.preventDefault()
       addFromText(draft)

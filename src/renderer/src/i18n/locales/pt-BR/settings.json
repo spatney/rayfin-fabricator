@@ -78,7 +78,8 @@
       "desc": "O diagnóstico das suas sessões de chat fica salvo neste dispositivo. Exporte-o para anexar a um relatório de bug.",
       "export": "Exportar diagnóstico",
       "exporting": "Exportando…",
-      "openFolder": "Abrir pasta de logs"
+      "openFolder": "Abrir pasta de logs",
+      "failed": "Não foi possível salvar o arquivo de diagnóstico. Verifique se há espaço livre em disco e tente novamente."
     }
   },
   "experiments": {

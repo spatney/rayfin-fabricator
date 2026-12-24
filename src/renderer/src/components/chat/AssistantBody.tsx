@@ -117,6 +117,7 @@ export function AssistantBody({
                 block={b}
                 projectPath={projectPath}
                 turnElapsedMs={m.elapsedMs}
+                stopped={m.stopped}
                 soleBlock={workBlocks === 1}
                 onOpenFile={onOpenFile}
               />

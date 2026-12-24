@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ChatPlanArtifact } from '@shared/ipc'
+import type { ChatEvent, ChatPlanArtifact } from '@shared/ipc'
 import {
   buildRecoveredPlanPrompt,
   createPlanArtifact,
@@ -97,6 +97,22 @@ describe('Plan lifecycle reducer', () => {
     )!
     expect(completed.phase).toBe('completed')
     expect(completed.todos.every((todo) => todo.status === 'done')).toBe(true)
+  })
+
+  it.each<[string, ChatPlanArtifact['phase'], ChatEvent]>([
+    ['an error', 'clarifying', { type: 'error', text: 'Offline' }],
+    ['planning that didn’t finish', 'clarifying', { type: 'result', ok: false, filesModified: [], ranDeploy: false }],
+    ['work that didn’t finish', 'executing', { type: 'result', ok: false, filesModified: [], ranDeploy: false }]
+  ])('takes no answer to its question any more after %s', (_what, phase, event) => {
+    const asking: ChatPlanArtifact = {
+      ...createPlanArtifact('p1'),
+      phase,
+      questions: [{ id: 'q1', question: 'Which database?', choices: ['SQLite'], allowFreeform: true, state: 'pending' }]
+    }
+    expect(reducePlanEvent(asking, event, 'fallback')).toMatchObject({
+      phase: 'failed',
+      questions: [{ id: 'q1', state: 'interrupted' }]
+    })
   })
 
   it('keeps the revision number when draft-content events arrive before the next proposal', () => {

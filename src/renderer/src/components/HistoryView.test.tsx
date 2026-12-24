@@ -6,10 +6,12 @@ import type {
   GitFileDiff,
   GitHistory,
   RayfinStudioApi,
+  RevertResult,
   StudioProject
 } from '@shared/ipc'
 import { makeProject } from '../../test/harness'
 import { setLanguage } from '../i18n'
+import { ToastProvider } from '../toast'
 import HistoryView from './HistoryView'
 
 const editorProps = vi.hoisted(() => vi.fn<(props: DiffEditorProps) => void>())
@@ -185,29 +187,46 @@ describe('HistoryView restore', () => {
     subject: 'First version'
   }
 
-  async function restore(project: StudioProject): Promise<ReturnType<typeof vi.fn>> {
+  /** Asks to restore the first version of `project`'s app; `result` is what restoring it gives. */
+  async function confirmRestore(
+    project: StudioProject,
+    result: () => Promise<RevertResult> = async () => ({
+      ok: true,
+      head: 'new789',
+      packagesChanged: true
+    })
+  ) {
     const git = installApi(
       {},
       { ...history, workingChanges: 0, commits: [...history.commits, older] }
     )
     const revert = vi
       .fn<RayfinStudioApi['projects']['git']['revert']>()
-      .mockResolvedValue({ ok: true, head: 'new789' })
+      .mockImplementation(result)
     Object.assign(git, { revert })
     const onRequestDeploy = vi.fn()
+    const onRestored = vi.fn()
     render(
-      <HistoryView
-        project={project}
-        refreshKey={0}
-        theme="vs-dark"
-        onRequestDeploy={onRequestDeploy}
-      />
+      <ToastProvider>
+        <HistoryView
+          project={project}
+          refreshKey={0}
+          theme="vs-dark"
+          onRequestDeploy={onRequestDeploy}
+          onRestored={onRestored}
+        />
+      </ToastProvider>
     )
     fireEvent.click(await screen.findByText('First version'))
     fireEvent.click(await screen.findByRole('button', { name: 'Restore this version' }))
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(revert).toHaveBeenCalledWith('p1', 'old456'))
+    return { onRequestDeploy, onRestored }
+  }
+
+  async function restore(project: StudioProject): Promise<ReturnType<typeof vi.fn>> {
+    const { onRequestDeploy } = await confirmRestore(project)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull())
-    expect(revert).toHaveBeenCalledWith('p1', 'old456')
     return onRequestDeploy
   }
 
@@ -229,5 +248,31 @@ describe('HistoryView restore', () => {
       team: { workspaceId: 'w1', folder: 'meow', worktree: 'C:\\team' }
     }
     expect(await restore(team)).toHaveBeenCalledTimes(1)
+  })
+
+  it('says it’s restored, shows the new version, and has the app read its files again', async () => {
+    const { onRestored } = await confirmRestore(published)
+    expect(await screen.findByText('Restored “First version”')).toBeTruthy()
+    expect(onRestored).toHaveBeenCalledWith({ ok: true, head: 'new789', packagesChanged: true })
+    await waitFor(() => expect(window.api.projects.git.changes).toHaveBeenLastCalledWith('p1', 'new789'))
+  })
+
+  it('says when the app already matches the version', async () => {
+    const { onRestored } = await confirmRestore(published, async () => ({
+      ok: true,
+      noChanges: true,
+      packagesChanged: false
+    }))
+    expect(await screen.findByText('Your app already matches that version.')).toBeTruthy()
+    expect(onRestored).not.toHaveBeenCalled()
+  })
+
+  it('stays open to try again when restoring fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await confirmRestore(published, () => Promise.reject(new Error('ipc closed')))
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy()
+    const again = screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement
+    expect(again.disabled).toBe(false)
+    logged.mockRestore()
   })
 })

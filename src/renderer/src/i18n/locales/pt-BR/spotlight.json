@@ -323,6 +323,14 @@
     "askApps": {
       "title": "Pergunte aos seus aplicativos",
       "subtitle": "Faça uma pergunta respondida com os dados dos seus aplicativos"
+    },
+    "newChat": {
+      "title": "Novo chat",
+      "subtitle": "Limpe a conversa de {{name}} e comece do zero"
+    },
+    "shortcuts": {
+      "title": "Atalhos de teclado",
+      "subtitle": "Todos os atalhos, por onde funcionam"
     }
   }
 }

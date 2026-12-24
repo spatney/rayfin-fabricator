@@ -29,6 +29,7 @@ import { AppsPanel } from './AppsPanel'
 import { PendingFiles } from './AskFiles'
 import { MAX_FILES, MAX_PASTED_MB, useAskFiles } from './files'
 import { useAskIndex } from './useAskIndex'
+import { isComposing } from '../../keyboard'
 import '../chat/chat.css'
 import './ask.css'
 
@@ -330,7 +331,7 @@ export default function AskView({
               aria-label={t('composer.label')}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                if (e.key === 'Enter' && !e.shiftKey && !isComposing(e.nativeEvent)) {
                   e.preventDefault()
                   ask(text)
                 }

@@ -48,7 +48,9 @@
     "yes": "Sim"
   },
   "keys": {
-    "ctrl": "Ctrl"
+    "ctrl": "Ctrl",
+    "shift": "Shift",
+    "enter": "Enter"
   },
   "status": {
     "checking": "Verificando…",

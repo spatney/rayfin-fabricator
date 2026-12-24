@@ -12,6 +12,7 @@ import type {
   ProWorkspaces,
   UnsupportedWorkspace
 } from '@shared/ipc'
+import { isComposing } from '../keyboard'
 
 /** Where to send users who have no Fabric/Premium capacity yet. */
 const TRIAL_URL = 'https://learn.microsoft.com/fabric/fundamentals/fabric-trial'
@@ -452,7 +453,7 @@ export default function DeploymentCreateForm({
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             // Where publishing will likely fail, only "Publish anyway" publishes.
-            if (e.key === 'Enter' && selectedWs && !anyway) submit()
+            if (e.key === 'Enter' && selectedWs && !anyway && !isComposing(e.nativeEvent)) submit()
           }}
         />
       </label>
@@ -518,7 +519,7 @@ export default function DeploymentCreateForm({
               spellCheck={false}
               onChange={(e) => setNewWsName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void submitNewWs()
+                if (e.key === 'Enter' && !isComposing(e.nativeEvent)) void submitNewWs()
                 else if (e.key === 'Escape') {
                   // Escape leaves this inline form, not the panel around it.
                   e.stopPropagation()

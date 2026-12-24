@@ -35,6 +35,10 @@ export interface ActionHandlers {
   openApiKeys(): void
   openMcpServers(): void
   openToolMaker(): void
+  /** Ask to start a new chat in the open project. */
+  newChat(): void
+  /** List every keyboard shortcut. */
+  showShortcuts(): void
   openChatDefaults(): void
   openCustomInstructions(): void
   refreshFabricAuth(): void
@@ -62,6 +66,8 @@ export interface ActionContext {
   deploying: boolean
   /** Copilot is working on the open app, so publishing would have to wait. */
   chatBusy: boolean
+  /** The open app's chat has nothing in it, so there's none to clear. */
+  chatEmpty?: boolean
   /** What the open app's next publish would ship, when known. */
   pending?: { changed: boolean; files?: number }
   /** A pipeline replaces direct Publish and pauses publishing after chat turns. */
@@ -158,15 +164,27 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
   }
 
   if (project && ctx.toolsReady) {
-    for (const v of VIEWS) {
+    VIEWS.forEach((v, i) => {
+      const current = ctx.onProjectScreen && ctx.view === v.view
       add({
         id: `action:view-${v.view}`,
         title: t(v.title),
         subtitle: t(v.detail, { name: project.name }),
         keywords: v.keywords,
         icon: { kind: 'codicon', name: v.icon },
-        hint: ctx.onProjectScreen && ctx.view === v.view ? t('act.current') : undefined,
+        hint: current ? t('act.current') : undefined,
+        keys: current ? undefined : [ctx.modKey, String(i + 1)],
         run: () => run.showView(v.view)
+      })
+    })
+    if (!ctx.chatBusy && !ctx.chatEmpty) {
+      add({
+        id: 'action:new-chat',
+        title: t('act.newChat.title'),
+        subtitle: t('act.newChat.subtitle', { name: project.name }),
+        keywords: ['clear', 'reset', 'start over', 'conversation', 'session', 'copilot'],
+        icon: { kind: 'codicon', name: 'comment' },
+        run: run.newChat
       })
     }
     add({
@@ -426,7 +444,17 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
     subtitle: t('act.settings.subtitle'),
     keywords: ['preferences', 'options', 'experiments'],
     icon: { kind: 'codicon', name: 'settings-gear' },
+    keys: [ctx.modKey, ','],
     run: run.openSettings
+  })
+  add({
+    id: 'action:shortcuts',
+    title: t('act.shortcuts.title'),
+    subtitle: t('act.shortcuts.subtitle'),
+    keywords: ['keys', 'hotkeys', 'keybindings', 'cheat sheet'],
+    icon: { kind: 'codicon', name: 'keyboard' },
+    keys: [ctx.modKey, '/'],
+    run: run.showShortcuts
   })
   add({
     id: 'action:accounts',
@@ -574,13 +602,13 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
 /** Each kind of action has its own tile colour, so a long list reads at a glance. */
 function hueOf(id: string): number {
   const name = id.replace(/^action:/, '')
-  if (/^(view-|code-|home$|terminal$|new-terminal$)/.test(name)) return HUE.blue
+  if (/^(view-|code-|new-chat$|home$|terminal$|new-terminal$)/.test(name)) return HUE.blue
   if (/^(new-project|open-folder|clone|manage-project|overview)$/.test(name)) {
     return HUE.violet
   }
   if (/^(deploy|share|auto-deploy)$/.test(name)) return HUE.green
   if (/^(theme-|text-size-)/.test(name)) return HUE.amber
-  if (/^(settings|accounts|api-keys|fabric-|setup)/.test(name)) return HUE.teal
+  if (/^(settings|shortcuts|accounts|api-keys|fabric-|setup)/.test(name)) return HUE.teal
   // Help and support.
   return HUE.pink
 }

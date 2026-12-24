@@ -27,7 +27,8 @@
     "team": "Team",
     "back": "Zurück zu {{name}}",
     "backToProjects": "Zurück zu den Projekten",
-    "backTitle": "Zurück zu {{name}} – es lief weiter, während du Projekte durchsucht hast"
+    "backTitle": "Zurück zu {{name}} – es lief weiter, während du Projekte durchsucht hast",
+    "inAnother": "Anderes Projekt: {{activity}}"
   },
   "splash": {
     "stages": {
@@ -101,5 +102,11 @@
     "remove": "{{label}} entfernen",
     "show": "Bild von {{label}} anzeigen",
     "showTitle": "Größer anzeigen"
+  },
+  "activity": {
+    "working": "Copilot arbeitet",
+    "waiting": "Copilot wartet auf dich",
+    "done": "Copilot ist fertig",
+    "failed": "Bei Copilot ist ein Problem aufgetreten"
   }
 }

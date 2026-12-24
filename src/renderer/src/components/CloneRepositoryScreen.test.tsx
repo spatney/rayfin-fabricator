@@ -463,6 +463,82 @@ describe('Clone from GitHub', () => {
     })
   })
 
+  it('stops a clone that takes too long, and goes back to the form as it was filled in', async () => {
+    const cloneCall = deferred<{ cancelled: true }>()
+    const api = installApi({
+      status: vi.fn(() => Promise.resolve({ ghInstalled: true, signedIn: true, user: 'octocat' })),
+      listRepos: vi.fn(() => Promise.resolve({ ok: true, repos: [makeRepo()] })),
+      clone: vi.fn(() => cloneCall.promise)
+    })
+    const cancelClone = vi.fn(() => Promise.resolve())
+    Object.assign(window.api.repositories, { cancelClone })
+    const { onCancel, onChoose } = renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: /alpha-app/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clone and review' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop cloning' }))
+    expect(cancelClone).toHaveBeenCalledOnce()
+    expect(screen.getByText('Stopping and cleaning up')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Stop cloning' }) as HTMLButtonElement).disabled).toBe(
+      true
+    )
+
+    await act(async () => cloneCall.resolve({ cancelled: true }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: /alpha-app/ }).getAttribute('aria-pressed')).toBe(
+      'true'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Clone and review' }))
+    await waitFor(() => expect(api.clone).toHaveBeenCalledTimes(2))
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+
+  it('never clones once it’s stopped while the account is still being checked', async () => {
+    const checked = deferred<{ ghInstalled: boolean; signedIn: boolean; user: string }>()
+    const api = installApi({
+      status: vi.fn(() => Promise.resolve({ ghInstalled: true, signedIn: true, user: 'octocat' })),
+      listRepos: vi.fn(() => Promise.resolve({ ok: true, repos: [makeRepo()] }))
+    })
+    Object.assign(window.api.repositories, { cancelClone: vi.fn(() => Promise.resolve(false)) })
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: /alpha-app/ }))
+    vi.mocked(window.api.github.status).mockReturnValueOnce(checked.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Clone and review' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop cloning' }))
+    })
+    await act(async () => checked.resolve({ ghInstalled: true, signedIn: true, user: 'octocat' }))
+    expect(api.clone).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Clone and review' })).toBeTruthy()
+  })
+
+  it.each([
+    ['says nothing of a clone that fails as it’s stopped', true],
+    ['goes on when it can’t be stopped, and says how that ends', false]
+  ])('%s', async (_what, stops) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cloneCall = deferred<{ error: string }>()
+    installApi({
+      status: vi.fn(() => Promise.resolve({ ghInstalled: true, signedIn: true, user: 'octocat' })),
+      listRepos: vi.fn(() => Promise.resolve({ ok: true, repos: [makeRepo()] })),
+      clone: vi.fn(() => cloneCall.promise)
+    })
+    const cancelClone = vi.fn(() => (stops ? Promise.resolve(true) : Promise.reject(new Error('ipc closed'))))
+    Object.assign(window.api.repositories, { cancelClone })
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: /alpha-app/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clone and review' }))
+    const stop = (await screen.findByRole('button', { name: 'Stop cloning' })) as HTMLButtonElement
+    await act(async () => {
+      fireEvent.click(stop)
+    })
+    expect(stop.disabled).toBe(stops)
+    await act(async () => cloneCall.resolve({ error: 'The connection was reset.' }))
+    expect(screen.queryByRole('alert')?.textContent ?? '').toContain(stops ? '' : 'The connection was reset.')
+    expect(Boolean(screen.queryByRole('alert'))).toBe(!stops)
+    logged.mockRestore()
+  })
+
   it.each(['failed result', 'rejected IPC'])(
     'preserves the actual GitHub login error from a %s',
     async (failure) => {

@@ -323,6 +323,14 @@
     "askApps": {
       "title": "Ask your apps",
       "subtitle": "Ask a question, answered from your apps’ data"
+    },
+    "newChat": {
+      "title": "New chat",
+      "subtitle": "Clear {{name}}’s conversation and start fresh"
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "subtitle": "Every shortcut, by where it works"
     }
   }
 }

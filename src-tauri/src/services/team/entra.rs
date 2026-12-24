@@ -437,7 +437,7 @@ mod tests {
   use super::*;
 
   fn failed(stderr: &str) -> RunResult {
-    RunResult { ok: false, exit_code: Some(1), stdout: String::new(), stderr: stderr.into(), not_found: false }
+    RunResult { ok: false, exit_code: Some(1), stdout: String::new(), stderr: stderr.into(), not_found: false, stopped: false }
   }
 
   #[test]
@@ -451,7 +451,7 @@ mod tests {
       AzErrorKind::NotFound
     );
     assert_eq!(classify(&failed("ERROR: something else")).kind, AzErrorKind::Other);
-    let missing = classify(&RunResult { ok: false, exit_code: None, stdout: String::new(), stderr: String::new(), not_found: true });
+    let missing = classify(&RunResult { ok: false, exit_code: None, stdout: String::new(), stderr: String::new(), not_found: true, stopped: false });
     assert_eq!(missing.kind, AzErrorKind::Missing);
   }
 

@@ -146,6 +146,53 @@ describe('CreateProjectScreen after creating', () => {
   })
 })
 
+describe('CreateProjectScreen from the keyboard', () => {
+  async function typed(name: string): Promise<HTMLElement> {
+    await act(async () => {
+      render(
+        <OverlayProvider>
+          <CreateProjectScreen onCancel={() => {}} onCreated={() => {}} />
+        </OverlayProvider>
+      )
+    })
+    const field = screen.getByPlaceholderText('My Rayfin App')
+    await act(async () => {
+      fireEvent.change(field, { target: { value: name } })
+    })
+    return field
+  }
+
+  it('creates the project with Enter, once its name will do, and not while an input method composes', async () => {
+    const { create } = window.api.projects
+    vi.mocked(create).mockResolvedValue({ ok: false, error: 'stop' })
+    const field = await typed('Trips & tricks')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(create).not.toHaveBeenCalled()
+
+    await act(async () => {
+      fireEvent.change(field, { target: { value: 'Trip Logger' } })
+    })
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(create).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.keyDown(field, { key: 'Enter' })
+    })
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('says why creating stopped when Fabricator can’t start it, and keeps what was filled in', async () => {
+    vi.mocked(window.api.projects.create).mockRejectedValue('The projects folder is read-only.')
+    const field = await typed('Trip Logger')
+    await act(async () => {
+      fireEvent.keyDown(field, { key: 'Enter' })
+    })
+    expect(screen.getByRole('alert').textContent).toBe('The projects folder is read-only.')
+    expect((field as HTMLInputElement).value).toBe('Trip Logger')
+    const button = screen.getByRole('button', { name: 'Create project' }) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+  })
+})
+
 describe('CreateProjectScreen location', () => {
   it('creates a project in another folder, offering to create it, with recent folders to pick', async () => {
     const projects = (
@@ -418,6 +465,21 @@ describe('CreateProjectScreen starting point', () => {
       templateName: undefined,
       rayfinLine: '1.36'
     })
+  })
+
+  it('says when the community examples can’t load, and tries again when asked', async () => {
+    const gallery = { repoUrl: 'https://github.com/microsoft/awesome-rayfin', displayName: 'Awesome Rayfin', templates: [] }
+    api().communityTemplates.mockRejectedValueOnce('GitHub isn’t reachable.').mockResolvedValue({ ok: true, gallery })
+    await act(async () => renderCreate())
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start from a community example' }))
+    })
+    expect(screen.getByText('GitHub isn’t reachable.')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    })
+    expect(api().communityTemplates).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('GitHub isn’t reachable.')).toBeNull()
   })
 
   it('offers community examples on request, and goes back to the starter', async () => {

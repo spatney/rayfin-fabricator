@@ -42,7 +42,8 @@
     "working": "作業中",
     "waitingDecision": "あなたの判断を待機中",
     "waitingAnswer": "あなたの回答を待機中",
-    "waitingApproval": "あなたの承認を待機中"
+    "waitingApproval": "あなたの承認を待機中",
+    "stopping": "停止中"
   },
   "assistant": {
     "needsInput": "Fabricator があなたの入力を必要としています",
@@ -98,7 +99,9 @@
     "resume": "再開",
     "resumeApprovedPlan": "承認済みのプランを再開してください",
     "reviseRecoveredPlan": "復元したプランを修正してください",
-    "resumePlanning": "プランの作成を再開してください"
+    "resumePlanning": "プランの作成を再開してください",
+    "stopped": "この応答を停止しました。",
+    "stoppedWithChanges": "この応答を停止しました。すでに行われた変更はアプリに残っています。"
   },
   "thinking": {
     "live": "考え中…",
@@ -295,7 +298,14 @@
     "rateBad": "悪い例",
     "rateBadTitle": "悪い例: このターンをトレーニング データから除外します",
     "tryAgainTitle": "最後のメッセージをもう一度実行して、やり直します",
-    "durationTitle": "所要時間"
+    "durationTitle": "所要時間",
+    "undo": "変更を元に戻す",
+    "undoTitle": "アプリをこのターンの前の状態に戻します",
+    "redo": "変更をやり直す",
+    "redoTitle": "このターンの変更を再び適用します",
+    "undoBlocked": "公開が完了するまでお待ちください",
+    "undone": "元に戻しました",
+    "undoneTitle": "アプリはこのターンの前の状態に戻りました。このターンのバージョンは [履歴] に残っています。"
   },
   "markdown": {
     "note": "メモ",
@@ -330,7 +340,9 @@
     "newMessages": "新しいメッセージ",
     "jump": "最新に移動",
     "newChatConfirm": "新しいチャットを開始しますか?",
-    "newChatMessage": "会話がクリアされ、Fabricator が新しく開始されます。アプリとそのファイルはそのまま残ります。"
+    "newChatMessage": "会話がクリアされ、Fabricator が新しく開始されます。アプリとそのファイルはそのまま残ります。",
+    "loading": "会話を読み込んでいます",
+    "newChatFailed": "新しいチャットを開始できなかったため、会話はそのまま残っています。もう一度お試しください。"
   },
   "mention": {
     "filesAndFolders": "ファイルとフォルダー",
@@ -371,6 +383,10 @@
     "placeholderModels": "このモデルでアプリに何をさせるかを入力するか、Enter キーで追加します",
     "placeholderMixed": "これらで作るものを入力するか、Enter キーで追加します",
     "keyFailed": "{{resource}} の API キーを保存できませんでした: {{error}}",
-    "sendAdd_other": "送信して {{count}} 個をアプリに追加 (Enter)"
+    "sendAdd_other": "送信して {{count}} 個をアプリに追加 (Enter)",
+    "attachFailed": "その画像を追加できませんでした。PNG または JPEG ファイルをお試しください。",
+    "addFilesFailed": "それらのファイルを追加できませんでした。もう一度お試しください。",
+    "drawingFailed": "描画を保存できませんでした。もう一度お試しください。",
+    "stopping": "停止しています…"
   }
 }

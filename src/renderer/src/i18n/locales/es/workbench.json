@@ -25,7 +25,9 @@
     "failedTitle": "No se pudo publicar",
     "refreshFailed": "No se pudo actualizar el proyecto después de publicarlo.",
     "waitForTurn": "Copilot todavía está trabajando en esta aplicación. Publícala cuando termine el turno.",
-    "waitForTurnTitle": "La publicación espera a Copilot"
+    "waitForTurnTitle": "La publicación espera a Copilot",
+    "failedNamed": "No se pudo publicar {{name}}",
+    "published": "{{name}} está publicada."
   },
   "team": {
     "unpublished": "{{name}} tiene cambios sin publicar. Están guardados en GitHub; publícalos cuando quieras.",
@@ -70,6 +72,7 @@
   },
   "packages": {
     "installing": "Instalándolos y reiniciando tu aplicación…",
+    "first": "Primero se instalan los paquetes de tu aplicación…",
     "changedTitle": "Los paquetes de tu aplicación cambiaron",
     "installed": "Tu aplicación se ejecuta con sus nuevos paquetes.",
     "installedTitle": "Paquetes instalados",
@@ -160,5 +163,27 @@
     "label": "Cerrando sesión",
     "title": "Cerrando tu sesión…",
     "detail": "Finalizando tu sesión de Fabric de forma segura"
+  },
+  "chat": {
+    "loadFailedTitle": "No se pudo cargar este chat",
+    "loadFailed": "No se pudieron leer tus mensajes anteriores. Aun así, puedes enviar nuevos."
+  },
+  "chatNews": {
+    "open": "Abrir chat",
+    "waitingTitle": "Copilot te necesita en {{name}}",
+    "waiting": "Espera tu respuesta para continuar.",
+    "doneTitle": "Copilot terminó en {{name}}",
+    "done": "El chat explica lo que hizo.",
+    "failedTitle": "Copilot tuvo un problema en {{name}}",
+    "failed": "El chat explica qué salió mal."
+  },
+  "undo": {
+    "failedTitle": "No se pudieron deshacer los cambios",
+    "failed": "Tu aplicación sigue como estaba. Vuelve a intentarlo o restaura una versión en Historial.",
+    "redoFailedTitle": "No se pudieron recuperar los cambios",
+    "redoFailed": "Tu aplicación sigue como estaba. Vuelve a intentarlo o restaura la versión del turno en Historial.",
+    "changedSinceTitle": "Tu aplicación cambió desde entonces",
+    "changedSince": "Esto también revertiría lo que cambió después de este turno. Elige mejor una versión en Historial.",
+    "openHistory": "Abrir Historial"
   }
 }

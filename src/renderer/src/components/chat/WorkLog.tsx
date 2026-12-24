@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, type JSX } from 'react'
 import { useTranslation } from '../../i18n'
 import Markdown from '../Markdown'
-import { ChevronRightIcon } from '../icons'
+import { ChevronRightIcon, Codicon } from '../icons'
 import { AgentRow } from './AgentRow'
 import { formatTurnDuration } from './format'
 import { CheckIcon, ToolKindIcon } from './icons'
@@ -25,12 +25,15 @@ export const WorkLog = memo(function WorkLog({
   block,
   projectPath,
   turnElapsedMs,
+  stopped = false,
   soleBlock,
   onOpenFile
 }: {
   block: WorkBlock
   projectPath: string
   turnElapsedMs?: number
+  /** The user stopped the turn, so its work isn't marked as done. */
+  stopped?: boolean
   soleBlock: boolean
   onOpenFile?: (path: string) => void
 }): JSX.Element {
@@ -71,7 +74,13 @@ export const WorkLog = memo(function WorkLog({
         onClick={() => setChoice(!open)}
       >
         <span className="worklog-icon" aria-hidden="true">
-          {live ? <span className="step-spin" /> : <CheckIcon className="worklog-check" />}
+          {live ? (
+            <span className="step-spin" />
+          ) : stopped ? (
+            <Codicon name="debug-stop" className="worklog-stopped" />
+          ) : (
+            <CheckIcon className="worklog-check" />
+          )}
         </span>
         <span className="worklog-title">{title}</span>
         <span className="worklog-count">{stepCount}</span>

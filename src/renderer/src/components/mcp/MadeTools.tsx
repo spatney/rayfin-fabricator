@@ -58,6 +58,7 @@ import {
   ValueRows,
   type ValueRow
 } from './McpServerForm'
+import { isComposing } from '../../keyboard'
 
 /** The model the tool maker last used, kept on this computer. */
 const MODEL_KEY = 'fabricator.toolMaker.model'
@@ -220,7 +221,7 @@ function useSeconds(span: Span | null): number {
 function onCtrlEnter(run: () => void): (event: KeyboardEvent<HTMLFormElement>) => void {
   return (event) => {
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
-    if (event.nativeEvent.isComposing) return
+    if (isComposing(event.nativeEvent)) return
     event.preventDefault()
     run()
   }

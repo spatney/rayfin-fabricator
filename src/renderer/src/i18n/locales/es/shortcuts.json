@@ -1,0 +1,36 @@
+{
+  "title": "Atajos de teclado",
+  "anywhere": {
+    "title": "En cualquier lugar",
+    "search": "Buscar proyectos, acciones y documentación",
+    "help": "Abrir o cerrar Ayuda",
+    "settings": "Abrir Configuración",
+    "shortcuts": "Mostrar estos atajos"
+  },
+  "project": {
+    "title": "En un proyecto",
+    "build": "Crear, con el chat listo para escribir",
+    "code": "Código",
+    "blueprint": "Blueprint",
+    "advisor": "Asesor",
+    "pick": "Activar o desactivar {{feature}}"
+  },
+  "chat": {
+    "title": "En el chat",
+    "send": "Enviar",
+    "newLine": "Nueva línea",
+    "recall": "En un cuadro vacío, recuperar tu último mensaje",
+    "mention": "Hacer referencia a un archivo"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "toggle": "Mostrar u ocultar el terminal",
+    "new": "Nuevo terminal",
+    "find": "Buscar en el terminal"
+  },
+  "lists": {
+    "title": "En Inicio y en la Galería de aplicaciones",
+    "filter": "Filtrar la lista"
+  },
+  "note": "Mientras usas tu aplicación en la vista previa, ella recibe las teclas. Primero haz clic en cualquier otra parte de Fabricator."
+}

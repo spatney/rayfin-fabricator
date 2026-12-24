@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { translator, useTranslation } from '../../i18n'
 import { Codicon } from '../icons'
+import { awaitedInput } from './awaiting'
 import { isHiddenTool, phaseLabel } from './toolPresentation'
 import type { UIChatMessage } from './types'
+
+const AWAITED = {
+  decision: 'agentStatus.waitingDecision',
+  answer: 'agentStatus.waitingAnswer',
+  approval: 'agentStatus.waitingApproval'
+} as const
 
 /** What the turn is doing right now, in a few plain words. */
 export function livePhase(m: UIChatMessage): string {
   const t = translator('chat')
+  if (m.stopped) return t('agentStatus.stopping')
   // Subagents still working, such as an explore agent, by name.
   const agents = m.tools.flatMap((tool) =>
     tool.agent?.state === 'running' ? [tool.agent.name] : []
@@ -37,12 +45,10 @@ export function livePhase(m: UIChatMessage): string {
 export function AgentStatus({
   message,
   notice,
-  awaitingDecision,
   startedAt
 }: {
   message: UIChatMessage
   notice?: string
-  awaitingDecision?: boolean
   startedAt?: number
 }): JSX.Element {
   const { t } = useTranslation('chat')
@@ -62,35 +68,29 @@ export function AgentStatus({
     return () => window.clearInterval(id)
   }, [startedAt])
 
-  const awaitingAnswer = message.questions?.some((q) => q.state === 'pending') ?? false
-  const awaitingApproval = message.supportingReviews?.some((r) => r.state === 'pending') ?? false
-  if (awaitingDecision || awaitingAnswer || awaitingApproval) {
+  const awaited = awaitedInput(message)
+  if (awaited) {
     return (
       <div className="agent-status agent-status--await" role="status" aria-live="polite">
         <span className="agent-status-await-dot" aria-hidden="true" />
-        <span className="agent-status-await-label">
-          {awaitingDecision
-            ? t('agentStatus.waitingDecision')
-            : awaitingAnswer
-              ? t('agentStatus.waitingAnswer')
-              : t('agentStatus.waitingApproval')}
-        </span>
+        <span className="agent-status-await-label">{t(AWAITED[awaited])}</span>
       </div>
     )
   }
 
   const mm = Math.floor(elapsed / 60)
   const ss = String(elapsed % 60).padStart(2, '0')
+  const retrying = message.stopped ? undefined : notice
 
   return (
-    <div className={`agent-status${notice ? ' agent-status--notice' : ''}`}>
+    <div className={`agent-status${retrying ? ' agent-status--notice' : ''}`}>
       <span className="agent-status-orb" aria-hidden="true">
         <span className="agent-status-orb-core" />
       </span>
       <span className="agent-status-label" role="status" aria-live="polite">
-        {notice ? (
+        {retrying ? (
           <>
-            <Codicon name="refresh" /> {notice}
+            <Codicon name="refresh" /> {retrying}
           </>
         ) : (
           `${livePhase(message)}…`

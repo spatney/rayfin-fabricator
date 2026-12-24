@@ -34,6 +34,16 @@ function styleLine(styles: Record<string, string>): string {
     .join('; ')
 }
 
+const PICTURE = '- Picture: attached image '
+
+/** `prompt`, a message's, once it goes out behind `count` pictures that aren't its own. */
+export function afterPictures(prompt: string, count: number): string {
+  return prompt.replace(
+    new RegExp(`^${PICTURE}(\\d+)$`, 'gm'),
+    (_line, image: string) => `${PICTURE}${Number(image) + count}`
+  )
+}
+
 /**
  * What Copilot gets with picked elements: the user's request, then each element
  * with what identifies it in the page and in the source. `images` maps a pick to
@@ -86,7 +96,7 @@ export function composePickPrompt(input: {
       lines.push(`- Likely source: ${c.file}:${c.line} (${c.reason})`)
     }
     const image = images?.[pick.id]
-    if (image) lines.push(`- Picture: attached image ${image}`)
+    if (image) lines.push(`${PICTURE}${image}`)
     if (t.html) lines.push('- HTML:', '```html', t.html, '```')
   }
   if (locate?.entryCss) lines.push('', `Tailwind entry stylesheet: ${locate.entryCss}`)

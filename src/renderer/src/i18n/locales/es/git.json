@@ -161,7 +161,10 @@
       "goBack": "Tu aplicación volverá al estado que tenía en <b>“{{subject}}”</b>.",
       "staysSaved": "Tu versión actual sigue guardada en esta escala de tiempo, así que puedes volver a ella cuando quieras.",
       "team": "Después, Fabricator la guarda en tu copia de trabajo en GitHub. La aplicación publicada no cambia hasta que publiques.",
-      "personal": "Tu aplicación publicada no cambia hasta que publiques."
+      "personal": "Tu aplicación publicada no cambia hasta que publiques.",
+      "done": "Se restauró “{{subject}}”",
+      "saved": "Ahora es la versión más reciente. Lo que tenías antes está justo debajo.",
+      "same": "Tu aplicación ya coincide con esa versión."
     }
   }
 }

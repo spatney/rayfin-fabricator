@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Mutex, Notify};
 
+use crate::services::local_backend::process;
 use crate::services::paths;
 
 /// Serialize recovery installs per project. Fabric can request workspaces and
@@ -32,6 +33,13 @@ use crate::services::paths;
 /// corrupt its lockfile, while separate projects can prepare independently.
 static PROJECT_DEPENDENCY_INSTALL_LOCKS: Lazy<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
   Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// The turn to install `project_dir`'s packages: waits for an install in
+/// progress there, and holds others back until it's dropped.
+pub async fn install_turn(project_dir: &Path) -> tokio::sync::OwnedMutexGuard<()> {
+  let lock = PROJECT_DEPENDENCY_INSTALL_LOCKS.lock().await.entry(project_dir.to_path_buf()).or_default().clone();
+  lock.lock_owned().await
+}
 
 /// Which output stream a chunk came from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -90,10 +98,12 @@ impl CancelToken {
   /// cancelled). Lets async consumers `select!` on cancellation — e.g. the
   /// chat turn loop aborts the live Copilot session when the user hits stop.
   pub async fn wait_cancelled(&self) {
+    // Listening before it looks, it can't miss a cancel that comes in between.
+    let cancelled = self.notify.notified();
     if self.is_cancelled() {
       return;
     }
-    self.notify.notified().await;
+    cancelled.await;
   }
 }
 
@@ -131,6 +141,9 @@ pub struct RunResult {
   pub stderr: String,
   /// True when the executable could not be found on PATH.
   pub not_found: bool,
+  /// True when Fabricator ended it before it was done: it was cancelled or took
+  /// too long.
+  pub stopped: bool,
 }
 
 /// A resolved program plus any prefix args (e.g. the node script for a shim).
@@ -729,7 +742,12 @@ where
 {
   let mut args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
   let first = run_npm(args.clone()).await;
-  if first.ok || first.not_found || args.iter().any(|arg| arg == LEGACY_PEER_DEPS) || !peer_resolution_failed(&first) {
+  if first.ok
+    || first.not_found
+    || first.stopped
+    || args.iter().any(|arg| arg == LEGACY_PEER_DEPS)
+    || !peer_resolution_failed(&first)
+  {
     return first;
   }
   if let Some(on) = on_data {
@@ -842,7 +860,9 @@ pub async fn run_npm(args: &[&str], options: RunOptions) -> RunResult {
 /// `npm <args>` for an install (`install`, `ci` or `dedupe`) with [`run_npm`],
 /// retried with `--legacy-peer-deps` when npm couldn't work out the packages'
 /// peer dependencies. Every npm install Fabricator runs in a project goes
-/// through it, noted on disk until npm ends (see [`InstallUnderWay`]).
+/// through it, noted on disk until npm ends (see [`InstallUnderWay`]). One that
+/// was stopped left packages part way: the next has to start from scratch, so
+/// don't try another way on top of it.
 pub async fn npm_install(args: &[&str], mut options: RunOptions) -> RunResult {
   let under_way = options.cwd.clone().map(|dir| {
     // `npm ci` removes `node_modules` first; any install starts afresh without one.
@@ -865,8 +885,10 @@ pub async fn npm_install(args: &[&str], mut options: RunOptions) -> RunResult {
     }
   })
   .await;
-  if let Some(install) = under_way {
-    install.ended(result.ok);
+  match under_way {
+    Some(install) if result.stopped => install.stopped(),
+    Some(install) => install.ended(result.ok),
+    None => {}
   }
   result
 }
@@ -890,8 +912,9 @@ struct InstallNote {
 }
 
 /// An npm install Fabricator runs in a folder. Its note stays on disk until npm
-/// ends, so a Fabricator that closed part way (to update, say) knows next time
-/// that the install may have been cut off in the middle of writing a file: npm
+/// ends, so a Fabricator that closed part way (to update, say), or stopped an
+/// npm that took too long, knows next time that the install may have been cut
+/// off in the middle of writing a file: npm
 /// writes a package's `package.json` before the rest of it, so a package can
 /// look installed with a file cut short, which `npm install` then keeps
 /// (issue #98). Once an install was cut off, the note stays until an install
@@ -939,6 +962,15 @@ impl InstallUnderWay {
   /// npm ended, however it did.
   fn ended(mut self, worked: bool) {
     self.ended = Some(worked);
+  }
+
+  /// Fabricator ended npm. Unless it had got to the end, its note says it was cut
+  /// off, or the next npm to run there (Copilot's, say) would seem to finish it.
+  fn stopped(self) {
+    if let Some(mut noted) = read_install_note(&self.note).filter(|noted| !finished_since(noted, &noted.dir)) {
+      noted.cut_off = true;
+      write_install_note(&self.note, &noted);
+    }
   }
 }
 
@@ -1124,8 +1156,11 @@ const NPM_BOOKKEEPING: [&str; 10] = [
 
 /// npm's own words for why it failed: the first line of its error that isn't
 /// bookkeeping, such as "Cannot read properties of null (reading 'edgesOut')",
-/// or else the last line it printed.
+/// or else the last line it printed. One Fabricator stopped didn't get to say.
 pub fn npm_error_summary(result: &RunResult) -> Option<String> {
+  if result.stopped {
+    return Some(t!("services.exec.tookTooLong"));
+  }
   let lines = npm_error_lines(result);
   let cause = lines
     .iter()
@@ -1206,14 +1241,7 @@ pub async fn ensure_project_dependencies(project_dir: &Path, on_data: Option<OnD
     return Ok(());
   }
 
-  let install_lock = {
-    let mut locks = PROJECT_DEPENDENCY_INSTALL_LOCKS.lock().await;
-    locks
-      .entry(project_dir.to_path_buf())
-      .or_insert_with(|| Arc::new(Mutex::new(())))
-      .clone()
-  };
-  let _install_guard = install_lock.lock().await;
+  let _install = install_turn(project_dir).await;
   // Another request may have completed the install while this one waited.
   let cut_off = earlier_install_cut_off(project_dir, on_data.as_ref()).await?;
   let incomplete = if cut_off { Vec::new() } else { quiet_incomplete_packages(project_dir, on_data.as_ref()).await? };
@@ -1273,7 +1301,7 @@ pub async fn ensure_project_dependencies(project_dir: &Path, on_data: Option<OnD
   // `npm ci` aborts when the lockfile and package.json are out of sync (e.g. a
   // package.json edited without updating the lock). Fall back to a plain install
   // rather than failing the whole deploy.
-  if use_ci && !result.ok && !result.not_found {
+  if use_ci && !result.ok && !result.not_found && !result.stopped {
     if let Some(on) = &on_data {
       on(Stream::System, &format!("{}\n", t!("services.exec.ciRejected")));
     }
@@ -1403,6 +1431,18 @@ pub async fn run_project_rayfin(project_dir: &Path, args: &[&str], mut opts: Run
   result
 }
 
+/// How long a stopped command's output gets to end by itself.
+const STOPPED_OUTPUT_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Stop a command, with what it started: the npm behind `npm.cmd`, say, would
+/// otherwise go on changing the folder that the next one works in.
+async fn stop(child: &mut tokio::process::Child) {
+  if let Some(pid) = child.id() {
+    let _ = tokio::task::spawn_blocking(move || process::kill_command(pid)).await;
+  }
+  let _ = child.start_kill();
+}
+
 async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> RunResult {
   if resolved.not_found {
     return RunResult {
@@ -1411,6 +1451,7 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
       stdout: String::new(),
       stderr: format!("{} was not found on PATH", resolved.program.display()),
       not_found: true,
+      stopped: false,
     };
   }
 
@@ -1435,11 +1476,7 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
   // A caller that stops waiting (an outer timeout, a `select!`, or a Copilot tool call
   // the SDK cancels by dropping its future) must not leave the child running.
   cmd.kill_on_drop(true);
-  #[cfg(windows)]
-  {
-    // CREATE_NO_WINDOW — don't flash a console for child processes.
-    cmd.creation_flags(0x0800_0000);
-  }
+  process::configure(&mut cmd);
 
   let mut child = match cmd.spawn() {
     Ok(c) => c,
@@ -1451,6 +1488,7 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
         stdout: String::new(),
         stderr: e.to_string(),
         not_found,
+        stopped: false,
       };
     }
   };
@@ -1490,39 +1528,45 @@ async fn spawn_and_run(resolved: Resolved, args: &[&str], opts: RunOptions) -> R
       }
       _ = async { if let Some(c) = &cancel { c.wait_cancelled().await } else { std::future::pending::<()>().await } } => {
         cancelled = true;
-        let _ = child.start_kill();
+        stop(&mut child).await;
         break child.wait().await.ok();
       }
       _ = async { match timeout { Some(d) => tokio::time::sleep(d).await, None => std::future::pending::<()>().await } } => {
         timed_out = true;
-        let _ = child.start_kill();
+        stop(&mut child).await;
         break child.wait().await.ok();
       }
     }
   };
 
-  if let Some(h) = out_handle {
-    let _ = h.await;
-  }
-  if let Some(h) = err_handle {
-    let _ = h.await;
+  // One that was stopped can leave something it started holding its output open,
+  // such as the browser it opened for a sign-in: don't wait for that.
+  let stopped = cancelled || timed_out;
+  let limit = stopped.then_some(STOPPED_OUTPUT_WAIT);
+  for mut handle in [out_handle, err_handle].into_iter().flatten() {
+    match limit {
+      Some(limit) => {
+        if tokio::time::timeout(limit, &mut handle).await.is_err() {
+          handle.abort();
+        }
+      }
+      None => {
+        let _ = handle.await;
+      }
+    }
   }
 
   let exit_code = status.and_then(|s| s.code());
-  let stdout = Arc::try_unwrap(out_buf)
-    .map(|m| m.into_inner())
-    .unwrap_or_default();
-  let stderr = Arc::try_unwrap(err_buf)
-    .map(|m| m.into_inner())
-    .unwrap_or_default();
-  let ok = exit_code == Some(0) && !timed_out && !cancelled;
+  let stdout = out_buf.lock().await.clone();
+  let stderr = err_buf.lock().await.clone();
 
   RunResult {
-    ok,
+    ok: exit_code == Some(0) && !stopped,
     exit_code,
     stdout,
     stderr,
     not_found: false,
+    stopped,
   }
 }
 
@@ -1556,6 +1600,33 @@ fn version_from(res: RunResult) -> Option<String> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[tokio::test]
+  async fn a_command_that_is_stopped_or_too_slow_ends_with_what_it_started() {
+    if which::which("node").is_err() {
+      return;
+    }
+    // As npm runs behind `npm.cmd`: a shell waits on a node that would go on without it.
+    let script = "console.log(process.pid); setTimeout(() => {}, 60000)";
+    let shell = |script: &str| if cfg!(windows) { ("cmd", vec!["/C".into(), "node".into(), "-e".into(), script.into()]) } else { ("sh", vec!["-c".into(), format!("node -e '{script}'; true")]) };
+    let (program, args): (&str, Vec<String>) = shell(script);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    let cancel = CancelToken::new();
+    let stop = cancel.clone();
+    let on_data: OnData = Arc::new(move |_, _| stop.cancel());
+    for options in [
+      RunOptions { cancel: Some(cancel), on_data: Some(on_data), ..Default::default() },
+      RunOptions::timeout(4_000),
+    ] {
+      let began = std::time::Instant::now();
+      let res = run(program, &args, options).await;
+      assert!(!res.ok && res.stopped);
+      assert!(began.elapsed() < std::time::Duration::from_secs(20), "{:?}", began.elapsed());
+      let node: u32 = res.stdout.trim().parse().expect("node said its id before it was stopped");
+      assert_eq!(process::wait_for_exit(&[node], std::time::Duration::from_secs(5)), Vec::<u32>::new(), "node ended too");
+    }
+  }
 
   #[tokio::test]
   async fn a_run_its_caller_stops_awaiting_kills_the_child() {
@@ -1817,6 +1888,28 @@ mod tests {
     let _ = std::fs::remove_dir_all(&dir);
   }
 
+  #[tokio::test]
+  async fn an_install_that_took_too_long_was_cut_off() {
+    if which::which("npm").is_err() {
+      return;
+    }
+    let dir = temp_project("too-long");
+    std::fs::write(dir.join("package.json"), "{}").unwrap();
+
+    let options = RunOptions { cwd: Some(dir.clone()), ..RunOptions::timeout(1) };
+    let result = npm_install(&["install", "--offline"], options).await;
+    let why = npm_install_failure(&result, None);
+    assert!(why.ends_with("it took too long, so Fabricator stopped it."), "{why}");
+    // The packages it was writing can be broken, so the next install starts from
+    // scratch, even when another npm has run on top of them since.
+    install_packages(&dir, &["node_modules/commander"]);
+    std::fs::write(dir.join("node_modules").join(".package-lock.json"), "{}").unwrap();
+    assert_eq!(earlier_install(&dir), EarlierInstall::CutOff);
+
+    forget_install(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
   #[test]
   fn node_load_failures_mark_only_this_projects_packages() {
     let dir = temp_project("unloadable");
@@ -1977,11 +2070,11 @@ mod tests {
   }
 
   fn npm_failed(stderr: &str) -> RunResult {
-    RunResult { ok: false, exit_code: Some(1), stdout: String::new(), stderr: stderr.to_string(), not_found: false }
+    RunResult { ok: false, exit_code: Some(1), stdout: String::new(), stderr: stderr.to_string(), not_found: false, stopped: false }
   }
 
   fn npm_ok() -> RunResult {
-    RunResult { ok: true, exit_code: Some(0), stdout: "added 661 packages in 22s".into(), stderr: String::new(), not_found: false }
+    RunResult { ok: true, exit_code: Some(0), stdout: "added 661 packages in 22s".into(), stderr: String::new(), not_found: false, stopped: false }
   }
 
   fn strings(args: &[&str]) -> Vec<String> {
@@ -2028,14 +2121,16 @@ mod tests {
     assert_eq!((result.ok, calls.len()), (false, 2));
     assert!(result.stderr.contains("ERESOLVE"));
 
-    // Anything else runs once: another failure, a success, no npm at all, and an
-    // install that already used the legacy resolver.
+    // Anything else runs once: another failure, a success, no npm at all, an npm
+    // that was stopped, and an install that already used the legacy resolver.
     let missing = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/nope - Not found\n";
     let not_found = RunResult { not_found: true, ..npm_failed(EDGES_OUT) };
-    let once: [(RunResult, &[&str]); 4] = [
+    let stopped = RunResult { stopped: true, ..npm_failed(EDGES_OUT) };
+    let once: [(RunResult, &[&str]); 5] = [
       (npm_failed(missing), &["install"]),
       (npm_ok(), &["install"]),
       (not_found, &["install"]),
+      (stopped, &["install"]),
       (npm_failed(EDGES_OUT), &["install", "--legacy-peer-deps"]),
     ];
     for (result, args) in once {

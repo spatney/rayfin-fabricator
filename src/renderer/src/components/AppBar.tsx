@@ -1,9 +1,16 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from 'react'
 import type { StudioProject, TeamWorkspace } from '@shared/ipc'
 import type { DerivedAdvisor } from '../advisor/lifecycle'
+import {
+  ACTIVITY_LABEL,
+  ACTIVITY_URGENCY,
+  type ChatActivities,
+  type ChatActivity
+} from '../chatActivity'
 import { useSuppressPreview } from '../overlay'
 import { moveMenuFocus, moveTabFocus } from '../menuFocus'
 import { useTranslation } from '../i18n'
+import { isMac, shortcut } from '../platform'
 import { Codicon } from './icons'
 import { initials, markHue } from './gallery/model'
 import { displayPath } from './projectDisplay'
@@ -48,6 +55,7 @@ export function ProjectSwitcher({
   project,
   projects,
   teamWorkspaces,
+  activity = {},
   onSelect,
   onShowAll
 }: {
@@ -56,6 +64,8 @@ export function ProjectSwitcher({
   projects: StudioProject[]
   /** Names a team app by its workspace instead of its folder. */
   teamWorkspaces?: TeamWorkspace[]
+  /** What Copilot is up to in each project's chat. */
+  activity?: ChatActivities
   onSelect: (project: StudioProject) => void
   /** Show every project on Home. */
   onShowAll: () => void
@@ -87,9 +97,12 @@ export function ProjectSwitcher({
     return () => cancelAnimationFrame(id)
   }, [open])
 
-  const recent = projects
-    .filter((p) => p.id !== project.id && !p.missing)
-    .slice(0, SWITCH_LIMIT)
+  // One Copilot is busy with is listed however long ago it was opened.
+  const others = projects.filter((p) => p.id !== project.id && !p.missing)
+  const recent = others.filter((p, i) => i < SWITCH_LIMIT || activity[p.id])
+  const news = ACTIVITY_URGENCY.find((kind) => others.some((p) => activity[p.id] === kind))
+  const elsewhere = news && t('appBar.inAnother', { activity: t(ACTIVITY_LABEL[news]) })
+  const switchLabel = t('appBar.switchProjectsLabel', { name: project.name })
   const teamNames = new Map((teamWorkspaces ?? []).map((w) => [w.id, w.name]))
 
   const pick = (action: () => void): void => {
@@ -138,11 +151,19 @@ export function ProjectSwitcher({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-label={t('appBar.switchProjectsLabel', { name: project.name })}
-          title={t('appBar.switchProjects')}
+          aria-label={elsewhere ? `${switchLabel}. ${elsewhere}` : switchLabel}
+          title={
+            elsewhere ? `${t('appBar.switchProjects')}\n${elsewhere}` : t('appBar.switchProjects')
+          }
           onClick={() => setOpen((o) => !o)}
         >
           <Codicon name="chevron-down" className="project-switcher-caret" />
+          {news && (
+            <span
+              className={`activity-dot activity-dot--${news} project-switcher-news`}
+              aria-hidden="true"
+            />
+          )}
         </button>
       </div>
 
@@ -161,13 +182,14 @@ export function ProjectSwitcher({
               const team = p.team
                 ? (teamNames.get(p.team.workspaceId) ?? t('appBar.team'))
                 : undefined
+              const doing = activity[p.id]
               return (
                 <button
                   key={p.id}
                   type="button"
                   role="menuitem"
                   className="project-menu-item"
-                  aria-label={p.name}
+                  aria-label={doing ? `${p.name} (${t(ACTIVITY_LABEL[doing])})` : p.name}
                   title={p.path}
                   onClick={() => pick(() => onSelect(p))}
                 >
@@ -175,7 +197,12 @@ export function ProjectSwitcher({
                   <span className="project-menu-text">
                     <span className="project-menu-name">{p.name}</span>
                     <span className="project-menu-detail">
-                      {team ? (
+                      {doing ? (
+                        <>
+                          <span className={`activity-dot activity-dot--${doing}`} aria-hidden="true" />
+                          {t(ACTIVITY_LABEL[doing])}
+                        </>
+                      ) : team ? (
                         <>
                           <Codicon name="organization" />
                           {team}
@@ -237,18 +264,28 @@ export function BackToProject({
 export function ProjectTabs({
   view,
   onChange,
-  advisorBadge
+  advisorBadge,
+  chatActivity
 }: {
   view: ProjectView
   onChange: (view: ProjectView) => void
   /** Open high/medium Advisor issues, counted on the Advisor tab. */
   advisorBadge: DerivedAdvisor['badge']
+  /** What Copilot is up to in the project's chat, while that's off screen: marked on Build. */
+  chatActivity?: ChatActivity
 }): JSX.Element {
   const { t } = useTranslation('app')
   return (
     <div className="project-tabs" role="tablist" aria-label={t('appBar.views')} onKeyDown={moveTabFocus}>
-      {TABS.map((tab) => {
+      {TABS.map((tab, i) => {
         const badge = tab.id === 'advisor' ? advisorBadge : null
+        const doing = tab.id === 'build' ? chatActivity : undefined
+        const about =
+          tab.id === 'advisor' && badge
+            ? t('appBar.advisorIssues', { count: badge.count })
+            : doing
+              ? `${t(tab.label)}: ${t(ACTIVITY_LABEL[doing])}`
+              : t(tab.label)
         return (
           <button
             key={tab.id}
@@ -257,17 +294,14 @@ export function ProjectTabs({
             role="tab"
             tabIndex={view === tab.id ? 0 : -1}
             aria-selected={view === tab.id}
+            aria-keyshortcuts={isMac() ? `Meta+${i + 1}` : `Control+${i + 1}`}
+            aria-label={doing && about}
             onClick={() => onChange(tab.id)}
-            title={
-              tab.id === 'advisor'
-                ? badge
-                  ? t('appBar.advisorIssues', { count: badge.count })
-                  : t('appBar.tabs.advisor')
-                : undefined
-            }
+            title={`${about} (${shortcut(String(i + 1))})`}
           >
             <Codicon name={tab.icon} className="project-tab-icon" />
             {t(tab.label)}
+            {doing && <span className={`activity-dot activity-dot--${doing}`} aria-hidden="true" />}
             {badge && (
               <span
                 className={`project-tab-badge project-tab-badge--${badge.severity}`}

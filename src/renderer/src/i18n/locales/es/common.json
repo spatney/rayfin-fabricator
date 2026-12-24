@@ -48,7 +48,9 @@
     "yes": "Sí"
   },
   "keys": {
-    "ctrl": "Ctrl"
+    "ctrl": "Ctrl",
+    "shift": "Mayús",
+    "enter": "Entrar"
   },
   "status": {
     "checking": "Comprobando…",

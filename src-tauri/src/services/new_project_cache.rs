@@ -86,9 +86,10 @@ static BUILDING: Lazy<std::sync::Mutex<Option<Key>>> = Lazy::new(|| std::sync::M
 /// `release`: from the spare, when `spares` (the built-in template) and there's
 /// one for it, else at the versions its recipe locked, else with
 /// `from_registry`, npm working the versions out, which makes the recipe. When
-/// a faster way fails, `from_registry` installs. Then, with `spares`, the next
-/// project's spare is installed a minute later. A project whose template
-/// brought a lockfile or packages installs with `from_registry`.
+/// a faster way fails, `from_registry` installs, unless npm took too long. Then,
+/// with `spares`, the next project's spare is installed a minute later. A
+/// project whose template brought a lockfile or packages installs with
+/// `from_registry`.
 pub async fn install<F, Fut>(project: &Path, release: &str, spares: bool, on: &OnData, from_registry: F) -> RunResult
 where
   F: FnOnce() -> Fut,
@@ -119,6 +120,9 @@ where
         return installed;
       }
       let _ = std::fs::remove_file(project.join(LOCKFILE));
+      if installed.stopped {
+        return installed;
+      }
       on(Stream::System, "\nnpm couldn't install those versions, so it works them out again...\n");
     }
     None => on(Stream::Stdout, FROM_REGISTRY),

@@ -16,6 +16,7 @@ enum Owner {
   Secrets,
   Export,
   Relocate,
+  Restore,
 }
 
 impl Owner {
@@ -27,6 +28,7 @@ impl Owner {
       Owner::Secrets => t!("services.projectMutation.busySecrets"),
       Owner::Export => t!("services.projectMutation.busyExport"),
       Owner::Relocate => t!("services.projectMutation.busyRelocate"),
+      Owner::Restore => t!("services.projectMutation.busyRestore"),
     }
   }
 }
@@ -109,6 +111,12 @@ impl ProjectMutations {
   /// publish or export runs in the folder it's leaving.
   pub fn relocate(&self, project_id: &str) -> Result<MutationGuard, String> {
     self.acquire(project_id, Owner::Relocate)
+  }
+
+  /// Lease the project while its files go back to an earlier version, so no turn
+  /// or publish reads them half-way.
+  pub fn restore(&self, project_id: &str) -> Result<MutationGuard, String> {
+    self.acquire(project_id, Owner::Restore)
   }
 
   /// Whether a chat turn, publish or other change runs in the project.

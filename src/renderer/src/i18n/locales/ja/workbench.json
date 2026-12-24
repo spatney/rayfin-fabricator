@@ -25,7 +25,9 @@
     "failedTitle": "公開できませんでした",
     "refreshFailed": "公開後にプロジェクトを最新の状態に更新できませんでした。",
     "waitForTurn": "Copilot がまだこのアプリで作業中です。ターンが終わってから公開してください。",
-    "waitForTurnTitle": "公開は Copilot の完了を待っています"
+    "waitForTurnTitle": "公開は Copilot の完了を待っています",
+    "failedNamed": "{{name}} を公開できませんでした",
+    "published": "{{name}} を公開しました。"
   },
   "team": {
     "unpublished": "{{name}} には未公開の変更があります。変更は GitHub に保存されています。準備ができたら公開してください。",
@@ -70,6 +72,7 @@
   },
   "packages": {
     "installing": "パッケージをインストールして、アプリを再起動しています…",
+    "first": "先にアプリのパッケージをインストールしています…",
     "changedTitle": "アプリのパッケージが変更されました",
     "installed": "アプリは新しいパッケージで実行されています。",
     "installedTitle": "パッケージをインストールしました",
@@ -158,5 +161,27 @@
     "label": "サインアウト中",
     "title": "サインアウトしています…",
     "detail": "Fabric のセッションを安全に終了しています"
+  },
+  "chat": {
+    "loadFailedTitle": "このチャットを読み込めませんでした",
+    "loadFailed": "以前のメッセージを読み取れませんでした。新しいメッセージは送信できます。"
+  },
+  "chatNews": {
+    "open": "チャットを開く",
+    "waitingTitle": "{{name}} で Copilot があなたの対応を待っています",
+    "waiting": "続行するには、あなたの回答が必要です。",
+    "doneTitle": "{{name}} で Copilot の作業が完了しました",
+    "done": "行った内容はチャットで確認できます。",
+    "failedTitle": "{{name}} で Copilot に問題が発生しました",
+    "failed": "問題の内容はチャットで確認できます。"
+  },
+  "undo": {
+    "failedTitle": "変更を元に戻せませんでした",
+    "failed": "アプリは元のままです。もう一度試すか、[履歴] でバージョンを復元してください。",
+    "redoFailedTitle": "変更をやり直せませんでした",
+    "redoFailed": "アプリは元のままです。もう一度試すか、[履歴] でこのターンのバージョンを復元してください。",
+    "changedSinceTitle": "その後アプリが変更されています",
+    "changedSince": "このターンの後に行われた変更も取り消されてしまいます。代わりに [履歴] でバージョンを選んでください。",
+    "openHistory": "[履歴] を開く"
   }
 }

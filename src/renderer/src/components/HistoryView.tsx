@@ -15,12 +15,14 @@ import type {
   GitCommitSummary,
   GitFileDiff,
   GitHistory,
+  RevertResult,
   StudioProject
 } from '@shared/ipc'
 import { GIT_WORKING_REF } from '@shared/ipc'
 import { Trans, currentLanguage, formatLocale, useTranslation } from '../i18n'
 import { moveTabFocus } from '../menuFocus'
 import { monacoLanguage } from '../monaco'
+import { useToast } from '../toast'
 import { ChatIcon, CompareIcon, CopyIcon, HistoryIcon, SearchIcon } from './icons'
 import ConfirmModal from './ConfirmModal'
 import Skeleton from './Skeleton'
@@ -42,6 +44,8 @@ interface Props {
    * single file's change, or a comparison), so the user can add their request.
    */
   onSendToChat?: (display: string, prompt: string) => void
+  /** An earlier version was restored, which changed the app's files (and maybe its packages). */
+  onRestored?: (result: RevertResult) => void
 }
 
 /** Friendly, non-coder-facing labels for each kind of change. */
@@ -221,9 +225,11 @@ export default function HistoryView({
   refreshKey,
   theme,
   onRequestDeploy,
-  onSendToChat
+  onSendToChat,
+  onRestored
 }: Props): JSX.Element {
   const { t } = useTranslation('git')
+  const toast = useToast()
   const [history, setHistory] = useState<GitHistory | null>(null)
   const [ref, setRef] = useState<string | null>(null)
   const [changes, setChanges] = useState<GitChange[] | null>(null)
@@ -385,13 +391,26 @@ export default function HistoryView({
         return
       }
       setConfirmRevert(null)
+      if (res.noChanges) {
+        toast.info(t('history.restore.same'))
+        return
+      }
+      toast.success(t('history.restore.saved'), {
+        title: t('history.restore.done', { subject: confirmRevert.subject })
+      })
+      // The restore is the newest version: show it, once the timeline has it.
+      if (res.head) setRef(res.head)
+      onRestored?.(res)
       // A team app saves the restore to its working branch. A personal app's
       // stays on this computer until the user publishes.
-      if (!res.noChanges && project.team) onRequestDeploy?.()
+      if (project.team) onRequestDeploy?.()
+    } catch (reason) {
+      console.error('Failed to restore the version', reason)
+      setRevertError(t('history.restoreFailed'))
     } finally {
       setReverting(false)
     }
-  }, [confirmRevert, project.id, project.team, onRequestDeploy, t])
+  }, [confirmRevert, project.id, project.team, onRequestDeploy, onRestored, toast, t])
 
   const copySha = useCallback((hash: string): void => {
     void navigator.clipboard.writeText(hash)
@@ -969,7 +988,11 @@ export default function HistoryView({
                   ? t('sentences', { first: t('history.restore.staysSaved'), second: restoreNote })
                   : t('history.restore.staysSaved')}
               </p>
-              {revertError && <p className="confirm-error">{revertError}</p>}
+              {revertError && (
+                <p className="confirm-error" role="alert">
+                  {revertError}
+                </p>
+              )}
             </>
           }
         />

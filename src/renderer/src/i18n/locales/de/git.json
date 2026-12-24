@@ -161,7 +161,10 @@
       "goBack": "Deine App wird auf den Stand von <b>„{{subject}}“</b> zurückgesetzt.",
       "staysSaved": "Deine aktuelle Version bleibt in dieser Zeitachse gespeichert, sodass du jederzeit zurückwechseln kannst.",
       "team": "Fabricator speichert sie dann in deiner Arbeitskopie auf GitHub. Die veröffentlichte App ändert sich erst, wenn du veröffentlichst.",
-      "personal": "Deine veröffentlichte App ändert sich erst, wenn du veröffentlichst."
+      "personal": "Deine veröffentlichte App ändert sich erst, wenn du veröffentlichst.",
+      "done": "„{{subject}}“ wiederhergestellt",
+      "saved": "Sie ist jetzt die neueste Version. Dein vorheriger Stand steht direkt darunter.",
+      "same": "Deine App entspricht dieser Version bereits."
     }
   }
 }

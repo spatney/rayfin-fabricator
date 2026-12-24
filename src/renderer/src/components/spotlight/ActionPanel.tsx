@@ -13,6 +13,7 @@ import { Codicon } from '../icons'
 import { fold } from './rank'
 import { Icon, Keys } from './parts'
 import type { ItemIcon } from './model'
+import { isComposing } from '../../keyboard'
 
 export interface PanelAction {
   id: string
@@ -101,7 +102,7 @@ export function ActionPanel({
         const step = event.key === 'ArrowDown' ? 1 : -1
         choose(flat[(at + step + flat.length) % flat.length], 'keyboard')
       }
-    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+    } else if (event.key === 'Enter' && !isComposing(event.nativeEvent)) {
       event.preventDefault()
       if (current) run(current)
     } else if (event.key === 'Tab') {

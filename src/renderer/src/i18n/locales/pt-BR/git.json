@@ -161,7 +161,10 @@
       "goBack": "Seu aplicativo voltará a ser como era em <b>“{{subject}}”</b>.",
       "staysSaved": "Sua versão atual continua salva nesta linha do tempo, então você pode voltar a ela quando quiser.",
       "team": "Em seguida, o Fabricator a salva na sua cópia de trabalho no GitHub. O aplicativo publicado não muda até você publicar.",
-      "personal": "Seu aplicativo publicado não muda até você publicar."
+      "personal": "Seu aplicativo publicado não muda até você publicar.",
+      "done": "“{{subject}}” restaurada",
+      "saved": "Agora é a versão mais recente. O que você tinha antes está logo abaixo.",
+      "same": "Seu aplicativo já está igual a essa versão."
     }
   }
 }

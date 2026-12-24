@@ -334,7 +334,7 @@ fn persist(cache: &mut Cache) {
 
 /// Write `path` through a temporary file beside it. Antivirus or a backup tool
 /// can hold the file for a moment; if it keeps it, the file is written in place.
-fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
   if let Some(dir) = path.parent() {
     std::fs::create_dir_all(dir)?;
   }

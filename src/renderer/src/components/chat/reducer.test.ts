@@ -97,6 +97,20 @@ describe('reduceChatMessage streaming additions', () => {
     m = reduceChatMessage(m, { type: 'error', text: 'Stopped' })
     expect(m.tools[0]).toMatchObject({ state: 'error', endedAt: 9_000 })
   })
+
+  it('leaves no question open once the turn stops, and forgets a stop that came too late', () => {
+    const waiting: UIChatMessage = {
+      ...base(),
+      stopped: true,
+      questions: [{ id: 'q', question: 'Bar or line?', choices: ['Bar'], allowFreeform: false, state: 'pending' }]
+    }
+    const result = (ok: boolean): UIChatMessage =>
+      reduceChatMessage(waiting, { type: 'result', ok, filesModified: [], ranDeploy: false })
+    const interrupted = [expect.objectContaining({ state: 'interrupted' })]
+    expect(result(false)).toMatchObject({ stopped: true, questions: interrupted })
+    expect(reduceChatMessage(waiting, { type: 'error', text: 'Offline' }).questions).toEqual(interrupted)
+    expect(result(true).stopped).toBeUndefined()
+  })
 })
 
 describe('reduceChatMessage subagents', () => {

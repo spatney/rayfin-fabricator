@@ -899,6 +899,7 @@ process.exit(config.loginExit);
       stdout: stdout.to_string(),
       stderr: stderr.to_string(),
       not_found,
+      stopped: false,
     }
   }
 

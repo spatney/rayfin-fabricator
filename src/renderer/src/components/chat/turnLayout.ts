@@ -267,6 +267,12 @@ function summarize({ change, diffs, gaps }: FileEntry, projectPath: string): Fil
   }
 }
 
+/** Whether a turn took steps that can change files without saying which: commands,
+ *  agents, and the tools of MCP servers. */
+export function mayChangeFiles(tools: readonly ChatToolCall[]): boolean {
+  return tools.some((tool) => ['run', 'agent', 'mcp'].includes(kindOf(tool)))
+}
+
 /**
  * Files a turn changed, from its successful edit/create/patch steps, in the
  * order they were first touched, each with the diff of what the turn did to

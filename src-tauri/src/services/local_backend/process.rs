@@ -48,6 +48,123 @@ pub fn kill_tree(pid: u32) {
   }
 }
 
+/// Kill a command that was stopped or took too long, with what it started, such
+/// as the npm behind `npm.cmd` or the helper git waits on for a sign-in. The
+/// browser a sign-in opened stays: there may be more in it by now.
+pub fn kill_command(pid: u32) {
+  #[cfg(windows)]
+  {
+    let spare = windows_processes::browser();
+    let mut family: Vec<Started> = windows_processes::started(pid).map(|at| (pid, at)).into_iter().collect();
+    let mut ended = 0;
+    // One can start another while it's being killed, so look again once they've ended.
+    loop {
+      add_children(&mut family, &windows_processes::list(), windows_processes::started, spare.as_deref());
+      let found: Vec<u32> = family[ended..].iter().map(|(pid, _)| *pid).collect();
+      if found.is_empty() {
+        break;
+      }
+      found.iter().for_each(|pid| windows_processes::kill(*pid));
+      wait_for_exit(&found, Duration::from_secs(2));
+      ended = family.len();
+    }
+  }
+  #[cfg(unix)]
+  kill_tree(pid);
+}
+
+/// A running process: its id, its parent's, and its executable's file name.
+#[cfg(any(windows, test))]
+type Listed = (u32, u32, String);
+
+/// A process's id, and when it started.
+#[cfg(any(windows, test))]
+type Started = (u32, u64);
+
+/// Adds what the processes in `family` started, even those that ended since, but
+/// not `spare` (an executable) or what that started. Windows keeps a parent's id
+/// after it exits and gives it to a new process, so a process counts only when it
+/// `started` after its parent.
+#[cfg(any(windows, test))]
+fn add_children(family: &mut Vec<Started>, listed: &[Listed], started: impl Fn(u32) -> Option<u64>, spare: Option<&str>) {
+  let mut next = 0;
+  while let Some(&(parent, since)) = family.get(next) {
+    next += 1;
+    for (pid, of, name) in listed {
+      let spared = spare.is_some_and(|spare| name.eq_ignore_ascii_case(spare));
+      if *of != parent || spared || family.iter().any(|(known, _)| known == pid) {
+        continue;
+      }
+      if let Some(at) = started(*pid).filter(|at| *at >= since) {
+        family.push((*pid, at));
+      }
+    }
+  }
+}
+
+#[cfg(windows)]
+mod windows_processes {
+  use windows::core::{w, PCWSTR, PWSTR};
+  use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+  use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+  };
+  use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+  };
+  use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE};
+
+  fn text(wide: &[u16]) -> String {
+    String::from_utf16_lossy(&wide[..wide.iter().position(|c| *c == 0).unwrap_or(wide.len())])
+  }
+
+  fn with<T>(pid: u32, access: PROCESS_ACCESS_RIGHTS, act: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
+    let process = unsafe { OpenProcess(access, false, pid) }.ok()?;
+    let result = act(process);
+    let _ = unsafe { CloseHandle(process) };
+    result
+  }
+
+  pub fn list() -> Vec<super::Listed> {
+    let mut listed = Vec::new();
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+      return listed;
+    };
+    let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    while more {
+      listed.push((entry.th32ProcessID, entry.th32ParentProcessID, text(&entry.szExeFile)));
+      more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+    listed
+  }
+
+  /// When process `pid` started, in 100-nanosecond steps.
+  pub fn started(pid: u32) -> Option<u64> {
+    with(pid, PROCESS_QUERY_LIMITED_INFORMATION, |process| {
+      let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+      unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
+      Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+    })
+  }
+
+  pub fn kill(pid: u32) {
+    with(pid, PROCESS_TERMINATE, |process| unsafe { TerminateProcess(process, 1) }.ok());
+  }
+
+  /// The executable of the browser that links open in, such as `msedge.exe`.
+  pub fn browser() -> Option<String> {
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    let found = unsafe {
+      AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, w!("https"), PCWSTR::null(), Some(PWSTR(path.as_mut_ptr())), &mut length)
+    };
+    found.ok().ok()?;
+    text(&path).rsplit('\\').next().filter(|name| !name.is_empty()).map(str::to_string)
+  }
+}
+
 /// Send `signal` (`-HUP`, `-KILL`) to `target`: a pid, or `-<pgid>` for a process group.
 #[cfg(unix)]
 pub fn signal(signal: &str, target: &str) -> bool {
@@ -162,6 +279,55 @@ mod tests {
     for path in ["C:\\Windows\\node.exe", "rayfin-localhost.exe", "rayfin-local.js", "/usr/bin/rayfin", ""] {
       assert!(!is_rayfin_local(Path::new(path)), "{path}");
     }
+  }
+
+  #[test]
+  fn a_stopped_command_ends_with_what_it_started_but_not_the_browser() {
+    let listed: Vec<Listed> = [
+      (10, 1, "cmd.exe"),
+      (11, 10, "node.exe"),
+      (12, 11, "git-credential-manager.exe"),
+      (13, 12, "MSEdge.exe"),
+      (14, 13, "msedge.exe"),
+      // Its parent's id was another process's before.
+      (15, 10, "code.exe"),
+      (20, 1, "node.exe"),
+    ]
+    .map(|(pid, parent, name)| (pid, parent, name.to_string()))
+    .to_vec();
+    let started = |pid: u32| Some(if pid == 15 { 5 } else { u64::from(pid) });
+    let found = |mut family: Vec<Started>, listed: &[Listed], spare: Option<&str>| {
+      add_children(&mut family, listed, started, spare);
+      family.into_iter().map(|(pid, _)| pid).collect::<Vec<_>>()
+    };
+    assert_eq!(found(vec![(10, 10)], &listed, Some("msedge.exe")), [10, 11, 12]);
+    assert_eq!(found(vec![(10, 10)], &listed, None), [10, 11, 12, 13, 14]);
+    // One it started while it was being killed.
+    let later = [(16, 11, "node.exe".to_string()), (20, 1, "node.exe".to_string())];
+    assert_eq!(found(vec![(10, 10), (11, 11)], &later, None), [10, 11, 16]);
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn a_killed_command_leaves_nothing_it_was_just_starting() {
+    // It starts them faster than they can be listed and killed once, as `npm.cmd` starts its first.
+    let starts = "for /L %i in (1,1,200) do @start /b ping -n 60 127.0.0.1 >nul";
+    let mut command = Command::new("cmd").args(["/C", starts]).stdout(Stdio::null()).spawn().unwrap();
+    let pid = command.id();
+    let since = windows_processes::started(pid);
+    // Not those of an earlier process that had the same id.
+    let children = || {
+      let listed = windows_processes::list();
+      listed.iter().filter(|(child, parent, _)| *parent == pid && windows_processes::started(*child) >= since).count()
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while children() < 3 {
+      assert!(Instant::now() < deadline, "it started nothing");
+      std::thread::sleep(Duration::from_millis(5));
+    }
+    kill_command(pid);
+    command.wait().unwrap();
+    assert_eq!(children(), 0);
   }
 
   #[test]

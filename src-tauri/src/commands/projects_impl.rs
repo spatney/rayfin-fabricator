@@ -1198,6 +1198,7 @@ entries:
       stdout: String::new(),
       stderr: stderr.into(),
       not_found: false,
+      stopped: false,
     };
     // npm echoes the whole command, flag included, whatever went wrong.
     let echo = "npm error command C:\\WINDOWS\\system32\\cmd.exe /d /s /c create-rayfin app -t universal-app --skip-install";
@@ -1285,6 +1286,7 @@ entries:
       stdout: String::new(),
       stderr: stderr.into(),
       not_found: false,
+      stopped: false,
     };
     let lacking = [
       "npm error code ETARGET\nnpm error notarget No matching version found for @microsoft/create-rayfin@2.0.1.",

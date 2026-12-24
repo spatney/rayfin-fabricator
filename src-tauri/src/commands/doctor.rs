@@ -507,7 +507,7 @@ mod tests {
   fn probe(ok: bool, not_found: bool, stdout: &str, stderr: &str) -> exec::RunResult {
     exec::RunResult {
       ok, not_found, exit_code: if not_found { None } else { Some(if ok { 0 } else { 7 }) },
-      stdout: stdout.into(), stderr: stderr.into(),
+      stdout: stdout.into(), stderr: stderr.into(), stopped: false,
     }
   }
 

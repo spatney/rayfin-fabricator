@@ -147,17 +147,19 @@ describe('SettingsModal diagnostics', () => {
     expect(api.export).toHaveBeenCalledTimes(1)
   })
 
-  it('never surfaces an error when diagnostics export fails', async () => {
+  it('says when the diagnostics couldn’t be exported, until the next try', async () => {
     const api = installApi(() => Promise.reject(new Error('disk full')))
     await renderModal()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export diagnostics' }))
     })
-    // The rejection is swallowed inside the handler; the button re-enables.
-    expect(api.export).toHaveBeenCalledTimes(1)
-    expect(
-      (screen.getByRole('button', { name: 'Export diagnostics' }) as HTMLButtonElement).disabled
-    ).toBe(false)
+    expect(screen.getByRole('alert').textContent).toMatch(/^Couldn’t save the diagnostics file\./)
+    api.export.mockResolvedValueOnce(undefined)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Export diagnostics' }))
+    })
+    expect(api.export).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 

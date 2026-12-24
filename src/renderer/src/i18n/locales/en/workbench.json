@@ -25,7 +25,9 @@
     "failedTitle": "Couldn’t publish",
     "refreshFailed": "Could not refresh the project after publishing.",
     "waitForTurn": "Copilot is still working on this app. Publish it once the turn finishes.",
-    "waitForTurnTitle": "Publishing waits for Copilot"
+    "waitForTurnTitle": "Publishing waits for Copilot",
+    "failedNamed": "Couldn’t publish {{name}}",
+    "published": "{{name}} is published."
   },
   "team": {
     "unpublished": "{{name}} has unpublished changes. They're saved on GitHub; publish them when you're ready.",
@@ -70,6 +72,7 @@
   },
   "packages": {
     "installing": "Installing them and restarting your app…",
+    "first": "Installing your app’s packages first…",
     "changedTitle": "Your app’s packages changed",
     "installed": "Your app runs on its new packages.",
     "installedTitle": "Installed the packages",
@@ -160,5 +163,27 @@
     "label": "Signing out",
     "title": "Signing you out…",
     "detail": "Ending your Fabric session securely"
+  },
+  "chat": {
+    "loadFailedTitle": "Couldn’t load this chat",
+    "loadFailed": "Your earlier messages couldn’t be read. You can still send new ones."
+  },
+  "chatNews": {
+    "open": "Open chat",
+    "waitingTitle": "Copilot needs you in {{name}}",
+    "waiting": "It’s waiting for your answer before it goes on.",
+    "doneTitle": "Copilot is done in {{name}}",
+    "done": "The chat says what it did.",
+    "failedTitle": "Copilot ran into a problem in {{name}}",
+    "failed": "The chat says what went wrong."
+  },
+  "undo": {
+    "failedTitle": "Couldn’t undo the changes",
+    "failed": "Your app is as it was. Try again, or restore a version in History.",
+    "redoFailedTitle": "Couldn’t bring the changes back",
+    "redoFailed": "Your app is as it was. Try again, or restore the turn’s version in History.",
+    "changedSinceTitle": "Your app has changed since then",
+    "changedSince": "This would also take back what changed after this turn. Choose a version in History instead.",
+    "openHistory": "Open History"
   }
 }

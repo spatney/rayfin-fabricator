@@ -348,6 +348,7 @@ export default function SettingsModal({
   useSuppressPreview()
   const { t } = useTranslation('settings')
   const [exporting, setExporting] = useState(false)
+  const [exportFailed, setExportFailed] = useState(false)
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
   const titleId = useId()
   const dialogRef = useModalFocus<HTMLDivElement>()
@@ -387,15 +388,16 @@ export default function SettingsModal({
     setWorkspaceRoot(next.workspaceRoot)
   }
 
-  // Build and reveal a shareable diagnostics bundle. Best-effort: the backend
-  // reveals the logs folder on success, and a failure must never throw.
+  // Build and reveal a shareable diagnostics bundle: the backend reveals the
+  // logs folder on success.
   async function exportDiagnostics(): Promise<void> {
     if (exporting) return
     setExporting(true)
+    setExportFailed(false)
     try {
       await window.api.diagnostics.export()
     } catch {
-      /* diagnostics export is best-effort */
+      setExportFailed(true)
     } finally {
       setExporting(false)
     }
@@ -540,7 +542,17 @@ export default function SettingsModal({
                 checked={Boolean(settings.fullDiagnostics)}
                 onChange={(v) => onChange({ fullDiagnostics: v })}
               />
-              <Item title={t('diagnostics.logs.title')} desc={t('diagnostics.logs.desc')}>
+              <Item
+                title={t('diagnostics.logs.title')}
+                desc={t('diagnostics.logs.desc')}
+                extra={
+                  exportFailed && (
+                    <p className="set-item-error" role="alert">
+                      {t('diagnostics.logs.failed')}
+                    </p>
+                  )
+                }
+              >
                 <button
                   type="button"
                   className="btn btn--sm"

@@ -78,6 +78,17 @@ describe('ProjectTabs', () => {
     fireEvent.keyDown(code, { key: 'End' })
     expect(document.activeElement).toBe(advisor)
   })
+
+  it('marks Build with what Copilot does while its chat is off screen', () => {
+    const tabs = (chatActivity?: ComponentProps<typeof ProjectTabs>['chatActivity']): JSX.Element => (
+      <ProjectTabs view="code" onChange={vi.fn()} advisorBadge={null} chatActivity={chatActivity} />
+    )
+    const { rerender } = render(tabs('waiting'))
+    const build = screen.getByRole('tab', { name: 'Build: Copilot is waiting for you' })
+    expect(build.title).toBe('Build: Copilot is waiting for you (Ctrl+1)')
+    rerender(tabs())
+    expect(screen.getByRole('tab', { name: 'Build' }).title).toBe('Build (Ctrl+1)')
+  })
 })
 
 describe('ProjectSwitcher', () => {
@@ -135,6 +146,28 @@ describe('ProjectSwitcher', () => {
     renderSwitcher({ projects: [others[0], current, ...others.slice(1)] })
     fireEvent.click(trigger())
     expect(itemNames()).toEqual(['App 0', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6', 'All projects'])
+  })
+
+  it('says what Copilot does in other projects, and lists those however long ago they were opened', () => {
+    const others = Array.from({ length: 8 }, (_, i) => makeProject(`p${i}`, { name: `App ${i}` }))
+    renderSwitcher({
+      projects: [current, ...others],
+      activity: { current: 'working', p1: 'done', p7: 'waiting' }
+    })
+    const caret = screen.getByRole('button', {
+      name: 'Tpm board — Switch projects. Another project: Copilot is waiting for you'
+    })
+    fireEvent.click(caret)
+    expect(itemNames()).toEqual([
+      'App 0',
+      'App 1 (Copilot is done)',
+      'App 2',
+      'App 3',
+      'App 4',
+      'App 5',
+      'App 7 (Copilot is waiting for you)',
+      'All projects'
+    ])
   })
 
   it('names a team app by its workspace instead of its folder', () => {

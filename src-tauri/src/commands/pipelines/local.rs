@@ -746,6 +746,7 @@ mod tests {
     let mut result = exec::RunResult {
       ok: false,
       not_found: false,
+      stopped: false,
       exit_code: Some(1),
       stdout: String::new(),
       stderr: "Silent token acquisition failed and interactive login was not allowed".into(),

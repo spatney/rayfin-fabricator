@@ -5,6 +5,7 @@ import {
   type StudioProject,
   type TeamWorkspace
 } from '@shared/ipc'
+import type { ChatActivities } from '../chatActivity'
 import { useTranslation } from '../i18n'
 import { moveMenuFocus } from '../menuFocus'
 import type { ProjectRemoval } from '../projectRemovals'
@@ -174,6 +175,8 @@ interface Props {
   onUpdateRayfin?: (project: StudioProject, version: string) => void
   /** Projects Fabricator is publishing right now, by id. */
   publishing?: ReadonlySet<string>
+  /** What Copilot is up to in each project's chat. */
+  activity?: ChatActivities
   onNewProject: () => void
   onOpenExisting: () => void
   /** Start the sign-in/browse/clone flow. */
@@ -218,6 +221,7 @@ export default function HomeView({
   onOpenUrl,
   onUpdateRayfin,
   publishing,
+  activity,
   onNewProject,
   onOpenExisting,
   onClone,
@@ -326,6 +330,7 @@ export default function HomeView({
             onOpenUrl={onOpenUrl}
             onUpdateRayfin={onUpdateRayfin}
             publishing={publishing}
+            activity={activity}
           />
         )}
 

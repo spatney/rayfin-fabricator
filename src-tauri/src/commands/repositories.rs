@@ -5,20 +5,31 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
+use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use super::util::{linked, normalize, path_key};
 use super::{azure_repos, github, github_repo, projects, projects_impl};
 use crate::services::emit::proc_streamer;
-use crate::services::exec::{self, OnData, RunOptions, Stream};
+use crate::services::exec::{self, CancelToken, OnData, RunOptions, Stream};
 use crate::services::team::gh;
 use crate::services::{git, store};
 use crate::state::AppState;
 use crate::types::{AzureRepoAccount, ProjectActionResult, StudioProject};
 
 const CLONE_CHANNEL: &str = "clone:project";
+
+/// The clone in progress, if any, for the user to stop: this window clones one
+/// repository at a time.
+static CURRENT: Lazy<Mutex<Option<CancelToken>>> = Lazy::new(Default::default);
+
+fn current() -> MutexGuard<'static, Option<CancelToken>> {
+  CURRENT.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +126,8 @@ pub enum OpenResult {
   Choose { choices: AppSelection },
   Conflict { conflict: Conflict },
   Added { added: usize },
+  /// The user stopped the clone, and what it downloaded is gone.
+  Cancelled { cancelled: bool },
 }
 
 fn err(message: String) -> OpenResult {
@@ -163,6 +176,19 @@ fn discard_checkout(dir: &Path) {
       log::warn!("Couldn't discard fresh checkout {}: {e}", dir.display());
     }
   }
+}
+
+/// [`discard_checkout`] for a clone that was stopped: Windows can keep its files
+/// in use for a moment after git ends.
+async fn discard_stopped(dir: &Path) {
+  for _ in 0..30 {
+    match fs::remove_dir_all(dir) {
+      Ok(()) => return,
+      Err(e) if e.kind() == ErrorKind::NotFound => return,
+      Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+    }
+  }
+  discard_checkout(dir);
 }
 
 pub(super) fn needs_sso(detail: &str) -> bool {
@@ -293,6 +319,7 @@ async fn checkout(
   dir: &Path,
   options: &CloneOptions,
   on: &OnData,
+  cancel: &CancelToken,
 ) -> Result<(), String> {
   let parent = dir.parent().ok_or_else(|| t!("commands.clone.badFolder"))?;
   let mut opts = git_options(parent);
@@ -367,6 +394,7 @@ async fn checkout(
   args.extend(["--".into(), url.to_string()]);
   args.push(dir.to_string_lossy().into_owned());
   let refs: Vec<_> = args.iter().map(String::as_str).collect();
+  opts.cancel = Some(cancel.clone());
   let result = git::run(&refs, opts).await;
   if !result.ok {
     return Err(git_problem(provider, options, &result));
@@ -412,12 +440,42 @@ pub async fn repositories_clone(
   };
   let on = proc_streamer(&app, CLONE_CHANNEL);
   on(Stream::Stdout, &format!("Cloning {url} …\n"));
-  if let Err(e) = checkout(provider, &url, &dir, &options, &on).await {
-    discard_checkout(&dir);
-    return err(e);
+  let cancel = CancelToken::new();
+  *current() = Some(cancel.clone());
+  let done = checkout(provider, &url, &dir, &options, &on, &cancel).await;
+  let state = app.state::<AppState>();
+  let result = match done {
+    Ok(()) if !cancel.is_cancelled() => {
+      on(Stream::Stdout, "\nVerifying Rayfin apps…\n");
+      open_folder(&state, dir.clone(), Some(Checkout { url, options })).await
+    }
+    Ok(()) => OpenResult::Cancelled { cancelled: true },
+    Err(e) => {
+      if !cancel.is_cancelled() {
+        discard_checkout(&dir);
+      }
+      err(e)
+    }
+  };
+  current().take_if(|clone| clone.same(&cancel));
+  if cancel.is_cancelled() {
+    // Stopping wins even when the download finished in the same moment.
+    *state.app_selection.lock().unwrap() = None;
+    discard_stopped(&dir).await;
+    return OpenResult::Cancelled { cancelled: true };
   }
-  on(Stream::Stdout, "\nVerifying Rayfin apps…\n");
-  open_folder(&app.state::<AppState>(), dir, Some(Checkout { url, options })).await
+  result
+}
+
+/// Stop the clone in progress. `repositories_clone` then answers that it was
+/// cancelled, once what it downloaded is gone. False when nothing is cloning.
+#[tauri::command(async)]
+pub fn repositories_clone_cancel() -> bool {
+  let clone = current();
+  if let Some(cancel) = clone.as_ref() {
+    cancel.cancel();
+  }
+  clone.is_some()
 }
 
 fn real_dir(path: &Path) -> bool {
@@ -640,7 +698,7 @@ async fn install(dir: &Path, on: &OnData) -> Result<(), String> {
   }
   if !install.ok {
     return Err(match exec::npm_error_summary(&install) {
-      Some(cause) => t!("commands.clone.installFailed", path = dir.display(), cause = cause.trim_end_matches('.')),
+      Some(cause) => t!("commands.clone.installFailed", path = dir.display(), cause = cause.trim_end_matches(['.', '。'])),
       None => {
         let code = install.exit_code.map(|c| c.to_string()).unwrap_or_else(|| t!("commands.shared.unknown"));
         t!("commands.clone.installExited", path = dir.display(), code = code)
@@ -729,6 +787,7 @@ mod tests {
           ok: false,
           exit_code: Some(128),
           not_found: false,
+          stopped: false,
           stdout: String::new(),
           stderr: text.into(),
         },
@@ -808,7 +867,8 @@ mod tests {
     let quiet: OnData = std::sync::Arc::new(|_, _| {});
     for (name, provider) in [("Two apps", CloneProvider::AzureDevOps), ("my-fork", CloneProvider::Github)] {
       let dir = reserve(&workspace.0, name).unwrap();
-      checkout(provider, repo.0.to_str().unwrap(), &dir, &CloneOptions::default(), &quiet).await.unwrap();
+      let cancel = CancelToken::new();
+      checkout(provider, repo.0.to_str().unwrap(), &dir, &CloneOptions::default(), &quiet, &cancel).await.unwrap();
       assert!(reserve(&workspace.0, name).is_err());
       assert!(!same_checkout(&dir, "https://github.com/someone/other.git").await);
       let remotes = git::run(&["remote"], git_options(&dir)).await;
@@ -817,5 +877,31 @@ mod tests {
       assert_eq!(git::run(&["config", "--local", "core.longpaths"], git_options(&dir)).await.stdout.trim(), "true");
       assert_eq!(discover(&dir).unwrap(), [dir.join("apps/sales")]);
     }
+  }
+
+  #[tokio::test]
+  async fn stopping_a_clone_that_waits_on_its_server_ends_it_and_frees_the_folder() {
+    if which::which("git").is_err() {
+      return;
+    }
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/sales.git", server.local_addr().unwrap());
+    let workspace = Repo::new();
+    let dir = reserve(&workspace.0, "sales").unwrap();
+    let quiet: OnData = std::sync::Arc::new(|_, _| {});
+    let cancel = CancelToken::new();
+    let stop = cancel.clone();
+    std::thread::spawn(move || {
+      // It takes git's connection and never answers, like a sign-in nobody finishes.
+      let _connection = server.accept();
+      stop.cancel();
+      std::thread::park();
+    });
+    let waiting = std::time::Instant::now();
+    let result = checkout(CloneProvider::Github, &url, &dir, &CloneOptions::default(), &quiet, &cancel).await;
+    assert!(result.is_err() && cancel.is_cancelled());
+    assert!(waiting.elapsed() < Duration::from_secs(20), "{:?}", waiting.elapsed());
+    discard_stopped(&dir).await;
+    assert!(!dir.exists(), "the name is free to clone into again");
   }
 }

@@ -1515,6 +1515,7 @@ mod tests {
       stdout: stdout.into(),
       stderr: stderr.into(),
       not_found: false,
+      stopped: false,
     }
   }
 
@@ -1816,6 +1817,7 @@ mod tests {
       stdout: "[]".into(),
       stderr: "No cached account; run rayfin login".into(),
       not_found: false,
+      stopped: false,
     };
     let error = checked_deploy_list(&res, &names).err().expect("authentication failure");
     assert_eq!(crate::services::fabric_auth::failure_flags(&error), (true, false));

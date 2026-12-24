@@ -25,7 +25,9 @@
     "failedTitle": "Veröffentlichen nicht möglich",
     "refreshFailed": "Das Projekt konnte nach dem Veröffentlichen nicht aktualisiert werden.",
     "waitForTurn": "Copilot arbeitet noch an dieser App. Veröffentliche sie, sobald der Durchgang abgeschlossen ist.",
-    "waitForTurnTitle": "Veröffentlichung wartet auf Copilot"
+    "waitForTurnTitle": "Veröffentlichung wartet auf Copilot",
+    "failedNamed": "{{name}} konnte nicht veröffentlicht werden",
+    "published": "{{name}} ist veröffentlicht."
   },
   "team": {
     "unpublished": "{{name}} hat unveröffentlichte Änderungen. Sie sind auf GitHub gespeichert. Veröffentliche sie, wenn du so weit bist.",
@@ -70,6 +72,7 @@
   },
   "packages": {
     "installing": "Sie werden installiert, und deine App wird neu gestartet…",
+    "first": "Zuerst werden die Pakete deiner App installiert…",
     "changedTitle": "Die Pakete deiner App wurden geändert",
     "installed": "Deine App läuft jetzt mit den neuen Paketen.",
     "installedTitle": "Pakete installiert",
@@ -160,5 +163,27 @@
     "label": "Abmeldung",
     "title": "Du wirst abgemeldet…",
     "detail": "Deine Fabric-Sitzung wird sicher beendet"
+  },
+  "chat": {
+    "loadFailedTitle": "Dieser Chat konnte nicht geladen werden",
+    "loadFailed": "Deine früheren Nachrichten konnten nicht gelesen werden. Du kannst trotzdem neue senden."
+  },
+  "chatNews": {
+    "open": "Chat öffnen",
+    "waitingTitle": "Copilot braucht dich in {{name}}",
+    "waiting": "Er wartet auf deine Antwort, bevor er weitermacht.",
+    "doneTitle": "Copilot ist in {{name}} fertig",
+    "done": "Im Chat steht, was er gemacht hat.",
+    "failedTitle": "Bei Copilot ist in {{name}} ein Problem aufgetreten",
+    "failed": "Im Chat steht, was schiefgelaufen ist."
+  },
+  "undo": {
+    "failedTitle": "Die Änderungen konnten nicht rückgängig gemacht werden",
+    "failed": "Deine App ist unverändert. Versuche es erneut oder stelle im Verlauf eine Version wieder her.",
+    "redoFailedTitle": "Die Änderungen konnten nicht zurückgeholt werden",
+    "redoFailed": "Deine App ist unverändert. Versuche es erneut oder stelle im Verlauf die Version des Durchgangs wieder her.",
+    "changedSinceTitle": "Deine App hat sich seitdem geändert",
+    "changedSince": "Dadurch ginge auch verloren, was sich nach diesem Durchgang geändert hat. Wähle stattdessen im Verlauf eine Version aus.",
+    "openHistory": "Verlauf öffnen"
   }
 }

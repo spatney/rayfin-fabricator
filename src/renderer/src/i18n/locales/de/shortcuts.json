@@ -1,0 +1,36 @@
+{
+  "title": "Tastenkombinationen",
+  "anywhere": {
+    "title": "Überall",
+    "search": "Projekte, Aktionen und Dokumentation durchsuchen",
+    "help": "Hilfe öffnen oder schließen",
+    "settings": "Einstellungen öffnen",
+    "shortcuts": "Diese Tastenkombinationen anzeigen"
+  },
+  "project": {
+    "title": "In einem Projekt",
+    "build": "Erstellen, bereit zum Tippen im Chat",
+    "code": "Code",
+    "blueprint": "Blueprint",
+    "advisor": "Berater",
+    "pick": "{{feature}} ein- oder ausschalten"
+  },
+  "chat": {
+    "title": "Im Chat",
+    "send": "Senden",
+    "newLine": "Neue Zeile",
+    "recall": "Im leeren Feld die letzte Nachricht zurückholen",
+    "mention": "Auf eine Datei verweisen"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "toggle": "Terminal ein- oder ausblenden",
+    "new": "Neues Terminal",
+    "find": "Im Terminal suchen"
+  },
+  "lists": {
+    "title": "Unter „Start“ und in der App-Galerie",
+    "filter": "Liste filtern"
+  },
+  "note": "Während du deine App in der Vorschau verwendest, erhält sie die Tastatureingaben. Klicke zuerst an eine andere Stelle in Fabricator."
+}

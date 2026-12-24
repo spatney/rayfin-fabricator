@@ -221,6 +221,7 @@
     "npmFailedIn": "npm {{command}} falló en {{folder}} (código de salida {{code}})",
     "npmFailedWhy": "npm {{command}} falló (código de salida {{code}}): {{cause}}",
     "npmFailedInWhy": "npm {{command}} falló en {{folder}} (código de salida {{code}}): {{cause}}",
+    "tookTooLong": "tardó demasiado, así que Fabricator lo detuvo",
     "npmLog": "Registro completo de npm: {{log}}"
   },
   "apps": {
@@ -438,6 +439,7 @@
     "busySecrets": "Fabricator está actualizando los secretos de esta aplicación. Espera a que termine y vuelve a intentarlo.",
     "busyExport": "Fabricator está exportando este proyecto. Espera a que termine y vuelve a intentarlo.",
     "busyRelocate": "Fabricator está cambiando la carpeta de este proyecto. Espera a que termine y vuelve a intentarlo.",
+    "busyRestore": "Fabricator está restaurando una versión de este proyecto. Espera a que termine y vuelve a intentarlo.",
     "unavailable": "El bloqueo de modificaciones del proyecto no está disponible."
   },
   "projectLocks": {

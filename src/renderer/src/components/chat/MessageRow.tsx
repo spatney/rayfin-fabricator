@@ -13,7 +13,8 @@ import { SentData } from './DataTray'
 import { SentFiles } from './FileTray'
 import { formatClock, formatFullDate } from './format'
 import { ShotStrip, useImageViewer } from './ImageViewer'
-import { TurnFooter } from './TurnFooter'
+import { TurnFooter, type TurnUndo } from './TurnFooter'
+import { filesChanged } from './turnLayout'
 import type { UIChatMessage } from './types'
 
 /** Messages the app sends for you when a plan resumes: stored (and re-sent) in
@@ -31,7 +32,7 @@ function appMessage(text: string): (typeof APP_MESSAGES)[keyof typeof APP_MESSAG
 }
 
 /** Your message: a tinted bubble on the right, with its time and Copy on hover.
- *  An Advisor hand-off shows as its card instead of the bubble. */
+ *  An Advisor hand-off shows as its card, and a bubble only for what you added to it. */
 function UserMessage({
   message: m,
   working,
@@ -45,6 +46,8 @@ function UserMessage({
   const hasText = Boolean(m.text) && m.text !== '(screenshot)'
   const appKey = appMessage(m.text)
   const text = appKey ? t(appKey) : m.text
+  // The card says what a hand-off's first paragraph does.
+  const said = m.advisor ? text.split('\n\n').slice(1).join('\n\n') : text
   const thumbs = m.attachmentThumbs ?? []
   // Picked elements show their pictures in their chips; the strip keeps the rest.
   const pickShots = m.picks ? pickShotIndexes(m.picks) : null
@@ -70,9 +73,9 @@ function UserMessage({
           <SentData data={m.data} models={m.models} />
         )}
         {m.files && m.files.length > 0 && <SentFiles files={m.files} />}
-        {hasText && !m.advisor && (
+        {hasText && said && (
           <div className="msg-text user-bubble">
-            <MentionText text={text} onOpen={onOpenMention} />
+            <MentionText text={said} onOpen={onOpenMention} />
           </div>
         )}
         {viewer}
@@ -121,6 +124,8 @@ export const MessageRow = memo(function MessageRow({
   onResume,
   canTryAgain,
   onTryAgain,
+  undo,
+  onUndo,
   planBusy,
   questionBusy,
   supportingBusyId = null,
@@ -148,6 +153,9 @@ export const MessageRow = memo(function MessageRow({
   onResume: (id: string) => void
   canTryAgain: boolean
   onTryAgain: (id: string) => void
+  /** Where Undo stands on this turn; absent when it isn't offered. */
+  undo?: 'ready' | 'busy' | 'blocked'
+  onUndo?: (id: string) => void
   planBusy: boolean
   questionBusy: boolean
   /** The supporting items card of this turn whose answer is on its way. */
@@ -195,6 +203,19 @@ export const MessageRow = memo(function MessageRow({
     [onResolveSupporting, m.id]
   )
   const tryAgain = useCallback(() => onTryAgain(m.id), [onTryAgain, m.id])
+  const undoTurn = useMemo<TurnUndo | undefined>(
+    () =>
+      undo && onUndo
+        ? { busy: undo === 'busy', blocked: undo === 'blocked', run: () => onUndo(m.id) }
+        : undefined,
+    [undo, onUndo, m.id]
+  )
+  const leftChanges = useMemo(
+    () => Boolean(m.stopped) && (Boolean(m.after) || filesChanged(m.tools, projectPath).length > 0),
+    [m.stopped, m.after, m.tools, projectPath]
+  )
+  // What it asked can't be answered any more, though it hasn't ended yet.
+  const stopping = Boolean(m.stopped && m.pending)
   const turnId = m.turnId
   const rate = useCallback(
     (rating: TrainingRating | null) => {
@@ -222,10 +243,10 @@ export const MessageRow = memo(function MessageRow({
         <AssistantBody
           message={m}
           projectPath={projectPath}
-          questionBusy={questionBusy}
+          questionBusy={questionBusy || stopping}
           onAnswerQuestion={answerQuestion}
           supportingBusyId={supportingBusyId}
-          onResolveSupporting={onResolveSupporting ? resolveSupporting : undefined}
+          onResolveSupporting={onResolveSupporting && !stopping ? resolveSupporting : undefined}
           onViewSupportingModel={onViewSupportingModel}
           onOpenFile={onOpenMention}
         />
@@ -233,7 +254,7 @@ export const MessageRow = memo(function MessageRow({
           <PlanCard
             plan={m.plan}
             projectName={projectName}
-            busy={planBusy}
+            busy={planBusy || stopping}
             onContentChange={(content) => onChangePlanContent(m.id, content)}
             onResolve={(action, feedback) => onResolvePlan(m.id, action, feedback)}
             onAnswerQuestion={(requestId, answer, wasFreeform) =>
@@ -246,7 +267,7 @@ export const MessageRow = memo(function MessageRow({
         {unanchoredQuestions.length > 0 && (
           <AgentQuestionBlock
             questions={unanchoredQuestions}
-            busy={questionBusy}
+            busy={questionBusy || stopping}
             error={m.questionError}
             onAnswer={answerQuestion}
           />
@@ -257,14 +278,7 @@ export const MessageRow = memo(function MessageRow({
           </div>
         )}
         {m.pending && (
-          <AgentStatus
-            message={m}
-            notice={m.notice}
-            awaitingDecision={Boolean(
-              m.plan && (m.plan.phase === 'review' || m.plan.phase === 'clarifying')
-            )}
-            startedAt={m.startedAt}
-          />
+          <AgentStatus message={m} notice={m.notice} startedAt={m.startedAt} />
         )}
         {m.error && !m.plan && (
           <div className="msg-error" role="alert">
@@ -274,6 +288,7 @@ export const MessageRow = memo(function MessageRow({
               <button
                 type="button"
                 className="btn btn--xs btn--ghost msg-error-retry"
+                disabled={undo === 'busy'}
                 onClick={() => onRetry(m.id)}
                 title={t('messageRow.resend')}
               >
@@ -298,6 +313,16 @@ export const MessageRow = memo(function MessageRow({
             )}
           </div>
         )}
+        {m.stopped && !m.pending && !m.error && !m.interrupted && (
+          <div className="msg-interrupted msg-interrupted--stopped">
+            <Codicon name="debug-stop" />
+            <span className="msg-interrupted-text">
+              {leftChanges && !m.undone
+                ? t('messageRow.stoppedWithChanges')
+                : t('messageRow.stopped')}
+            </span>
+          </div>
+        )}
         {!m.pending && (
           <TurnFooter
             message={m}
@@ -307,6 +332,7 @@ export const MessageRow = memo(function MessageRow({
             onRate={onRate ? rate : undefined}
             onOpenFile={onOpenMention}
             onTryAgain={canTryAgain ? tryAgain : undefined}
+            undo={undoTurn}
           />
         )}
       </div>

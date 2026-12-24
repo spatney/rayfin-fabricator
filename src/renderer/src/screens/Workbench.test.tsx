@@ -13,6 +13,7 @@ import {
 import type {
   AdvisorFinding,
   AppSettings,
+  AppSnapshot,
   AuthStatus,
   ChatToolCall,
   ChatTurnResult,
@@ -27,7 +28,8 @@ import type {
   RayfinStudioApi,
   RayfinVersionInfo,
   SavedTurn,
-  StudioProject
+  StudioProject,
+  UndoneTurn
 } from '@shared/ipc'
 import { ToastProvider } from '../toast'
 import { MascotProvider } from '../components/mascot/stage'
@@ -35,10 +37,13 @@ import { OverlayProvider } from '../overlay'
 import { deferred } from '../../test/deferred'
 import { localBackendStore } from '../localBackend'
 import { projectTerminals, terminalStore } from '../terminal/store'
+import { indexProjects } from '../ask/indexer'
 import { LOCAL_QUESTION } from '../components/local/problems'
 import { DEPLOY_QUESTION } from '../components/help/parts'
 import type PreviewPane from '../components/PreviewPane'
 import type ChatPanel from '../components/ChatPanel'
+import type { UIChatMessage } from '../components/ChatPanel'
+import type CodeViewer from '../components/CodeViewer'
 import type AdvisorView from '../components/advisor/AdvisorView'
 import type DeploymentsControl from '../components/DeploymentsControl'
 import type AppGalleryView from '../components/gallery/AppGalleryView'
@@ -65,6 +70,7 @@ const galleryProps = vi.hoisted(() =>
 const askProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof AskView>) => void>())
 const homeProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof HomeView>) => void>())
 const gitProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof GitControl>) => void>())
+const codeProps = vi.hoisted(() => vi.fn<(props: ComponentProps<typeof CodeViewer>) => void>())
 /** The Advisor state the mocked `useAdvisor` reports, and what the chat's fix cards see. */
 const advisorMock = vi.hoisted(() => ({
   derived: { badge: null, items: [], open: [], resolved: [] } as Pick<
@@ -76,8 +82,14 @@ const advisorMock = vi.hoisted(() => ({
 }))
 /** Whether the mocked dependency guard reports the project's tools as unlocked. */
 const guardState = vi.hoisted(() => ({ ready: true }))
+/** Flashes the taskbar button (or bounces the Dock icon). */
+const requestUserAttention = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ setTitle: vi.fn().mockResolvedValue(undefined) })
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    requestUserAttention
+  }),
+  UserAttentionType: { Critical: 1, Informational: 2 }
 }))
 vi.mock('../chatEventStore', () => ({ useChatEventStore: () => {} }))
 vi.mock('../components/HomeView', () => ({
@@ -87,6 +99,12 @@ vi.mock('../components/HomeView', () => ({
   }
 }))
 vi.mock('../components/ModelTab', () => ({ default: () => null }))
+vi.mock('../components/CodeViewer', () => ({
+  default: (props: ComponentProps<typeof CodeViewer>) => {
+    codeProps(props)
+    return <section aria-label="Code view">{props.tabRequest?.tab}</section>
+  }
+}))
 vi.mock('../components/advisor/AdvisorView', () => ({
   default: (props: ComponentProps<typeof AdvisorView>) => {
     advisorProps(props)
@@ -184,7 +202,7 @@ vi.mock('../components/ChatPanel', async () => {
       return (
         <textarea
           aria-label="Chat draft"
-          value={props.draft}
+          defaultValue={props.draft}
           onChange={(event) => props.onDraftChange?.(event.target.value)}
         />
       )
@@ -312,7 +330,15 @@ function installApi(active = false) {
       onExportOpened: vi.fn<RayfinStudioApi['projects']['onExportOpened']>(() => () => {}),
       git: {
         divergence: vi.fn().mockResolvedValue({ behind: 0 }),
-        saveTurn: vi.fn<RayfinStudioApi['projects']['git']['saveTurn']>().mockResolvedValue({})
+        beforeTurn: vi
+          .fn<RayfinStudioApi['projects']['git']['beforeTurn']>()
+          .mockResolvedValue({ version: 'c0', files: 'c0' }),
+        saveTurn: vi.fn<RayfinStudioApi['projects']['git']['saveTurn']>().mockResolvedValue({}),
+        head: vi.fn<RayfinStudioApi['projects']['git']['head']>().mockResolvedValue('c0'),
+        stoppedTurn: vi
+          .fn<RayfinStudioApi['projects']['git']['stoppedTurn']>()
+          .mockResolvedValue(null),
+        undoTurn: vi.fn<RayfinStudioApi['projects']['git']['undoTurn']>()
       }
     },
     apps: {
@@ -451,14 +477,49 @@ function completeTurn(
 }
 
 /** Start a fresh turn the way ChatPanel does. `turn` settles once it may be sent. */
-async function beginTurn(): Promise<{ turn: Promise<void> }> {
+async function beginTurn(
+  stopped = new AbortController().signal
+): Promise<{ turn: Promise<void> }> {
   const start = chatProps.mock.lastCall?.[0].onTurnStart
   if (!start) throw new Error('Chat turn-start handler is not mounted')
   let turn!: Promise<void>
   await act(async () => {
-    turn = Promise.resolve(start())
+    turn = Promise.resolve(start(stopped))
   })
   return { turn }
+}
+
+/** Two projects, with the first open. */
+async function twoProjects(prepare?: (api: ReturnType<typeof installApi>) => void) {
+  const api = installApi(true)
+  const other: StudioProject = { ...project, id: 'p2', name: 'Project Two', path: 'C:\\projects\\p2' }
+  const open = (id: string): ProjectsState => ({
+    workspaceRoot: 'C:\\projects',
+    activeProjectId: id,
+    projects: [project, other]
+  })
+  let current = open('p1')
+  api.projects.state.mockImplementation(async () => current)
+  api.deploy.reconcile.mockImplementation(async () => current)
+  api.projects.setActive.mockImplementation(async (id) => (current = open(id!)))
+  prepare?.(api)
+  render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+  await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+  const openOther = async (): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: 'Project One — Switch projects' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Two' }))
+    await screen.findByRole('button', { name: /^Project Two — Switch projects/ })
+  }
+  return { api, openOther }
+}
+
+/** The project's view on screen. */
+const shownView = (): string | null =>
+  within(screen.getByRole('tablist', { name: 'Project views' })).getByRole('tab', { selected: true })
+    .textContent
+
+const ctrl = (init: KeyboardEventInit): void => {
+  fireEvent.keyDown(window, { ctrlKey: true, ...init })
 }
 
 /** Opens the app bar's account menu (unless it already is) and returns an item. */
@@ -479,6 +540,9 @@ beforeEach(() => {
   galleryProps.mockClear()
   homeProps.mockClear()
   gitProps.mockClear()
+  codeProps.mockClear()
+  vi.mocked(indexProjects).mockClear()
+  requestUserAttention.mockClear()
   advisorMock.derived = { badge: null, items: [], open: [], resolved: [] }
   advisorMock.handOff.mockClear()
   advisorMock.links = null
@@ -1347,7 +1411,7 @@ describe('Workbench versions per chat turn', () => {
     await act(async () =>
       completeTurn({ ok: true, filesModified: ['packages/data/src/Task.ts'], ranDeploy: false })
     )
-    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(project.id, 'Add a task list')
+    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(project.id, 'Add a task list', undefined)
 
     // A turn that changed nothing, or didn't finish, saves no version.
     await act(async () => completeTurn())
@@ -1374,7 +1438,40 @@ describe('Workbench versions per chat turn', () => {
       { id: 't2', name: 'edit', title: app, paths: [app], state: 'success', added: 1, removed: 1 }
     ])
     await act(async () => completeTurn())
-    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(project.id, 'make the header blue.')
+    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(
+      project.id,
+      'make the header blue.',
+      undefined
+    )
+  })
+
+  it('saves what a turn’s commands changed, when git finds that they did', async () => {
+    const api = installApi(true)
+    const { git } = api.projects
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    const command: ChatToolCall = { id: 't1', name: 'powershell', title: 'npm install ms', state: 'success' }
+    const run = async (left: string | null): Promise<UIChatMessage> => {
+      git.stoppedTurn.mockResolvedValueOnce(left)
+      act(() =>
+        chatProps.mock.lastCall![0].onChange(() => [
+          message('user', 'u1', { text: 'Add ms' }),
+          message('assistant', 'a1', { pending: true, tools: [command] })
+        ])
+      )
+      const { turn } = await beginTurn()
+      await act(() => turn)
+      act(() => chatProps.mock.lastCall![0].onChange((all) => all.map((m) => ({ ...m, pending: false }))))
+      await act(async () => completeTurn())
+      return chatProps.mock.lastCall![0].messages[1]
+    }
+    // They changed nothing, or Copilot used git itself, which may be all that was asked.
+    expect((await run(null)).before).toBeUndefined()
+    expect(git.saveTurn).not.toHaveBeenCalled()
+
+    git.saveTurn.mockResolvedValueOnce({ commit: 'c1', undoable: true })
+    expect(await run('left')).toMatchObject({ before: 'c0', after: 'c1' })
+    expect(git.saveTurn).toHaveBeenCalledWith(project.id, 'Add ms', { version: 'c0', files: 'c0' })
   })
 
   it('saves the version before a turn publishes the app', async () => {
@@ -1388,7 +1485,7 @@ describe('Workbench versions per chat turn', () => {
     await act(async () =>
       completeTurn({ ok: true, filesModified: ['src/App.tsx'], ranDeploy: false })
     )
-    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(project.id, '')
+    expect(api.projects.git.saveTurn).toHaveBeenCalledWith(project.id, '', undefined)
     expect(api.deploy.hasChanges).not.toHaveBeenCalled()
 
     await act(async () => saving.resolve({ commit: 'abc123' }))
@@ -1396,6 +1493,222 @@ describe('Workbench versions per chat turn', () => {
     expect(api.deploy.run).toHaveBeenCalledTimes(1)
   })
 
+  it('remembers what a turn starts from, and how it left the app', async () => {
+    const api = installApi(true)
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    const { git } = api.projects
+    const run = async (
+      id: string,
+      start: AppSnapshot | null,
+      { ok = true, filesModified = ['src/App.tsx'] } = {}
+    ): Promise<UIChatMessage> => {
+      git.beforeTurn.mockResolvedValueOnce(start)
+      const chat = chatProps.mock.lastCall![0]
+      act(() => chat.onChange((all) => [...all, message('user', `u${id}`), message('assistant', id, { pending: true })]))
+      const { turn } = await beginTurn()
+      await act(() => turn)
+      act(() => chat.onChange((all) => all.map((m) => ({ ...m, pending: false }))))
+      await act(async () => completeTurn({ ok, filesModified, ranDeploy: false }))
+      return chatProps.mock.lastCall![0].messages.find((m) => m.id === id)!
+    }
+
+    // It started with changes of the user's own, which it's told apart from.
+    const start = { version: 'c0', files: 'mine' }
+    git.saveTurn.mockResolvedValueOnce({ commit: 'c1', undoable: true })
+    expect(await run('a1', start)).toMatchObject({ before: 'mine', after: 'c1' })
+    expect(git.saveTurn).toHaveBeenLastCalledWith(project.id, 'Add a task list', start)
+
+    // Copilot switched branches in this one, so what it changed can't be told apart.
+    git.saveTurn.mockResolvedValueOnce({ commit: 'c2' })
+    expect((await run('a2', { version: 'c1', files: 'c1' })).before).toBeUndefined()
+
+    // One that didn't finish isn't saved.
+    git.stoppedTurn.mockResolvedValueOnce('left')
+    expect(await run('a3', { version: 'c2', files: 'c2' }, { ok: false })).toMatchObject({ before: 'c2', after: 'left' })
+    expect(git.saveTurn).toHaveBeenCalledTimes(2)
+    const saved = api.chat.saveHistory.mock.lastCall?.[1] as UIChatMessage[]
+    expect(saved.filter((m) => m.before).map((m) => [m.id, m.after])).toEqual([['a1', 'c1'], ['a3', 'left']])
+
+    // Git couldn't say what this one started from: what an earlier turn did isn't it.
+    await run('a4', { version: 'c2', files: 'c2' }, { filesModified: [] })
+    await run('a5', null)
+    expect(git.saveTurn).toHaveBeenLastCalledWith(project.id, 'Add a task list', undefined)
+  })
+})
+
+function message(
+  role: 'user' | 'assistant',
+  id: string,
+  patch: Partial<UIChatMessage> = {}
+): UIChatMessage {
+  return { id, role, text: role === 'user' ? 'Add a task list' : 'Done.', tools: [], pending: false, ...patch }
+}
+
+describe('Workbench undoing a turn', () => {
+  /** The open project, whose last turn took its app from version c0 to c1. */
+  async function afterTurn() {
+    const api = installApi(true)
+    api.chat.history.mockResolvedValue([
+      message('user', 'u1'),
+      message('assistant', 'a1', { before: 'c0', after: 'c1' })
+    ])
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].messages).toHaveLength(2))
+    return {
+      api,
+      undo: () => act(async () => chatProps.mock.lastCall![0].onUndoTurn!('a1')),
+      turn: () => chatProps.mock.lastCall![0].messages[1]
+    }
+  }
+
+  it('goes back to how the turn found the app, and forward again, without waiting for packages', async () => {
+    const { api, undo, turn } = await afterTurn()
+    const { undoTurn } = api.projects.git
+    const installing = deferred<void>()
+    api.local.reinstallPackages.mockReturnValueOnce(installing.promise)
+    const undoing = deferred<UndoneTurn>()
+    undoTurn.mockReturnValueOnce(undoing.promise)
+    let undone!: Promise<void>
+    await act(async () => {
+      undone = chatProps.mock.lastCall![0].onUndoTurn!('a1')
+    })
+    expect(chatProps.mock.lastCall![0].undoingId, 'the chat waits').toBe('a1')
+    undoing.resolve({ ok: true, after: 'c1', undone: 'c2', packagesChanged: true })
+    await act(() => undone)
+    expect(chatProps.mock.lastCall![0].undoingId).toBeUndefined()
+    expect(undoTurn).toHaveBeenLastCalledWith(project.id, { before: 'c0', after: 'c1', undone: undefined }, 'Add a task list')
+    expect(turn()).toMatchObject({ after: 'c1', undone: 'c2' })
+    expect(api.local.reinstallPackages, 'the turn had added a package').toHaveBeenCalledWith(project.id)
+
+    undoTurn.mockResolvedValueOnce({ ok: true, after: 'c3' })
+    await undo()
+    expect(undoTurn).toHaveBeenLastCalledWith(project.id, { before: 'c0', after: 'c1', undone: 'c2' }, 'Add a task list')
+    expect(turn()).toMatchObject({ before: 'c0', after: 'c3' })
+    expect(turn().undone).toBeUndefined()
+    await act(async () => installing.resolve())
+  })
+
+  it('installs the packages before the next turn starts, which stopping it doesn’t wait for', async () => {
+    const { api, undo } = await afterTurn()
+    const { beforeTurn, undoTurn } = api.projects.git
+    const installing = deferred<void>()
+    api.local.reinstallPackages.mockReturnValueOnce(installing.promise)
+    undoTurn.mockResolvedValueOnce({ ok: true, after: 'c1', undone: 'c2', packagesChanged: true })
+    await undo()
+
+    const chat = chatProps.mock.lastCall![0]
+    const latest = (): UIChatMessage => chatProps.mock.lastCall![0].messages.slice(-1)[0]
+    const send = (id: string): void =>
+      act(() => chat.onChange((all) => [...all, message('assistant', id, { pending: true })]))
+    send('a2')
+    const stop = new AbortController()
+    const stopped = await beginTurn(stop.signal)
+    expect(latest().notice).toBe('Installing your app’s packages first…')
+    stop.abort()
+    await act(() => stopped.turn)
+    expect(latest().notice).toBeUndefined()
+    act(() => chat.onChange((all) => all.map((m) => ({ ...m, pending: false }))))
+
+    send('a3')
+    const { turn } = await beginTurn()
+    expect(beforeTurn).not.toHaveBeenCalled()
+    await act(async () => installing.resolve())
+    await act(() => turn)
+    expect(beforeTurn, 'only for the turn that’s sent').toHaveBeenCalledOnce()
+    expect(latest().notice).toBeUndefined()
+  })
+
+  it('waits for every install, whichever ends first, and for one that starts meanwhile', async () => {
+    const { api, undo } = await afterTurn()
+    const { beforeTurn, undoTurn } = api.projects.git
+    const installs = [deferred<void>(), deferred<void>(), deferred<void>()]
+    for (const install of installs) api.local.reinstallPackages.mockReturnValueOnce(install.promise)
+    undoTurn.mockResolvedValue({ ok: true, after: 'c1', undone: 'c2', packagesChanged: true })
+    await undo()
+    await undo()
+    act(() => chatProps.mock.lastCall![0].onChange((all) => [...all, message('assistant', 'a2', { pending: true })]))
+    const { turn } = await beginTurn()
+    await act(async () => installs[1].resolve())
+    act(() => gitProps.mock.lastCall![0].onSynced?.(true))
+    await act(async () => installs[0].resolve())
+    expect(beforeTurn, 'git brought other packages since').not.toHaveBeenCalled()
+    await act(async () => installs[2].resolve())
+    await act(() => turn)
+    expect(beforeTurn).toHaveBeenCalledOnce()
+  })
+
+  it('lets nothing build on a turn until its version is saved', async () => {
+    const api = installApi(true)
+    const { git } = api.projects
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    act(() =>
+      chatProps.mock.lastCall![0].onChange(() => [message('user', 'u1'), message('assistant', 'a1', { before: 'c0' })])
+    )
+    const saving = deferred<SavedTurn>()
+    git.saveTurn.mockReturnValueOnce(saving.promise)
+    await act(async () => completeTurn({ ok: true, filesModified: ['src/App.tsx'], ranDeploy: false }))
+
+    git.undoTurn.mockResolvedValueOnce({ ok: true, after: 'c1', undone: 'c2' })
+    let undone!: Promise<void>
+    await act(async () => {
+      undone = chatProps.mock.lastCall![0].onUndoTurn!('a1')
+    })
+    const { turn } = await beginTurn()
+    expect(git.undoTurn).not.toHaveBeenCalled()
+    expect(git.beforeTurn).not.toHaveBeenCalled()
+
+    await act(async () => saving.resolve({ commit: 'c1', undoable: true }))
+    await act(() => Promise.all([undone, turn]))
+    expect(git.undoTurn).toHaveBeenCalledWith(project.id, { before: 'c0', after: 'c1', undone: undefined }, 'Add a task list')
+    expect(git.beforeTurn).toHaveBeenCalledOnce()
+  })
+
+  it('sends the user to History instead once the app changed since', async () => {
+    const { api, undo, turn } = await afterTurn()
+    api.projects.git.undoTurn.mockResolvedValueOnce({ ok: false, changedSince: true })
+    await undo()
+    expect(turn().undone).toBeUndefined()
+    expect(screen.getByText('Your app has changed since then')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open History' }))
+    expect((await screen.findByLabelText('Code view')).textContent).toBe('history')
+  })
+
+  it('doesn’t show another project’s History for it', async () => {
+    const { openOther } = await twoProjects((api) => {
+      api.chat.history.mockResolvedValueOnce([
+        message('user', 'u1'),
+        message('assistant', 'a1', { before: 'c0', after: 'c1' })
+      ])
+      api.projects.git.undoTurn.mockResolvedValueOnce({ ok: false, changedSince: true })
+    })
+    await act(async () => chatProps.mock.lastCall![0].onUndoTurn!('a1'))
+    await openOther()
+    fireEvent.click(screen.getByRole('button', { name: 'Open History' }))
+    expect(shownView()).toBe('Build')
+  })
+
+  it('has the rest of the app follow a version restored in History', async () => {
+    const api = installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    ctrl({ code: 'Digit2', key: '2' })
+    await screen.findByLabelText('Code view')
+    await act(async () => codeProps.mock.lastCall![0].onRestored?.({ ok: true, packagesChanged: true }))
+    expect(api.local.reinstallPackages).toHaveBeenCalledWith(project.id)
+    expect(indexProjects, 'Ask your apps reads its code again').toHaveBeenCalledWith([project.id])
+  })
+
+  it('says why when git can’t go back, and keeps track of what was saved on the way', async () => {
+    const { api, undo, turn } = await afterTurn()
+    api.projects.git.undoTurn.mockResolvedValueOnce({ ok: false, after: 'saved', error: 'disk full' })
+    await undo()
+    expect(screen.getByText('Couldn’t undo the changes')).toBeTruthy()
+    expect(screen.getByText('disk full')).toBeTruthy()
+    expect(turn()).toMatchObject({ before: 'c0', after: 'saved' })
+    expect(turn().undone).toBeUndefined()
+  })
 })
 
 /**
@@ -2349,7 +2662,300 @@ describe('Workbench Advisor fixes', () => {
   })
 })
 
+describe('Workbench chats in the background', () => {
+  /** Two projects with a turn running in the first, while the second is open. */
+  async function turnElsewhere() {
+    const { api, openOther } = await twoProjects()
+    const { onChange } = chatProps.mock.lastCall![0]
+    const update = (patch: Partial<UIChatMessage>): void =>
+      act(() => onChange(() => [message('user', 'u1'), message('assistant', 'a1', patch)]))
+    update({ pending: true })
+    await openOther()
+    return { api, update }
+  }
+
+  it('says when a turn in another project ends, on the way to its chat', async () => {
+    const { api, update } = await turnElsewhere()
+    expect(
+      screen.getByRole('button', { name: 'Project Two — Switch projects. Another project: Copilot is working' })
+    ).toBeTruthy()
+    expect(requestUserAttention).not.toHaveBeenCalled()
+
+    update({ pending: false })
+    expect(requestUserAttention).toHaveBeenCalledOnce()
+    expect(screen.getByText('Copilot is done in Project One')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
+    await waitFor(() => expect(api.projects.setActive).toHaveBeenLastCalledWith('p1'))
+    // Its result has been seen, so nothing marks it any more.
+    expect(await screen.findByRole('button', { name: 'Project One — Switch projects' })).toBeTruthy()
+  })
+
+  it('takes back what a toast said once the user gets to the chat on their own', async () => {
+    const { update } = await turnElsewhere()
+    update({ pending: false, error: 'Rate limited' })
+    expect(screen.getByText('Copilot ran into a problem in Project One')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Project Two — Switch projects/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Project One/ }))
+    await screen.findByRole('button', { name: 'Project One — Switch projects' })
+    await waitFor(() =>
+      expect(screen.queryByText('Copilot ran into a problem in Project One')).toBeNull()
+    )
+  })
+
+  it('keeps asking for an answer until the turn has it', async () => {
+    const { update } = await turnElsewhere()
+    vi.useFakeTimers()
+    const question = { id: 'q1', question: 'Bar or line?', allowFreeform: true }
+    update({ pending: true, questions: [{ ...question, state: 'pending' }] })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByText('Copilot needs you in Project One')).toBeTruthy()
+    update({ pending: true, questions: [{ ...question, state: 'answered' }] })
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(screen.queryByText('Copilot needs you in Project One')).toBeNull()
+
+    // Home says so on the project's row instead, for as long as it waits.
+    update({ pending: true, questions: [{ ...question, state: 'pending' }] })
+    expect(screen.getByText('Copilot needs you in Project One')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Project Two — All projects' }))
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(screen.queryByText('Copilot needs you in Project One')).toBeNull()
+    expect(homeProps.mock.lastCall?.[0].activity).toEqual({ p1: 'waiting' })
+    // The next question is news there too, but doesn't stay up.
+    update({ pending: true, questions: [{ ...question, state: 'answered' }] })
+    update({ pending: true, questions: [{ ...question, state: 'pending' }] })
+    expect(screen.getByText('Copilot needs you in Project One')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.queryByText('Copilot needs you in Project One')).toBeNull()
+  })
+
+  it('opens the chat from behind Help and an expanded preview', async () => {
+    const { update } = await turnElsewhere()
+    act(() => previewProps.mock.lastCall![0].onToggleFocus?.())
+    ctrl({ key: 'j' })
+    expect(screen.getByRole('dialog', { name: 'Help' })).toBeTruthy()
+    update({ pending: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
+    await screen.findByRole('button', { name: 'Project One — Switch projects' })
+    expect(screen.queryByRole('dialog', { name: 'Help' })).toBeNull()
+    expect(previewProps.mock.lastCall?.[0].focused).toBe(false)
+  })
+
+  it('offers no way out of a repository being added, which would lose what’s filled in', async () => {
+    const { update } = await turnElsewhere()
+    fireEvent.click(screen.getByRole('button', { name: 'Project Two — All projects' }))
+    act(() => homeProps.mock.lastCall![0].onClone())
+    update({ pending: false })
+    expect(screen.getByText('Copilot is done in Project One')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open chat' })).toBeNull()
+  })
+
+  it.each<[string, DeployResult]>([
+    ['Project One is published.', { ok: true, outcome: 'success' }],
+    ['Couldn’t publish Project One', { ok: false, outcome: 'error', error: 'Quota exceeded' }]
+  ])('says how publishing ended in another project: %s', async (says, result) => {
+    const { api, openOther } = await twoProjects()
+    const publishing = deferred<DeployResult>()
+    api.deploy.run.mockReturnValueOnce(publishing.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Test deploy' }))
+    await waitFor(() => expect(api.deploy.run).toHaveBeenCalled())
+    await openOther()
+    expect(requestUserAttention).not.toHaveBeenCalled()
+    await act(async () => publishing.resolve(result))
+    expect(await screen.findByText(says)).toBeTruthy()
+    expect(requestUserAttention).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a turn that ends on screen to the chat, and only calls from behind other apps', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    const { onChange } = chatProps.mock.lastCall![0]
+    act(() => onChange(() => [message('user', 'u1'), message('assistant', 'a1', { pending: true })]))
+    act(() => onChange((all) => all.map((m) => ({ ...m, pending: false }))))
+    expect(requestUserAttention).toHaveBeenCalledOnce()
+    expect(screen.queryByText('Copilot is done in Project One')).toBeNull()
+  })
+
+  it('marks Build while Copilot works and another view is open', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    act(() => chatProps.mock.lastCall![0].onChange(() => [message('assistant', 'a1', { pending: true })]))
+    expect(screen.getByRole('tab', { name: 'Build' })).toBeTruthy()
+    ctrl({ code: 'Digit2', key: '2' })
+    expect(screen.getByRole('tab', { name: 'Build: Copilot is working' })).toBeTruthy()
+  })
+})
+
+describe('Workbench from the keyboard', () => {
+  it('shows each view with Ctrl and its number, with the chat ready to type in', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    const seen = ['2', '3', '4', '1'].map((digit) => {
+      ctrl({ code: `Digit${digit}`, key: digit })
+      return shownView()
+    })
+    expect(seen).toEqual(['Code', 'Blueprint', 'Advisor', 'Build'])
+    expect(chatProps.mock.lastCall?.[0].focusRequest).toBe(1)
+    // AltGr types a character on some keyboards, and reads as Ctrl and Alt.
+    ctrl({ code: 'Digit2', key: '²', altKey: true })
+    expect(shownView()).toBe('Build')
+
+    act(() => previewProps.mock.lastCall![0].onToggleFocus?.())
+    expect(previewProps.mock.lastCall?.[0].focused).toBe(true)
+    ctrl({ code: 'Digit1', key: '1' })
+    expect(previewProps.mock.lastCall?.[0].focused, 'the chat was hidden').toBe(false)
+  })
+
+  it('leaves the keys to a terminal’s programs, and to Help', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    const terminal = document.body.appendChild(document.createElement('div'))
+    terminal.className = 'terminal-panel'
+    terminal.appendChild(document.createElement('textarea')).focus()
+    ctrl({ code: 'Digit2', key: '2' })
+    expect(shownView()).toBe('Build')
+    terminal.remove()
+
+    ctrl({ key: 'j' })
+    ctrl({ code: 'Comma', key: ',' })
+    ctrl({ code: 'Slash', key: '/' })
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Help'])
+  })
+
+  it('opens Settings and the shortcuts, and leaves the views alone while a dialog is open', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps({ settings: defaultSettings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    ctrl({ code: 'Slash', key: '/' })
+    const shortcuts = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(shortcuts).getByText('Open Settings')).toBeTruthy()
+    ctrl({ code: 'Digit2', key: '2' })
+    ctrl({ code: 'Comma', key: ',' })
+    expect(shownView()).toBe('Build')
+    expect(screen.getAllByRole('dialog')).toEqual([shortcuts])
+
+    fireEvent.click(within(shortcuts).getByRole('button', { name: 'Close' }))
+    ctrl({ code: 'Comma', key: ',' })
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+  })
+
+  it('moves the divider between chat and preview with the arrow keys, and keeps it there', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    const divider = screen.getByRole('separator', { name: 'Resize chat and preview' })
+    const moved = [
+      { key: 'ArrowRight' },
+      { key: 'ArrowLeft', shiftKey: true },
+      { key: 'End' },
+      { key: 'ArrowRight' },
+      { key: 'Home' },
+      { key: 'Enter' }
+    ].map((init) => {
+      fireEvent.keyDown(divider, init)
+      return divider.getAttribute('aria-valuenow')
+    })
+    expect(moved).toEqual(['52', '42', '80', '80', '20', '50'])
+    expect(localStorage.getItem('rayfin.splitFrac')).toBe('0.5')
+  })
+})
+
 describe('Workbench chat history', () => {
+  it('puts messages sent before the saved ones were read after them, so none are lost', async () => {
+    const api = installApi(true)
+    const saved = deferred<UIChatMessage[]>()
+    api.chat.history.mockReturnValueOnce(saved.promise)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    expect(chatProps.mock.lastCall?.[0].loading).toBe(true)
+    act(() => chatProps.mock.lastCall![0].onChange((all) => [...all, message('user', 'u2')]))
+    await act(async () => saved.resolve([message('user', 'u1'), message('assistant', 'a1')]))
+    expect(chatProps.mock.lastCall?.[0].messages.map((m) => m.id)).toEqual(['u1', 'a1', 'u2'])
+  })
+
+  it('still opens the chat when the saved messages can’t be read, and says so', async () => {
+    const api = installApi(true)
+    api.chat.history.mockRejectedValueOnce(new Error(''))
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    expect(await screen.findByText('Couldn’t load this chat')).toBeTruthy()
+    expect(chatProps.mock.lastCall?.[0]).toMatchObject({ loading: false, messages: [] })
+  })
+
+  it('never saves over a conversation it couldn’t read', async () => {
+    const api = installApi(true)
+    const saved = [message('user', 'u1'), message('assistant', 'a1')]
+    api.chat.history.mockRejectedValueOnce(new Error('')).mockRejectedValueOnce(new Error(''))
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByText('Couldn’t load this chat')
+    vi.useFakeTimers()
+    const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(2_000)))
+    const send = (id: string): void =>
+      act(() => chatProps.mock.lastCall![0].onChange((all) => [...all, message('user', id)]))
+    await settle()
+    expect(api.chat.saveHistory, 'an empty chat would delete it').not.toHaveBeenCalled()
+
+    const logged = vi.fn()
+    process.on('unhandledRejection', logged)
+    send('u2')
+    await settle()
+    expect(api.chat.saveHistory, 'it still can’t be read').not.toHaveBeenCalled()
+    process.off('unhandledRejection', logged)
+
+    api.chat.history.mockResolvedValue(saved)
+    send('u3')
+    await settle()
+    // Showing it saves it, with the new messages after it.
+    await settle()
+    const ids = (api.chat.saveHistory.mock.lastCall?.[1] as UIChatMessage[]).map((m) => m.id)
+    expect(ids).toEqual(['u1', 'a1', 'u2', 'u3'])
+  })
+
+  it('saves a new chat started over a conversation it couldn’t read', async () => {
+    const api = installApi(true)
+    api.chat.history.mockRejectedValue(new Error(''))
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByText('Couldn’t load this chat')
+    vi.useFakeTimers()
+    const chat = chatProps.mock.lastCall![0]
+    act(() => chat.onClearHistory?.())
+    act(() => chat.onChange(() => [message('user', 'u1')]))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)))
+    expect(api.chat.saveHistory).toHaveBeenLastCalledWith(project.id, [expect.objectContaining({ id: 'u1' })])
+  })
+
+  it('remembers which turns were stopped, and offers no undo for one that was cut off', async () => {
+    const api = installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    const done = { stopped: true, before: 'c0', after: 'c1' }
+    act(() =>
+      chatProps.mock.lastCall![0].onChange(() => [
+        message('assistant', 'a1', done),
+        message('assistant', 'a2', { pending: true, before: 'c1' })
+      ])
+    )
+    await waitFor(() => expect(api.chat.saveHistory).toHaveBeenCalled())
+    const [stopped, cutOff] = api.chat.saveHistory.mock.lastCall![1] as UIChatMessage[]
+    expect(stopped).toMatchObject(done)
+    expect(cutOff).toMatchObject({ interrupted: true, before: undefined })
+  })
+
+  it('has what was typed but not sent when Fabricator opens again', async () => {
+    installApi(true)
+    const first = render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    fireEvent.change(await screen.findByLabelText('Chat draft'), { target: { value: 'Add a chart' } })
+    // The window closes before typing has paused.
+    fireEvent(window, new Event('pagehide'))
+    expect(localStorage.getItem('rayfin.chat.draft.p1')).toBe('Add a chart')
+    first.unmount()
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    const box = (await screen.findByLabelText('Chat draft')) as HTMLTextAreaElement
+    expect(box.value).toBe('Add a chart')
+  })
+
   it('keeps the Fabric data a message added when it saves the transcript', async () => {
     const api = installApi(true)
     render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
@@ -2477,6 +3083,10 @@ describe('Workbench team workspaces', () => {
 
     expect(team.sync).toHaveBeenCalledWith('t1', '')
     expect(api.projects.git.saveTurn).not.toHaveBeenCalled()
+    const { turn } = await beginTurn()
+    await act(() => turn)
+    expect(api.projects.git.beforeTurn).not.toHaveBeenCalled()
+    expect(chatProps.mock.lastCall?.[0].onUndoTurn, 'so there’s none to undo').toBeUndefined()
   })
 
   it('still saves after each turn when the user deploys manually', async () => {
@@ -2743,6 +3353,22 @@ describe('Workbench search', () => {
     expect(screen.getByTestId('home')).toBeTruthy()
   })
 
+  it('asks in the chat to start a new one, once there’s one to clear', async () => {
+    installApi(true)
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await waitFor(() => expect(chatProps.mock.lastCall?.[0].loading).toBe(false))
+    const newChat = () => search().items.find((item) => item.id === 'action:new-chat')
+    ctrl({ key: 'k' })
+    expect(newChat()).toBeUndefined()
+    act(() => chatProps.mock.lastCall![0].onChange(() => [message('user', 'u1'), message('assistant', 'a1')]))
+    act(() => search().onClose())
+    ctrl({ code: 'Digit2', key: '2' })
+    ctrl({ key: 'k' })
+    act(() => newChat()!.run())
+    expect(shownView()).toBe('Build')
+    expect(chatProps.mock.lastCall?.[0].outbound).toMatchObject({ projectId: project.id, newChat: true })
+  })
+
   it('carries a conversation started in Search on in Help', async () => {
     installApi(true)
     render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
@@ -2911,6 +3537,21 @@ describe('Workbench project folder', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('says why a folder can’t be opened, until that’s dismissed', async () => {
+    const api = installApi(false)
+    Object.assign(api.projects, {
+      pickFolder: vi.fn().mockResolvedValue('C:\\elsewhere'),
+      open: vi.fn().mockResolvedValue({ ok: false, error: refused })
+    })
+    render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByTestId('home')
+    await act(async () => homeProps.mock.lastCall![0].onOpenExisting())
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(refused)
+    fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('points a Missing project at the folder you pick, and Home stops marking it Missing', async () => {

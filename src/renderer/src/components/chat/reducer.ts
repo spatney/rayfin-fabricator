@@ -5,7 +5,7 @@ import type {
   ChatSegment,
   ChatToolCall
 } from '@shared/ipc'
-import { reducePlanEvent } from '../../chatPlan'
+import { interruptQuestions, reducePlanEvent } from '../../chatPlan'
 import type { UIChatMessage } from './types'
 
 /** Longest live output kept for a running tool (the backend already sends a tail). */
@@ -179,6 +179,7 @@ export function reduceChatMessage(msg: UIChatMessage, ev: ChatEvent): UIChatMess
         error: ev.text,
         pending: false,
         notice: undefined,
+        questions: msg.questions && interruptQuestions(msg.questions),
         segments: closeReasoning(msg.segments),
         tools: settleRunningTools(msg.tools, 'error'),
         elapsedMs: msg.startedAt ? Date.now() - msg.startedAt : msg.elapsedMs
@@ -190,6 +191,9 @@ export function reduceChatMessage(msg: UIChatMessage, ev: ChatEvent): UIChatMess
         pending: false,
         notice: undefined,
         segments: closeReasoning(msg.segments),
+        questions: ev.ok ? msg.questions : msg.questions && interruptQuestions(msg.questions),
+        // It finished before stopping it took effect.
+        stopped: ev.ok ? undefined : msg.stopped,
         tools: settleRunningTools(msg.tools, ev.ok ? 'success' : 'error'),
         elapsedMs: msg.startedAt ? Date.now() - msg.startedAt : msg.elapsedMs
       }

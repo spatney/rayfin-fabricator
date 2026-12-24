@@ -125,6 +125,20 @@ describe('Search actions', () => {
     expect(ctx.do.setAutoDeploy).toHaveBeenCalledWith(false)
   })
 
+  it('starts a new chat once there’s a conversation to clear and Copilot is done with it', () => {
+    const ctx = context()
+    rank(prepare(buildActions(ctx)), 'new chat')[0].item.run()
+    expect(ctx.do.newChat).toHaveBeenCalledOnce()
+    expect(ids(context({ chatEmpty: true }))).not.toContain('action:new-chat')
+    expect(ids(context({ chatBusy: true }))).not.toContain('action:new-chat')
+  })
+
+  it('lists the keyboard shortcuts, with or without a project open', () => {
+    const ctx = context({ project: null, onProjectScreen: false, onHome: true })
+    rank(prepare(buildActions(ctx)), 'hotkeys')[0].item.run()
+    expect(ctx.do.showShortcuts).toHaveBeenCalledOnce()
+  })
+
   it('offers the app gallery, except from the gallery itself', () => {
     const ctx = context()
     const gallery = buildActions(ctx).find((a) => a.id === 'action:gallery')!

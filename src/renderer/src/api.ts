@@ -23,6 +23,7 @@ import {
   type ByokGatewayOptions,
   type AdvisorEventEnvelope,
   type AdvisorFinding,
+  type AppSnapshot,
   type AdvisorRunRequest,
   type AdvisorUiState,
   type AskEventEnvelope,
@@ -69,6 +70,7 @@ import {
   type TrainingExportOptions,
   type TrainingExportProgress,
   type TrainingRating,
+  type TurnFiles,
   type UpdateProgress,
   type ZipProgressEvent
 } from '@shared/ipc'
@@ -234,7 +236,8 @@ export const api: RayfinStudioApi = {
 
   repositories: {
     listAzureRepos: (organization, project, account) => invoke('azure_list_repos', { organization, project, account }),
-    clone: (provider, input, options) => invoke('repositories_clone', { provider, input, options })
+    clone: (provider, input, options) => invoke('repositories_clone', { provider, input, options }),
+    cancelClone: () => invoke('repositories_clone_cancel')
   },
 
   fabric: {
@@ -353,7 +356,13 @@ export const api: RayfinStudioApi = {
       status: (id: string) => invoke('projects_git_status', { id }),
       commit: (id: string, message: string) => invoke('projects_git_commit', { id, message }),
       message: (id: string) => invoke('projects_git_message', { id }),
-      saveTurn: (id: string, request: string) => invoke('projects_git_save_turn', { id, request }),
+      beforeTurn: (id: string) => invoke('projects_git_before_turn', { id }),
+      saveTurn: (id: string, request: string, start?: AppSnapshot) =>
+        invoke('projects_git_save_turn', { id, request, start }),
+      stoppedTurn: (id: string, start: AppSnapshot) =>
+        invoke('projects_git_stopped_turn', { id, start }),
+      undoTurn: (id: string, turn: TurnFiles, request: string) =>
+        invoke('projects_git_undo_turn', { id, turn, request }),
       head: (id: string) => invoke('projects_git_head', { id }),
       blueprint: (id: string, commit: string) => invoke('projects_git_blueprint', { id, commit }),
       log: (id: string) => invoke('projects_git_log', { id }),

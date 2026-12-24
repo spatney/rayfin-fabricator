@@ -485,7 +485,8 @@ code {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  z-index: 30;
+  /* Over the toasts, which share its corner. */
+  z-index: 1210;
   width: 328px;
   padding: 6px;
   max-height: calc(100vh / var(--ui-scale, 1) - 72px);
@@ -601,6 +602,69 @@ code {
 }
 
 /* Launcher shown over a still-open project: one click returns to it. */
+/* What Copilot is up to in a chat that isn't on screen: on the Build tab, and on
+   the switcher for other projects. Only work moves. */
+.activity-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.activity-dot--working {
+  animation: activity-pulse 1.6s ease-in-out infinite;
+}
+
+.activity-dot--waiting {
+  background: var(--pending);
+}
+
+.activity-dot--done {
+  background: var(--ok);
+}
+
+.activity-dot--failed {
+  background: var(--danger);
+}
+
+@keyframes activity-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-dot--working,
+  .home-project-status--copilot.is-working::before {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .activity-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+.project-switcher-more {
+  position: relative;
+}
+
+.project-switcher-news {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  box-shadow: 0 0 0 2px var(--bg-elev);
+}
+
+.project-menu-detail .activity-dot {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
 .app-bar-back {
   display: inline-flex;
   align-items: center;
@@ -849,8 +913,14 @@ code {
 }
 
 .pane-divider:hover .pane-divider-grip,
+.pane-divider:focus-visible .pane-divider-grip,
 .panes--resizing .pane-divider-grip {
   background: var(--accent);
+}
+
+.pane-divider:focus-visible {
+  z-index: 1;
+  outline-offset: -2px;
 }
 
 /* Transparent capture layer so dragging stays smooth over the preview webview. */
@@ -8083,6 +8153,29 @@ button.deploy-trouble-ray:focus-visible {
   color: var(--pending);
 }
 
+/* What Copilot is up to in the project's chat, in the activity dot's colors. */
+.home-project-status--copilot.is-working {
+  --dot: var(--accent);
+}
+
+.home-project-status--copilot.is-working::before {
+  animation: activity-pulse 1.6s ease-in-out infinite;
+}
+
+.home-project-status--copilot.is-waiting {
+  --dot: var(--pending);
+  color: var(--pending);
+}
+
+.home-project-status--copilot.is-done {
+  --dot: var(--ok);
+}
+
+.home-project-status--copilot.is-failed {
+  --dot: var(--danger);
+  color: var(--danger);
+}
+
 /* A project being removed in the background: its row says what's happening. */
 .home-project--removing .home-project-open {
   cursor: default;
@@ -8943,7 +9036,35 @@ button.deploy-trouble-ray:focus-visible {
 }
 
 .content-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   margin: 12px 18px 0;
+}
+
+.content-alert-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.content-alert-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px -3px 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.content-alert-close:hover {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
 }
 
 /* ------------------------------------------------------------------ *
@@ -10554,6 +10675,13 @@ button.deploy-trouble-ray:focus-visible {
 }
 .set-item--toggle {
   cursor: pointer;
+}
+
+.set-item-error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
 }
 
 .set-item--toggle:hover .set-item-title {
@@ -12769,6 +12897,11 @@ select.ws-input:disabled {
   width: min(340px, calc(100vw - 24px));
   pointer-events: none;
 }
+/* One that stays until it's dealt with steps aside for a dialog or Search,
+   whose title its corner can cover, and is back once that closes. */
+:root:has(.modal-backdrop, .spotlight) .toast--stays {
+  display: none;
+}
 .toast {
   pointer-events: auto;
   display: flex;
@@ -12825,8 +12958,25 @@ select.ws-input:disabled {
   overflow-wrap: anywhere;
 }
 /* Without a title, the message is the news itself. */
-.toast-body > .toast-msg:only-child {
+.toast-body > .toast-msg:first-child {
   color: var(--text);
+}
+.toast-action {
+  align-self: flex-start;
+  margin: 5px 0 2px;
+  padding: 3px 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  background: var(--secondary-fill);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.toast-action:hover {
+  background: var(--secondary-hover);
 }
 .toast-close {
   display: grid;

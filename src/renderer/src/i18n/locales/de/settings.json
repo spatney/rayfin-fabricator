@@ -78,7 +78,8 @@
       "desc": "Die Diagnosedaten deiner Chatsitzungen werden auf diesem Gerät gespeichert. Exportiere sie, um sie an einen Fehlerbericht anzuhängen.",
       "export": "Diagnose exportieren",
       "exporting": "Wird exportiert…",
-      "openFolder": "Protokollordner öffnen"
+      "openFolder": "Protokollordner öffnen",
+      "failed": "Die Diagnosedatei konnte nicht gespeichert werden. Prüfe, ob genügend Speicherplatz frei ist, und versuche es erneut."
     }
   },
   "experiments": {

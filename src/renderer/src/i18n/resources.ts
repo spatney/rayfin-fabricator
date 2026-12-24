@@ -30,6 +30,7 @@ import secrets from './locales/en/secrets.json'
 import security from './locales/en/security.json'
 import settings from './locales/en/settings.json'
 import setup from './locales/en/setup.json'
+import shortcuts from './locales/en/shortcuts.json'
 import skills from './locales/en/skills.json'
 import spotlight from './locales/en/spotlight.json'
 import supporting from './locales/en/supporting.json'
@@ -68,6 +69,7 @@ export const en = {
   security,
   settings,
   setup,
+  shortcuts,
   skills,
   spotlight,
   supporting,

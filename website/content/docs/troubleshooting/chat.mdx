@@ -28,8 +28,8 @@ Long turns can run for many minutes. Fabricator streams the work log, command ou
 
 1. Expand the work log and check the latest step or command output.
 2. If you know what should happen next, type a short steering message while the turn is running. Fabricator queues it for the active session.
-3. If the turn is clearly wrong or waiting forever, select **Stop**.
-4. After stopping, send a smaller follow-up prompt that names the file or problem to continue from the current project state.
+3. If the turn is clearly wrong or waiting forever, select **Stop generating**. The status says `Stopping…` while Copilot finishes the step it's on, which can take up to half a minute.
+4. After stopping, send a smaller follow-up prompt that names the file or problem to continue from the current project state. To start again from how your app was before the turn, select **Undo changes** first.
 5. If the preview or a publish is also running, wait for it to finish before starting another large request.
 6. If Fabricator stops responding, restart it. Your project files and saved chat history are stored on disk.
 

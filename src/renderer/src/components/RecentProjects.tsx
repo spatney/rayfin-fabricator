@@ -10,6 +10,7 @@ import {
   type MouseEvent
 } from 'react'
 import type { StudioProject } from '@shared/ipc'
+import { ACTIVITY_LABEL, type ChatActivities } from '../chatActivity'
 import { useTranslation } from '../i18n'
 import { isMac } from '../platform'
 import { useProjectFacts } from '../projectFacts'
@@ -59,6 +60,8 @@ interface Props {
   onUpdateRayfin?: (project: StudioProject, version: string) => void
   /** Projects Fabricator is publishing right now, by id. */
   publishing?: ReadonlySet<string>
+  /** What Copilot is up to in each project's chat. */
+  activity?: ChatActivities
 }
 
 interface MenuAt {
@@ -85,7 +88,8 @@ export default function RecentProjects({
   onReveal,
   onOpenUrl,
   onUpdateRayfin,
-  publishing
+  publishing,
+  activity = {}
 }: Props): JSX.Element {
   const { t } = useTranslation('home')
   const headingId = useId()
@@ -108,8 +112,11 @@ export default function RecentProjects({
     ? projects.filter((p) => matchesProject(p, text, teamName(p)))
     : projects
   const unpinned = matches.filter((p) => !p.pinned)
-  const hidden = filtering || showAll ? 0 : Math.max(0, unpinned.length - RECENT_LIMIT)
-  const kept = new Set(unpinned.slice(0, unpinned.length - hidden).map((p) => p.id))
+  // One Copilot is busy with shows however long ago it was opened.
+  const folded = filtering || showAll ? [] : unpinned.slice(RECENT_LIMIT).filter((p) => !activity[p.id])
+  const hidden = folded.length
+  const foldedIds = new Set(folded.map((p) => p.id))
+  const kept = new Set(unpinned.filter((p) => !foldedIds.has(p.id)).map((p) => p.id))
   const shown = matches.filter((p) => p.pinned || kept.has(p.id))
   const groups = groupProjects(shown, now)
   const offerFilter = projects.length > RECENT_LIMIT
@@ -269,6 +276,7 @@ export default function RecentProjects({
     // The open project says "Open now" instead.
     const opened = active ? undefined : openedText(project, Date.now())
     const running = !active && facts.running.has(project.id)
+    const doing = activity[project.id]
     const className = [
       'home-project',
       active && 'home-project--active',
@@ -322,7 +330,12 @@ export default function RecentProjects({
                     {t('recent.openNow')}
                   </span>
                 )}
-                {running && (
+                {doing && (
+                  <span className={`home-project-status home-project-status--copilot is-${doing}`}>
+                    {t(ACTIVITY_LABEL[doing], { ns: 'app' })}
+                  </span>
+                )}
+                {running && !doing && (
                   <span
                     className="home-project-status home-project-status--running"
                     title={t('recent.runningTitle')}

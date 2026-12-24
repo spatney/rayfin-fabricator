@@ -46,7 +46,8 @@
     "working": "Trabalhando",
     "waitingDecision": "Aguardando sua decisão",
     "waitingAnswer": "Aguardando sua resposta",
-    "waitingApproval": "Aguardando sua aprovação"
+    "waitingApproval": "Aguardando sua aprovação",
+    "stopping": "Parando"
   },
   "assistant": {
     "needsInput": "O Fabricator precisa da sua resposta",
@@ -103,7 +104,9 @@
     "resume": "Retomar",
     "resumeApprovedPlan": "Retome o plano aprovado",
     "reviseRecoveredPlan": "Revise o plano recuperado",
-    "resumePlanning": "Retome o planejamento"
+    "resumePlanning": "Retome o planejamento",
+    "stopped": "Você parou esta resposta.",
+    "stoppedWithChanges": "Você parou esta resposta. O que ela já alterou continua no seu aplicativo."
   },
   "thinking": {
     "live": "Pensando…",
@@ -308,7 +311,14 @@
     "rateBad": "Mau exemplo",
     "rateBadTitle": "Mau exemplo: deixar este turno fora dos dados de treinamento",
     "tryAgainTitle": "Executar sua última mensagem novamente para uma nova tentativa",
-    "durationTitle": "Quanto tempo levou"
+    "durationTitle": "Quanto tempo levou",
+    "undo": "Desfazer alterações",
+    "undoTitle": "Voltar o aplicativo para como estava antes deste turno",
+    "redo": "Refazer alterações",
+    "redoTitle": "Trazer de volta as alterações deste turno",
+    "undoBlocked": "Aguarde a publicação terminar",
+    "undone": "Desfeito",
+    "undoneTitle": "Seu aplicativo voltou a ser como era antes deste turno. O Histórico mantém a versão do turno."
   },
   "markdown": {
     "note": "Observação",
@@ -343,7 +353,9 @@
     "newMessages": "Novas mensagens",
     "jump": "Ir para a mais recente",
     "newChatConfirm": "Iniciar um novo chat?",
-    "newChatMessage": "Isso limpa a conversa e recomeça o Fabricator do zero. Seu aplicativo e os arquivos dele continuam exatamente como estão."
+    "newChatMessage": "Isso limpa a conversa e recomeça o Fabricator do zero. Seu aplicativo e os arquivos dele continuam exatamente como estão.",
+    "loading": "Carregando a conversa",
+    "newChatFailed": "Não foi possível iniciar um novo chat, então sua conversa continua aqui. Tente novamente."
   },
   "mention": {
     "filesAndFolders": "Arquivos e pastas",
@@ -387,6 +399,10 @@
     "placeholderMixed": "Diga o que criar com isto ou apenas pressione Enter para adicionar",
     "keyFailed": "Não foi possível guardar a chave de API de {{resource}}: {{error}}",
     "sendAdd_one": "Enviar e adicionar isto ao aplicativo (Enter)",
-    "sendAdd_other": "Enviar e adicionar estes {{count}} ao aplicativo (Enter)"
+    "sendAdd_other": "Enviar e adicionar estes {{count}} ao aplicativo (Enter)",
+    "attachFailed": "Não foi possível adicionar essa imagem. Tente um arquivo PNG ou JPEG.",
+    "addFilesFailed": "Não foi possível adicionar esses arquivos. Tente novamente.",
+    "drawingFailed": "Não foi possível manter o desenho. Tente novamente.",
+    "stopping": "Parando…"
   }
 }

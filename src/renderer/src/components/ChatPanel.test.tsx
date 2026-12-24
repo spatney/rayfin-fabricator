@@ -1,13 +1,17 @@
-import { useMemo, useState, type JSX } from 'react'
+import { useMemo, useState, type ComponentProps, type JSX } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type {
   ChatAdvisorFix,
   ChatAdvisorSummary,
+  ChatEvent,
   ChatEventEnvelope,
   ChatPlanArtifact,
   ChatPlanQuestion,
-  FileDropEvent
+  ChatSegment,
+  ChatToolCall,
+  FileDropEvent,
+  SupportingReview
 } from '@shared/ipc'
 import { makeProject } from '../../test/harness'
 import { deferred } from '../../test/deferred'
@@ -18,11 +22,12 @@ import type { FixOutcome } from '../advisor/lifecycle'
 import { AdvisorFixContext, type AdvisorFixLinks } from './advisor/AdvisorFixSummary'
 import ChatPanel, { reduceChatMessage, type OutboundPrompt, type UIChatMessage } from './ChatPanel'
 import CreateProjectScreen from './CreateProjectScreen'
-import { tryAgainPrompt } from './chat/prompts'
+import { tryAgainPrompt, UNDONE_NOTE } from './chat/prompts'
 import { invalidateCopilotModels } from '../copilotModels'
 import { setPendingData } from '../fabricData'
 import { setPendingModels, type ModelSource } from '../foundryModels'
 import { setPendingFiles } from './chat/fileRefs'
+import { stageImage } from './chat/images'
 
 vi.mock('../monaco', () => ({}))
 vi.mock('@monaco-editor/react', () => ({
@@ -32,7 +37,7 @@ vi.mock('@monaco-editor/react', () => ({
 vi.mock('./chat/images', async (original) => ({
   ...(await original<typeof import('./chat/images')>()),
   toPngAndThumb: async (src: string) => ({ png: src, thumb: `${src}#thumb` }),
-  stageImage: async (src: string) => ({ path: 'C:/tmp/drawn.png', thumb: `${src}#view` })
+  stageImage: vi.fn(async (src: string) => ({ path: 'C:/tmp/drawn.png', thumb: `${src}#view` }))
 }))
 // The drawing editor has tests of its own; here it hands back a drawing.
 vi.mock('./chat/ImageMarkup', () => ({
@@ -392,6 +397,520 @@ describe('ChatPanel composer draft', () => {
     })
     const ta = screen.getByPlaceholderText(PLACEHOLDER) as HTMLTextAreaElement
     expect(ta.value).toBe('')
+  })
+})
+
+/** The chat with its messages held outside it, as the workbench does. */
+function LiveChat({
+  initial = [],
+  ...props
+}: { initial?: UIChatMessage[] } & Partial<ComponentProps<typeof ChatPanel>>): JSX.Element {
+  const [messages, setMessages] = useState(initial)
+  return (
+    <ChatPanel project={makeProject('p1')} messages={messages} onChange={setMessages} {...props} />
+  )
+}
+
+const asked = (id: string, text: string): UIChatMessage => ({
+  id,
+  role: 'user',
+  text,
+  tools: [],
+  pending: false
+})
+const answered = (id: string, patch: Partial<UIChatMessage> = {}): UIChatMessage => ({
+  id,
+  role: 'assistant',
+  text: 'Done.',
+  tools: [],
+  pending: false,
+  ...patch
+})
+const composer = (): HTMLTextAreaElement =>
+  screen.getByPlaceholderText(PLACEHOLDER) as HTMLTextAreaElement
+const press = (init: KeyboardEventInit & { keyCode?: number }): Promise<void> =>
+  act(async () => {
+    fireEvent.keyDown(composer(), init)
+  })
+const type = (value: string): Promise<void> =>
+  act(async () => {
+    fireEvent.change(composer(), { target: { value } })
+  })
+
+describe('ChatPanel message box', () => {
+  const handOff: OutboundPrompt = {
+    id: 'o1',
+    display: 'Fix the sign-in',
+    prompt: 'Fix the sign-in',
+    stage: true
+  }
+
+  it('adds what another view hands over after what’s typed, and never replaces it', () => {
+    render(<LiveChat draft="Make the title blue" outbound={handOff} />)
+    expect(composer().value).toBe('Make the title blue\n\nFix the sign-in')
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+  })
+
+  it('leaves Enter to an input method while it composes a word', async () => {
+    render(<LiveChat draft="グラフ" />)
+    await press({ key: 'Enter', isComposing: true })
+    // WebKit ends composition before the key that ended it.
+    await press({ key: 'Enter', keyCode: 229 })
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    await press({ key: 'Enter' })
+    expect(window.api.chat.send).toHaveBeenCalledOnce()
+  })
+
+  it('brings back sent messages with the arrows from an empty box, and leaves an edited one be', async () => {
+    const card = { ...asked('u3', 'Fix 2 issues'), prompt: 'A long Advisor prompt' }
+    const sentMeanwhile = (text: string): ChatSegment => ({ kind: 'interjection', text })
+    render(
+      <LiveChat
+        initial={[
+          asked('u1', 'Add a chart'),
+          answered('a1'),
+          asked('u2', 'Make it blue'),
+          answered('a2', { segments: [sentMeanwhile('Darker'), sentMeanwhile('Not that dark')] }),
+          card,
+          answered('a3')
+        ]}
+      />
+    )
+    const seen: string[] = []
+    const up = ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp']
+    for (const key of [...up, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+      await press({ key })
+      seen.push(composer().value)
+    }
+    const sent = ['Not that dark', 'Darker', 'Make it blue', 'Add a chart']
+    expect(seen).toEqual([...sent, 'Add a chart', 'Make it blue', 'Darker', 'Not that dark', ''])
+
+    // Up moves through the message's own text, once the caret is in it.
+    await press({ key: 'ArrowUp' })
+    composer().setSelectionRange(0, 0)
+    await press({ key: 'ArrowUp' })
+    expect(composer().value).toBe('Not that dark')
+
+    await type('Not that dark, please')
+    await press({ key: 'ArrowUp' })
+    expect(composer().value).toBe('Not that dark, please')
+  })
+
+  it('has the keyboard when it opens, unless someone uses it elsewhere, and when asked to', async () => {
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+    const { rerender, unmount } = render(<LiveChat />)
+    expect(document.activeElement).toBe(elsewhere)
+    rerender(<LiveChat focusRequest={1} />)
+    expect(document.activeElement).toBe(composer())
+    unmount()
+    elsewhere.remove()
+
+    render(<LiveChat />)
+    expect(document.activeElement).toBe(composer())
+  })
+
+  it('says when a picture can’t be added, until the next message', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(window.api.screenshot.save).mockRejectedValue(new Error('disk full'))
+    render(<LiveChat draft="Match this" onAddAttachment={vi.fn()} />)
+    const picture = new File(['x'], 'mock.png', { type: 'image/png' })
+    await act(async () => {
+      fireEvent.paste(composer(), {
+        clipboardData: { files: [picture], items: [{ kind: 'file', type: 'image/png', getAsFile: () => picture }] }
+      })
+    })
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Couldn’t add that picture. Try a PNG or JPEG file.'
+    )
+    await press({ key: 'Enter' })
+    expect(screen.queryByRole('alert')).toBeNull()
+    logged.mockRestore()
+  })
+})
+
+describe('ChatPanel while its conversation loads', () => {
+  it('neither greets a new app nor sends anything until the saved messages are there', async () => {
+    const outbound: OutboundPrompt = { id: 'o1', display: 'Update', prompt: 'Update Rayfin' }
+    const onOutboundConsumed = vi.fn()
+    const chat = (messages: UIChatMessage[], loading: boolean): JSX.Element => (
+      <ChatPanel
+        project={makeProject('p1')}
+        messages={messages}
+        loading={loading}
+        onChange={() => {}}
+        draft="Add a chart"
+        outbound={outbound}
+        onOutboundConsumed={onOutboundConsumed}
+      />
+    )
+    const { rerender } = render(chat([], true))
+    expect(screen.getByRole('status', { name: 'Loading the conversation' })).toBeTruthy()
+    expect(document.querySelector('.chat-welcome')).toBeNull()
+    await press({ key: 'Enter' })
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    expect(onOutboundConsumed).not.toHaveBeenCalled()
+
+    await act(async () => rerender(chat([asked('u1', 'Add a table'), answered('a1')], false)))
+    expect(screen.getByText('Add a table')).toBeTruthy()
+    expect(vi.mocked(window.api.chat.send).mock.calls.map((call) => call[2])).toEqual(['Update Rayfin'])
+    expect(onOutboundConsumed).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ChatPanel stopping a turn', () => {
+  const stopButton = (): HTMLButtonElement =>
+    screen.getByRole('button', { name: 'Stop generating' }) as HTMLButtonElement
+
+  it('shows that it’s stopping until the turn ends, then that you stopped it', async () => {
+    const turn = deferred<{ ok: boolean; filesModified: string[]; ranDeploy: boolean }>()
+    vi.mocked(window.api.chat.send).mockReturnValue(turn.promise)
+    const cancel = vi.fn(async () => {})
+    Object.assign(window.api.chat, { cancel })
+    render(<LiveChat draft="Add a chart" />)
+    await press({ key: 'Enter' })
+    await act(async () => {
+      fireEvent.click(stopButton())
+    })
+    expect(cancel).toHaveBeenCalledWith('p1')
+    const stopping = screen.getByRole('button', { name: 'Stopping…' }) as HTMLButtonElement
+    expect(stopping.disabled).toBe(true)
+    // It won't take another message, which would be lost with the turn.
+    await type('Make it blue')
+    await press({ key: 'Enter' })
+    expect(window.api.chat.steer).not.toHaveBeenCalled()
+    expect(composer().value).toBe('Make it blue')
+
+    await act(async () => turn.resolve({ ok: false, filesModified: [], ranDeploy: false }))
+    expect(screen.getByText('You stopped this response.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Stopping…' })).toBeNull()
+  })
+
+  it('isn’t marked as stopped when it finished first, and can be stopped again when that failed', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const turn = deferred<{ ok: boolean; filesModified: string[]; ranDeploy: boolean }>()
+    vi.mocked(window.api.chat.send).mockReturnValue(turn.promise)
+    const cancel = vi.fn(async () => {}).mockRejectedValueOnce(new Error('ipc closed'))
+    Object.assign(window.api.chat, { cancel })
+    render(<LiveChat draft="Add a chart" />)
+    await press({ key: 'Enter' })
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        fireEvent.click(stopButton())
+      })
+    }
+    expect(cancel).toHaveBeenCalledTimes(2)
+    await act(async () => turn.resolve({ ok: true, filesModified: [], ranDeploy: false }))
+    expect(screen.queryByText('You stopped this response.')).toBeNull()
+    logged.mockRestore()
+  })
+
+  it('takes no answer to what the turn asked once you stop it', async () => {
+    const turn = deferred<{ ok: boolean; filesModified: string[]; ranDeploy: boolean }>()
+    vi.mocked(window.api.chat.send).mockReturnValue(turn.promise)
+    Object.assign(window.api.chat, { cancel: vi.fn(async () => {}) })
+    let emit: (envelope: ChatEventEnvelope) => void = () => {}
+    window.api.onChatEvent = (callback) => {
+      emit = callback
+      return () => {}
+    }
+    render(<LiveChat draft="Add a chart" />)
+    await press({ key: 'Enter' })
+    const turnId = vi.mocked(window.api.chat.send).mock.calls[0][1]
+    const event: ChatEvent = {
+      type: 'agent-question',
+      requestId: 'q1',
+      question: 'Bar or line?',
+      choices: ['Bar', 'Line'],
+      allowFreeform: false
+    }
+    act(() => emit({ projectId: 'p1', turnId, event }))
+    const bar = (await screen.findByRole('button', { name: 'Bar' })) as HTMLButtonElement
+    expect(bar.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(stopButton())
+    })
+    expect(bar.disabled).toBe(true)
+
+    await act(async () => turn.resolve({ ok: false, filesModified: [], ranDeploy: false }))
+    expect(screen.queryByRole('button', { name: 'Bar' })).toBeNull()
+    expect(screen.getByText('Not answered before the turn was interrupted.')).toBeTruthy()
+  })
+
+  it('takes no decision on a plan or an approval either', () => {
+    const review: SupportingReview = { id: 'r1', kind: 'apply', state: 'pending', reason: 'the dashboard', items: [] }
+    const decisions = (stopped: boolean): boolean[] => {
+      const waiting = answered('a1', {
+        pending: true,
+        turnId: 't1',
+        stopped,
+        plan: planArtifact(),
+        supportingReviews: [review],
+        segments: [{ kind: 'supporting', id: 'r1' }]
+      })
+      const { unmount } = render(<LiveChat initial={[asked('u1', 'Add a chart'), waiting]} />)
+      const open = ['Build plan', 'Don’t apply'].map(
+        (name) => !(screen.getByRole('button', { name }) as HTMLButtonElement).disabled
+      )
+      unmount()
+      return open
+    }
+    expect(decisions(false)).toEqual([true, true])
+    expect(decisions(true)).toEqual([false, false])
+  })
+
+  it('doesn’t tick off the work of a turn you stopped, and says what it changed is still there', () => {
+    const app = 'src/App.tsx'
+    const tools: ChatToolCall[] = [{ id: 't1', name: 'edit', title: app, paths: [app], state: 'success', added: 1 }]
+    render(<LiveChat initial={[asked('u1', 'Add a chart'), answered('a1', { stopped: true, tools })]} />)
+    expect(screen.getByText('You stopped this response. What it already changed is still in your app.')).toBeTruthy()
+    expect(document.querySelector('.worklog-stopped')).toBeTruthy()
+    expect(document.querySelector('.worklog-check')).toBeNull()
+  })
+
+  it('never sends a turn stopped while it was still being prepared', async () => {
+    const onTurnStart = vi.fn<NonNullable<ComponentProps<typeof ChatPanel>['onTurnStart']>>()
+    onTurnStart.mockImplementationOnce(
+      (stopped) => new Promise((resolve) => stopped.addEventListener('abort', () => resolve()))
+    )
+    render(<LiveChat draft="Add a chart" onTurnStart={onTurnStart} />)
+    await press({ key: 'Enter' })
+    await act(async () => {
+      fireEvent.click(stopButton())
+    })
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    expect(screen.getByText('You stopped this response.')).toBeTruthy()
+
+    await type('Add a table')
+    await press({ key: 'Enter' })
+    await waitFor(() => expect(window.api.chat.send).toHaveBeenCalledOnce())
+  })
+
+  it('makes what you add while a turn is still being prepared part of its message', async () => {
+    const preparing = deferred<void>()
+    const { send, steer } = window.api.chat
+    vi.mocked(send).mockResolvedValueOnce({ ok: false, error: 'Offline', filesModified: [], ranDeploy: false })
+    render(<LiveChat draft="Add a chart" onTurnStart={() => preparing.promise} />)
+    await press({ key: 'Enter' })
+    await type('In our brand colours')
+    await press({ key: 'Enter' })
+    await act(async () => preparing.resolve())
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    })
+    const whole = 'Add a chart\n\nIn our brand colours'
+    expect(vi.mocked(send).mock.calls.map((call) => call[2])).toEqual([whole, whole])
+    expect(steer).not.toHaveBeenCalled()
+    await press({ key: 'ArrowUp' })
+    expect(composer().value).toBe(whole)
+  })
+
+  it('takes an older message along to the end when Resume sends it again, with what you add', async () => {
+    const preparing = deferred<void>()
+    const { send } = window.api.chat
+    vi.mocked(send).mockResolvedValueOnce({ ok: false, error: 'Offline', filesModified: [], ranDeploy: false })
+    const cutOff = answered('a1', { text: '', interrupted: true })
+    render(
+      <LiveChat
+        initial={[asked('u1', 'Add a chart'), cutOff, asked('u2', 'Add a table'), answered('a2')]}
+        onTurnStart={() => preparing.promise}
+      />
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    })
+    await type('In our brand colours')
+    await press({ key: 'Enter' })
+    const whole = 'Add a chart\n\nIn our brand colours'
+    const said = [...document.querySelectorAll('.msg-text')].map((text) => text.textContent)
+    expect(said).toEqual(['Add a table', 'Done.', whole])
+
+    await act(async () => preparing.resolve())
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    })
+    expect(vi.mocked(send).mock.calls.map((call) => call[2])).toEqual([whole, whole])
+  })
+
+  it('interrupts the turn with what you add once it’s sent', async () => {
+    vi.mocked(window.api.chat.send).mockReturnValue(new Promise(() => {}))
+    render(<LiveChat draft="Add a chart" onTurnStart={async () => {}} />)
+    await press({ key: 'Enter' })
+    await type('In our brand colours')
+    await press({ key: 'Enter' })
+    expect(window.api.chat.steer).toHaveBeenCalledWith('p1', 'In our brand colours', [])
+  })
+})
+
+describe('ChatPanel undoing a turn', () => {
+  const app = 'src/App.tsx'
+  const edited: Partial<UIChatMessage> = {
+    before: 'c0',
+    after: 'c1',
+    tools: [{ id: 't1', name: 'edit', title: app, paths: [app], state: 'success', added: 1 }]
+  }
+  const undoButtons = (): HTMLElement[] => screen.queryAllByRole('button', { name: 'Undo changes' })
+
+  it('offers it on the latest finished turn that changed files, and holds new messages meanwhile', async () => {
+    const onUndoTurn = vi.fn(async () => {})
+    const turns = [asked('u1', 'Add a chart'), answered('a1', edited), asked('u2', 'Make it blue')]
+    const chat = (undoingId?: string): JSX.Element => (
+      <LiveChat
+        initial={[...turns, answered('a2', edited)]}
+        draft="Next"
+        onUndoTurn={onUndoTurn}
+        undoingId={undoingId}
+      />
+    )
+    const { rerender, unmount } = render(chat())
+    expect(undoButtons()).toHaveLength(1)
+    fireEvent.click(undoButtons()[0])
+    expect(onUndoTurn).toHaveBeenCalledWith('a2')
+    rerender(chat('a2'))
+    await press({ key: 'Enter' })
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    rerender(chat())
+    await press({ key: 'Enter' })
+    expect(window.api.chat.send).toHaveBeenCalledOnce()
+    unmount()
+
+    // Not for a turn that runs, changed nothing, or started before Fabricator kept track.
+    for (const turn of [
+      { ...edited, pending: true },
+      { before: 'c0' },
+      { tools: edited.tools }
+    ]) {
+      const shown = render(<LiveChat initial={[...turns, answered('a2', turn)]} onUndoTurn={onUndoTurn} />)
+      expect(undoButtons()).toHaveLength(0)
+      shown.unmount()
+    }
+  })
+
+  it('offers it for what a turn’s commands changed too', () => {
+    const ran: Partial<UIChatMessage> = {
+      before: 'c0',
+      after: 'c1',
+      tools: [{ id: 't1', name: 'powershell', title: 'npm install ms', state: 'success' }]
+    }
+    const show = (patch: Partial<UIChatMessage>): (() => void) =>
+      render(
+        <LiveChat initial={[asked('u1', 'Add ms'), answered('a1', { ...ran, ...patch })]} onUndoTurn={vi.fn(async () => {})} />
+      ).unmount
+    let hide = show({})
+    expect(undoButtons()).toHaveLength(1)
+    hide()
+    hide = show({ undone: 'c2' })
+    expect(screen.getByText('Undone')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Redo changes' })).toBeTruthy()
+    hide()
+    show({ stopped: true })
+    expect(screen.getByText('You stopped this response. What it already changed is still in your app.')).toBeTruthy()
+  })
+
+  it('starts nothing else until it’s undone', async () => {
+    const outbound: OutboundPrompt = { id: 'o1', display: 'Update', prompt: 'Update Rayfin' }
+    const plan = planArtifact({ phase: 'interruptedExecution', liveRequestId: undefined })
+    const failed = answered('a2', { ...edited, error: 'Rate limited' })
+    const chat = (undoingId?: string): JSX.Element => (
+      <LiveChat
+        initial={[asked('u1', 'Plan it'), answered('a1', { plan }), asked('u2', 'Add a chart'), failed]}
+        onUndoTurn={vi.fn(async () => {})}
+        undoingId={undoingId}
+        outbound={outbound}
+      />
+    )
+    const { rerender } = render(chat('a2'))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resume remaining work' }))
+    })
+    expect((screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+    await act(async () => rerender(chat()))
+    expect(vi.mocked(window.api.chat.send).mock.calls.map((call) => call[2])).toEqual(['Update Rayfin'])
+  })
+
+  it('waits while the app is being published, and says so', () => {
+    render(
+      <LiveChat
+        initial={[asked('u1', 'Add a chart'), answered('a1', edited)]}
+        onUndoTurn={vi.fn(async () => {})}
+        deploying
+        blockSubmitWhileDeploying
+      />
+    )
+    const [undo] = undoButtons() as HTMLButtonElement[]
+    expect(undo.disabled).toBe(true)
+    expect(undo.title).toBe('Wait for publishing to finish')
+  })
+
+  it('offers to bring undone changes back, and tells Copilot about them with the next message', async () => {
+    render(
+      <LiveChat
+        initial={[asked('u1', 'Add a chart'), answered('a1', { ...edited, undone: 'c2' })]}
+        draft="Add a table instead"
+        onUndoTurn={vi.fn(async () => {})}
+      />
+    )
+    expect(screen.getByText('Undone')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Redo changes' })).toBeTruthy()
+    await press({ key: 'Enter' })
+    expect(vi.mocked(window.api.chat.send).mock.calls[0][2]).toBe(`${UNDONE_NOTE}Add a table instead`)
+    // The transcript shows only what the user wrote.
+    expect(screen.getByText('Add a table instead')).toBeTruthy()
+  })
+
+  it('keeps telling Copilot until a message gets through to it', async () => {
+    const send = vi.mocked(window.api.chat.send)
+    const offline = { ok: false, error: 'You’re offline.', filesModified: [], ranDeploy: false }
+    render(
+      <LiveChat
+        initial={[asked('u1', 'Add a chart'), answered('a1', { ...edited, undone: 'c2' })]}
+        draft="Add a table"
+        onUndoTurn={vi.fn(async () => {})}
+      />
+    )
+    send.mockResolvedValueOnce(offline)
+    await press({ key: 'Enter' })
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    })
+    await type('Make it blue')
+    await press({ key: 'Enter' })
+    expect(send.mock.calls.map((call) => call[2])).toEqual([
+      `${UNDONE_NOTE}Add a table`,
+      `${UNDONE_NOTE}Add a table`,
+      'Make it blue'
+    ])
+  })
+})
+
+describe('ChatPanel new chat', () => {
+  it('asks first when Search starts it, and sends nothing', async () => {
+    const outbound: OutboundPrompt = { id: 'n1', display: '', prompt: '', newChat: true }
+    render(<LiveChat initial={[asked('u1', 'Add a chart'), answered('a1')]} outbound={outbound} />)
+    expect(within(screen.getByRole('dialog')).getByText('Start a new chat?')).toBeTruthy()
+    expect(window.api.chat.reset).not.toHaveBeenCalled()
+    expect(window.api.chat.send).not.toHaveBeenCalled()
+  })
+
+  it('keeps the conversation when starting over fails, and says so', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(window.api.chat.reset).mockRejectedValueOnce(new Error('ipc closed'))
+    render(<LiveChat initial={[asked('u1', 'Add a chart'), answered('a1')]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    const dialog = screen.getByRole('dialog')
+    const confirm = (): void => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'New chat' }))
+    }
+    await act(async () => confirm())
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/^Couldn’t start a new chat/)
+    expect(screen.getByText('Add a chart')).toBeTruthy()
+
+    await act(async () => confirm())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('Add a chart')).toBeNull()
+    logged.mockRestore()
   })
 })
 
@@ -1794,6 +2313,54 @@ describe('ChatPanel files and folders from this computer', () => {
     expect(screen.queryByText(/@/)).toBeNull()
     expect(screen.queryByRole('list', { name: 'Files and folders to send' })).toBeNull()
   })
+
+  it('takes files and pictures along that are added while a message waits to be sent', async () => {
+    const { api } = installComputer(['C:\\Users\\me\\brief.md'])
+    api.chat.send.mockResolvedValueOnce({ ok: false, error: 'Offline', filesModified: [], ranDeploy: false })
+    const preparing = deferred<void>()
+    const chat = (attachments: PendingShot[]): JSX.Element => (
+      <LiveChat draft="Add a chart" attachments={attachments} onTurnStart={() => preparing.promise} />
+    )
+    const { rerender } = render(chat([]))
+    await press({ key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Add images, files, data or AI' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Files and folders…' }))
+    })
+    rerender(chat([{ path: 'C:/tmp/a.png', thumb: 'data:a' }]))
+    const box = document.querySelector('.composer-input') as HTMLTextAreaElement
+    await act(async () => {
+      fireEvent.change(box, { target: { value: 'Like these' } })
+    })
+    await act(async () => {
+      fireEvent.keyDown(box, { key: 'Enter' })
+    })
+    await act(async () => preparing.resolve())
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    })
+    const prompt = 'Add a chart\n\nLike these\n\n@C:\\Users\\me\\brief.md'
+    expect(api.chat.send.mock.calls.map((call) => call.slice(2, 4))).toEqual([
+      [prompt, ['C:/tmp/a.png']],
+      [prompt, []]
+    ])
+    const message = document.querySelector('.turn--user') as HTMLElement
+    expect(within(message).getByRole('list', { name: 'Files and folders' }).textContent).toBe('brief.md')
+    expect(message.querySelector('.msg-shots img')?.getAttribute('src')).toBe('data:a')
+  })
+
+  it('says when files can’t be added', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { api } = installComputer(['C:\\Users\\me\\brief.md'])
+    api.chat.inspectPaths.mockRejectedValueOnce(new Error('ipc closed'))
+    render(<LiveChat />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add images, files, data or AI' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Files and folders…' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe('Couldn’t add those files. Try again.')
+    logged.mockRestore()
+  })
 })
 
 describe('ChatPanel Touch Up', () => {
@@ -2015,6 +2582,36 @@ describe('ChatPanel Touch Up', () => {
     expect(api.chat.send).not.toHaveBeenCalled()
   })
 
+  it('adds picks to a message that waits to be sent, each with its own picture', async () => {
+    const api = installApi()
+    const preparing = deferred<void>()
+    const chat = (picks: PickedElement[], attachments: PendingShot[]): JSX.Element => (
+      <LiveChat
+        draft="Match this"
+        attachments={attachments}
+        picks={picks}
+        buildPickTurn={async () => TURN}
+        onPickRemove={() => {}}
+        onTurnStart={() => preparing.promise}
+      />
+    )
+    const { rerender } = render(chat([], [{ path: 'C:/tmp/a.png', thumb: 'data:a' }]))
+    await press({ key: 'Enter' })
+    rerender(chat([PICK], []))
+    const box = screen.getByPlaceholderText(/^Say how to change Button · Save/)
+    await act(async () => {
+      fireEvent.change(box, { target: { value: 'make it the primary action' } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+    })
+    await act(async () => preparing.resolve())
+    const [, , prompt, paths] = api.chat.send.mock.calls[0] as unknown as [string, string, string, string[]]
+    expect(paths).toEqual(['C:/tmp/a.png', SAVE_SHOT.path])
+    expect(prompt).toBe(`Match this\n\n${TURN.prompt.replace('attached image 1', 'attached image 2')}`)
+    const chips = screen.getByRole('list', { name: 'Picked elements' })
+    expect(chips.querySelector('img')?.getAttribute('src')).toBe(SAVE_SHOT.thumb)
+    expect(document.querySelector('.msg-shots img')?.getAttribute('src')).toBe('data:a')
+  })
+
   it('brings the keyboard to the composer when something new is picked, and Escape there finishes picking', async () => {
     installApi()
     const releaseFocus = vi.fn(() => Promise.resolve(undefined))
@@ -2121,6 +2718,20 @@ describe('ChatPanel pictures', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('says when a drawing can’t be kept', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(stageImage).mockRejectedValueOnce(new Error('disk full'))
+    render(
+      <LiveChat attachments={[{ path: 'C:/tmp/shot.png', thumb: 'data:shot' }]} onReplaceAttachment={vi.fn()} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Screenshot to send' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Keep the drawing' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe('Couldn’t keep the drawing. Try again.')
+    logged.mockRestore()
+  })
+
   it('shows a sent picture large, a step from the message’s others', () => {
     installApi()
     const sent: UIChatMessage[] = [
@@ -2180,12 +2791,14 @@ describe('ChatPanel Advisor fixes', () => {
     initial = [],
     outbound = null,
     links = null,
-    onAdvisorRerun
+    onAdvisorRerun,
+    onTurnStart
   }: {
     initial?: UIChatMessage[]
     outbound?: OutboundPrompt | null
     links?: AdvisorFixLinks | null
     onAdvisorRerun?: (summary: ChatAdvisorSummary) => void
+    onTurnStart?: () => Promise<void>
   }): JSX.Element {
     const [messages, setMessages] = useState<UIChatMessage[]>(initial)
     return (
@@ -2197,6 +2810,7 @@ describe('ChatPanel Advisor fixes', () => {
           draft=""
           outbound={outbound}
           onAdvisorRerun={onAdvisorRerun}
+          onTurnStart={onTurnStart}
         />
       </AdvisorFixContext.Provider>
     )
@@ -2238,6 +2852,25 @@ describe('ChatPanel Advisor fixes', () => {
 
     await act(async () => turn.resolve({ ok: true, filesModified: [], ranDeploy: false }))
     expect(within(card).queryByText('Fixing…')).toBeNull()
+  })
+
+  it('shows what you add to a hand-off before it’s sent under its card', async () => {
+    const api = installApi()
+    const preparing = deferred<void>()
+    render(
+      <AdvisorHarness
+        outbound={{ id: 'fix-1', display: 'Fix 2 Advisor issues', prompt: PROMPT, advisor: SUMMARY }}
+        onTurnStart={() => preparing.promise}
+      />
+    )
+    for (const added of ['Keep the colours', 'And the fonts']) {
+      await type(added)
+      await press({ key: 'Enter' })
+    }
+    const both = 'Keep the colours\n\nAnd the fonts'
+    expect(document.querySelector('.adv-fix + .user-bubble')?.textContent).toBe(both)
+    await act(async () => preparing.resolve())
+    expect((api.chat.send.mock.calls[0] as unknown[])[2]).toBe(`${PROMPT}\n\n${both}`)
   })
 
   it('follows each issue through the Advisor and opens it there from its row', async () => {

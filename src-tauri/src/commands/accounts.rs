@@ -429,7 +429,7 @@ mod tests {
   use super::*;
 
   fn listed(ok: bool, stdout: &str) -> exec::RunResult {
-    exec::RunResult { ok, exit_code: Some(if ok { 0 } else { 1 }), stdout: stdout.into(), stderr: String::new(), not_found: false }
+    exec::RunResult { ok, exit_code: Some(if ok { 0 } else { 1 }), stdout: stdout.into(), stderr: String::new(), not_found: false, stopped: false }
   }
 
   const LIST: &str = r#"[

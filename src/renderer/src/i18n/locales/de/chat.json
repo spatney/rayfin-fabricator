@@ -46,7 +46,8 @@
     "working": "Arbeitet",
     "waitingDecision": "Wartet auf deine Entscheidung",
     "waitingAnswer": "Wartet auf deine Antwort",
-    "waitingApproval": "Wartet auf deine Zustimmung"
+    "waitingApproval": "Wartet auf deine Zustimmung",
+    "stopping": "Wird gestoppt"
   },
   "assistant": {
     "needsInput": "Fabricator braucht deine Eingabe",
@@ -103,7 +104,9 @@
     "resume": "Fortsetzen",
     "resumeApprovedPlan": "Setze den genehmigten Plan fort",
     "reviseRecoveredPlan": "Überarbeite den wiederhergestellten Plan",
-    "resumePlanning": "Setze die Planung fort"
+    "resumePlanning": "Setze die Planung fort",
+    "stopped": "Du hast diese Antwort gestoppt.",
+    "stoppedWithChanges": "Du hast diese Antwort gestoppt. Was sie bereits geändert hat, ist noch in deiner App."
   },
   "thinking": {
     "live": "Denkt nach…",
@@ -308,7 +311,14 @@
     "rateBad": "Schlechtes Beispiel",
     "rateBadTitle": "Schlechtes Beispiel: diesen Durchgang aus den Trainingsdaten weglassen",
     "tryAgainTitle": "Deine letzte Nachricht für einen neuen Versuch erneut ausführen",
-    "durationTitle": "Dauer"
+    "durationTitle": "Dauer",
+    "undo": "Änderungen rückgängig machen",
+    "undoTitle": "Deine App auf den Stand vor diesem Durchgang zurücksetzen",
+    "redo": "Änderungen wiederherstellen",
+    "redoTitle": "Die Änderungen dieses Durchgangs zurückholen",
+    "undoBlocked": "Warte, bis die Veröffentlichung abgeschlossen ist",
+    "undone": "Rückgängig gemacht",
+    "undoneTitle": "Deine App ist wieder auf dem Stand vor diesem Durchgang. Der Verlauf behält die Version des Durchgangs."
   },
   "markdown": {
     "note": "Hinweis",
@@ -343,7 +353,9 @@
     "newMessages": "Neue Nachrichten",
     "jump": "Zum Neuesten springen",
     "newChatConfirm": "Neuen Chat beginnen?",
-    "newChatMessage": "Dadurch wird die Unterhaltung gelöscht und Fabricator beginnt von vorn. Deine App und ihre Dateien bleiben genau so, wie sie sind."
+    "newChatMessage": "Dadurch wird die Unterhaltung gelöscht und Fabricator beginnt von vorn. Deine App und ihre Dateien bleiben genau so, wie sie sind.",
+    "loading": "Unterhaltung wird geladen",
+    "newChatFailed": "Ein neuer Chat konnte nicht begonnen werden, deine Unterhaltung ist also noch da. Versuche es erneut."
   },
   "mention": {
     "filesAndFolders": "Dateien und Ordner",
@@ -387,6 +399,10 @@
     "placeholderMixed": "Beschreibe, was damit entstehen soll, oder drücke einfach die Eingabetaste zum Hinzufügen",
     "keyFailed": "Der API-Schlüssel für {{resource}} konnte nicht gespeichert werden: {{error}}",
     "sendAdd_one": "Senden und dies der App hinzufügen (Eingabetaste)",
-    "sendAdd_other": "Senden und diese {{count}} der App hinzufügen (Eingabetaste)"
+    "sendAdd_other": "Senden und diese {{count}} der App hinzufügen (Eingabetaste)",
+    "attachFailed": "Das Bild konnte nicht hinzugefügt werden. Versuche es mit einer PNG- oder JPEG-Datei.",
+    "addFilesFailed": "Die Dateien konnten nicht hinzugefügt werden. Versuche es erneut.",
+    "drawingFailed": "Die Zeichnung konnte nicht übernommen werden. Versuche es erneut.",
+    "stopping": "Wird gestoppt…"
   }
 }

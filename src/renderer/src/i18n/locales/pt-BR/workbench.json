@@ -25,7 +25,9 @@
     "failedTitle": "Não foi possível publicar",
     "refreshFailed": "Não foi possível atualizar o projeto após a publicação.",
     "waitForTurn": "O Copilot ainda está trabalhando neste aplicativo. Publique-o quando o turno terminar.",
-    "waitForTurnTitle": "A publicação aguarda o Copilot"
+    "waitForTurnTitle": "A publicação aguarda o Copilot",
+    "failedNamed": "Não foi possível publicar {{name}}",
+    "published": "{{name}} foi publicado."
   },
   "team": {
     "unpublished": "{{name}} tem alterações não publicadas. Elas estão salvas no GitHub; publique-as quando quiser.",
@@ -70,6 +72,7 @@
   },
   "packages": {
     "installing": "Instalando os pacotes e reiniciando seu aplicativo…",
+    "first": "Primeiro, os pacotes do seu aplicativo são instalados…",
     "changedTitle": "Os pacotes do seu aplicativo mudaram",
     "installed": "Seu aplicativo já está usando os novos pacotes.",
     "installedTitle": "Pacotes instalados",
@@ -160,5 +163,27 @@
     "label": "Saindo",
     "title": "Saindo da sua conta…",
     "detail": "Encerrando sua sessão do Fabric com segurança"
+  },
+  "chat": {
+    "loadFailedTitle": "Não foi possível carregar este chat",
+    "loadFailed": "Não foi possível ler suas mensagens anteriores. Você ainda pode enviar novas."
+  },
+  "chatNews": {
+    "open": "Abrir chat",
+    "waitingTitle": "O Copilot precisa de você em {{name}}",
+    "waiting": "Ele aguarda sua resposta para continuar.",
+    "doneTitle": "O Copilot terminou em {{name}}",
+    "done": "O chat explica o que ele fez.",
+    "failedTitle": "O Copilot encontrou um problema em {{name}}",
+    "failed": "O chat explica o que deu errado."
+  },
+  "undo": {
+    "failedTitle": "Não foi possível desfazer as alterações",
+    "failed": "Seu aplicativo continua como estava. Tente novamente ou restaure uma versão no Histórico.",
+    "redoFailedTitle": "Não foi possível trazer as alterações de volta",
+    "redoFailed": "Seu aplicativo continua como estava. Tente novamente ou restaure a versão do turno no Histórico.",
+    "changedSinceTitle": "Seu aplicativo mudou desde então",
+    "changedSince": "Isso também reverteria o que mudou depois deste turno. Em vez disso, escolha uma versão no Histórico.",
+    "openHistory": "Abrir Histórico"
   }
 }

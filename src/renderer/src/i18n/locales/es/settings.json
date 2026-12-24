@@ -78,7 +78,8 @@
       "desc": "El diagnóstico de tus sesiones de chat se guarda en este dispositivo. Expórtalo para adjuntarlo a un informe de errores.",
       "export": "Exportar diagnóstico",
       "exporting": "Exportando…",
-      "openFolder": "Abrir la carpeta de registros"
+      "openFolder": "Abrir la carpeta de registros",
+      "failed": "No se pudo guardar el archivo de diagnóstico. Comprueba que haya espacio libre en el disco y vuelve a intentarlo."
     }
   },
   "experiments": {

@@ -161,7 +161,10 @@
       "goBack": "Your app will go back to how it was at <b>“{{subject}}”</b>.",
       "staysSaved": "Your current version stays saved in this timeline, so you can switch back anytime.",
       "team": "Fabricator then saves it to your working copy on GitHub. The published app doesn’t change until you publish.",
-      "personal": "Your published app doesn’t change until you publish."
+      "personal": "Your published app doesn’t change until you publish.",
+      "done": "Restored “{{subject}}”",
+      "saved": "It’s now the newest version. What you had before is right below it.",
+      "same": "Your app already matches that version."
     }
   }
 }

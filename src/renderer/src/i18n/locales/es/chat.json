@@ -46,7 +46,8 @@
     "working": "Trabajando",
     "waitingDecision": "Esperando tu decisión",
     "waitingAnswer": "Esperando tu respuesta",
-    "waitingApproval": "Esperando tu aprobación"
+    "waitingApproval": "Esperando tu aprobación",
+    "stopping": "Deteniendo"
   },
   "assistant": {
     "needsInput": "Fabricator necesita tu respuesta",
@@ -103,7 +104,9 @@
     "resume": "Reanudar",
     "resumeApprovedPlan": "Reanuda el plan aprobado",
     "reviseRecoveredPlan": "Revisa el plan recuperado",
-    "resumePlanning": "Reanuda la planificación"
+    "resumePlanning": "Reanuda la planificación",
+    "stopped": "Detuviste esta respuesta.",
+    "stoppedWithChanges": "Detuviste esta respuesta. Lo que ya cambió sigue en tu aplicación."
   },
   "thinking": {
     "live": "Pensando…",
@@ -308,7 +311,14 @@
     "rateBad": "Mal ejemplo",
     "rateBadTitle": "Mal ejemplo: dejar este turno fuera de los datos de entrenamiento",
     "tryAgainTitle": "Volver a ejecutar tu último mensaje para intentarlo de nuevo",
-    "durationTitle": "Cuánto tardó"
+    "durationTitle": "Cuánto tardó",
+    "undo": "Deshacer cambios",
+    "undoTitle": "Devolver tu aplicación al estado que tenía antes de este turno",
+    "redo": "Rehacer cambios",
+    "redoTitle": "Recuperar los cambios de este turno",
+    "undoBlocked": "Espera a que termine la publicación",
+    "undone": "Deshecho",
+    "undoneTitle": "Tu aplicación volvió al estado que tenía antes de este turno. Historial conserva la versión del turno."
   },
   "markdown": {
     "note": "Nota",
@@ -343,7 +353,9 @@
     "newMessages": "Mensajes nuevos",
     "jump": "Ir al más reciente",
     "newChatConfirm": "¿Iniciar un nuevo chat?",
-    "newChatMessage": "Esto borra la conversación y reinicia Fabricator desde cero. Tu aplicación y sus archivos se quedan exactamente como están."
+    "newChatMessage": "Esto borra la conversación y reinicia Fabricator desde cero. Tu aplicación y sus archivos se quedan exactamente como están.",
+    "loading": "Cargando la conversación",
+    "newChatFailed": "No se pudo iniciar un nuevo chat, así que tu conversación sigue aquí. Vuelve a intentarlo."
   },
   "mention": {
     "filesAndFolders": "Archivos y carpetas",
@@ -387,6 +399,10 @@
     "placeholderMixed": "Di qué crear con esto o simplemente presiona Entrar para agregarlo",
     "keyFailed": "No se pudo guardar la clave de API de {{resource}}: {{error}}",
     "sendAdd_one": "Enviar y agregar esto a la aplicación (Entrar)",
-    "sendAdd_other": "Enviar y agregar estos {{count}} a la aplicación (Entrar)"
+    "sendAdd_other": "Enviar y agregar estos {{count}} a la aplicación (Entrar)",
+    "attachFailed": "No se pudo agregar esa imagen. Prueba con un archivo PNG o JPEG.",
+    "addFilesFailed": "No se pudieron agregar esos archivos. Vuelve a intentarlo.",
+    "drawingFailed": "No se pudo conservar el dibujo. Vuelve a intentarlo.",
+    "stopping": "Deteniendo…"
   }
 }

@@ -588,6 +588,18 @@
   grid-column: 1 / -1;
 }
 
+/* A saved conversation on its way. Most arrive before this would show. */
+.chat-loading {
+  padding: 8px 4px;
+  animation: chat-loading-in 0.2s ease 0.25s both;
+}
+
+@keyframes chat-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .chat-welcome-mark .fab-mark {
   width: 36px;
   height: 36px;
@@ -1088,6 +1100,11 @@
 .worklog-check {
   width: 14px;
   height: 14px;
+}
+
+.worklog-icon .codicon.worklog-stopped {
+  color: var(--text-faint);
+  font-size: 13px;
 }
 
 .worklog-title {
@@ -2069,6 +2086,45 @@ button.thinking-head:hover {
   position: relative;
 }
 
+/* The turn's changes are undone: what it changed steps back, and the row says so. */
+.turn-undone {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-dim);
+  background: var(--secondary-fill);
+  border-radius: var(--radius-sm);
+}
+
+.turn-footer--undone .files-changed {
+  opacity: 0.62;
+}
+
+.turn-footer--undone .files-changed:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+.turn-footer .turn-undone ~ .turn-actions {
+  margin-left: auto;
+}
+
+.turn-action .btn-spin {
+  width: 11px;
+  height: 11px;
+}
+
+.turn-action:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.turn-action:disabled:hover {
+  color: var(--text-faint);
+  background: transparent;
+  border-color: transparent;
+}
+
 /* An older turn's actions float in the gap below it (no reserved row). */
 .turn-actions--float {
   position: absolute;
@@ -2131,6 +2187,11 @@ button.thinking-head:hover {
   flex: none;
   margin-top: 3px;
   color: var(--pending);
+}
+
+/* Stopping was the user's choice: a note, not a warning. */
+.msg-interrupted--stopped > .codicon {
+  color: var(--text-faint);
 }
 
 .msg-error-text,
@@ -3269,6 +3330,12 @@ button.thinking-head:hover {
 .composer-send--stop:hover:not(:disabled) {
   color: var(--on-danger);
   background: var(--danger);
+}
+
+.composer-send--stop:disabled {
+  color: var(--text-dim);
+  background: var(--bg-elev-3);
+  cursor: progress;
 }
 
 .composer-send--interject:disabled {

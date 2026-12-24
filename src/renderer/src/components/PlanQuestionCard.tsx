@@ -1,6 +1,7 @@
 import { useId, useState, type JSX } from 'react'
 import type { ChatPlanQuestion } from '@shared/ipc'
 import { useTranslation } from '../i18n'
+import { isComposing } from '../keyboard'
 import { Codicon } from './icons'
 
 export interface PlanQuestionCardProps {
@@ -99,7 +100,7 @@ export default function PlanQuestionCard({
               disabled={busy}
               onChange={(e) => setFreeform(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && canSubmitFreeform) {
+                if (e.key === 'Enter' && !e.shiftKey && canSubmitFreeform && !isComposing(e.nativeEvent)) {
                   e.preventDefault()
                   submit()
                 }

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type JSX } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent
+} from 'react'
 import type {
   CommunityGallery,
   ProjectActionResult,
@@ -10,6 +17,8 @@ import type {
 import { Trans, useTranslation } from '../i18n'
 import { useSuppressPreview } from '../overlay'
 import { useToast } from '../toast'
+import { errorMessage } from '../errorReport'
+import { isComposing } from '../keyboard'
 import { funnyProjectName, projectNameProblem } from '../projectName'
 import { useMascotInstall } from './mascot/stage'
 import { displayPath } from './projectDisplay'
@@ -255,6 +264,9 @@ export default function CreateProjectScreen({
         setGallery(null)
         setGalleryError(res.error ?? t('create.galleryFailed'))
       }
+    } catch (reason) {
+      setGallery(null)
+      setGalleryError(errorMessage(reason, t('create.galleryFailed')))
     } finally {
       setLoadingGallery(false)
     }
@@ -472,6 +484,9 @@ export default function CreateProjectScreen({
         // visible without an extra click.
         setShowDetails(true)
       }
+    } catch (reason) {
+      setError(errorMessage(reason, t('create.failed')))
+      setShowDetails(true)
     } finally {
       setBusy(false)
     }
@@ -560,6 +575,13 @@ export default function CreateProjectScreen({
     (!wantsGithub || githubReady) &&
     (start === 'scratch' || (customMode ? urlValid : Boolean(selectedEntry)))
 
+  /** Enter in a field creates the project, once it can be. */
+  function createOnEnter(event: ReactKeyboardEvent<HTMLInputElement>): void {
+    if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return
+    event.preventDefault()
+    if (canCreate && !busy && !done) void create()
+  }
+
   // ----- Create progress (cosmetic; completion is driven by `done`) -----
   const phases = wantsGithub ? [...CREATE_PHASES, GITHUB_PHASE] : CREATE_PHASES
   const elapsedSec = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0
@@ -625,6 +647,7 @@ export default function CreateProjectScreen({
                 nameChosen.current = true
                 setName(e.target.value)
               }}
+              onKeyDown={createOnEnter}
             />
             {nameWarning ? (
               <span className="field-hint field-hint--warn" role="alert">
@@ -683,6 +706,7 @@ export default function CreateProjectScreen({
                   disabled={busy}
                   aria-invalid={locationState && !locationState.ok ? true : undefined}
                   onChange={(e) => setLocation(e.target.value)}
+                  onKeyDown={createOnEnter}
                 />
                 <button
                   type="button"
@@ -828,6 +852,7 @@ export default function CreateProjectScreen({
                   spellCheck={false}
                   disabled={busy}
                   onChange={(e) => setUrl(e.target.value)}
+                  onKeyDown={createOnEnter}
                 />
                 <span className="field-hint">{t('create.urlHint')}</span>
                 <input
@@ -838,6 +863,7 @@ export default function CreateProjectScreen({
                   spellCheck={false}
                   disabled={busy}
                   onChange={(e) => setTemplateName(e.target.value)}
+                  onKeyDown={createOnEnter}
                 />
                 {url.trim() && !urlValid && (
                   <span className="field-hint field-hint--warn">{t('create.urlInvalid')}</span>
@@ -998,7 +1024,11 @@ export default function CreateProjectScreen({
             </div>
           )}
 
-          {error && <div className="alert alert--error">{error}</div>}
+          {error && (
+            <div className="alert alert--error" role="alert">
+              {error}
+            </div>
+          )}
         </div>
 
         <footer className="create-foot" data-mascot-avoid="">

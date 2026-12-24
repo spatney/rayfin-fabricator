@@ -221,6 +221,7 @@
     "npmFailedIn": "npm {{command}} failed in {{folder}} (exit code {{code}})",
     "npmFailedWhy": "npm {{command}} failed (exit code {{code}}): {{cause}}",
     "npmFailedInWhy": "npm {{command}} failed in {{folder}} (exit code {{code}}): {{cause}}",
+    "tookTooLong": "it took too long, so Fabricator stopped it",
     "npmLog": "npm's full log: {{log}}"
   },
   "apps": {
@@ -438,6 +439,7 @@
     "busySecrets": "Fabricator is updating this app's secrets. Wait for it to finish, then try again.",
     "busyExport": "Fabricator is exporting this project. Wait for it to finish, then try again.",
     "busyRelocate": "Fabricator is changing this project's folder. Wait for it to finish, then try again.",
+    "busyRestore": "Fabricator is restoring a version of this project. Wait for it to finish, then try again.",
     "unavailable": "Project mutation ownership is unavailable."
   },
   "projectLocks": {

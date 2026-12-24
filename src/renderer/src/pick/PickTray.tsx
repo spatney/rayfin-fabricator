@@ -93,10 +93,10 @@ export function SentPicks({
   const { t } = useTranslation('app')
   return (
     <ul className="msg-picks" aria-label={t('pick.sent')}>
-      {picks.map((p) => {
+      {picks.map((p, i) => {
         const thumb = p.shot == null ? undefined : thumbs?.[p.shot]
         return (
-          <li key={p.n} className="pick-chip pick-chip--sent" title={p.label}>
+          <li key={i} className="pick-chip pick-chip--sent" title={p.label}>
             <span className="pick-chip-n" aria-label={t('pick.number', { n: p.n })}>
               {p.n}
             </span>

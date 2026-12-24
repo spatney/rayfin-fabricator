@@ -14,9 +14,17 @@ import { inEnglish, useTranslation } from './i18n'
 
 export type ToastKind = 'success' | 'error' | 'info'
 
+/** What a toast offers to do. Doing it dismisses the toast. */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface ToastOptions {
   /** Optional bold title shown above the message. */
   title?: string
+  /** A step to take from here, such as opening what the toast is about. */
+  action?: ToastAction
   /** Milliseconds before auto-dismiss; `0` keeps it until dismissed. Defaults by kind. */
   duration?: number
   /**
@@ -34,6 +42,7 @@ interface Toast {
   kind: ToastKind
   message: string
   title?: string
+  action?: ToastAction
   duration: number
 }
 
@@ -51,6 +60,9 @@ const DEFAULT_DURATION: Record<ToastKind, number> = {
   info: 5000,
   error: 8000
 }
+
+/** A toast with something to do leaves time to reach its button. */
+const ACTION_DURATION = 10_000
 
 /** Most recent toasts win; the stack is capped so it can't grow without bound. */
 const MAX_TOASTS = 3
@@ -163,7 +175,7 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
           reportEvent(area, kind === 'success' ? `${area}.succeeded` : `${area}.notice`, text)
         }
       }
-      const duration = opts?.duration ?? DEFAULT_DURATION[kind]
+      const duration = opts?.duration ?? (opts?.action ? ACTION_DURATION : DEFAULT_DURATION[kind])
       // The same news again refreshes the toast already showing it rather than stacking a copy.
       const same = toastsRef.current.find(
         (t) => t.kind === kind && t.message === message && t.title === opts?.title
@@ -176,11 +188,16 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
         } else if (duration > 0) {
           schedule(same.id, duration)
         }
+        // Its button does what the latest one asked for: another project can have the same name.
+        update((list) => list.map((t) => (t.id === same.id ? { ...t, action: opts?.action } : t)))
         return same.id
       }
       const id = (idRef.current += 1)
       update((list) => {
-        const next = [...list, { id, kind, message, title: opts?.title, duration }]
+        const next = [
+          ...list,
+          { id, kind, message, title: opts?.title, action: opts?.action, duration }
+        ]
         for (const dropped of next.slice(0, -MAX_TOASTS)) {
           const timer = timers.current.get(dropped.id)?.timer
           if (timer) clearTimeout(timer)
@@ -247,7 +264,7 @@ function ToastHost({
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`toast toast--${toast.kind}`}
+          className={`toast toast--${toast.kind}${toast.duration === 0 ? ' toast--stays' : ''}`}
           role={toast.kind === 'error' ? 'alert' : 'status'}
           aria-live={toast.kind === 'error' ? 'assertive' : 'polite'}
           onMouseEnter={() => onPause(toast.id)}
@@ -259,6 +276,18 @@ function ToastHost({
           <div className="toast-body">
             {toast.title && <div className="toast-title">{toast.title}</div>}
             <div className="toast-msg">{toast.message}</div>
+            {toast.action && (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => {
+                  onDismiss(toast.id)
+                  toast.action?.run()
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
           </div>
           <button
             type="button"

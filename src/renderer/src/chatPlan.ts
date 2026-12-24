@@ -3,6 +3,7 @@ import type {
   ChatMode,
   ChatPlanArtifact,
   ChatPlanPhase,
+  ChatPlanQuestion,
   ChatPlanTodo
 } from '@shared/ipc'
 import { translator } from './i18n'
@@ -61,6 +62,15 @@ function phaseAfterQuestion(plan: ChatPlanArtifact): ChatPlanPhase {
   if (plan.liveRequestId) return 'review'
   if (plan.content) return 'drafting'
   return 'researching'
+}
+
+/** Once its turn is over, nothing listens for an answer: questions still waiting
+ *  for one show as interrupted. The same array when none is. */
+export function interruptQuestions(questions: ChatPlanQuestion[]): ChatPlanQuestion[] {
+  if (!questions.some((question) => question.state === 'pending')) return questions
+  return questions.map((question) =>
+    question.state === 'pending' ? { ...question, state: 'interrupted' } : question
+  )
 }
 
 /** Apply one structural chat event to a durable Plan-mode artifact. */
@@ -140,6 +150,7 @@ export function reducePlanEvent(
         ...plan,
         phase: 'failed',
         liveRequestId: undefined,
+        questions: interruptQuestions(plan.questions),
         error: event.text
       }
     case 'result':
@@ -150,6 +161,7 @@ export function reducePlanEvent(
               ...plan,
               phase: 'failed',
               liveRequestId: undefined,
+              questions: interruptQuestions(plan.questions),
               error: plan.error || PLANNING_INCOMPLETE
             }
       }
@@ -157,6 +169,7 @@ export function reducePlanEvent(
         ...plan,
         phase: event.ok ? 'completed' : 'failed',
         liveRequestId: undefined,
+        questions: event.ok ? plan.questions : interruptQuestions(plan.questions),
         todos: event.ok ? completedPlanTodos(plan.todos) : plan.todos,
         error: event.ok ? undefined : plan.error || EXECUTION_INCOMPLETE
       }
@@ -197,11 +210,7 @@ export function planForStorage(
     phase,
     liveRequestId: undefined,
     todos,
-    questions: plan.questions.map((question) =>
-      turnPending && question.state === 'pending'
-        ? { ...question, state: 'interrupted' as const }
-        : question
-    )
+    questions: turnPending ? interruptQuestions(plan.questions) : plan.questions
   }
 }
 
@@ -221,9 +230,7 @@ export function planFromStorage(plan: ChatPlanArtifact | undefined): ChatPlanArt
     liveRequestId: undefined,
     todos,
     dependencies: plan.dependencies ?? [],
-    questions: (plan.questions ?? []).map((question) =>
-      question.state === 'pending' ? { ...question, state: 'interrupted' as const } : question
-    ),
+    questions: interruptQuestions(plan.questions ?? []),
     actions: plan.actions ?? []
   }
 }

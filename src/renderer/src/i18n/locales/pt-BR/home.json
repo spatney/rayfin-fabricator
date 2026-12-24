@@ -245,7 +245,8 @@
     },
     "phases": {
       "cloning": "Clonando o repositório",
-      "verifying": "Procurando aplicativos Rayfin"
+      "verifying": "Procurando aplicativos Rayfin",
+      "cancelling": "Parando e limpando"
     },
     "errors": {
       "check": "Não foi possível verificar a GitHub CLI. Tente novamente.",
@@ -257,7 +258,8 @@
       "accountChanged": "Não foi possível verificar a conta do GitHub escolhida. Confira a conexão ou entre novamente em Contas.",
       "failedRetry": "Falha ao clonar. Tente novamente."
     },
-    "cloning": "Clonando…"
+    "cloning": "Clonando…",
+    "cancel": "Parar clonagem"
   },
   "progress": {
     "installing": "Instalando dependências",

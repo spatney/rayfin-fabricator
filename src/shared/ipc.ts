@@ -322,6 +322,8 @@ export type CloneResult =
   | { choices: AppSelection }
   | { conflict: CloneConflict }
   | { ok: false; error: string }
+  /** `cancelClone` stopped it, and what it downloaded is gone. */
+  | { cancelled: true }
 
 /* ------------------------------------------------------------------ *
  * Team workspaces (experimental; ExperimentFlags.teamWorkspaces)
@@ -3243,13 +3245,47 @@ export interface RevertResult {
   head?: string
   /** True when the project was already at that version (nothing to restore). */
   noChanges?: boolean
+  /** It changed the app's packages (a `package.json` or npm lockfile), so they need installing again. */
+  packagesChanged?: boolean
   error?: string
+}
+
+/** The chat turn to undo or bring back (`projects.git.undoTurn`), as its message has it. */
+export interface TurnFiles {
+  before: string
+  after: string
+  undone?: string
+}
+
+/** A chat turn undone, or brought back (`projects.git.undoTurn`). */
+export interface UndoneTurn {
+  ok: boolean
+  /** The app changed since the turn, so undoing it would undo that too: nothing was done. */
+  changedSince?: boolean
+  /** The version that has what the turn changed. */
+  after?: string
+  /** The version that undid it, while it's undone. */
+  undone?: string
+  /** The app's packages changed, so they need installing again. */
+  packagesChanged?: boolean
+  error?: string
+}
+
+/** An app at one moment, as commits in its git history. */
+export interface AppSnapshot {
+  /** The version it was at. */
+  version: string
+  /** Its files: `version` or, with changes that weren't saved, a commit that has
+   *  them and isn't in the history. */
+  files: string
 }
 
 /** A chat turn's changes, saved as a version (`projects.git.saveTurn`). */
 export interface SavedTurn {
   /** The new version's commit; absent when nothing was saved. */
   commit?: string
+  /** The new version has what the turn changed and nothing else, so the turn can be undone. */
+  undoable?: boolean
   /** Why the changes couldn't be saved: they stay as uncommitted changes. */
   error?: string
 }
@@ -4050,6 +4086,15 @@ export interface ChatMessage {
    * still be rated after a restart.
    */
   turnId?: string
+  /** The user stopped this assistant turn, so its work may be unfinished. */
+  stopped?: boolean
+  /** For an assistant turn that can be undone: the commit with the app's files as it started. */
+  before?: string
+  /** The commit with the app's files as the turn left them. It's known a moment
+   *  after the turn ends, and undoing the turn checks that nothing changed since. */
+  after?: string
+  /** The version that undid the turn, while it's undone. */
+  undone?: string
 }
 
 /** An element a message picked in the preview, as its chip shows it. */
@@ -5052,6 +5097,8 @@ export interface RayfinStudioApi {
     /** Browse an organization or one project, anonymously or with the chosen Azure CLI account. */
     listAzureRepos: (organization: string, project: string, account?: AzureRepoAccount) => Promise<CloneReposResult>
     clone: (provider: CloneProvider, input: string, options: CloneOptions) => Promise<CloneResult>
+    /** Stop the clone in progress; its `clone` then resolves `cancelled`. False when nothing is cloning. */
+    cancelClone: () => Promise<boolean>
   }
 
   fabric: {
@@ -5335,12 +5382,32 @@ export interface RayfinStudioApi {
        */
       message: (id: string) => Promise<GitMessageResult>
       /**
+       * Before a chat turn: the app as the turn starts from it, unsaved changes
+       * and all, for undoing the turn later. Saves nothing. Null for a team app,
+       * and when git can't say.
+       */
+      beforeTurn: (id: string) => Promise<AppSnapshot | null>
+      /**
        * After a chat turn that changed a personal app: save its changes as a
        * version named after what the user asked (`request`, trimmed to a
-       * commit subject), never the local backend's `.rayfin-local`. Does
-       * nothing for team apps.
+       * commit subject), never the local backend's `.rayfin-local`. What wasn't
+       * saved when the turn started (`start`, from `beforeTurn`) becomes a
+       * version of its own first. Does nothing for team apps.
        */
-      saveTurn: (id: string, request: string) => Promise<SavedTurn>
+      saveTurn: (id: string, request: string, start?: AppSnapshot) => Promise<SavedTurn>
+      /**
+       * After such a turn that was stopped or failed: the commit with the app's
+       * files as it left them, for undoing it later. Saves nothing. Null when it
+       * can't be undone.
+       */
+      stoppedTurn: (id: string, start: AppSnapshot) => Promise<string | null>
+      /**
+       * Undo the latest chat turn: the app's files go back to how they were
+       * before it, as a new version. Once `undone`, bring its changes back the
+       * same way. Does nothing when the app changed since (`changedSince`).
+       * `request` names the versions, as for `saveTurn`.
+       */
+      undoTurn: (id: string, turn: TurnFiles, request: string) => Promise<UndoneTurn>
       /** The current version, without loading the commit history. */
       head: (id: string) => Promise<string | null>
       /** Blueprint inputs at one commit, or null for a missing/incomplete snapshot. */

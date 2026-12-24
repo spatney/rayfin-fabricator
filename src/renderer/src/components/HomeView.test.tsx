@@ -222,6 +222,17 @@ describe('HomeView project launcher', () => {
     expect(await within(rows[3]).findByText('Running locally')).toBeTruthy()
   })
 
+  it('says what Copilot does in a project rather than that it runs', async () => {
+    installHomeApi({ running: ['p1', 'p2'] })
+    const props = baseProps()
+    props.projects = [makeProject('p1', { name: 'Sales' }), makeProject('p2', { name: 'Notes' })]
+    render(<HomeView {...props} activity={{ p1: 'working' }} />)
+    const rows = screen.getAllByRole('listitem')
+    expect(await within(rows[1]).findByText('Running locally')).toBeTruthy()
+    expect(within(rows[0]).getByText('Copilot is working')).toBeTruthy()
+    expect(within(rows[0]).queryByText('Running locally')).toBeNull()
+  })
+
   it('groups projects by when they were opened, pinned ones first, and pins from the row', () => {
     const now = Date.now()
     const props = baseProps()
@@ -400,6 +411,17 @@ describe('HomeView project launcher', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(9)
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
     expect(screen.getAllByRole('listitem')).toHaveLength(6)
+  })
+
+  it('says what Copilot does in a project, and shows it however long ago it was opened', () => {
+    const props = baseProps()
+    props.projects = Array.from({ length: 9 }, (_, i) => makeProject(`p${i}`, { name: `App ${i}` }))
+    render(<HomeView {...props} activity={{ p8: 'waiting' }} />)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows).toHaveLength(7)
+    expect(within(rows[6]).getByText('App 8')).toBeTruthy()
+    expect(within(rows[6]).getByText('Copilot is waiting for you')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Show all 9 projects' })).toBeTruthy()
   })
 
   it('shortens the user folder in project paths', () => {

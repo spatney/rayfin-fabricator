@@ -38,6 +38,7 @@ import {
   type SearchItem,
   type SearchScope
 } from './model'
+import { isComposing } from '../../keyboard'
 import './spotlight.css'
 
 type Translate = ReturnType<typeof translator<'spotlight'>>
@@ -664,7 +665,7 @@ export default function Spotlight({
       if (available) changeScope(scope === next ? 'all' : next)
       return
     }
-    if (event.nativeEvent.isComposing) return
+    if (isComposing(event.nativeEvent)) return
     // Tab asks Help, as a launcher's Tab asks its AI.
     if (
       event.key === 'Tab' &&
