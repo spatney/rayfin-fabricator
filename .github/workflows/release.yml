@@ -43,6 +43,18 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Check that the tag is the app's version
+        # The installer, About and the updater go by tauri.conf.json. With another version there,
+        # updated apps would be offered the same update again.
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::src-tauri/tauri.conf.json has version $version, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
       - name: Set up Rust
         # github-copilot-sdk requires Rust >= 1.94 (edition 2024); stable satisfies it.
         uses: dtolnay/rust-toolchain@stable

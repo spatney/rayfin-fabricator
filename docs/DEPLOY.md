@@ -39,12 +39,22 @@ The script writes `resources/telemetry.json` and `.deploy.state.json`. If `gh` i
 
 ## Cut a release
 
-Push a version tag to trigger the GitHub Actions release workflow that builds the Windows installer (Tauri/NSIS) and publishes it to a GitHub Release:
+1. Set the new version in `package.json`, `package-lock.json` (twice), `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`. The installer and the updater go by the last one. `npm test` checks that they agree.
+2. Commit, push `master` and wait for CI, which also tests on macOS.
+3. Push a version tag. It starts the GitHub Actions release workflow, which builds and signs the Windows and macOS installers and publishes them to a GitHub Release. It stops when the tag isn't the app's version.
 
-```powershell
-git tag v0.1.0
-git push origin v0.1.0
-```
+   ```powershell
+   git tag -a v0.1.0 -m "Release v0.1.0"
+   git push origin v0.1.0
+   ```
+
+4. Right away, create the draft that the workflow publishes. Its text becomes the notes that installed apps show for the update.
+
+   ```powershell
+   gh release create v0.1.0 --draft --title "v0.1.0 - What's new in a few words" --notes-file notes.md
+   ```
+
+5. When it's published, check that the installer's file name and `latest.json` have the new version.
 
 ## npm during project creation
 
