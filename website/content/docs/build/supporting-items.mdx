@@ -112,8 +112,8 @@ on that.
 ```
 
 1. Copilot writes the notebook in your app's `supporting-items` folder, and a card asks you to
-   create it. The card shows the lakehouse the notebook runs on, the tables it writes, and what it
-   reaches outside the app. Select **Create in Fabric**.
+   create it. The card shows the lakehouse the notebook runs on, the tables it reads, writes and
+   deletes, and what it reaches outside the app. Select **Create in Fabric**.
 2. Creating a notebook doesn't run it. Copilot asks to run it next, and a card such as "Run Clean
    sales in Fabric?" asks you first, with the values the run uses. Select **Run in Fabric**, or
    **Not now**.
@@ -129,14 +129,14 @@ replaces the tables the notebook writes.
 
 ### Data from outside the app
 
-A notebook can also bring data in from outside your app, such as a web API, a database or Azure
-storage. It runs as you, so it reaches what you can reach. It never holds a password, key or token:
+A notebook can also bring data in from outside your app, such as a web API, a database, Azure
+storage or another lakehouse. It runs as you, so it reaches what you can reach. It never holds a password, key or token:
 Fabricator won't create or update a notebook that has one written in it. Depending on the source,
 set it up before the run:
 
 | Source | What you set up |
 | --- | --- |
-| Azure Storage, Azure Data Explorer or Azure Key Vault | Nothing: the notebook uses your sign-in. |
+| Another lakehouse in Fabric, Azure Storage, Azure Data Explorer or Azure Key Vault | Nothing: the notebook uses your sign-in. |
 | A database or API that needs a password or key, such as Snowflake or PostgreSQL | Put the secret in an Azure Key Vault you can read, and tell Copilot the vault and the secret's name. |
 | A source you have a Fabric connection for | In Fabric, create the connection with **Allow Code-First Artifacts like Notebooks to access this connection** selected, and add it to the notebook in its **Connections** pane. Connections that sign in with OAuth don't work in notebooks. |
 | An on-premises source behind a data gateway | A Fabric connection through the gateway. The notebook reads it with Power Query, which is in preview and only reads. |
@@ -146,6 +146,10 @@ Before you approve, the card lists what the notebook reaches, such as "Key Vault
 snowflake-password (kv-sales)". When the notebook needs a Python package that Fabric doesn't
 include, it installs the package with `%pip install` in its first cell, and the card lists the
 package.
+
+Fabricator reads all of this from the notebook's code. If the code makes up a table's name while it
+runs, the card says that the notebook writes or deletes "tables it names as it runs". To know which,
+ask Copilot before you approve. After a run, Blueprint lists the tables it wrote.
 
 ## Review and approve a change
 
@@ -167,8 +171,8 @@ Fabric?". While it waits, the turn's status says "Waiting for your approval". Th
   with a different one.
 - Each item. A semantic model shows its tables, columns, measures and relationships, how it stores
   data, and where the data comes from. A lakehouse shows each table it loads, with its file, size,
-  rows and columns. A notebook shows the lakehouse it runs on, its cells, the tables it writes, the
-  values a run can set, and what it reaches outside the app.
+  rows and columns. A notebook shows the lakehouse it runs on, its cells, the tables it reads,
+  writes and deletes, the values a run can set, and what it reaches outside the app.
 - For an update, what changes, such as "Adds the table Returns" or "Changes the measure
   Sales[Total Revenue] (expression)". If someone changed the model in Fabric since Fabricator last
   applied it, the card says that applying replaces their changes.
@@ -227,9 +231,11 @@ workspace, with **Open workspace** to open it in Fabric. Each item shows where i
 was applied and, for a model, how it stores data, its latest refresh and whether the app uses it
 yet. A lakehouse lists its tables, with each one's file and when it was loaded, or that its file
 changed since, and the tables notebooks wrote, with which notebook and when. A notebook shows the
-lakehouse it runs on, the tables it writes, the values a run can set, what it reaches outside the
-app, and how its latest run went, or **Not run yet**. A status says when an item is **Not created
-yet**, has **Changes not applied**, or was **Changed in Fabric** since Fabricator last applied it.
+lakehouse it runs on, the tables it reads, writes and deletes, the values a run can set, what it
+reaches outside the app, and how its latest run went, or **Not run yet**. That includes runs you started or
+scheduled in Fabric. Hover over a time to see the date and time in your time zone. A status says
+when an item is **Not created yet**, has **Changes not applied**, or was **Changed in Fabric**
+since Fabricator last applied it.
 If Fabricator can't check your items in Fabric, select **Refresh Fabric authentication**. If the
 app's chat has supporting items off, the view says so: select **Turn on for this app**.
 
@@ -249,8 +255,9 @@ When you move a project to the trash, its removal can delete its supporting item
 **Supporting items in Fabric** in the dialog. They stay in Fabric unless you do. See
 [Move a local project to trash](/docs/build/projects#move-a-local-project-to-trash).
 
-In the **Architecture** view, a source that's one of your supporting items is marked
-**Supporting**. See [Blueprint](/docs/build/data-model).
+The **Architecture** view draws them as one flow, from where the data starts, through your
+notebooks, lakehouses and semantic models, to the app. See [See where the app's data comes
+from](/docs/build/data-model#see-where-the-apps-data-comes-from).
 
 ![Blueprint's Supporting items view of the sample app, whose items are in Contoso Apps: Budget forecast, not created yet; the Expenses lakehouse, with its two tables and when each was loaded; Expense trends, a Direct Lake model on the Expenses lakehouse, in Fabric, refreshed 2 hours ago and used by the app; and Vendor spend, with changes not applied. Each shows its folder and its actions, such as Apply with Copilot, Refresh with Copilot, Connect with Copilot and Delete in Fabric.](/screenshots/supporting-items.webp)
 

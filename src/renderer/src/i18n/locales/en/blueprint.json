@@ -15,17 +15,20 @@
   "identity": {
     "user": "User’s identity",
     "app": "App identity",
-    "key": "A key"
+    "key": "A key",
+    "none": "No key"
   },
   "port": {
     "user": "Uses user’s identity",
     "app": "Uses app identity",
-    "key": "Uses a key"
+    "key": "Uses a key",
+    "none": "Uses no key"
   },
   "portAria": {
     "user": "{{part}}, uses user’s identity",
     "app": "{{part}}, uses app identity",
-    "key": "{{part}}, uses a key"
+    "key": "{{part}}, uses a key",
+    "none": "{{part}}, uses no key"
   },
   "appIdentity": {
     "firstPublisher": "The account that first published it",
@@ -275,6 +278,73 @@
     "supportingTag": "Supporting",
     "supportingTitle": "A supporting item: Fabricator created it for this app. It isn't part of the Rayfin app."
   },
+  "flow": {
+    "origins": "Original sources",
+    "noWorkspace": "Not in Fabric yet",
+    "connection": "Fabric connection",
+    "files_one": "{{count}} data file",
+    "files_other": "{{count}} data files",
+    "origin": {
+      "web": "Website or web API",
+      "database": "Database",
+      "storage": "Storage",
+      "fabric": "In Fabric",
+      "connection": "Fabric connection",
+      "computer": "File on a computer",
+      "files": "Files in the app’s folder"
+    },
+    "how": {
+      "files_one": "Loads {{count}} table",
+      "files_other": "Loads {{count}} tables",
+      "code": "Read by its code",
+      "reads_one": "Reads {{count}} table",
+      "reads_other": "Reads {{count}} tables",
+      "writes_one": "Writes {{count}} table",
+      "writes_other": "Writes {{count}} tables",
+      "readsAndWrites": "Reads and writes tables",
+      "writesAny": "Writes to {{name}}"
+    },
+    "behind": "Behind the app’s sources",
+    "from": "Where its data comes from",
+    "to": "Where its data goes",
+    "planned": "One of the two isn’t in Fabric yet, so no data goes through.",
+    "originLead": "Some of the app’s data starts here. Fabricator found it in the definitions of the items that read it, which may not show everything they read.",
+    "filesLead": "Some of the app’s data starts in these files. Fabricator loads them into the lakehouse when you approve it in the chat.",
+    "facts": {
+      "status": "Status",
+      "refresh": "Latest refresh",
+      "run": "Latest run",
+      "data": "Data",
+      "holds": "Holds",
+      "runsOn": "Runs on",
+      "code": "Code",
+      "reads": "Reads",
+      "writes": "Writes",
+      "deletes": "Deletes",
+      "parameters": "Parameters",
+      "installs": "Installs",
+      "signsIn": "Signs in with",
+      "files": "Files",
+      "databases": "Databases",
+      "how": "How",
+      "tables": "Tables",
+      "when": "Last time"
+    },
+    "about": {
+      "directLake": "Direct Lake reads the lakehouse’s tables where they are, so the model keeps no copy of its own.",
+      "import": "The model keeps its own copy of this data. A refresh brings it up to date.",
+      "directQuery": "The model asks the source for each query, and keeps no copy.",
+      "mixed": "The model asks the source for some tables, and keeps its own copy of others.",
+      "endpoint": "The lakehouse’s SQL analytics endpoint lets the app read its tables with SQL.",
+      "writes": "The notebook writes these tables each time it runs. Fabricator runs it only when you approve it in the chat.",
+      "reads": "The notebook reads the lakehouse’s tables when it runs.",
+      "readsAndWrites": "The notebook reads tables of the lakehouse and writes its own there each time it runs. Fabricator runs it only when you approve it in the chat.",
+      "files": "Fabricator loads the files into the lakehouse’s tables when you approve it in the chat.",
+      "code": "The notebook reads it when it runs. Fabricator found the address in its code, which may not show everything it reads."
+    },
+    "feedFrom": "From",
+    "feedTo": "To"
+  },
   "inspector": {
     "panelAria": "{{title}} details",
     "close": "Close details",
@@ -282,7 +352,8 @@
     "signs": {
       "user": "Delegated: runs as whoever is signed in, with their own Fabric access.",
       "app": "Application: runs as {{who}}, the same for everyone.",
-      "key": "A key or token the function sends itself, not a Fabric sign-in."
+      "key": "A key or token the function sends itself, not a Fabric sign-in.",
+      "none": "The code sends no key or token that Fabricator can see, as for a public API."
     },
     "who": {
       "servicePrincipal": "the service principal {{who}}",
@@ -320,7 +391,8 @@
       "workspaceId": "Workspace ID",
       "itemId": "Item ID",
       "connector": "Connector",
-      "type": "Type"
+      "type": "Type",
+      "calledBy": "Called by"
     },
     "docs": {
       "signInPeople": "How people sign in",
@@ -346,7 +418,7 @@
     },
     "identity": {
       "kicker": "Identity",
-      "keyLead": "These calls don’t use a Fabric sign-in. The function sends its own key or token (or none, for a public API), so anyone who holds that key has the same access, whoever is using the app.",
+      "keyLead": "These calls don’t use a Fabric sign-in. The function sends its own key or token, so anyone who holds that key has the same access, whoever is using the app.",
       "reachedWithKey": "Reached with a key",
       "secretsUsed": "Secrets the functions use",
       "noSecrets": "None. Add keys in Code → <strong>Secrets</strong> and read them from <code>ctx.Secrets</code>, so they never sit in the code.",
@@ -363,7 +435,10 @@
       "previews": "Previews run as <strong>{{who}}</strong>, which deploys them from pull requests.",
       "ownerNote": "The owner is the account that created the app by publishing it first. If someone else published it first, it runs as them.",
       "grantTo": "Grant it access to",
-      "localNote": "When the app runs on your computer, functions use your own sign-in instead, so a call that works there can still fail once the app is published."
+      "localNote": "When the app runs on your computer, functions use your own sign-in instead, so a call that works there can still fail once the app is published.",
+      "noneLead": "These calls don’t sign in. Fabricator found no key or token in the code that makes them, as for a public API that answers everyone.",
+      "reachedWithoutKey": "Reached without a key",
+      "noneNote": "If one of them needs a key, add it in Code → Secrets and read it from ctx.Secrets."
     },
     "website": {
       "lead": "The app’s pages: the HTML, JavaScript and CSS built from its code, served from the Fabric app.",
@@ -373,7 +448,8 @@
       "onlyInFabric": "Only inside Fabric",
       "publicNote": "Anyone with the link can download the page files, but not the app’s data: that still needs sign-in, and entity rules decide what each person sees. That’s usual for web apps. To load the pages only after a Fabric sign-in, set <code>assetAccess: protected</code>.",
       "protectedNote": "The page files only load for people signed in to Fabric.",
-      "readsInBrowser": "Reads in the browser"
+      "readsInBrowser": "Reads in the browser",
+      "uses": "What it uses"
     },
     "signin": {
       "lead": "People sign in with their Microsoft Entra ID work account. The app gets a session that says who they are.",
@@ -385,7 +461,7 @@
     },
     "database": {
       "lead": "The app’s own tables, in its Fabric SQL database. Reads and writes use the <strong>user’s identity</strong>, and each table’s rules decide which rows they can see and change.",
-      "tables_one": "{{count}} tables",
+      "tables_one": "{{count}} table",
       "tables_other": "{{count}} tables",
       "harden": "Harden access",
       "openModel": "Open the data model"
@@ -395,7 +471,7 @@
     },
     "functions": {
       "lead": "Server-side code. Calls to outside services use the <strong>app identity</strong>; reading the app’s own data still uses the identity of the user who called the function.",
-      "count_one": "{{count}} functions",
+      "count_one": "{{count}} function",
       "count_other": "{{count}} functions",
       "none": "No functions found yet.",
       "reaches": "Reaches",
@@ -439,13 +515,14 @@
       "sameRows": "Everyone sees the same rows, so per-person rules on its tables can’t tell people apart.",
       "ownAccess": "Each person’s own Fabric access applies, and per-person rules on its tables can use who they are.",
       "details": "Details",
-      "grantApp": "Grant the app"
+      "grantApp": "Grant the app",
+      "apiLeadNoKey": "A web API the functions call. The code sends no key or token that Fabricator can see, so it’s most likely open to everyone."
     },
     "supporting": {
       "title": "Supporting item",
-      "lead": "Fabricator created this semantic model for the app from {{folder}}, when you approved it in the chat. It isn't part of the Rayfin app, and Publish doesn't change it.",
+      "lead": "Fabricator created it for the app from {{folder}}, when you approved it in the chat. It isn’t part of the Rayfin app, and Publish doesn’t change it.",
       "openDefinition": "Open definition",
-      "lakehouse": "It reads its data from the {{name}} lakehouse with Direct Lake: a supporting item too, which Fabricator loads from files in the app’s folder."
+      "planned": "The app defines it in {{folder}}, but it isn’t in Fabric yet. Copilot creates it once you approve it in the chat. Publish doesn’t."
     }
   }
 }

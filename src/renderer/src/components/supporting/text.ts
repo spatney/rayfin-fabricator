@@ -6,6 +6,9 @@
 import type {
   SupportingChange,
   SupportingCheck,
+  SupportingFabricState,
+  SupportingListedItem,
+  SupportingListedWritten,
   SupportingNotebook,
   SupportingNotebookSource,
   SupportingProblem,
@@ -14,6 +17,8 @@ import type {
 } from '@shared/ipc'
 import { formatList, formatLocale, translator } from '../../i18n'
 import { formatBytes } from '../blueprint/localData'
+import { isItemId } from '../../model/itemId'
+import { ago, fullDate } from '../gallery/model'
 
 const tr = (): ReturnType<typeof translator<'supporting'>> => translator('supporting')
 
@@ -35,12 +40,122 @@ export function itemIcon(type: string): string {
   return 'graph'
 }
 
-/** "Runs on the Sales lakehouse · 3 cells, 1 in Spark SQL". */
-export function notebookLine(notebook: SupportingNotebook): string {
+/** How something about an item stands, in a few words. */
+export interface ItemState {
+  text: string
+  tone: 'ok' | 'warn' | 'danger' | 'accent' | 'idle'
+  /** When it happened, for the exact time on hover. */
+  at?: string
+}
+
+/** What hovering over it says: all of it, and exactly when. */
+export function stateTitle({ text, at }: ItemState): string {
+  return [text, fullDate(at)].filter(Boolean).join(' · ')
+}
+
+/** Where an item stands: "In Fabric", "Changes not applied"… */
+export function itemStatus(item: SupportingListedItem, fabric?: SupportingFabricState): ItemState {
+  const t = tr()
+  if (fabric?.exists === false) return { text: t('view.status.notInFabric'), tone: 'danger' }
+  const tone =
+    item.status === 'unreadable'
+      ? 'danger'
+      : fabric?.drift || item.status === 'changed' || item.status === 'removed'
+        ? 'warn'
+        : item.status === 'applied'
+          ? 'ok'
+          : 'idle'
+  const text = fabric?.drift
+    ? t('view.status.drift')
+    : item.status
+      ? t(`view.status.${item.status}`)
+      : ''
+  return { text, tone }
+}
+
+/** How a model's latest refresh went, when Fabric says. */
+export function refreshState(fabric?: SupportingFabricState): ItemState | null {
+  const t = tr()
+  const at = fabric?.refreshedAt
+  const when = ago(at) ?? ''
+  switch (fabric?.refresh) {
+    case 'succeeded':
+      return { text: t('view.refresh.succeeded', { when }), tone: 'ok', at }
+    case 'failed':
+      return { text: t('view.refresh.failed', { when }), tone: 'danger', at }
+    case 'running':
+      return { text: t('view.refresh.running'), tone: 'accent' }
+    case 'cancelled':
+      return { text: t('view.refresh.cancelled'), tone: 'warn' }
+    default:
+      return null
+  }
+}
+
+/**
+ * How a notebook's latest run went, when Fabric says; else when the one that
+ * left its tables did (`recorded`), as Fabricator saw it.
+ */
+export function runState(fabric?: SupportingFabricState, recorded?: string): ItemState | null {
+  const t = tr()
+  const at = fabric?.ranAt
+  const when = ago(at) ?? ''
+  switch (fabric?.run) {
+    case 'succeeded':
+      return { text: t('view.run.succeeded', { when }), tone: 'ok', at }
+    case 'failed':
+      return { text: t('view.run.failed', { when }), tone: 'danger', at }
+    case 'running':
+    case 'notStarted':
+      return { text: t('view.run.running'), tone: 'accent' }
+    case 'cancelled':
+    case 'deduped':
+      return { text: t('view.run.cancelled'), tone: 'warn' }
+    default:
+      if (recorded) return { text: t('view.run.succeeded', { when: ago(recorded) ?? '' }), tone: 'ok', at: recorded }
+      return fabric?.run === 'never' ? { text: t('view.run.never'), tone: 'idle' } : null
+  }
+}
+
+/** When a notebook last did its work: `recorded` as Fabricator saw it, or a later run Fabric knows of. */
+export function lastRun(fabric?: SupportingFabricState, recorded?: string): string | undefined {
+  const ran = fabric?.run === 'succeeded' ? fabric.ranAt : undefined
+  if (!ran || !recorded) return ran ?? recorded
+  return Date.parse(ran) > Date.parse(recorded) ? ran : recorded
+}
+
+/** When a table a notebook left was last written, which a schedule in Fabric may have done since Fabricator ran it. */
+export function lastWritten(
+  table: SupportingListedWritten,
+  items: SupportingListedItem[],
+  states?: ReadonlyMap<string, SupportingFabricState> | null
+): string | undefined {
+  const name = table.notebook.toLowerCase()
+  const key = items.find((item) => item.type === 'Notebook' && item.name.toLowerCase() === name)?.key
+  return lastRun(key ? states?.get(key) : undefined, table.writtenAt)
+}
+
+/** The file that defines an item, from the app's root. */
+export function definitionFile(item: Pick<SupportingListedItem, 'type' | 'folder'>): string {
+  const file =
+    item.type === 'Lakehouse'
+      ? 'tables.json'
+      : item.type === 'Notebook'
+        ? 'notebook-content.py'
+        : 'definition/model.tmdl'
+  return `supporting-items/${item.folder}/${file}`
+}
+
+/** "3 cells, 1 in Spark SQL". */
+export function cellsLine(notebook: SupportingNotebook): string {
   const t = tr()
   const cells = t('notebook.cells', { count: notebook.cells })
-  const sql = notebook.sqlCells > 0 ? `, ${t('notebook.sqlCells', { count: notebook.sqlCells })}` : ''
-  return [t('notebook.runsOn', { lakehouse: notebook.lakehouse }), `${cells}${sql}`].join(' · ')
+  return notebook.sqlCells > 0 ? `${cells}, ${t('notebook.sqlCells', { count: notebook.sqlCells })}` : cells
+}
+
+/** "Runs on the Sales lakehouse · 3 cells, 1 in Spark SQL". */
+export function notebookLine(notebook: SupportingNotebook): string {
+  return [tr()('notebook.runsOn', { lakehouse: notebook.lakehouse }), cellsLine(notebook)].join(' · ')
 }
 
 /** "Key Vault secret db-password (kv-sales)", or what it is when the code doesn't say. */
@@ -48,7 +163,9 @@ export function notebookSourceText(source: SupportingNotebookSource): string {
   const detail =
     source.kind === 'token'
       ? known(`notebook.audience.${source.detail}`, {}, () => source.detail)
-      : source.detail
+      : source.kind === 'lakehouse' && isItemId(source.detail.split(' ')[0])
+        ? ''
+        : source.detail
   if (!detail) return known(`notebook.sourceAny.${source.kind}`, {}, () => source.kind)
   return known(`notebook.source.${source.kind}`, { detail }, () => `${source.kind} ${detail}`)
 }
@@ -66,10 +183,16 @@ export function notebookSourceIcon(kind: string): string {
       return 'database'
     case 'storage':
       return 'archive'
+    case 'lakehouse':
+      return itemIcon('Lakehouse')
     default:
       return 'globe'
   }
 }
+
+/** The tables a notebook writes or deletes; `more` when there are others that its code names only as it runs. */
+export const tablesText = (tables: string[] = [], more?: boolean): string =>
+  formatList(more ? [...tables, tr()('notebook.moreTables')] : tables)
 
 /** The tables a run wrote: "sales_by_month (24 rows) and orders_clean". */
 export function writtenText(written: { name: string; rows?: number }[]): string {

@@ -15,7 +15,7 @@ param(
   [Parameter(Mandatory)] [string] $Checkout,
   [Parameter(Mandatory)] [string] $Out,
   # preview-local is captured live (the harness renders it without the app): ask for it by name.
-  [string[]] $Shots = @('team-overview', 'team-publish', 'deployments', 'pipeline-editor', 'pipeline-run', 'account-menu', 'accounts', 'team-create', 'rayfin-version', 'port-conflict', 'plan', 'skills', 'secrets', 'setup', 'help', 'search', 'deploy-progress', 'deploy-error', 'blueprint', 'model-relations', 'model-access', 'local-data', 'seed-offer', 'model-picker', 'model-providers', 'add-menu', 'plugins', 'mcp-plugins', 'connect-data', 'ai-models', 'ai-model-access', 'data-chips', 'settings', 'settings-experiments', 'training-data', 'chat-defaults', 'custom-instructions', 'mcp-servers', 'make-tools', 'app-gallery', 'touch-up', 'touch-up-draw', 'supporting-review', 'supporting-items'),
+  [string[]] $Shots = @('team-overview', 'team-publish', 'deployments', 'pipeline-editor', 'pipeline-run', 'account-menu', 'accounts', 'team-create', 'rayfin-version', 'port-conflict', 'plan', 'skills', 'secrets', 'setup', 'help', 'search', 'deploy-progress', 'deploy-error', 'blueprint', 'blueprint-pipeline', 'model-relations', 'model-access', 'local-data', 'seed-offer', 'model-picker', 'model-providers', 'add-menu', 'plugins', 'mcp-plugins', 'connect-data', 'ai-models', 'ai-model-access', 'data-chips', 'settings', 'settings-experiments', 'training-data', 'chat-defaults', 'custom-instructions', 'mcp-servers', 'make-tools', 'app-gallery', 'touch-up', 'touch-up-draw', 'supporting-review', 'supporting-items'),
   [ValidateSet('dark', 'light')] [string[]] $Themes = @('dark', 'light'),
   [int] $Port = 1437,
   [int] $Width = 1440,
@@ -24,7 +24,7 @@ param(
   [double] $Scale = 1.5
 )
 $ErrorActionPreference = 'Stop'
-$ShotHeights = @{ 'setup' = 760; 'help' = 680; 'settings-experiments' = 780; 'training-data' = 1000; 'chat-defaults' = 1000; 'supporting-items' = 1000; 'mcp-servers' = 1100 }
+$ShotHeights = @{ 'blueprint-pipeline' = 640; 'setup' = 760; 'help' = 680; 'settings-experiments' = 780; 'training-data' = 1000; 'chat-defaults' = 1000; 'supporting-items' = 1000; 'mcp-servers' = 1100 }
 $Checkout = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Checkout)
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $renderer = Join-Path $Checkout 'src\renderer'

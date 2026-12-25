@@ -1,11 +1,17 @@
 /**
  * What Fabric can say about the sources an app connects to: workspace names
- * (with their capacity) and semantic models' names, owners and links. Read with
- * the Fabric sign-in through calls that never throw, cached briefly so moving
- * between Blueprint views doesn't ask again. Failures aren't cached, so signing
- * in later fills the names in.
+ * (with their capacity), semantic models' names, owners and links, and how the
+ * supporting items behind them stand. Read with the Fabric sign-in through calls
+ * that never throw, cached briefly so moving between Blueprint views doesn't ask
+ * again. Failures aren't cached, so signing in later fills the names in.
  */
-import type { FabricWorkspace, WorkspaceModel } from '@shared/ipc'
+import type {
+  FabricWorkspace,
+  SupportingFabricState,
+  SupportingListedItem,
+  WorkspaceModel
+} from '@shared/ipc'
+import type { AppArchitecture } from '../../model/architecture'
 
 export interface FabricInfo {
   /** By lowercase workspace id. */
@@ -80,8 +86,77 @@ export async function loadFabricInfo(opts: {
   return info
 }
 
+/** The app with its semantic models under their names in Fabric; a supporting item keeps the one its folder gives it. */
+export function withFabricNames(arch: AppArchitecture, info: FabricInfo | null): AppArchitecture {
+  if (!info?.models.size) return arch
+  return {
+    ...arch,
+    sources: arch.sources.map((source) => {
+      const name = !source.supporting && source.itemId && info.models.get(source.itemId.toLowerCase())?.name
+      return name ? { ...source, title: name } : source
+    })
+  }
+}
+
+/** What Fabric says about an app's supporting items, by their key. */
+export type SupportingStates = ReadonlyMap<string, SupportingFabricState>
+
+/** Moving between Blueprint's views doesn't ask twice; otherwise a run or a refresh may have started meanwhile. */
+const STATE_TTL_MS = 5_000
+let supporting: {
+  key: string
+  /** When it was answered. While it's being asked, it's new. */
+  at: number
+  value: Promise<SupportingStates | null>
+} | null = null
+let answered: { key: string; states: SupportingStates } | null = null
+
+/** The same for the same items, in any order: applying one or running a notebook asks again. */
+const statesKey = (projectId: string, items: SupportingListedItem[]): string =>
+  JSON.stringify([
+    projectId,
+    ...items.map((i) => JSON.stringify([i.itemId, i.appliedAt, i.written?.map((w) => w.writtenAt)])).sort()
+  ])
+
+/** What Fabric last said about these items, to show until it answers again. */
+export function knownSupportingStates(
+  projectId: string,
+  items: SupportingListedItem[]
+): SupportingStates | undefined {
+  return answered?.key === statesKey(projectId, items) ? answered.states : undefined
+}
+
+/** How the app's supporting items stand in Fabric: their latest refreshes and runs. Null when it can't say. */
+export function loadSupportingStates(
+  projectId: string,
+  items: SupportingListedItem[]
+): Promise<SupportingStates | null> {
+  if (!items.some((i) => i.itemId)) return Promise.resolve(null)
+  const key = statesKey(projectId, items)
+  if (supporting?.key === key && Date.now() - supporting.at < STATE_TTL_MS) return supporting.value
+  const value = (async () => {
+    try {
+      const states = await window.api.supportingItems.fabric(projectId)
+      return new Map(states.map((s) => [s.key, s]))
+    } catch {
+      return null
+    }
+  })()
+  const mine = { key, at: Number.POSITIVE_INFINITY, value }
+  supporting = mine
+  void value.then((states) => {
+    mine.at = Date.now()
+    const whole = states && ![...states.values()].some((s) => s.needsSignIn || s.error)
+    if (whole) answered = { key, states }
+    else if (supporting === mine) supporting = null
+  })
+  return value
+}
+
 /** Forget cached lookups (tests, and after signing in to another account). */
 export function clearFabricInfo(): void {
   workspaces = null
   models.clear()
+  supporting = null
+  answered = null
 }

@@ -178,9 +178,24 @@ describe('gallery covers and times', () => {
     expect(ago('2026-10-31T11:59:30Z', now)).toBe('just now')
     expect(ago('2026-10-31T09:00:00Z', now)).toBe('3 hours ago')
     expect(ago('2026-10-30T12:00:00Z', now)).toBe('yesterday')
-    expect(ago('2026-10-24T03:34:31Z', now)).toBe('last week')
+    expect(ago('2026-10-24T03:34:31Z', now)).toBe('1 week ago')
+    // The first of the month isn't last month on the 31st.
+    expect(ago('2026-10-01T12:00:00Z', now)).toBe('1 month ago')
+    // Another computer's clock is ahead of this one.
+    expect(ago('2026-10-31T12:03:00Z', now)).toBe('just now')
     expect(ago(undefined, now)).toBeUndefined()
     expect(ago('soon', now)).toBeUndefined()
+  })
+
+  it('counts whole minutes and hours, and days by the calendar', () => {
+    const at = (day: number, hour: number, minute = 0): number => new Date(2026, 9, day, hour, minute).getTime()
+    const said = (then: number, now: number): string | undefined => ago(new Date(then).toISOString(), now)
+    expect(said(at(14, 9), at(14, 9, 59) + 59_000)).toBe('59 minutes ago')
+    expect(said(at(14, 9), at(14, 10, 50))).toBe('1 hour ago')
+    expect(said(at(13, 9), at(14, 8, 50))).toBe('23 hours ago')
+    // 26 hours over two midnights, and 38 over one.
+    expect(said(at(12, 23), at(14, 1))).toBe('2 days ago')
+    expect(said(at(13, 9), at(14, 23))).toBe('yesterday')
   })
 })
 

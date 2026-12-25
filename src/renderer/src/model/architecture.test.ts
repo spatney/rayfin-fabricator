@@ -202,9 +202,9 @@ udf.func('docs', async () => 'see https://learn.microsoft.com/x', [])
       { path: 'rayfin/functions/src/keys.example.ts', text: `export const SAMPLE_API_KEY = 'abc123abc123abc123abc'\nfetch('https://api.example.com')` }
     ])
     expect(scan.calls).toEqual([
-      { host: 'www.reddit.com', file: 'rayfin/functions/src/keys.ts', functions: [] },
-      { host: 'oauth.reddit.com', file: 'rayfin/functions/src/function_app.ts', functions: ['posts'] },
-      { host: 'learn.microsoft.com', file: 'rayfin/functions/src/function_app.ts', functions: ['docs'] }
+      { host: 'www.reddit.com', file: 'rayfin/functions/src/keys.ts', functions: [], key: true },
+      { host: 'oauth.reddit.com', file: 'rayfin/functions/src/function_app.ts', functions: ['posts'], key: true },
+      { host: 'learn.microsoft.com', file: 'rayfin/functions/src/function_app.ts', functions: ['docs'], key: false }
     ])
     expect(scan.secretsUsed).toEqual(['REDDIT_SECRET'])
     expect(scan.secretReads).toEqual([
@@ -217,6 +217,32 @@ udf.func('docs', async () => 'see https://learn.microsoft.com/x', [])
       }
     ])
     expect(scan.hardcoded).toEqual([{ file: 'rayfin/functions/src/keys.ts', name: 'OPENAI_API_KEY' }])
+  })
+
+  it('tells an address the functions call from one that a sentence mentions', () => {
+    const scan = scanFunctions([
+      {
+        path: 'src/a.ts',
+        text: `udf.func('rows', async () => sql(\`
+  SELECT * FROM readings -- the codes are at https://dd.eionet.europa.eu/vocabulary
+\`), [])
+udf.func('load', async () => sql("COPY INTO readings FROM 'https://contoso.blob.core.windows.net/raw/a.csv'"), [])
+udf.func('joke', async () => fetch('https://v2.jokeapi.dev/joke').catch(() => 'Try https://status.jokeapi.dev in a while'), [])
+`
+      }
+    ])
+    expect(scan.calls.map((call) => call.host)).toEqual(['contoso.blob.core.windows.net', 'v2.jokeapi.dev'])
+  })
+
+  it('finds an address however many values or words it has', () => {
+    for (const address of [
+      '`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=${vars}&timezone=auto`',
+      '`https://api.open-meteo.com/orders?$filter=status eq \'Open\' and total gt ${min}`',
+      `'https://api.open-meteo.com/search?q=weather in New York today'`
+    ]) {
+      const scan = scanFunctions([{ path: 'src/a.ts', text: `udf.func('get', async (lat, lon) => fetch(${address}), [])` }])
+      expect(scan.calls, address).toMatchObject([{ host: 'api.open-meteo.com', functions: ['get'], key: false }])
+    }
   })
 
   it('finds secrets read with the deprecated ctx.getSecret, and in shared helpers', () => {
@@ -256,8 +282,17 @@ describe('classifyHost', () => {
     })
   })
 
+  it('names organizations the way they write their name', () => {
+    const label = (host: string): string | undefined => classifyHost(host)?.label
+    expect(label('www.ncei.noaa.gov')).toBe('NOAA')
+    expect(label('api.worldbank.org')).toBe('World Bank')
+    expect(label('raw.githubusercontent.com')).toBe('GitHub')
+    expect(label('www.bbc.co.uk')).toBe('BBC')
+  })
+
   it('ignores links, docs, sign-in and the app’s own pages', () => {
-    for (const host of ['localhost', 'learn.microsoft.com', 'github.com', 'login.microsoftonline.com', 'app.fabric.microsoft.com', 'x.fabricapps.net']) {
+    // The names standards go by look like addresses too.
+    for (const host of ['terminology.hl7.org', 'snomed.info', 'api.contoso.invalid', 'localhost', 'learn.microsoft.com', 'github.com', 'login.microsoftonline.com', 'app.fabric.microsoft.com', 'x.fabricapps.net']) {
       expect(classifyHost(host)).toBeNull()
     }
   })
@@ -473,6 +508,34 @@ udf.func('openai', async () => fetch('https://api.openai.com/v1/responses'), [])
       '`OLD_TOKEN` is read with `ctx.getSecret()`, deprecated in Rayfin 1.36. Read `ctx.Secrets.<NAME>` instead.',
       'Only functions read secrets, and functions are off in rayfin.yml.'
     ])
+  })
+
+  it('says an API is reached without a key only when nothing in the code hints at one', async () => {
+    const identity = async (...texts: string[]): Promise<string | undefined> => {
+      const arch = await sample({
+        functionSources: texts.map((text, i) => ({ path: `rayfin/functions/src/f${i}.ts`, text }))
+      })
+      const found = arch.sources.find((s) => s.title === 'Open-Meteo')!
+      expect(arch.routes.find((r) => r.source === found.id)?.identity).toBe(found.identity)
+      return found.identity
+    }
+    const call = `udf.func('getWeather', async () => fetch('https://api.open-meteo.com/v1'), [])`
+    expect(await identity(call)).toBe('none')
+    // Another function's key, or the app's token for an audience, isn't for this API.
+    expect(await identity(call, `udf.func('ocr', async (ctx) => fetch('https://api.mindee.net', { headers: { Authorization: ctx.Secrets.OCR } }), [])`)).toBe('none')
+    expect(await identity(call.replace('async () =>', 'async (ctx: RayfinContext<S, AudienceType.Sql>) => ctx.Tokens.Sql &&'))).toBe('none')
+    expect(await identity(call.replace(`v1'`, `v1?apikey=' + process.env.METEO`))).toBe('key')
+    // What the secrets' generated types say isn't code.
+    const generated = { path: 'rayfin/functions/src/secrets.generated.ts', text: 'interface RayfinSecretRegistry { OCR_KEY: string }' }
+    const arch = await sample({ functionSources: [{ path: 'rayfin/functions/src/f.ts', text: call }, generated] })
+    expect(arch.sources.slice(-1)).toMatchObject([{ title: 'Open-Meteo', identity: 'none' }])
+  })
+
+  it('knows an address can hold its key, as a webhook’s does', async () => {
+    const arch = await sample({
+      functionSources: [{ path: 'f.ts', text: `udf.func('tell', async () => fetch('https://hooks.slack.com/services/T0/B0/x'), [])` }]
+    })
+    expect(arch.sources.find((s) => s.title === 'Slack')?.identity).toBe('key')
   })
 
   it('suggests reaching a Microsoft service as the app when it’s called with a key', async () => {

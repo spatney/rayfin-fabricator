@@ -370,26 +370,41 @@ const UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
 ]
 const relatives = new Map<string, Intl.RelativeTimeFormat>()
 
-/** Relative times in the interface's language, made once per locale. */
-function relative(): Intl.RelativeTimeFormat {
-  const locale = formatLocale()
-  let format = relatives.get(locale)
+/** Relative times in the interface's language, made once per locale: in words ("yesterday") or counted. */
+function relative(numeric: 'auto' | 'always'): Intl.RelativeTimeFormat {
+  const key = `${formatLocale()} ${numeric}`
+  let format = relatives.get(key)
   if (!format) {
-    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-    relatives.set(locale, format)
+    format = new Intl.RelativeTimeFormat(formatLocale(), { numeric })
+    relatives.set(key, format)
   }
   return format
+}
+
+/** Which day it was here, as a number: the difference of two is how many days are between them. */
+function dayOf(time: number): number {
+  const at = new Date(time)
+  return Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / 86_400_000
 }
 
 /** "3 days ago", "yesterday", "just now": when something happened, in words. */
 export function ago(iso: string | undefined, now = Date.now()): string | undefined {
   const then = iso ? Date.parse(iso) : NaN
   if (!Number.isFinite(then)) return undefined
-  const seconds = Math.round((then - now) / 1000)
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size) return relative().format(Math.round(seconds / size), unit)
-  }
-  return translator('gallery')('time.justNow')
+  const seconds = (now - then) / 1000
+  const found = UNITS.find(([, size]) => seconds >= size)
+  // Also when a service's clock is a little ahead: what happened isn't in the future.
+  if (!found) return translator('gallery')('time.justNow')
+  const [unit, size] = found
+  const count =
+    unit === 'minute' || unit === 'hour'
+      ? Math.floor(seconds / size)
+      : unit === 'day'
+        ? // "Yesterday" is the day before today, not 24 hours ago.
+          Math.max(1, dayOf(now) - dayOf(then))
+        : Math.round(seconds / size)
+  // "Last month" can be this one, 30 days on: a week, a month or a year is counted.
+  return relative(unit === 'day' ? 'auto' : 'always').format(-count, unit)
 }
 
 /** "Oct 24, 2026, 3:34 AM": an exact time, for details. */

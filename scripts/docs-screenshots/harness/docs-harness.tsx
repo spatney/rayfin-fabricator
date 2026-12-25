@@ -824,9 +824,15 @@ const EXPENSES_URL = 'https://contoso-expenses-1a2b3c4d5e-westus.webapp.fabricap
 /**
  * Contoso Expenses: a website with sign-in, four tables, file storage, two connectors to
  * Finance analytics, two semantic models in fabric.yaml, and four functions that reach
- * Fabric, Azure and a receipt-reading web API.
+ * Fabric, Azure and a receipt-reading web API. Its pages use all of the app but Budgets.
  */
 const expensesFiles: Record<string, string> = {
+  'src/App.tsx': `const expenses = await client.data.Expense.select(['id', 'amount']).execute()
+const reports = await client.data.Report.select(['id', 'title']).execute()
+await client.storage.Receipts.upload(name, file)
+const receipt = await client.functions.readReceipt.invoke({ image })
+const spend = useSemanticModelQuery({ connection: 'spend-model', query })
+`,
   'rayfin/rayfin.yml': `id: contoso-expenses
 name: Contoso Expenses
 version: 1.0.0
@@ -1276,11 +1282,101 @@ const supportingFiles: Record<string, string> = {
 `
 }
 
+const LOAD_KEY = 'd8888888-8888-4888-8888-888888888888'
+
+/** The sample app before it had functions, on Expense trends: a small app with a pipeline behind it. */
+const pipelineFiles: Record<string, string> = {
+  ...expensesFiles,
+  'rayfin/rayfin.yml': `id: contoso-expenses
+name: Contoso Expenses
+version: 1.0.0
+services:
+  auth:
+    enabled: true
+    fabric:
+      enabled: true
+  data:
+    enabled: true
+  staticHosting:
+    enabled: true
+    folder: dist
+    assetAccess: protected
+connectors:
+  - name: expense-trends
+    type: fabric-semanticmodel
+    config:
+      workspaceId: ${APPS_WS}
+      itemId: ${TRENDS_MODEL}
+    auth:
+      type: delegated
+`,
+  'fabric.yaml': 'activeProfile: default\nprofiles: {}\n',
+  'src/App.tsx': `const expenses = await client.data.Expense.select(['id', 'amount']).execute()
+const trends = useSemanticModelQuery({ connection: 'expense-trends', query })
+`,
+  'rayfin/functions/src/function_app.ts': ''
+}
+
+/** Its supporting items: a notebook fills the Expenses lakehouse, which Expense trends reads. */
+const samplePipeline: SupportingItemsView = {
+  ...sampleSupporting,
+  items: [
+    {
+      key: LOAD_KEY,
+      folder: 'Load expenses.Notebook',
+      name: 'Load expenses',
+      type: 'Notebook',
+      status: 'applied',
+      itemId: 'd9999999-9999-4999-8999-999999999999',
+      appliedAt: hoursAgo(28),
+      notebook: {
+        lakehouse: 'Expenses',
+        cells: 4,
+        sqlCells: 1,
+        parameters: ['start_date'],
+        writes: ['expenses', 'monthly_totals'],
+        sources: [
+          { kind: 'database', detail: 'sql.contoso.com (sqlserver)' },
+          { kind: 'secret', detail: 'sql-password (kv-expenses)' }
+        ]
+      },
+      url: `https://app.fabric.microsoft.com/groups/${APPS_WS}/synapsenotebooks/${LOAD_KEY}`
+    },
+    ...sampleSupporting.items
+      .filter((item) => item.key === EXPENSES_LAKE_KEY || item.key === TRENDS_KEY)
+      .map((item) =>
+        item.key === EXPENSES_LAKE_KEY
+          ? {
+              ...item,
+              tables: item.tables!.filter((table) => table.name === 'categories'),
+              written: ['expenses', 'monthly_totals'].map((name) => ({
+                name,
+                notebook: 'Load expenses',
+                writtenAt: hoursAgo(2)
+              }))
+            }
+          : item
+      )
+  ]
+}
+
+const samplePipelineFabric: SupportingFabricState[] = [
+  ...sampleSupportingFabric,
+  { key: LOAD_KEY, exists: true, run: 'succeeded', ranAt: hoursAgo(2), needsSignIn: false }
+]
+
+/** The supporting items a shot has, and what Fabric says about them; none in the others. */
+const SHOT_SUPPORTING: Record<string, [SupportingItemsView, SupportingFabricState[]]> = {
+  'supporting-items': [sampleSupporting, sampleSupportingFabric],
+  'blueprint-pipeline': [samplePipeline, samplePipelineFabric]
+}
+
 /** The sample app's files a shot reads: the Universal App with related entities for the Data model shots. */
 const SHOT_FILES: Record<string, Record<string, string>> = {
   'model-relations': relationsFiles,
   'model-access': accessFiles,
-  'supporting-items': supportingFiles
+  'supporting-items': supportingFiles,
+  'blueprint-pipeline': pipelineFiles
 }
 const projectFiles: Record<string, string> =
   SHOT_FILES[new URLSearchParams(location.search).get('shot') ?? ''] ?? expensesFiles
@@ -1828,12 +1924,10 @@ function installApi(): void {
         completionTokens: 22
       })
     },
-    // Supporting items: the sample app's in their view, none anywhere else.
+    // Supporting items: the sample app's in the shots about them, none anywhere else.
     supportingItems: {
-      list: ok(
-        SHOT === 'supporting-items' ? sampleSupporting : { available: false, on: false, items: [] }
-      ),
-      fabric: ok(SHOT === 'supporting-items' ? sampleSupportingFabric : [])
+      list: ok(SHOT_SUPPORTING[SHOT]?.[0] ?? { available: false, on: false, items: [] }),
+      fabric: ok(SHOT_SUPPORTING[SHOT]?.[1] ?? [])
     },
     deploy: {
       // The sample app's one deployment, deployed a couple of hours ago.
@@ -3333,6 +3427,8 @@ function Shot({ id }: { id: string | null }): JSX.Element {
     case 'account-menu':
       return <AccountMenuShot />
     case 'blueprint':
+      return <Blueprint />
+    case 'blueprint-pipeline':
       return <Blueprint />
     case 'supporting-items':
       return <Blueprint view="supporting" />

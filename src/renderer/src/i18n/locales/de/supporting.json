@@ -395,7 +395,10 @@
     "cells_other": "{{count}} Zellen",
     "sqlCells_one": "{{count}} in Spark SQL",
     "sqlCells_other": "{{count}} in Spark SQL",
+    "reads": "Liest {{tables}}",
     "writes": "Schreibt {{tables}}",
+    "moreTables": "Tabellen, deren Namen erst bei der Ausführung feststehen",
+    "deletes": "Löscht {{tables}}",
     "parameters": "Eine Ausführung kann {{names}} festlegen",
     "installs": "Installiert {{packages}}",
     "reaches": "Greift außerhalb der App zu",
@@ -405,6 +408,7 @@
       "token": "Deine Anmeldung bei {{detail}}",
       "database": "Datenbank {{detail}}",
       "storage": "Speicher {{detail}}",
+      "lakehouse": "Lakehouse {{detail}}",
       "web": "Webadresse {{detail}}"
     },
     "sourceAny": {
@@ -413,6 +417,7 @@
       "token": "Deine Anmeldung bei einem Azure-Dienst",
       "database": "Eine Datenbank",
       "storage": "Speicher außerhalb der App",
+      "lakehouse": "Ein Lakehouse in OneLake",
       "web": "Eine Webadresse"
     },
     "audience": {

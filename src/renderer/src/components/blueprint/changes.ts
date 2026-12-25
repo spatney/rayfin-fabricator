@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { StudioProject } from '@shared/ipc'
+import { GIT_WORKING_REF, type GitChange, type StudioProject } from '@shared/ipc'
 import { translator } from '../../i18n'
 import {
   buildArchitecture,
@@ -11,8 +11,10 @@ import {
 } from '../../model/architecture'
 import { parseFabricConfig } from '../../model/fabricConfig'
 import { isFunctionSource } from '../../model/functionSources'
+import type { Lineage } from '../../model/lineage'
 import { parseDataModel, type DataModel } from '../../model/parseSchema'
 import { deriveRelationEdges } from '../../model/relationships'
+import { itemTypeLabel } from '../supporting/text'
 import { connectionsOf } from './paths'
 import { IDENTITY_LABEL } from './util'
 
@@ -233,6 +235,89 @@ export function compareArchitecture(before: Snapshot, now: Snapshot): Architectu
   return result
 }
 
+/** The supporting item's folder a file is in, and which of its files it is. */
+function itemFile(path?: string): { folder: string; file: string } | undefined {
+  const [, folder, file] =
+    /^supporting-items\/([^/]+\.(?:SemanticModel|Lakehouse|Notebook))\/(.+)$/.exec(path ?? '') ?? []
+  return folder ? { folder, file } : undefined
+}
+
+/**
+ * The supporting items whose definitions differ from a saved version, each once.
+ * `lists` are the files that changed, oldest first: what was saved since that
+ * version, then what isn't saved yet. An item came or went with its `.platform`.
+ */
+export function supportingChanges(lists: GitChange[][], flow?: Lineage): ArchitectureChange[] {
+  const kinds = new Map<string, ArchitectureChange['kind'] | null>()
+  for (const list of lists) {
+    // Git pairs files that look alike as renames. It's the same item only when at most
+    // the line with its name changed: another item's `.platform` has another id too.
+    const renamed = new Map<string, string>()
+    for (const { path, oldPath, insertions } of list) {
+      const [from, to] = [itemFile(oldPath), itemFile(path)]
+      if (from?.file !== '.platform' || to?.file !== '.platform' || insertions > 1) continue
+      renamed.set(from.folder, to.folder)
+      const before = kinds.get(from.folder)
+      if (kinds.delete(from.folder) && before) kinds.set(to.folder, before)
+    }
+    const now = new Map<string, ArchitectureChange['kind']>()
+    const note = (path: string | undefined, status: GitChange['status']): void => {
+      const at = itemFile(path)
+      if (!at) return
+      const folder = renamed.get(at.folder) ?? at.folder
+      const kept = folder !== at.folder || [...renamed.values()].includes(folder)
+      if (at.file === '.platform' && !kept && status === 'added') now.set(folder, 'added')
+      else if (at.file === '.platform' && !kept && status === 'deleted') now.set(folder, 'removed')
+      else if (!now.has(folder)) now.set(folder, 'changed')
+    }
+    for (const { path, oldPath, status } of list) {
+      if (oldPath) note(oldPath, 'deleted')
+      note(path, oldPath ? 'added' : status)
+    }
+    for (const [folder, kind] of now) {
+      const before = kinds.get(folder)
+      kinds.set(
+        folder,
+        before === 'added' && kind === 'removed'
+          ? null
+          : before === 'removed' && kind === 'added'
+            ? 'changed'
+            : before === 'added'
+              ? 'added'
+              : kind
+      )
+    }
+  }
+  return [...kinds].flatMap(([folder, kind]) => {
+    if (!kind) return []
+    const dot = folder.lastIndexOf('.')
+    const node = flow?.nodes.find((n) => n.item?.folder === folder && n.kind !== 'endpoint')
+    return [
+      {
+        key: `item:${folder}`,
+        node: node?.id ?? ids.app,
+        kind,
+        title: folder.slice(0, dot),
+        detail: itemTypeLabel(folder.slice(dot + 1))
+      }
+    ]
+  })
+}
+
+/** The files that changed since `commit`: saved since, then not saved yet. */
+async function filesSince(projectId: string, commit: string): Promise<GitChange[][]> {
+  try {
+    const { git } = window.api.projects
+    return await Promise.all([
+      git.compareChanges(projectId, commit, 'HEAD'),
+      git.changes(projectId, GIT_WORKING_REF)
+    ])
+  } catch (error) {
+    console.warn('Blueprint could not list the supporting items that changed', error)
+    return []
+  }
+}
+
 export type Comparison =
   { status: 'missing' | 'loading' | 'error' } | { status: 'ready'; items: ArchitectureChange[] }
 
@@ -263,11 +348,29 @@ export function useChanges(
       alive = false
     }
   }, [project.id, project.name, commit])
+  // Supporting items are compared by their files, which can change while this shows.
+  const [files, setFiles] = useState<GitChange[][]>([])
+  useEffect(() => {
+    if (!commit || project.team) return
+    let alive = true
+    void filesSince(project.id, commit).then((next) => {
+      if (alive) setFiles(next)
+    })
+    return () => {
+      alive = false
+    }
+  }, [project.id, project.team, commit, arch])
   return useMemo((): Comparison => {
     if (!commit) return { status: 'missing' }
     if (!model) return { status: 'error' }
     if (snapshot?.commit !== commit) return { status: 'loading' }
     if (!snapshot.before) return { status: 'error' }
-    return { status: 'ready', items: compareArchitecture(snapshot.before, { arch, model }) }
-  }, [arch, model, snapshot, commit])
+    return {
+      status: 'ready',
+      items: [
+        ...compareArchitecture(snapshot.before, { arch, model }),
+        ...supportingChanges(files, arch.lineage)
+      ]
+    }
+  }, [arch, model, snapshot, files, commit])
 }

@@ -1,12 +1,20 @@
+import type { JSX } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { FileNode, StudioProject, TeamManifest } from '@shared/ipc'
+import type {
+  FileNode,
+  GitChange,
+  StudioProject,
+  SupportingFabricState,
+  SupportingItemsView,
+  TeamManifest
+} from '@shared/ipc'
 import { ToastProvider } from '../../toast'
 import { makeProject } from '../../../test/harness'
 import type { PreviewTrace } from '../../pick/useTouchUp'
 import BlueprintTab from './BlueprintTab'
-import { compareArchitecture, rememberBeforeTurn, snapshotOf } from './changes'
-import { clearFabricInfo } from './fabricInfo'
+import { compareArchitecture, rememberBeforeTurn, snapshotOf, supportingChanges } from './changes'
+import { clearFabricInfo, loadSupportingStates } from './fabricInfo'
 
 /**
  * The Blueprint tab draws how an app is put together: its parts, what it
@@ -216,19 +224,21 @@ function renderTab(
   onConnectData: ReturnType<typeof vi.fn>
   onOpenFile: ReturnType<typeof vi.fn>
   onOpenSecrets: ReturnType<typeof vi.fn>
+  /** The app's files changed, as after a chat turn or on another branch. */
+  refresh: () => void
 } {
   const onSendToChat = vi.fn()
   const onConnectData = vi.fn()
   const onOpenFile = vi.fn()
   const onOpenSecrets = vi.fn()
-  render(
+  const tab = (refreshKey: number): JSX.Element => (
     <ToastProvider>
       <BlueprintTab
         project={
           over.project ??
           makeProject('p1', { name: 'Contoso Expenses', workspaceName: 'Contoso Apps' })
         }
-        refreshKey={0}
+        refreshKey={refreshKey}
         onOpenFile={onOpenFile}
         onSendToChat={onSendToChat}
         onConnectData={onConnectData}
@@ -239,7 +249,9 @@ function renderTab(
       />
     </ToastProvider>
   )
-  return { onSendToChat, onConnectData, onOpenFile, onOpenSecrets }
+  const { rerender } = render(tab(0))
+  let refreshes = 0
+  return { onSendToChat, onConnectData, onOpenFile, onOpenSecrets, refresh: () => rerender(tab(++refreshes)) }
 }
 
 const node = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name })
@@ -442,6 +454,14 @@ udf.func('readReceipt', async (ctx) => fetch('https://api.mindee.net/ocr', { bod
     expect(zones.map((z) => z.querySelector('.bp-zone-title')?.textContent)).toEqual(['Finance analytics', 'Azure'])
     expect(within(zones[0]).getByRole('button', { name: 'Spend analysis, Semantic model' })).toBeTruthy()
     expect(within(zones[0]).getByText('Warehouse · Read only')).toBeTruthy()
+    // Under the same name everywhere, and still found by the connector's.
+    fireEvent.click(node(/^Connectors:/))
+    const connectors = within(screen.getByRole('complementary', { name: 'Connectors details' }))
+    fireEvent.click(connectors.getByRole('button', { name: /^Spend analysis/ }))
+    expect(screen.getByRole('complementary', { name: 'Spend analysis details' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search the app and its connections' }), { target: { value: 'spend-model' } })
+    expect(node('Spend analysis, Semantic model').className).not.toContain('bp-is-dim')
+    expect(node('Finance warehouse, Warehouse').className).toContain('bp-is-dim')
   })
 
   it('names a team app’s deploy service principal as the app identity', async () => {
@@ -674,6 +694,329 @@ udf.func('posts', async () => fetch('https://oauth.reddit.com/r/all'), [])`
     expect(localStorage.getItem('rayfin.model.view.p1')).toBe('local-data')
     expect(document.querySelector('.bp-head-slot')!.textContent).toContain('1 entity · 1 row')
     expect(await screen.findByText('1–1 of 1')).toBeTruthy()
+  })
+
+  describe('with supporting items', () => {
+    const LAKE = '7b0d3c55-6a1e-4f02-9d3b-5e8f1a2c4d60'
+    /** The spend model reads a lakehouse that a notebook fills from the web; nothing uses the other model yet. */
+    const items: SupportingItemsView = {
+      available: true,
+      on: true,
+      workspace: { id: WS, name: 'Finance analytics' },
+      items: [
+        {
+          key: 'm1', folder: 'Spend.SemanticModel', name: 'Spend', type: 'SemanticModel', status: 'applied', itemId: SPEND,
+          summary: {
+            tables: 3, columns: 9, measures: 4, relationships: 2, storage: 'directLake',
+            sources: [{ kind: 'Fabric Lakehouse', function: 'AzureStorage.DataLake', args: [], local: false, item: 'Ledger' }]
+          }
+        },
+        {
+          key: 'l1', folder: 'Ledger.Lakehouse', name: 'Ledger', type: 'Lakehouse', status: 'applied', itemId: LAKE,
+          written: [{ name: 'fx_rates', notebook: 'Load rates', writtenAt: '2026-12-01T10:00:00Z' }]
+        },
+        {
+          key: 'n1', folder: 'Load rates.Notebook', name: 'Load rates', type: 'Notebook', status: 'applied', itemId: 'n',
+          url: 'https://app.fabric.microsoft.com/n',
+          notebook: {
+            lakehouse: 'Ledger', cells: 3, sqlCells: 1, parameters: ['day'], writesMore: true, deletes: ['old_rates'],
+            sources: [{ kind: 'web', detail: 'api.frankfurter.dev' }, { kind: 'secret', detail: 'fx-token (kv-fin)' }]
+          }
+        },
+        { key: 'm2', folder: 'Forecast.SemanticModel', name: 'Forecast', type: 'SemanticModel', status: 'notCreated' }
+      ]
+    }
+    const states: SupportingFabricState[] = [
+      { key: 'n1', exists: true, run: 'failed', ranAt: '2026-12-02T10:00:00Z', runUrl: 'https://app.fabric.microsoft.com/run', needsSignIn: false }
+    ]
+    const site = { 'src/App.tsx': `useSemanticModelQuery({ connection: 'spend-model' })` }
+
+    function installItems(): { fabric: ReturnType<typeof vi.fn>; openExternal: ReturnType<typeof vi.fn> } {
+      const { openExternal } = installApi({ ...FULL_FILES, ...site })
+      window.api.projects.files.tree = vi.fn(async () => [
+        ...TREE,
+        { name: 'src', path: 'src', type: 'dir' as const, children: [{ name: 'App.tsx', path: 'src/App.tsx', type: 'file' as const }] }
+      ])
+      const fabric = vi.fn(async () => states)
+      Object.assign(window.api, { supportingItems: { list: vi.fn(async () => items), fabric } })
+      return { fabric, openExternal }
+    }
+    const lit = (name: string | RegExp): boolean => !node(name).className.includes('bp-is-dim')
+
+    it('draws what’s behind a source, back to where its data starts, and lights the whole way to people', async () => {
+      installItems()
+      renderTab()
+      const flow = within(await screen.findByRole('group', { name: 'Finance analytics' }))
+      // The model is one card, under the item's own name, beside the warehouse in the same workspace.
+      expect(flow.getByRole('button', { name: 'Spend, Semantic model' })).toBeTruthy()
+      expect(flow.getByRole('button', { name: 'Finance warehouse, Warehouse' })).toBeTruthy()
+      expect(within(flow.getByRole('button', { name: 'Ledger, Lakehouse' })).getByText('Lakehouse · 1 table')).toBeTruthy()
+      expect(within(flow.getByRole('button', { name: 'Forecast, Semantic model' })).getByText('Not created yet')).toBeTruthy()
+      expect(flow.getByText('Original sources')).toBeTruthy()
+      expect(node('Spend ← Ledger · Direct Lake')).toBeTruthy()
+      expect(node('Ledger ← Load rates · Writes 1 table')).toBeTruthy()
+
+      // The website's code queries the connector, so its people see this data.
+      await waitFor(() => expect(document.querySelectorAll('.bp-edge--wire')).toHaveLength(1))
+      fireEvent.click(node('Frankfurter, Website or web API'))
+      for (const name of [/^Load rates,/, /^Ledger,/, 'Spend, Semantic model', /^Connectors:/, /^Website:/, 'People who use the app']) {
+        const card = node(name).closest('.bp-row, .bp-node')!
+        expect(card.className, String(name)).not.toContain('bp-is-dim')
+      }
+      expect(lit('Forecast, Semantic model')).toBe(false)
+      expect(lit('Finance warehouse, Warehouse')).toBe(false)
+      const panel = within(screen.getByRole('complementary', { name: 'Frankfurter details' }))
+      expect(panel.getAllByRole('button', { name: /^(Load rates|Ledger|Spend)/ }).map((b) => b.querySelector('strong')!.textContent))
+        .toEqual(['Load rates', 'Ledger', 'Spend'])
+
+      // The website's code doesn't use the warehouse, so its way stops at the connectors.
+      fireEvent.click(node('Finance warehouse, Warehouse'))
+      const partLit = (name: RegExp): boolean => !node(name).closest('.bp-row')!.className.includes('bp-is-dim')
+      expect([partLit(/^Connectors:/), partLit(/^Website:/), lit('Ledger, Lakehouse')]).toEqual([true, false, false])
+      // From the app's side, a connection's way goes on to where its data starts.
+      fireEvent.click(node('Connectors ← Spend · User’s identity'))
+      expect([lit('Ledger, Lakehouse'), lit('Frankfurter, Website or web API'), lit('Finance warehouse, Warehouse')]).toEqual([true, true, false])
+    })
+
+    it('says how a notebook’s latest run went and what it does, and opens its code', async () => {
+      const { fabric, openExternal } = installItems()
+      const { onOpenFile, onSendToChat } = renderTab()
+      const card = await screen.findByRole('button', { name: 'Load rates, Notebook' })
+      expect(await within(card).findByText(/^Latest run failed/)).toBeTruthy()
+      expect(fabric).toHaveBeenCalledTimes(1)
+      fireEvent.click(card)
+      const panel = within(screen.getByRole('complementary', { name: 'Load rates details' }))
+      expect(panel.getByText('3 cells, 1 in Spark SQL')).toBeTruthy()
+      expect(panel.getByText('Key Vault secret fx-token (kv-fin)')).toBeTruthy()
+      // Its code names what it writes only as it runs; its latest run said which.
+      expect(panel.getByText('fx_rates')).toBeTruthy()
+      expect(panel.getByText('old_rates')).toBeTruthy()
+      fireEvent.click(panel.getByRole('button', { name: 'Open the code' }))
+      expect(onOpenFile).toHaveBeenCalledWith('supporting-items/Load rates.Notebook/notebook-content.py')
+      fireEvent.click(panel.getByRole('button', { name: 'Open latest run' }))
+      expect(openExternal).toHaveBeenCalledWith('https://app.fabric.microsoft.com/run')
+
+      // A question goes to the chat with the pipeline's structure, for Copilot to check.
+      fireEvent.click(panel.getByText('What would break if I removed this?'))
+      const prompt = onSendToChat.mock.calls[0][1] as string
+      expect(prompt).toContain('Load rates ← Frankfurter · read by the notebook’s code')
+      expect(prompt).toContain('Ledger ← Load rates · written by the notebook · fx_rates')
+      expect(prompt).toContain('Connectors ← Spend')
+      expect(prompt).toContain('supporting-items/Load rates.Notebook')
+      expect(prompt).not.toContain('Finance warehouse')
+
+      fireEvent.click(panel.getByRole('button', { name: 'Supporting items' }))
+      expect(screen.getByRole('tab', { name: /Supporting items/ }).getAttribute('aria-selected')).toBe('true')
+    })
+
+    it('lists a table once when Fabric doesn’t capitalize its name as the code does', async () => {
+      installItems()
+      const notebook = { ...items.items[2].notebook!, writes: ['FX_Rates'], writesMore: false }
+      const named = items.items.map((item) => (item.notebook ? { ...item, notebook } : item))
+      Object.assign(window.api.supportingItems, { list: vi.fn(async () => ({ ...items, items: named })) })
+      renderTab()
+      fireEvent.click(await screen.findByRole('button', { name: 'Load rates, Notebook' }))
+      const panel = within(screen.getByRole('complementary', { name: 'Load rates details' }))
+      expect(panel.getByText('FX_Rates')).toBeTruthy()
+    })
+
+    it('explains a line behind a source, and a model’s place in the pipeline', async () => {
+      installItems()
+      renderTab()
+      fireEvent.click(await screen.findByRole('button', { name: 'Ledger ← Load rates · Writes 1 table' }))
+      const line = within(screen.getByRole('complementary', { name: 'Ledger ← Load rates details' }))
+      expect(line.getByText('fx_rates')).toBeTruthy()
+      fireEvent.click(line.getByRole('button', { name: /^Ledger/ }))
+      const lake = within(screen.getByRole('complementary', { name: 'Ledger details' }))
+      expect(lake.getByText(/^Written by Load rates/)).toBeTruthy()
+      fireEvent.click(lake.getByRole('button', { name: /^Spend/ }))
+      const model = within(screen.getByRole('complementary', { name: 'Spend details' }))
+      expect(model.getByText('Direct Lake from the Ledger lakehouse')).toBeTruthy()
+      // It reads what a notebook writes, not files Fabricator loads.
+      expect(model.queryByText(/loads from files/)).toBeNull()
+      expect(model.getByText('Where its data comes from')).toBeTruthy()
+    })
+
+    it('dates a notebook’s tables and lines by its latest run that worked, and says so only for data that was loaded', async () => {
+      const { fabric } = installItems()
+      const hourAgo = new Date(Date.now() - 3_700_000).toISOString()
+      fabric.mockResolvedValue([
+        { key: 'n1', exists: true, run: 'succeeded', ranAt: hourAgo, needsSignIn: false },
+        { key: 'm1', exists: true, refresh: 'failed', refreshedAt: hourAgo, needsSignIn: false }
+      ])
+      renderTab()
+      const card = await screen.findByRole('button', { name: 'Load rates, Notebook' })
+      expect((await within(card).findByText('Ran 1 hour ago')).parentElement!.title).toMatch(/^Ran 1 hour ago · .*\d{4}/)
+      const last = (line: RegExp | string, title: string): string | undefined => {
+        fireEvent.click(node(line))
+        const term = within(screen.getByRole('complementary', { name: title })).queryByText('Last time')
+        return term?.nextElementSibling?.textContent ?? undefined
+      }
+      // It ran in Fabric since the run Fabricator recorded weeks ago.
+      expect(last('Ledger ← Load rates · Writes 1 table', 'Ledger ← Load rates details')).toBe('1 hour ago')
+      expect(last(/^Load rates ← Frankfurter/, 'Load rates ← Frankfurter details')).toBe('1 hour ago')
+      // Direct Lake reads the tables as they are.
+      expect(last('Spend ← Ledger · Direct Lake', 'Spend ← Ledger details')).toBeUndefined()
+      fireEvent.click(node('Ledger, Lakehouse'))
+      const lake = within(screen.getByRole('complementary', { name: 'Ledger details' }))
+      expect(lake.getByText('Written by Load rates 1 hour ago')).toBeTruthy()
+    })
+
+    it('tells a lakehouse from its SQL endpoint, and dates an import by a refresh that worked', async () => {
+      const { fabric } = installItems()
+      const read = window.api.projects.files.read
+      const yml = FULL_YML.replace('connectors:\n', `connectors:
+  - name: ledger-lake
+    type: fabric-sqlanalytics
+    config: { workspaceId: ${WS}, itemId: ${LAKE} }
+    auth: { type: delegated }
+`)
+      window.api.projects.files.read = async (id, path) =>
+        path === 'rayfin/rayfin.yml' ? { path, size: yml.length, content: yml } : read(id, path)
+      const imported = { ...items, items: items.items.map((i) => (i.key === 'm1' ? { ...i, summary: { ...i.summary!, storage: 'import' } } : i)) }
+      window.api.supportingItems.list = vi.fn(async () => imported)
+      const refreshedAt = new Date(Date.now() - 3_700_000).toISOString()
+      const line = 'Spend ← Ledger · Import'
+      fabric.mockResolvedValue([{ key: 'm1', exists: true, refresh: 'failed', refreshedAt, needsSignIn: false }])
+      renderTab()
+      expect(await screen.findByText('Latest refresh failed 1 hour ago')).toBeTruthy()
+      fireEvent.click(node(line))
+      expect(within(screen.getByRole('complementary')).queryByText('Last time')).toBeNull()
+
+      fireEvent.click(node('Ledger, Lakehouse'))
+      const lake = within(screen.getByRole('complementary', { name: 'Ledger details' }))
+      fireEvent.click(lake.getByText('Lakehouse SQL endpoint'))
+      expect(within(screen.getByRole('complementary', { name: 'Ledger details' })).getByText('How it runs')).toBeTruthy()
+
+      cleanup()
+      clearFabricInfo()
+      fabric.mockResolvedValue([{ key: 'm1', exists: true, refresh: 'succeeded', refreshedAt, needsSignIn: false }])
+      renderTab()
+      expect(await screen.findByText('Refreshed 1 hour ago')).toBeTruthy()
+      fireEvent.click(node(line))
+      expect(within(screen.getByRole('complementary')).getByText('Last time').nextElementSibling!.textContent).toBe('1 hour ago')
+    })
+
+    it('takes the pipeline away with the app’s last supporting item, whatever is selected', async () => {
+      installItems()
+      const { refresh } = renderTab()
+      fireEvent.click(await screen.findByRole('button', { name: 'Ledger ← Load rates · Writes 1 table' }))
+      expect(screen.getByRole('complementary', { name: 'Ledger ← Load rates details' })).toBeTruthy()
+      // Another branch doesn't have them.
+      window.api.supportingItems.list = vi.fn(async () => ({ ...items, items: [] }))
+      refresh()
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Ledger, Lakehouse' })).toBeNull())
+      expect(node('Finance warehouse, Warehouse')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /^Ledger ←/ })).toBeNull()
+      expect(screen.queryByRole('complementary')).toBeNull()
+    })
+
+    it('says an item that was never created isn’t in Fabric, also when it can’t be applied', async () => {
+      installItems()
+      const broken = { status: 'unreadable', itemId: undefined, url: undefined, notebook: undefined } as const
+      window.api.supportingItems.list = vi.fn(async () => ({
+        ...items,
+        items: items.items.map((i) => (i.key === 'n1' ? { ...i, ...broken } : i))
+      }))
+      renderTab()
+      const card = await screen.findByRole('button', { name: 'Load rates, Notebook' })
+      expect(card.className).toContain('bp-is-planned')
+      fireEvent.click(card)
+      const panel = within(screen.getByRole('complementary', { name: 'Load rates details' }))
+      expect(panel.getByText(/isn’t in Fabric yet/)).toBeTruthy()
+      expect(panel.queryByText(/Fabricator created it/)).toBeNull()
+    })
+
+    it('finds a supporting item by a table it holds', async () => {
+      installItems()
+      renderTab()
+      await screen.findByRole('button', { name: 'Ledger, Lakehouse' })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Search the app and its connections' }), { target: { value: 'fx_rates' } })
+      // And the notebook that writes it.
+      expect([lit('Ledger, Lakehouse'), lit('Load rates, Notebook')]).toEqual([true, true])
+      expect(lit('Forecast, Semantic model')).toBe(false)
+    })
+
+    it('lists the supporting items that changed, and marks them on the map', async () => {
+      installItems()
+      const change = (path: string, status: GitChange['status']): GitChange =>
+        ({ path: `supporting-items/${path}`, status, insertions: 1, deletions: 0 })
+      const compareChanges = vi.fn(async () => [
+        change('Load rates.Notebook/.platform', 'added'),
+        change('Load rates.Notebook/notebook-content.py', 'added'),
+        change('applied.json', 'modified')
+      ])
+      const changes = vi.fn(async () => [change('Spend.SemanticModel/definition/model.tmdl', 'modified')])
+      Object.assign(window.api.projects, { git: { blueprint: vi.fn(async () => FULL_FILES), compareChanges, changes } })
+      const commit = '1'.repeat(40)
+      renderTab({ project: makeProject('p1', { lastDeploy: { commit } }) })
+      await screen.findByRole('button', { name: 'Load rates, Notebook' })
+      fireEvent.click(node('Changes'))
+      const panel = within(screen.getByRole('complementary', { name: 'Changes' }))
+      expect(await panel.findByText('Added · Notebook')).toBeTruthy()
+      expect(panel.getByText('Changed · Semantic model')).toBeTruthy()
+      expect(panel.getAllByRole('button', { name: /Added|Changed|Removed/ })).toHaveLength(2)
+      expect(compareChanges).toHaveBeenCalledWith('p1', commit, 'HEAD')
+      expect(within(node('Load rates, Notebook')).getByTitle('Added')).toBeTruthy()
+      expect(lit('Frankfurter, Website or web API')).toBe(false)
+      fireEvent.click(panel.getByText('Load rates'))
+      expect(screen.getByRole('complementary', { name: 'Load rates details' }).textContent).toContain('Added · Load rates')
+    })
+
+    it('nets out what was saved and what isn’t yet', () => {
+      const list = (...of: [string, GitChange['status']][]): GitChange[] =>
+        of.map(([path, status]) => ({ path: `supporting-items/${path}`, status, insertions: 0, deletions: 0 }))
+      const kinds = (...lists: GitChange[][]): string[] =>
+        supportingChanges(lists).map((c) => `${c.kind} ${c.title} (${c.detail})`)
+      const [added, gone] = [list(['A.Notebook/.platform', 'added']), list(['A.Notebook/.platform', 'deleted'])]
+      expect(kinds(added, gone)).toEqual([])
+      expect(kinds(gone, added)).toEqual(['changed A (Notebook)'])
+      expect(kinds(added, list(['A.Notebook/notebook-content.py', 'modified']))).toEqual(['added A (Notebook)'])
+      expect(kinds(gone)).toEqual(['removed A (Notebook)'])
+      expect(kinds(list(['README.md', 'modified'], ['applied.json', 'modified']))).toEqual([])
+
+      // Git calls files that look alike renamed, also those of an item another took the place of.
+      const renamed = (to: string, lines: number): GitChange[] =>
+        ['.platform', 'notebook-content.py'].map((file) => ({
+          path: `supporting-items/${to}.Notebook/${file}`, oldPath: `supporting-items/A.Notebook/${file}`,
+          status: 'renamed', insertions: lines, deletions: lines
+        }))
+      expect(kinds(renamed('B', 2))).toEqual(['removed A (Notebook)', 'added B (Notebook)'])
+      // Only its name changed, so it's the same item.
+      expect(kinds(renamed('B', 1))).toEqual(['changed B (Notebook)'])
+      expect(kinds(added, renamed('B', 1))).toEqual(['added B (Notebook)'])
+    })
+
+    it('asks Fabric about the items once in a while, and again when one changed or it couldn’t say', async () => {
+      const { fabric } = installItems()
+      await loadSupportingStates('p1', items.items)
+      await loadSupportingStates('p1', items.items)
+      expect(fabric).toHaveBeenCalledTimes(1)
+      await loadSupportingStates('p1', [{ ...items.items[0], appliedAt: '2026-12-03T10:00:00Z' }])
+      expect(fabric).toHaveBeenCalledTimes(2)
+      fabric.mockResolvedValue([{ key: 'm1', needsSignIn: true }])
+      clearFabricInfo()
+      await loadSupportingStates('p1', items.items)
+      await loadSupportingStates('p1', items.items)
+      expect(fabric).toHaveBeenCalledTimes(4)
+      // Nothing is in Fabric yet: nothing to ask.
+      expect(await loadSupportingStates('p1', [items.items[3]])).toBeNull()
+      expect(fabric).toHaveBeenCalledTimes(4)
+    })
+  })
+
+  it('says when functions call a public API without a key', async () => {
+    installApi({
+      ...FULL_FILES,
+      'rayfin/functions/src/function_app.ts': `udf.func('getWeather', async () => fetch('https://api.open-meteo.com/v1'), [])`
+    })
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Functions, uses no key' }))
+    const panel = within(screen.getByRole('complementary', { name: 'Uses no key details' }))
+    fireEvent.click(panel.getByText('Open-Meteo'))
+    const source = within(screen.getByRole('complementary', { name: 'Open-Meteo details' }))
+    expect(source.getByText(/most likely open to everyone/)).toBeTruthy()
+    expect(source.queryByText(/sends its own key/)).toBeNull()
   })
 
   it('explains an unreadable rayfin.yml instead of drawing nothing', async () => {

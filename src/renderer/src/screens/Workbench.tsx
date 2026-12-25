@@ -4042,6 +4042,7 @@ export default function Workbench({
                     <BlueprintTab
                       key={active.id}
                       project={active}
+                      visible={onProjectScreen}
                       refreshKey={gitRefresh}
                       previewTrace={previewTrace?.projectId === active.id ? previewTrace : null}
                       onOpenHistory={openHistoryInCode}

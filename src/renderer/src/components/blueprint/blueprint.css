@@ -11,6 +11,8 @@
   --bp-user: var(--accent);
   --bp-app: #a78bfa;
   --bp-key: #f472b6;
+  /* Data on its way through the app's supporting items: Fabric's own green, no one's identity. */
+  --bp-data: #2fbfa4;
   --bp-path: color-mix(in srgb, var(--accent) 50%, #00d6ee);
   --bp-line: color-mix(in srgb, var(--text-faint) 55%, transparent);
   display: flex;
@@ -22,6 +24,7 @@
 [data-theme='light'] .bp-tab {
   --bp-app: #7c3aed;
   --bp-key: #db2777;
+  --bp-data: #0f8b75;
   --bp-path: var(--accent);
 }
 
@@ -201,6 +204,8 @@
 /* People → the app (its parts, and who it signs in as) → where it reaches. */
 .bp-stage {
   position: relative;
+  /* As wide as what's in it, not as the window: it's zoomed to fit. */
+  width: max-content;
   display: grid;
   grid-template-columns: 216px 84px 320px 136px 300px;
   align-items: center;
@@ -224,6 +229,21 @@
 
 .bp-col--zones {
   grid-column: 5;
+}
+
+/* With what's behind the sources beside them, everything moves closer together. */
+.bp-stage--flow {
+  --bp-source: 264px;
+  --bp-step: 200px;
+  --bp-pad: 11px;
+  --bp-gap: 48px;
+  --bp-gap-out: 40px;
+  grid-template-columns: 208px 66px 316px 104px auto;
+  padding: 40px 40px 48px;
+}
+
+.bp-stage--flow .bp-zone {
+  width: calc(var(--bp-source) + 2 * var(--bp-pad));
 }
 
 /* ── Nodes ──────────────────────────────────────────────────────────────── */
@@ -270,18 +290,19 @@
   border-color: color-mix(in srgb, var(--text-faint) 55%, var(--border));
 }
 
-.bp-is-selected,
-.bp-is-selected:hover {
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
-  border-color: var(--accent);
-}
-
 .bp-is-dim {
   opacity: 0.4;
 }
 
 .bp-row.bp-on-path {
-  border-color: color-mix(in srgb, var(--bp-path) 65%, var(--border));
+  border-color: color-mix(in srgb, var(--bp-path) 55%, var(--border));
+}
+
+/* Over what a card's own kind says, and over being on the selected path. */
+:is(.bp-node, .bp-row).bp-is-selected,
+:is(.bp-node, .bp-row).bp-is-selected:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elev));
+  border-color: var(--accent);
 }
 
 .bp-indicator {
@@ -397,6 +418,12 @@
   --id: var(--bp-app);
 }
 
+.bp-port-row--none,
+.bp-glyph--none,
+.bp-insp-glyph--none {
+  --id: var(--text-dim);
+}
+
 .bp-port-row--key,
 .bp-glyph--key,
 .bp-insp-glyph--key {
@@ -421,6 +448,10 @@
 
 .bp-dot--key {
   background: var(--bp-key);
+}
+
+.bp-dot--data {
+  background: var(--bp-data);
 }
 
 .bp-dot--ok {
@@ -556,6 +587,11 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 10px 12px;
+}
+
+/* Room for the lines from the website to the parts it uses. */
+.bp-section--wired {
+  padding-left: 22px;
 }
 
 .bp-row {
@@ -750,6 +786,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: normal;
 }
 
 .bp-access .bp-dot {
@@ -778,9 +815,31 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px;
-  border: 1px dashed color-mix(in srgb, var(--text-faint) 50%, transparent);
-  border-radius: var(--radius-lg);
+  padding: 11px;
+}
+
+/* Its dashed edge, as wide at any zoom: a border's thin dashes vanish on a map
+   that's zoomed out. */
+.bp-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bp-frame rect {
+  --px: calc(1px / var(--bp-zoom, 1));
+  x: 0.5px;
+  y: 0.5px;
+  width: calc(100% - 1px);
+  height: calc(100% - 1px);
+  rx: var(--radius-lg);
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  stroke-width: var(--px);
+  stroke-dasharray: calc(3 * var(--px)) calc(3 * var(--px));
 }
 
 /* Lined up with the cards below it: the mark over their tiles, the names over theirs. */
@@ -826,6 +885,81 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-faint);
+}
+
+/* The workspace of the app's supporting items: the sources the app connects to,
+   then what's behind them, in columns the data moves through towards the app.
+   Its frames lie under one grid, so a pipeline stays on one line from the
+   original source to the app. */
+
+.bp-flow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  row-gap: 10px;
+  width: max-content;
+  padding: 10px 0;
+}
+
+.bp-flow-frame {
+  position: relative;
+  grid-row: 1 / -1;
+  align-self: stretch;
+  margin: -10px 0;
+}
+
+.bp-flow-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Room for a line on its way past this column. */
+.bp-flow-lane {
+  height: 16px;
+}
+
+.bp-flow-state {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* What needs attention, and a long name, take a second line rather than being cut short. */
+.bp-row-text > .bp-flow-state {
+  white-space: normal;
+}
+
+.bp-flow-state > span:last-child,
+.bp-flow-card .bp-row-text > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.bp-flow-card .bp-row-text > strong {
+  line-height: 1.3;
+}
+
+.bp-flow-state .bp-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+}
+
+.bp-row-text > .bp-flow-state--danger {
+  color: var(--danger);
+}
+
+/* Written, but not in Fabric yet. */
+.bp-is-planned {
+  background: color-mix(in srgb, var(--bg-elev) 55%, transparent);
+  border-style: dashed;
 }
 
 /* Nothing outside yet */
@@ -898,6 +1032,16 @@
   --edge-hot: var(--bp-key);
 }
 
+/* They share most of their way: see-through lines would add up where they do. */
+.bp-edge--wire {
+  --edge: color-mix(in srgb, var(--text-faint) 55%, var(--bg));
+}
+
+.bp-edge--feed {
+  --edge: color-mix(in srgb, var(--bp-data) 60%, transparent);
+  --edge-hot: var(--bp-data);
+}
+
 .bp-edge-line {
   fill: none;
   stroke: var(--edge);
@@ -920,6 +1064,12 @@
   animation: none;
 }
 
+/* Nothing goes through it yet: one end isn't in Fabric. */
+.bp-edge--planned .bp-edge-line {
+  stroke-dasharray: 4 5;
+  animation: none;
+}
+
 .bp-edge-flow {
   fill: none;
   stroke: var(--edge-hot);
@@ -932,6 +1082,11 @@
 .bp-edge--hot .bp-edge-flow {
   opacity: 0.9;
   animation: bp-flow 0.9s linear infinite;
+}
+
+/* Towards the app, which is where its lines start. */
+.bp-edge--hot .bp-edge-flow--in {
+  animation-direction: reverse;
 }
 
 .bp-edge--dim {
@@ -1036,6 +1191,10 @@
 .bp-insp-glyph--key {
   color: var(--id);
   background: color-mix(in srgb, var(--id) 14%, transparent);
+}
+
+.bp-insp-glyph--data {
+  color: var(--bp-data);
 }
 
 .bp-insp-glyph--warn {
@@ -1546,6 +1705,19 @@
 .bp-doclink:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* A supporting item, in the words and dots of the Supporting items view. */
+.bp-insp-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.bp-insp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .bp-insp-actions {

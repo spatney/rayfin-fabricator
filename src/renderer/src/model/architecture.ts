@@ -11,7 +11,8 @@
  *    `application` (the app). Semantic model and KQL connectors are delegated only;
  *  - function connections (`ctx.Tokens.<Audience>`) always run as the app;
  *  - other web APIs a function calls sign in with a key or token the code sends
- *    (`ctx.Secrets`, or worse, a key written into the code);
+ *    (`ctx.Secrets`, or worse, a key written into the code), or with nothing when
+ *    the code shows no sign of one, as for a public API;
  *  - `fabric.yaml` semantic models are queried in the browser as each person.
  *
  * The app identity is the owner of the Fabric app item.
@@ -20,12 +21,26 @@ import { parse as parseYaml } from 'yaml'
 import type { SemanticModelRef, TeamManifest } from '@shared/ipc'
 import { formatList, translator } from '../i18n'
 import type { FabricConfig } from './fabricConfig'
+import {
+  AUDIENCE_RE,
+  HOST_RE,
+  keyedHosts,
+  looksLikeKey,
+  readStrings,
+  STRING_ASSIGN_RE,
+  type FunctionCode
+} from './functionKeys'
+import type { Lineage } from './lineage'
+import type { WebsiteUse } from './websiteUse'
 import { accessText, maskComments, skipBalanced, type AccessLevel, type DataModel } from './parseSchema'
 import { serviceFolder } from './projectLayout'
 import { deriveRelationEdges } from './relationships'
 
-/** Who a connection signs in as: each signed-in person, the app itself, or a key the code sends. */
-export type Identity = 'user' | 'app' | 'key'
+/** Who a connection signs in as: each signed-in person, the app itself, a key the code sends, or no one. */
+export type Identity = 'user' | 'app' | 'key' | 'none'
+
+/** The identities in the order the diagram lists them. */
+const IDENTITIES: Identity[] = ['user', 'app', 'key', 'none']
 
 export type ServiceKind =
   | 'website'
@@ -79,6 +94,8 @@ export interface RayfinConfig {
     assetAccess?: string
     embeddedOnly: boolean
     folder?: string
+    /** The website's package, from the app's root; empty when it's the root itself. */
+    path: string
   }
   functions: { enabled: boolean; authType?: string; path: string }
   storage: { enabled: boolean }
@@ -163,7 +180,8 @@ export function parseRayfinConfig(text: string): RayfinConfig | null {
       enabled: on(hosting.enabled),
       assetAccess: str(hosting.assetAccess),
       embeddedOnly: on(asObj(hosting.embedded)?.only),
-      folder: str(hosting.folder)
+      folder: str(hosting.folder),
+      path: serviceFolder(hosting.path) || ''
     },
     functions: {
       enabled: on(functions.enabled),
@@ -221,27 +239,15 @@ export interface HostCall {
   file: string
   /** Functions whose handler mentions the host (empty when it's a shared constant). */
   functions: string[]
+  /** The code that calls it sends a key, or may ({@link keyedHosts}). */
+  key: boolean
 }
 
 const FUNC_RE = /\budf\s*\.\s*func\s*\(\s*(['"`])([^'"`\n]+)\1/g
-const AUDIENCE_RE = /\b(?:AudienceType|ctx\s*\.\s*Tokens)\s*\.\s*([A-Za-z]+)\b/g
-const HOST_RE = /\bhttps?:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi
 const SECRET_USE_RE = /\bctx\s*\.\s*Secrets\s*\.\s*([A-Za-z_$][\w$]*)/g
 const LEGACY_SECRET_RE = /\bctx\s*\.\s*getSecret\s*\(\s*(['"`])([A-Za-z_$][\w$]*)\1/g
-/** `NAME = 'value'`, `NAME: string = "value"` or `name: 'value'`. */
-const STRING_ASSIGN_RE = /\b([A-Za-z_$][\w$]*)\s*(?::\s*string\s*)?[=:]\s*(['"`])([^'"`\s]{16,})\2/g
-const KEY_NAME = /(key|secret|token|passw(or)?d|pwd)$/i
-const NOT_A_KEY_NAME = /(url|uri|endpoint|host|name|header|id|path|type|kind)$/i
-const PLACEHOLDER = /(example|dummy|fake|placeholder|sample|xxxx|your[_-]|<|\$\{)/i
 /** Example, test and generated files describe calls; they don't make them. */
-const NOT_RUNTIME = /(\.example\.|\.test\.|\.spec\.|__tests__\/|\.d\.ts$)/
-
-/** Whether a string constant looks like a real key rather than a label or a URL. */
-function looksLikeKey(name: string, value: string): boolean {
-  if (!KEY_NAME.test(name) || NOT_A_KEY_NAME.test(name)) return false
-  if (value.includes('://') || PLACEHOLDER.test(value)) return false
-  return /\d/.test(value) && /[A-Za-z]/.test(value)
-}
+const NOT_RUNTIME = /(\.example\.|\.test\.|\.spec\.|\.generated\.|__tests__\/|\.d\.ts$)/
 
 /** Find each `udf.func('name', …)`, the audiences declared in its handler, and what else the functions reach. */
 export function scanFunctions(sources: { path: string; text: string }[]): FunctionsScan {
@@ -251,6 +257,7 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
   const secretsUsed: string[] = []
   const secretReads = new Map<string, SecretRead>()
   const hardcoded: { file: string; name: string }[] = []
+  const files: FunctionCode[] = []
   const note = (list: string[], v: string): void => {
     if (!list.includes(v)) list.push(v)
   }
@@ -280,6 +287,8 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
       functions.push(fn)
       return { start, end, fn }
     })
+    const { code, said } = readStrings(src)
+    files.push({ path, code, said, handlers })
     const owner = (at: number): FunctionInfo | undefined =>
       handlers.find((h) => h.start <= at && at < h.end)?.fn
     for (const m of src.matchAll(AUDIENCE_RE)) note(audiences, m[1])
@@ -305,9 +314,9 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
         hardcoded.push({ file: path, name: m[1] })
       }
     }
-    for (const m of src.matchAll(HOST_RE)) {
+    for (const m of said.matchAll(HOST_RE)) {
       const host = m[1].toLowerCase()
-      const call = calls.get(host) ?? { host, file: path, functions: [] }
+      const call = calls.get(host) ?? { host, file: path, functions: [], key: false }
       const fn = owner(m.index)
       if (fn) {
         note(call.functions, fn.name)
@@ -316,10 +325,11 @@ export function scanFunctions(sources: { path: string; text: string }[]): Functi
       calls.set(host, call)
     }
   }
+  const keyed = keyedHosts(files)
   return {
     functions,
     audiences,
-    calls: [...calls.values()],
+    calls: [...calls.values()].map((call) => ({ ...call, key: keyed.has(call.host) })),
     secretsUsed,
     secretReads: [...secretReads.values()],
     hardcoded
@@ -337,6 +347,8 @@ export interface WebService {
   vendor: 'fabric' | 'azure' | 'web'
   /** The function-connection audience that reaches it with the app's token. */
   audience?: string
+  /** It answers no one without a key or token. */
+  keyed?: boolean
 }
 
 /** What kind of service a known host is: keys into the `blueprint` catalog. */
@@ -367,15 +379,15 @@ const KNOWN_HOSTS: {
   { suffix: 'cognitiveservices.azure.com', service: { label: 'Azure AI services', typeLabel: 'AI service', icon: 'sparkle', vendor: 'azure', audience: 'AzureAI' } },
   { suffix: 'dev.azure.com', service: { label: 'Azure DevOps', typeLabel: 'Web API', icon: 'azure-devops', vendor: 'azure', audience: 'ADO' } },
   { suffix: 'visualstudio.com', service: { label: 'Azure DevOps', typeLabel: 'Web API', icon: 'azure-devops', vendor: 'azure', audience: 'ADO' } },
-  { suffix: 'graph.microsoft.com', service: { label: 'Microsoft Graph', typeLabel: 'Web API', icon: 'organization', vendor: 'azure' } },
+  { suffix: 'graph.microsoft.com', service: { label: 'Microsoft Graph', typeLabel: 'Web API', icon: 'organization', vendor: 'azure', keyed: true } },
   { suffix: 'workiq.svc.cloud.microsoft', service: { label: 'Work IQ', typeLabel: 'Web API', icon: 'cloud', vendor: 'azure', audience: 'WorkIQ' } },
   { suffix: 'kusto.windows.net', service: { label: 'Azure Data Explorer', typeLabel: 'Web API', icon: 'pulse', vendor: 'azure', audience: 'Kusto' } },
   { suffix: 'kusto.fabric.microsoft.com', service: { label: 'Fabric KQL', typeLabel: 'Web API', icon: 'pulse', vendor: 'fabric', audience: 'Kusto' } },
   { suffix: 'vault.azure.net', service: { label: 'Key Vault', typeLabel: 'Web API', icon: 'key', vendor: 'azure', audience: 'KeyVault' } },
   { suffix: 'documents.azure.com', service: { label: 'Cosmos DB', typeLabel: 'Database', icon: 'database', vendor: 'azure', audience: 'CosmosDB' } },
   { suffix: 'eventgrid.azure.net', service: { label: 'Event Grid', typeLabel: 'Web API', icon: 'zap', vendor: 'azure', audience: 'EventGrid' } },
-  { suffix: 'api.openai.com', service: { label: 'OpenAI', typeLabel: 'AI service', icon: 'sparkle', vendor: 'web' } },
-  { suffix: 'api.anthropic.com', service: { label: 'Anthropic', typeLabel: 'AI service', icon: 'sparkle', vendor: 'web' } },
+  { suffix: 'api.openai.com', service: { label: 'OpenAI', typeLabel: 'AI service', icon: 'sparkle', vendor: 'web', keyed: true } },
+  { suffix: 'api.anthropic.com', service: { label: 'Anthropic', typeLabel: 'AI service', icon: 'sparkle', vendor: 'web', keyed: true } },
   { suffix: 'api.github.com', service: { label: 'GitHub', typeLabel: 'Web API', icon: 'github', vendor: 'web' } }
 ]
 
@@ -390,9 +402,28 @@ const HOSTED_ON: Record<string, string> = {
   'workers.dev': 'Cloudflare Workers'
 }
 
-/** Links, docs, sign-in and the app's own pages: mentioned in code, but not data the app reaches. */
+/** Sites whose name isn't their address's first word, capitalized. */
+const SITE_NAMES: Record<string, string> = {
+  'open-meteo.com': 'Open-Meteo',
+  'openweathermap.org': 'OpenWeather',
+  'openstreetmap.org': 'OpenStreetMap',
+  'worldbank.org': 'World Bank',
+  'githubusercontent.com': 'GitHub',
+  'coingecko.com': 'CoinGecko',
+  'huggingface.co': 'Hugging Face'
+}
+
+/** Sites that answer no one without a key or token, which can be in the address itself, as a webhook's is. */
+const KEYED_SITES = new Set(['discord.com', 'office.com', 'slack.com', 'telegram.org'])
+
+/** Names people write in capitals, wherever they're hosted. */
+const ACRONYMS = new Set(
+  'bbc bea bis bls cdc cnn ecb eia epa espn faa fao fda fema fifa ibm imf irs mlb nasa nba nfl nhl nih noaa nps oecd sap sec uefa un usda usgs usps who wto'.split(' ')
+)
+
+/** Links, docs, sign-in, the app's own pages and names of standards: mentioned in code, but not data the app reaches. */
 const IGNORED_HOST =
-  /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$|(^|\.)(example\.(com|org|net)|w3\.org|schema\.org|json-schema\.org|rayfin\.ai|learn\.microsoft\.com|docs\.microsoft\.com|aka\.ms|github\.com|npmjs\.com|login\.microsoftonline\.com|login\.windows\.net|sts\.windows\.net|fabricapps\.net|fabric\.microsoft\.com|powerbi\.com)$/
+  /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$|(^|\.)(example\.(com|org|net)|example|invalid|test|w3\.org|hl7\.org|snomed\.info|loinc\.org|unitsofmeasure\.org|schema\.org|json-schema\.org|rayfin\.ai|learn\.microsoft\.com|docs\.microsoft\.com|aka\.ms|github\.com|npmjs\.com|login\.microsoftonline\.com|login\.windows\.net|sts\.windows\.net|fabricapps\.net|fabric\.microsoft\.com|powerbi\.com)$/
 
 const endsWith = (host: string, suffix: string): boolean => host === suffix || host.endsWith(`.${suffix}`)
 
@@ -414,7 +445,16 @@ export function classifyHost(host: string): WebService | null {
   const labels = h.split('.')
   const twoPart = labels.length > 2 && labels[labels.length - 1].length === 2 && /^(co|com|org|net|gov|ac)$/.test(labels[labels.length - 2])
   const domain = labels.slice(twoPart ? -3 : -2).join('.')
-  return { key: `web:${domain}`, label: capitalize(domain.split('.')[0]), typeLabel: domain, icon: 'globe', vendor: 'web' }
+  const name = domain.split('.')[0]
+  const label = SITE_NAMES[domain] ?? (ACRONYMS.has(name) ? name.toUpperCase() : capitalize(name))
+  return {
+    key: `web:${domain}`,
+    label,
+    typeLabel: domain,
+    icon: 'globe',
+    vendor: 'web',
+    ...(KEYED_SITES.has(domain) ? { keyed: true } : {})
+  }
 }
 
 /* ------------------------------ catalogs ------------------------------ */
@@ -630,7 +670,7 @@ export interface SourceNode {
    * A supporting item this app created in Fabric: its folder in
    * `supporting-items/` (not part of the Rayfin app, and Publish doesn't change it).
    */
-  supporting?: { folder: string; lakehouse?: string }
+  supporting?: { folder: string }
   issues: Issue[]
 }
 
@@ -690,6 +730,10 @@ export interface AppArchitecture {
   semanticModels: SemanticModelRef[]
   /** SQL connectors whose tables the Fabric connections view draws, in rayfin.yml order. */
   sqlConnectors: ConnectorConfig[]
+  /** What's behind its sources, when it has supporting items ({@link withSupportingItems}). */
+  lineage?: Lineage
+  /** What its website uses of the app, once its code is read ({@link withWebsiteUse}). */
+  website?: WebsiteUse
 }
 
 /** One function secret: what rayfin.yml says about it and where the code reads it. */
@@ -730,6 +774,8 @@ export const ids = {
   connection: (r: Route): string => `link:${r.service}|${r.identity}>${r.source}`,
   fn: (f: FunctionInfo): string => `fn:${f.file}:${f.name}`,
   service: (kind: ServiceKind): string => `svc:${kind}`,
+  /** The website using one of the app's parts. */
+  wire: (service: string): string => `wire:${service}`,
   identity: (identity: Identity): string => `id:${identity}`,
   /** Where one part's connections leave as one identity, e.g. functions as the app. */
   port: (service: string, identity: Identity): string => `port:${identity}|${service}`
@@ -971,8 +1017,12 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
       })
       route('functions', 'app', id)
     }
+    // A site can have several addresses, such as one for each version of its API.
+    const sendsKey = (service: WebService): boolean =>
+      Boolean(service.audience || service.keyed) ||
+      scan.calls.some((c) => c.key && classifyHost(c.host)?.key === service.key)
     // Other web APIs the functions call: reached with the app's token when an
-    // audience covers them, otherwise with a key or token the code sends.
+    // audience covers them, otherwise with a key or token the code sends, if any.
     for (const call of scan.calls) {
       const service = classifyHost(call.host)
       if (!service) continue
@@ -1001,6 +1051,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         for (const file of files) if (!existing.files.includes(file)) existing.files.push(file)
         continue
       }
+      const identity: Identity = sendsKey(service) ? 'key' : 'none'
       sources.set(id, {
         id,
         kind: 'api',
@@ -1008,7 +1059,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         typeLabel: service.typeLabel,
         icon: service.icon,
         vendor: service.vendor,
-        identity: 'key',
+        identity,
         connectors: [],
         modelAliases: [],
         hosts: [call.host],
@@ -1017,7 +1068,7 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
         suggestedAudience: service.audience,
         issues: []
       })
-      route('functions', 'key', id)
+      route('functions', identity, id)
     }
     const reach = [...sources.values()].filter((s) => s.kind === 'audience' || s.kind === 'api').map((s) => s.title)
     services.push({
@@ -1207,9 +1258,8 @@ export function buildArchitecture(input: ArchitectureInput): AppArchitecture | {
   const order: ServiceKind[] = ['website', 'signin', 'database', 'storage', 'connectors', 'functions', 'secrets']
   services.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 
-  const identityOrder: Identity[] = ['user', 'app', 'key']
   const sorted = [...sources.values()].sort(
-    (a, b) => identityOrder.indexOf(a.identity) - identityOrder.indexOf(b.identity) || a.title.localeCompare(b.title)
+    (a, b) => IDENTITIES.indexOf(a.identity) - IDENTITIES.indexOf(b.identity) || a.title.localeCompare(b.title)
   )
 
   return {
@@ -1327,11 +1377,10 @@ export function callsSource(fn: FunctionInfo, source: SourceNode): boolean {
  * travel with the functions' calls.
  */
 export function portsOf(arch: AppArchitecture): Map<string, { identity: Identity; count: number }[]> {
-  const order: Identity[] = ['user', 'app', 'key']
   const ports = new Map<string, { identity: Identity; count: number }[]>()
   for (const svc of arch.services) {
     if (svc.kind === 'secrets') continue
-    const list = order.flatMap((identity) => {
+    const list = IDENTITIES.flatMap((identity) => {
       const count = new Set(
         arch.routes.filter((r) => r.service === svc.id && r.identity === identity).map((r) => r.source)
       ).size

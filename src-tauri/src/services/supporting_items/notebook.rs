@@ -21,6 +21,11 @@ use serde_json::{json, Value};
 
 use super::Problem;
 
+mod python;
+mod tables;
+
+pub use tables::Lakehouses;
+
 /// The item type, as `.platform` and the folder's name say it.
 pub const NOTEBOOK: &str = "Notebook";
 /// The notebook, in Fabric's Git source format for a PySpark notebook.
@@ -31,7 +36,7 @@ pub const SQL_CONTENT: &str = "notebook-content.sql";
 const HEADER: &str = "# Fabric notebook source";
 /// A PySpark notebook's kernel, which runs on Spark.
 pub const KERNEL: &str = "synapse_pyspark";
-/// The most tables, sources, packages or parameters a summary lists.
+/// The most sources, packages or parameters a summary lists.
 const MAX_LISTED: usize = 30;
 
 /// A notebook at a glance, for the review card and Blueprint.
@@ -47,9 +52,24 @@ pub struct Summary {
   /// The variables of its parameters cell, which a run can set.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub parameters: Vec<String>,
-  /// The tables its code writes, as far as the code says.
+  /// The tables of the app's lakehouses its code reads, as far as the code
+  /// says, without the ones it writes itself: those of the lakehouse it runs on
+  /// by name, another's as `Bronze.orders`.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub reads: Vec<String>,
+  /// The tables its code writes or changes, as far as the code says, named the
+  /// same way.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub writes: Vec<String>,
+  /// It writes others too, whose names are made when it runs.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub writes_more: bool,
+  /// The tables its code deletes and doesn't write again.
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub deletes: Vec<String>,
+  /// It deletes others too, whose names are made when it runs.
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub deletes_more: bool,
   /// What it reads outside the app's lakehouses.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub sources: Vec<Source>,
@@ -63,12 +83,16 @@ pub struct Summary {
 #[serde(rename_all = "camelCase")]
 pub struct Source {
   /// `secret` (a Key Vault secret), `connection` (a Fabric connection),
-  /// `token` (the user's sign-in to an Azure service), `database`, `storage`
-  /// or `web`.
+  /// `token` (the user's sign-in to an Azure service), `database`, `storage`,
+  /// `lakehouse` (one that isn't the app's) or `web`.
   pub kind: String,
   /// The secret's name and vault, the connection's id or name, the token's
-  /// audience, or the host. Empty when the code doesn't say.
+  /// audience, the host, or the lakehouse's name or id and its workspace. Empty
+  /// when the code doesn't say.
   pub detail: String,
+  /// Of a lakehouse: the code only writes there.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub written: bool,
 }
 
 /// A notebook's marker lines.
@@ -247,9 +271,9 @@ fn parse(text: &str, problems: &mut Vec<Problem>) -> Option<Parsed> {
 }
 
 /// Read and check a notebook's file, `text`: it runs on one of `lakehouses`,
-/// the app's supporting lakehouses by name, in PySpark and Spark SQL, without
+/// the app's supporting lakehouses, in PySpark and Spark SQL, without
 /// credentials in its code. Its summary; what's wrong goes to `problems`.
-pub fn read(text: &str, lakehouses: &[String], problems: &mut Vec<Problem>) -> Option<Summary> {
+pub fn read(text: &str, lakehouses: &Lakehouses, problems: &mut Vec<Problem>) -> Option<Summary> {
   let parsed = parse(text, problems)?;
   let mut summary = Summary::default();
   if let Some((meta, _)) = &parsed.meta {
@@ -265,7 +289,7 @@ pub fn read(text: &str, lakehouses: &[String], problems: &mut Vec<Problem>) -> O
       .filter(|n| !n.is_empty());
     match named {
       None => problems.push(Problem::new("notebook-no-lakehouse").in_file(CONTENT)),
-      Some(name) => match lakehouses.iter().find(|l| l.eq_ignore_ascii_case(name)) {
+      Some(name) => match lakehouses.names.iter().find(|l| l.eq_ignore_ascii_case(name)) {
         Some(lakehouse) => summary.lakehouse = lakehouse.clone(),
         None => problems.push(Problem::new("notebook-lakehouse").in_file(CONTENT).with_detail(name)),
       },
@@ -296,8 +320,13 @@ pub fn read(text: &str, lakehouses: &[String], problems: &mut Vec<Problem>) -> O
   summary.cells = code.len();
   summary.sql_cells = code.iter().filter(|c| c.language == "sparksql").count();
   summary.parameters = parameters(&parsed.cells);
-  summary.writes = writes(&code);
   summary.sources = sources(&code);
+  let tables = tables::tables(&code, &summary.lakehouse, lakehouses);
+  (summary.reads, summary.writes, summary.deletes) = (tables.reads, tables.writes, tables.deletes);
+  (summary.writes_more, summary.deletes_more) = (tables.writes_more, tables.deletes_more);
+  for (lakehouse, written) in tables.outside {
+    add_source(&mut summary.sources, "lakehouse", &lakehouse, written);
+  }
   summary.installs = installs(&code);
   Some(summary)
 }
@@ -316,52 +345,17 @@ fn parameters(cells: &[Cell]) -> Vec<String> {
   names
 }
 
+fn add_source(sources: &mut Vec<Source>, kind: &str, detail: &str, written: bool) {
+  let detail = detail.trim();
+  if sources.len() < MAX_LISTED && !sources.iter().any(|s| s.kind == kind && s.detail.eq_ignore_ascii_case(detail)) {
+    sources.push(Source { kind: kind.into(), detail: detail.into(), written });
+  }
+}
+
 fn push_unique(list: &mut Vec<String>, value: String) {
   if list.len() < MAX_LISTED && !list.iter().any(|v| v.eq_ignore_ascii_case(&value)) {
     list.push(value);
   }
-}
-
-/// What writes a table, in PySpark or Spark SQL: the table's name is the
-/// pattern's first group.
-static WRITES: Lazy<Vec<Regex>> = Lazy::new(|| {
-  [
-    r#"\.saveAsTable\(\s*[rRuU]?["']([^"']+)["']"#,
-    r#"\.tableName\(\s*[rRuU]?["']([^"']+)["']"#,
-    r#"(?:\.save|write_deltalake)\(\s*[rRuU]?["'](?:[^"']*/)?Tables/([A-Za-z0-9_]+)"#,
-    r#"(?i)\bCREATE\s+(?:OR\s+REPLACE\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`\w.]+)"#,
-    r#"(?i)\bREPLACE\s+TABLE\s+([`\w.]+)"#,
-    r#"(?i)\bINSERT\s+(?:INTO|OVERWRITE)\s+(?:TABLE\s+)?([`\w.]+)"#,
-    r#"(?i)\bMERGE\s+INTO\s+([`\w.]+)"#,
-  ]
-  .into_iter()
-  .map(|pattern| Regex::new(pattern).unwrap())
-  .collect()
-});
-
-/// A table's name as code writes it (`lake.sales`, `` `sales` ``), or `None`
-/// when it's made at run time.
-fn table_name(written: &str) -> Option<String> {
-  static NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap());
-  let name = written.trim().replace('`', "");
-  let last = name.rsplit('.').next()?.to_string();
-  NAME.is_match(&last).then_some(last)
-}
-
-/// The tables the code writes, as far as it says.
-fn writes(cells: &[&Cell]) -> Vec<String> {
-  let mut tables = Vec::new();
-  for cell in cells {
-    let text = cell.statements().collect::<Vec<_>>().join("\n");
-    for pattern in WRITES.iter() {
-      for caps in pattern.captures_iter(&text) {
-        if let Some(name) = table_name(&caps[1]) {
-          push_unique(&mut tables, name);
-        }
-      }
-    }
-  }
-  tables
 }
 
 /// The string literals in `text`.
@@ -417,14 +411,7 @@ fn sources(cells: &[&Cell]) -> Vec<Source> {
   static S3: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)\b(s3a?|gs)://([A-Za-z0-9.-]+)"#).unwrap());
   static URL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\bhttps?://([A-Za-z0-9.-]+)").unwrap());
   let mut found: Vec<Source> = Vec::new();
-  let mut add = |kind: &str, detail: String| {
-    let detail = detail.trim().to_string();
-    if found.len() < MAX_LISTED
-      && !found.iter().any(|s| s.kind == kind && s.detail.eq_ignore_ascii_case(&detail))
-    {
-      found.push(Source { kind: kind.into(), detail });
-    }
-  };
+  let mut add = |kind: &str, detail: String| add_source(&mut found, kind, &detail, false);
   for cell in cells {
     let text = cell.statements().collect::<Vec<_>>().join("\n");
     for caps in SECRET.captures_iter(&text) {
@@ -592,7 +579,7 @@ pub fn reported_tables(exit_value: &str) -> Vec<Reported> {
     .filter_map(|entry| {
       let name = entry.as_str().or_else(|| entry.get("name").and_then(Value::as_str))?;
       let rows = entry.get("rows").and_then(Value::as_u64);
-      table_name(name).map(|name| Reported { name, rows })
+      tables::table_name(name).map(|name| Reported { name, rows })
     })
     .take(MAX_LISTED)
     .collect()
@@ -604,8 +591,8 @@ mod tests {
 
   const LAKES: [&str; 2] = ["Sales", "Stage"];
 
-  fn lakes() -> Vec<String> {
-    LAKES.iter().map(|l| l.to_string()).collect()
+  fn lakes() -> Lakehouses {
+    Lakehouses { names: LAKES.iter().map(|l| l.to_string()).collect(), ..Default::default() }
   }
 
   fn notebook(meta: &str, cells: &str) -> String {
@@ -706,6 +693,27 @@ rates = requests.get(\"https://api.exchangerate.host/latest\").json()
         ("database", "sql01.contoso.com (sqlserver)"),
         ("web", "api.exchangerate.host"),
       ]
+    );
+  }
+
+  #[test]
+  fn a_notebook_says_which_tables_it_reads_and_the_lakehouses_it_reaches() {
+    // What the sample writes and then reads again isn't data it gets from elsewhere.
+    assert_eq!(read_ok(&notebook(META, CELLS)).reads, Vec::<String>::new());
+
+    let cells = CELLS.replace(
+      "df.write.mode",
+      "regions = spark.read.table(\"Stage.regions\").join(spark.table(\"Bronze.cities\"))\n\
+       regions.write.saveAsTable(\"Gold.regions\")\ndf.write.mode",
+    );
+    let summary = read_ok(&notebook(META, &cells));
+    assert_eq!(summary.reads, ["Stage.regions"]);
+    assert_eq!(summary.writes, ["Gold.regions", "orders_clean", "sales_by_month"]);
+    let lakehouses: Vec<Value> =
+      summary.sources.iter().filter(|s| s.kind == "lakehouse").map(|s| serde_json::to_value(s).unwrap()).collect();
+    assert_eq!(
+      lakehouses,
+      [json!({ "kind": "lakehouse", "detail": "Bronze" }), json!({ "kind": "lakehouse", "detail": "Gold", "written": true })]
     );
   }
 

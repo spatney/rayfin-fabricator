@@ -15,17 +15,20 @@
   "identity": {
     "user": "Benutzeridentität",
     "app": "App-Identität",
-    "key": "Ein Schlüssel"
+    "key": "Ein Schlüssel",
+    "none": "Kein Schlüssel"
   },
   "port": {
     "user": "Verwendet die Benutzeridentität",
     "app": "Verwendet die App-Identität",
-    "key": "Verwendet einen Schlüssel"
+    "key": "Verwendet einen Schlüssel",
+    "none": "Verwendet keinen Schlüssel"
   },
   "portAria": {
     "user": "{{part}}, verwendet die Benutzeridentität",
     "app": "{{part}}, verwendet die App-Identität",
-    "key": "{{part}}, verwendet einen Schlüssel"
+    "key": "{{part}}, verwendet einen Schlüssel",
+    "none": "{{part}}, verwendet keinen Schlüssel"
   },
   "appIdentity": {
     "firstPublisher": "Das Konto, das sie zuerst veröffentlicht hat",
@@ -275,6 +278,73 @@
     "supportingTag": "Unterstützend",
     "supportingTitle": "Ein unterstützendes Element: Fabricator hat es für diese App erstellt. Es gehört nicht zur Rayfin-App."
   },
+  "flow": {
+    "origins": "Ursprüngliche Quellen",
+    "noWorkspace": "Noch nicht in Fabric",
+    "connection": "Fabric-Verbindung",
+    "files_one": "{{count}} Datendatei",
+    "files_other": "{{count}} Datendateien",
+    "origin": {
+      "web": "Website oder Web-API",
+      "database": "Datenbank",
+      "storage": "Speicher",
+      "fabric": "In Fabric",
+      "connection": "Fabric-Verbindung",
+      "computer": "Datei auf einem Computer",
+      "files": "Dateien im Ordner der App"
+    },
+    "how": {
+      "files_one": "Lädt {{count}} Tabelle",
+      "files_other": "Lädt {{count}} Tabellen",
+      "code": "Wird vom Code gelesen",
+      "reads_one": "Liest {{count}} Tabelle",
+      "reads_other": "Liest {{count}} Tabellen",
+      "writes_one": "Schreibt {{count}} Tabelle",
+      "writes_other": "Schreibt {{count}} Tabellen",
+      "readsAndWrites": "Liest und schreibt Tabellen",
+      "writesAny": "Schreibt in {{name}}"
+    },
+    "behind": "Hinter den Quellen der App",
+    "from": "Woher die Daten kommen",
+    "to": "Wohin die Daten gehen",
+    "planned": "Eines der beiden Elemente ist noch nicht in Fabric, daher fließen keine Daten.",
+    "originLead": "Hier beginnt ein Teil der Daten der App. Fabricator hat die Quelle in den Definitionen der Elemente gefunden, die sie lesen. Diese zeigen möglicherweise nicht alles, was gelesen wird.",
+    "filesLead": "In diesen Dateien beginnt ein Teil der Daten der App. Fabricator lädt sie in das Lakehouse, wenn du es im Chat genehmigst.",
+    "facts": {
+      "status": "Status",
+      "refresh": "Letzte Aktualisierung",
+      "run": "Letzte Ausführung",
+      "data": "Daten",
+      "holds": "Enthält",
+      "runsOn": "Läuft auf",
+      "code": "Code",
+      "reads": "Liest",
+      "writes": "Schreibt",
+      "deletes": "Löscht",
+      "parameters": "Parameter",
+      "installs": "Installiert",
+      "signsIn": "Anmeldung mit",
+      "files": "Dateien",
+      "databases": "Datenbanken",
+      "how": "Wie",
+      "tables": "Tabellen",
+      "when": "Zuletzt"
+    },
+    "about": {
+      "directLake": "Direct Lake liest die Tabellen direkt im Lakehouse, daher behält das Modell keine eigene Kopie.",
+      "import": "Das Modell behält eine eigene Kopie dieser Daten. Eine Aktualisierung bringt sie auf den neuesten Stand.",
+      "directQuery": "Das Modell fragt die Quelle bei jeder Abfrage und behält keine Kopie.",
+      "mixed": "Bei einigen Tabellen fragt das Modell die Quelle, von anderen behält es eine eigene Kopie.",
+      "endpoint": "Über den SQL-Analyseendpunkt des Lakehouse liest die App seine Tabellen mit SQL.",
+      "writes": "Das Notebook schreibt diese Tabellen bei jeder Ausführung. Fabricator führt es nur aus, wenn du es im Chat genehmigst.",
+      "reads": "Das Notebook liest die Tabellen des Lakehouse, wenn es ausgeführt wird.",
+      "readsAndWrites": "Das Notebook liest bei jeder Ausführung Tabellen des Lakehouse und schreibt dort seine eigenen. Fabricator führt es nur aus, wenn du es im Chat genehmigst.",
+      "files": "Fabricator lädt die Dateien in die Tabellen des Lakehouse, wenn du es im Chat genehmigst.",
+      "code": "Das Notebook liest die Quelle, wenn es ausgeführt wird. Fabricator hat die Adresse in seinem Code gefunden, der möglicherweise nicht alles zeigt, was es liest."
+    },
+    "feedFrom": "Von",
+    "feedTo": "Nach"
+  },
   "inspector": {
     "panelAria": "Details zu {{title}}",
     "close": "Details schließen",
@@ -282,7 +352,8 @@
     "signs": {
       "user": "Delegiert: Wird als die angemeldete Person ausgeführt, mit deren eigenem Fabric-Zugriff.",
       "app": "Anwendung: Wird für alle gleich als {{who}} ausgeführt.",
-      "key": "Ein Schlüssel oder Token, den die Funktion selbst sendet, keine Fabric-Anmeldung."
+      "key": "Ein Schlüssel oder Token, den die Funktion selbst sendet, keine Fabric-Anmeldung.",
+      "none": "Der Code sendet keinen Schlüssel und kein Token, soweit Fabricator sehen kann, wie bei einer öffentlichen API."
     },
     "who": {
       "servicePrincipal": "Dienstprinzipal {{who}}",
@@ -320,7 +391,8 @@
       "workspaceId": "Arbeitsbereichs-ID",
       "itemId": "Element-ID",
       "connector": "Connector",
-      "type": "Typ"
+      "type": "Typ",
+      "calledBy": "Aufgerufen von"
     },
     "docs": {
       "signInPeople": "So melden sich Personen an",
@@ -346,7 +418,7 @@
     },
     "identity": {
       "kicker": "Identität",
-      "keyLead": "Diese Aufrufe verwenden keine Fabric-Anmeldung. Die Funktion sendet ihren eigenen Schlüssel oder ihr eigenes Token (oder keins, bei einer öffentlichen API). Daher hat jeder, der diesen Schlüssel besitzt, denselben Zugriff, egal wer die App verwendet.",
+      "keyLead": "Diese Aufrufe verwenden keine Fabric-Anmeldung. Die Funktion sendet ihren eigenen Schlüssel oder ihr eigenes Token. Daher hat jeder, der diesen Schlüssel besitzt, denselben Zugriff, egal wer die App verwendet.",
       "reachedWithKey": "Mit einem Schlüssel erreicht",
       "secretsUsed": "Von den Funktionen verwendete Geheimnisse",
       "noSecrets": "Keine. Füge Schlüssel unter Code → <strong>Geheimnisse</strong> hinzu, und lies sie aus <code>ctx.Secrets</code>, damit sie nie im Code stehen.",
@@ -363,7 +435,10 @@
       "previews": "Vorschauen werden von <strong>{{who}}</strong> aus Pull Requests bereitgestellt und als diese Identität ausgeführt.",
       "ownerNote": "Der Besitzer ist das Konto, das die App durch die erste Veröffentlichung erstellt hat. Wenn jemand anderes sie zuerst veröffentlicht hat, wird sie als diese Person ausgeführt.",
       "grantTo": "Zugriff gewähren auf",
-      "localNote": "Wenn die App auf deinem Computer läuft, verwenden Funktionen stattdessen deine eigene Anmeldung. Ein Aufruf, der dort funktioniert, kann daher nach dem Veröffentlichen der App trotzdem fehlschlagen."
+      "localNote": "Wenn die App auf deinem Computer läuft, verwenden Funktionen stattdessen deine eigene Anmeldung. Ein Aufruf, der dort funktioniert, kann daher nach dem Veröffentlichen der App trotzdem fehlschlagen.",
+      "noneLead": "Diese Aufrufe melden sich nicht an. Fabricator hat in ihrem Code keinen Schlüssel und kein Token gefunden, wie bei einer öffentlichen API, die allen antwortet.",
+      "reachedWithoutKey": "Ohne Schlüssel erreicht",
+      "noneNote": "Wenn eine davon einen Schlüssel braucht, füge ihn unter Code → Geheimnisse hinzu, und lies ihn aus ctx.Secrets."
     },
     "website": {
       "lead": "Die Seiten der App: das aus ihrem Code erstellte HTML, JavaScript und CSS, bereitgestellt von der Fabric-App.",
@@ -373,7 +448,8 @@
       "onlyInFabric": "Nur in Fabric",
       "publicNote": "Jeder mit dem Link kann die Seitendateien herunterladen, aber nicht die Daten der App: Dafür ist weiterhin eine Anmeldung nötig, und Entitätsregeln bestimmen, was jede Person sieht. Das ist bei Web-Apps üblich. Um die Seiten erst nach einer Fabric-Anmeldung zu laden, lege <code>assetAccess: protected</code> fest.",
       "protectedNote": "Die Seitendateien werden nur für Personen geladen, die bei Fabric angemeldet sind.",
-      "readsInBrowser": "Liest im Browser"
+      "readsInBrowser": "Liest im Browser",
+      "uses": "Was sie verwendet"
     },
     "signin": {
       "lead": "Personen melden sich mit ihrem Microsoft Entra ID-Geschäftskonto an. Die App erhält eine Sitzung, die angibt, wer sie sind.",
@@ -439,13 +515,14 @@
       "sameRows": "Alle sehen dieselben Zeilen, daher können Regeln pro Person für die Tabellen Personen nicht unterscheiden.",
       "ownAccess": "Es gilt der eigene Fabric-Zugriff jeder Person, und Regeln pro Person für die Tabellen können nutzen, wer sie ist.",
       "details": "Details",
-      "grantApp": "Der App gewähren"
+      "grantApp": "Der App gewähren",
+      "apiLeadNoKey": "Eine Web-API, die die Funktionen aufrufen. Der Code sendet keinen Schlüssel und kein Token, soweit Fabricator sehen kann. Sie ist also höchstwahrscheinlich für alle offen."
     },
     "supporting": {
       "title": "Unterstützendes Element",
-      "lead": "Fabricator hat dieses semantische Modell aus {{folder}} für die App erstellt, als du es im Chat genehmigt hast. Es gehört nicht zur Rayfin-App, und beim Veröffentlichen wird es nicht geändert.",
+      "lead": "Fabricator hat es aus {{folder}} für die App erstellt, als du es im Chat genehmigt hast. Es gehört nicht zur Rayfin-App, und beim Veröffentlichen wird es nicht geändert.",
       "openDefinition": "Definition öffnen",
-      "lakehouse": "Es liest seine Daten mit Direct Lake aus dem Lakehouse {{name}}: ebenfalls ein unterstützendes Element, das Fabricator aus Dateien im Ordner der App lädt."
+      "planned": "Die App definiert es in {{folder}}, aber es ist noch nicht in Fabric. Copilot erstellt es, sobald du es im Chat genehmigst. Beim Veröffentlichen wird es nicht erstellt."
     }
   }
 }

@@ -376,7 +376,10 @@
     "runsOn": "レイクハウス {{lakehouse}} で実行",
     "cells_other": "{{count}} 個のセル",
     "sqlCells_other": "うち {{count}} 個が Spark SQL",
+    "reads": "読み取るテーブル: {{tables}}",
     "writes": "書き込むテーブル: {{tables}}",
+    "moreTables": "実行時に名前が決まるテーブル",
+    "deletes": "削除するテーブル: {{tables}}",
     "parameters": "実行時に設定できる値: {{names}}",
     "installs": "インストールするパッケージ: {{packages}}",
     "reaches": "アプリ外へのアクセス",
@@ -386,6 +389,7 @@
       "token": "{{detail}} へのサインイン",
       "database": "データベース {{detail}}",
       "storage": "ストレージ {{detail}}",
+      "lakehouse": "レイクハウス {{detail}}",
       "web": "Web アドレス {{detail}}"
     },
     "sourceAny": {
@@ -394,6 +398,7 @@
       "token": "Azure サービスへのサインイン",
       "database": "データベース",
       "storage": "アプリ外のストレージ",
+      "lakehouse": "OneLake のレイクハウス",
       "web": "Web アドレス"
     },
     "audience": {

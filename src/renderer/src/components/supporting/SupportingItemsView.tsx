@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useState, type JSX, type ReactNode } from 'react'
 import type {
   StudioProject,
-  SupportingFabricState,
   SupportingItemsView as SupportingItems,
   SupportingListedItem,
   SupportingListedTable,
@@ -11,28 +10,37 @@ import { useTranslation } from '../../i18n'
 import { useToast } from '../../toast'
 import { openDocs } from '../../docsLinks'
 import { fabricWorkspaceUrl } from '../../fabric'
-import { ago } from '../gallery/model'
+import { recordedRun } from '../../model/lineage'
+import { ago, fullDate } from '../gallery/model'
 import ConfirmModal from '../ConfirmModal'
 import { Codicon } from '../icons'
+import { useSupportingStates } from '../blueprint/useSupportingStates'
 import { ViewHead } from '../blueprint/ViewHead'
+import { useNow } from '../team/runProgress'
 import SupportingModelDialog from './SupportingModelDialog'
 import { NotebookFacts } from './NotebookFacts'
-import { countsLine, itemIcon, itemTypeLabel, problemText, storageLine, tableLine } from './text'
+import {
+  countsLine,
+  definitionFile,
+  itemIcon,
+  itemStatus,
+  itemTypeLabel,
+  lastWritten,
+  problemText,
+  refreshState,
+  runState,
+  stateTitle,
+  storageLine,
+  tableLine,
+  type ItemState
+} from './text'
 import './supporting.css'
 
-type Tone = 'ok' | 'warn' | 'danger' | 'accent' | 'idle'
+type Tone = ItemState['tone']
 
 /** Whether a model reads its data when it's refreshed: Import, or Direct Lake reading its tables again. */
 function refreshes(item: SupportingListedItem): boolean {
   return ['import', 'dual', 'mixed', 'directLake'].includes(item.summary?.storage ?? '')
-}
-
-/** The status dot's tone. */
-function tone(item: SupportingListedItem, fabric?: SupportingFabricState): Tone {
-  if (fabric?.exists === false || item.status === 'unreadable') return 'danger'
-  if (fabric?.drift || item.status === 'changed' || item.status === 'removed') return 'warn'
-  if (item.status === 'applied') return 'ok'
-  return 'idle'
 }
 
 /** A dot and a word. */
@@ -46,8 +54,12 @@ function Status({ tone, children }: { tone: Tone; children: ReactNode }): JSX.El
 }
 
 /** A fact about an item in Fabric, as the Advisor shows its counts: a dot and a few words. */
-function Chip({ tone, children }: { tone?: Tone; children: ReactNode }): JSX.Element {
-  return <span className={`sup-chip${tone ? ` sup-chip--${tone}` : ''}`}>{children}</span>
+function Chip({ tone, title, children }: { tone?: Tone; title?: string; children: ReactNode }): JSX.Element {
+  return (
+    <span className={`sup-chip${tone ? ` sup-chip--${tone}` : ''}`} title={title}>
+      {children}
+    </span>
+  )
 }
 
 /** A lakehouse's tables: each one's file, and when it was loaded. */
@@ -68,7 +80,7 @@ function TableList({ tables }: { tables: SupportingListedTable[] }): JSX.Element
             {table.changed ? (
               <Status tone="warn">{t('view.table.changed')}</Status>
             ) : table.loadedAt ? (
-              <span className="sup-table-change">
+              <span className="sup-table-change" title={fullDate(table.loadedAt)}>
                 {t('view.table.loaded', { when: ago(table.loadedAt) ?? '' })}
               </span>
             ) : (
@@ -81,8 +93,14 @@ function TableList({ tables }: { tables: SupportingListedTable[] }): JSX.Element
   )
 }
 
-/** The tables the app's notebooks' runs left in a lakehouse: each one's notebook, and when. */
-function WrittenList({ written }: { written: SupportingListedWritten[] }): JSX.Element {
+/** The tables the app's notebooks' runs left in a lakehouse: each one's notebook, and `when`. */
+function WrittenList({
+  written,
+  when
+}: {
+  written: SupportingListedWritten[]
+  when: (table: SupportingListedWritten) => string | undefined
+}): JSX.Element {
   const { t } = useTranslation('supporting')
   return (
     <ul className="sup-tables" aria-label={t('view.written')}>
@@ -95,8 +113,8 @@ function WrittenList({ written }: { written: SupportingListedWritten[] }): JSX.E
             </div>
           </div>
           <span className="sup-table-status">
-            <span className="sup-table-change">
-              {t('view.writtenBy', { notebook: table.notebook, when: ago(table.writtenAt) ?? '' })}
+            <span className="sup-table-change" title={fullDate(when(table))}>
+              {t('view.writtenBy', { notebook: table.notebook, when: ago(when(table)) ?? '' })}
             </span>
           </span>
         </li>
@@ -115,6 +133,7 @@ function WrittenList({ written }: { written: SupportingListedWritten[] }): JSX.E
  */
 export default function SupportingItemsView({
   project,
+  visible = true,
   items: view,
   usedItemIds,
   onChanged,
@@ -124,6 +143,8 @@ export default function SupportingItemsView({
   onPluginsChanged
 }: {
   project: StudioProject
+  /** It's in sight, not covered by another screen. */
+  visible?: boolean
   items: SupportingItems
   /** The Fabric item ids the app reads from (lowercase). */
   usedItemIds: ReadonlySet<string>
@@ -138,46 +159,19 @@ export default function SupportingItemsView({
 }): JSX.Element {
   const { t } = useTranslation('supporting')
   const toast = useToast()
-  const [fabric, setFabric] = useState<Map<string, SupportingFabricState> | null>(null)
-  const [needsSignIn, setNeedsSignIn] = useState(false)
   const [modelOf, setModelOf] = useState<SupportingListedItem | null>(null)
   const [deleting, setDeleting] = useState<SupportingListedItem | null>(null)
   const [removeFolder, setRemoveFolder] = useState(false)
   const [busy, setBusy] = useState(false)
   const [turningOn, setTurningOn] = useState(false)
 
-  const created = view.items.filter((i) => i.itemId).length
-  const fabricKey = view.items.map((i) => `${i.key}:${i.itemId ?? ''}`).join('|')
-  useEffect(() => {
-    if (!created) {
-      setFabric(new Map())
-      return
-    }
-    let alive = true
-    setFabric(null)
-    setNeedsSignIn(false)
-    window.api.supportingItems.fabric(project.id).then(
-      (states) => {
-        if (!alive) return
-        setFabric(new Map(states.map((s) => [s.key, s])))
-        setNeedsSignIn(states.some((s) => s.needsSignIn))
-      },
-      () => alive && setFabric(new Map())
-    )
-    return () => {
-      alive = false
-    }
-  }, [project.id, created, fabricKey])
+  const fabric = useSupportingStates(project.id, view.items, visible)
+  const needsSignIn = [...(fabric?.values() ?? [])].some((state) => state.needsSignIn)
+  // "5 minutes ago" stays right while the view is open.
+  useNow(visible, 60_000)
 
   const openDefinition = useCallback(
-    (item: SupportingListedItem) =>
-      onOpenFile(
-        item.type === 'Lakehouse'
-          ? `supporting-items/${item.folder}/tables.json`
-          : item.type === 'Notebook'
-            ? `supporting-items/${item.folder}/notebook-content.py`
-            : `supporting-items/${item.folder}/definition/model.tmdl`
-      ),
+    (item: SupportingListedItem) => onOpenFile(definitionFile(item)),
     [onOpenFile]
   )
 
@@ -323,37 +317,10 @@ export default function SupportingItemsView({
               const lake = item.type === 'Lakehouse'
               const book = item.type === 'Notebook'
               const model = !lake && !book
-              const status =
-                state?.exists === false
-                  ? t('view.status.notInFabric')
-                  : state?.drift
-                    ? t('view.status.drift')
-                    : item.status
-                      ? t(`view.status.${item.status}`)
-                      : ''
+              const status = itemStatus(item, state)
               const used = item.itemId ? usedItemIds.has(item.itemId.toLowerCase()) : false
-              const refreshedAt = ago(state?.refreshedAt)
-              const refresh: [string, Tone] | null =
-                state?.refresh === 'succeeded'
-                  ? [t('view.refresh.succeeded', { when: refreshedAt ?? '' }), 'ok']
-                  : state?.refresh === 'failed'
-                    ? [t('view.refresh.failed', { when: refreshedAt ?? '' }), 'danger']
-                    : state?.refresh === 'running'
-                      ? [t('view.refresh.running'), 'accent']
-                      : state?.refresh === 'cancelled'
-                        ? [t('view.refresh.cancelled'), 'warn']
-                        : null
-              const ranAt = ago(state?.ranAt)
-              const run: [string, Tone] | null =
-                state?.run === 'succeeded'
-                  ? [t('view.run.succeeded', { when: ranAt ?? '' }), 'ok']
-                  : state?.run === 'failed'
-                    ? [t('view.run.failed', { when: ranAt ?? '' }), 'danger']
-                    : state?.run === 'running' || state?.run === 'notStarted'
-                      ? [t('view.run.running'), 'accent']
-                      : state?.run === 'cancelled' || state?.run === 'deduped'
-                        ? [t('view.run.cancelled'), 'warn']
-                        : null
+              const refresh = refreshState(state)
+              const run = book ? runState(state, recordedRun(item, view.items)) : null
               const inFabric = Boolean(item.itemId) && state?.exists !== false
               const canApply =
                 view.on && (item.status === 'notCreated' || item.status === 'changed')
@@ -381,7 +348,7 @@ export default function SupportingItemsView({
                         <code className="sup-path">{folderPath}</code>
                       </span>
                     </div>
-                    {status && <Status tone={tone(item, state)}>{status}</Status>}
+                    {status.text && <Status tone={status.tone}>{status.text}</Status>}
                   </div>
 
                   <div className="sup-item-body">
@@ -393,7 +360,9 @@ export default function SupportingItemsView({
                     )}
                     {book && item.notebook && <NotebookFacts notebook={item.notebook} />}
                     {lake && tables.length > 0 && <TableList tables={tables} />}
-                    {lake && written.length > 0 && <WrittenList written={written} />}
+                    {lake && written.length > 0 && (
+                      <WrittenList written={written} when={(table) => lastWritten(table, view.items, fabric)} />
+                    )}
                     {lake &&
                       tables.length === 0 &&
                       written.length === 0 &&
@@ -401,19 +370,18 @@ export default function SupportingItemsView({
 
                     <div className="sup-chips">
                       {item.appliedAt && (
-                        <Chip>{t('view.applied', { when: ago(item.appliedAt) ?? '' })}</Chip>
+                        <Chip title={fullDate(item.appliedAt)}>
+                          {t('view.applied', { when: ago(item.appliedAt) ?? '' })}
+                        </Chip>
                       )}
-                      {item.itemId && fabric === null && (
+                      {item.itemId && fabric === undefined && (
                         <Chip tone="accent">
                           <Codicon name="loading" className="codicon-modifier-spin" />
                           {t('view.checking')}
                         </Chip>
                       )}
-                      {refresh && <Chip tone={refresh[1]}>{refresh[0]}</Chip>}
-                      {run && <Chip tone={run[1]}>{run[0]}</Chip>}
-                      {book && inFabric && fabric !== null && !run && !state?.error && (
-                        <Chip>{t('view.run.never')}</Chip>
-                      )}
+                      {refresh && <Chip tone={refresh.tone} title={stateTitle(refresh)}>{refresh.text}</Chip>}
+                      {run && <Chip tone={run.tone} title={stateTitle(run)}>{run.text}</Chip>}
                       {lake && state?.tables && (
                         <Chip>{t('view.fabricTables', { count: state.tables.length })}</Chip>
                       )}

@@ -175,7 +175,8 @@ in `.md`.
 | `touch-up-draw` | Drawing on a screenshot of the sample app: an arrow at the month's total, a box round a bar and an underline, with the drawing tools (sample data) | `/docs/build/touch-up`, `/docs/build/chat` |
 | `code` | Code view with the file tree and the editor | `/docs/build/code-and-history` |
 | `history` | The History tab with a version per request, one selected and a file's diff open | `/docs/build/code-and-history` |
-| `blueprint` | Blueprint's Architecture view of the sample app (sample data) | `/docs/build/data-model` |
+| `blueprint` | Blueprint's Architecture view of the sample app, with lines from the website to the pieces it uses (sample data) | `/docs/build/data-model` |
+| `blueprint-pipeline` | The part of the Architecture view behind the sample app's data: a SQL Server and a data file, a notebook, a lakehouse and a semantic model (sample data) | `/docs/build/data-model` |
 | `model` | Blueprint's Data model view with the entity diagram | `/docs/build/data-model` |
 | `model-relations` | Blueprint's Data model view with four related entities and a join entity (sample data) | `/docs/build/data-model` |
 | `model-access` | The same Data model view with one entity left without a permission decorator: its amber access dot and **Harden** (sample data) | `/docs/build/data-model` |

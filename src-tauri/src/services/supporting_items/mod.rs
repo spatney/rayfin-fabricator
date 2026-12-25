@@ -698,6 +698,22 @@ pub fn lakehouse_names(project_dir: &Path) -> Vec<String> {
     .collect()
 }
 
+/// The app's supporting lakehouses, by what a notebook's code can call them:
+/// Copilot has the ids of the ones in Fabric too, for paths in OneLake.
+fn lakehouses(project_dir: &Path) -> notebook::Lakehouses {
+  let state = load_state(project_dir).unwrap_or_default();
+  notebook::Lakehouses {
+    names: lakehouse_names(project_dir),
+    ids: state
+      .items
+      .into_values()
+      .filter(|applied| applied.item_type == LAKEHOUSE)
+      .map(|applied| (applied.item_id, applied.display_name))
+      .collect(),
+    workspace: state.workspace.map(|ws| (ws.id, ws.name)),
+  }
+}
+
 fn read_notebook(project_dir: &Path, folder: &str, name: &str) -> Result<Item, Vec<Problem>> {
   let root = dir(project_dir).join(folder);
   let mut problems = Vec::new();
@@ -709,7 +725,7 @@ fn read_notebook(project_dir: &Path, folder: &str, name: &str) -> Result<Item, V
   let summary = match parts.iter().find(|p| p.path == notebook::CONTENT) {
     Some(part) => {
       let text = String::from_utf8_lossy(&part.bytes);
-      notebook::read(&text, &lakehouse_names(project_dir), &mut problems)
+      notebook::read(&text, &lakehouses(project_dir), &mut problems)
     }
     None if root.join(notebook::SQL_CONTENT).is_file() => {
       problems.push(Problem::new("notebook-sql-file").in_file(notebook::SQL_CONTENT));

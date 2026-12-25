@@ -1,29 +1,29 @@
 ---
 title: "Blueprint: architecture and data models"
-description: "Use Blueprint to see what your app is made of, what it connects to and which identity each connection uses, its Rayfin data model, the Fabric data it reads, and its local data."
+description: "Use Blueprint to see what your app is made of, what it connects to and as whom, where its data comes from, its Rayfin data model, the Fabric data it reads, and its local data."
 ---
 
-Use **Blueprint** to see how your app is put together. The **Architecture** view shows what the app is made of, what it connects to, and which identity each connection uses. The **Data model** view shows the Rayfin data model, and the **Fabric connections** view shows the Fabric data the app connects to: its semantic models, and the tables of its SQL databases, warehouses and lakehouses. The **Data explorer** shows the data your app stores on this computer.
+Use **Blueprint** to see how your app is put together. The **Architecture** view shows what the app is made of, what it connects to, which identity each connection uses, and where the data comes from. The **Data model** view shows the Rayfin data model, and the **Fabric connections** view shows the Fabric data the app connects to: its semantic models, and the tables of its SQL databases, warehouses and lakehouses. The **Data explorer** shows the data your app stores on this computer.
 
-![The Architecture view of the Contoso Expenses sample app. People on the left connect to the app in the middle, which lists its app identity and its pieces: Website, Sign-in, Database, File storage, Connectors, Functions and Secrets. Lines run from the Connectors and Functions ports to the semantic models, warehouse, Azure services and web API on the right, grouped by where they live.](/screenshots/blueprint.webp)
+![The Architecture view of the Contoso Expenses sample app. People on the left connect to the app in the middle, which lists its app identity and its pieces: Website, Sign-in, Database, File storage, Connectors, Functions and Secrets. A line joins the Website to the pieces it uses. Lines run from the Website, Connectors and Functions to the semantic models, warehouse, Azure services and web API on the right, grouped by where they live.](/screenshots/blueprint.webp)
 
 ## Open Blueprint
 
 1. Open a project.
 2. Select **Blueprint** in the project tabs.
-3. Choose **Architecture**, **Data model**, **Fabric connections** or **Data explorer**. **Fabric connections** appears when the app connects to a semantic model, SQL database, warehouse or lakehouse. **Supporting items** appears once the app's chat has supporting items on, or when the app has supporting items: the semantic models and lakehouses Fabricator created for it. See [Supporting items](/docs/build/supporting-items).
+3. Choose **Architecture**, **Data model**, **Fabric connections** or **Data explorer**. **Fabric connections** appears when the app connects to a semantic model, SQL database, warehouse or lakehouse. **Supporting items** appears once the app's chat has supporting items on, or when the app has supporting items: the semantic models, lakehouses and notebooks Fabricator created for it. See [Supporting items](/docs/build/supporting-items).
 
 Fabricator remembers the view you chose for the project.
 
 ## Read the architecture
 
-The **Architecture** view reads the app's `rayfin/rayfin.yml`, `fabric.yaml`, data model and function code. From left to right it shows:
+The **Architecture** view reads the app's `rayfin/rayfin.yml`, `fabric.yaml`, data model, code and `supporting-items` folder. From left to right it shows:
 
 - **People**, the people who use the app, and how they sign in.
-- The app, named with the workspace it's in. When any connection uses the app identity, **App identity** names whose credentials it uses. Below are the app's pieces: **Website**, **Sign-in**, **Database**, **File storage**, **Connectors**, **Functions** and **Secrets**, as the app has them.
-- What the app connects to, grouped by where it lives: each Fabric workspace by name, with its capacity and region when Fabric returns them, then **Microsoft Fabric**, **Azure** and **Web APIs**.
+- The app, named with the workspace it's in. When any connection uses the app identity, **App identity** names whose credentials it uses. Below are the app's pieces: **Website**, **Sign-in**, **Database**, **File storage**, **Connectors**, **Functions** and **Secrets**, as the app has them. A line joins **Website** to each piece that its code uses, such as **Database** or **Functions**.
+- What the app connects to, grouped by where it lives: each Fabric workspace by name, with its capacity and region when Fabric returns them, then **Microsoft Fabric**, **Azure** and **Web APIs**. When the app has supporting items, what's behind those sources follows, back to where the data starts. See [See where the app's data comes from](#see-where-the-apps-data-comes-from).
 
-A piece that connects to something outside the app lists how those connections sign in, with a count. Lines run from there to each source. Hover or select a piece, a source or one of those rows to highlight the connections it's part of.
+A piece that connects to something outside the app lists how those connections sign in, with a count. Lines run from there to each source. Hover over or select a piece, a source or one of those rows to highlight everything it's connected to.
 
 Select a line to see how that connection works. For example, select the line from **Connectors** to a warehouse. **How it runs** shows what the connector can do, who it runs as on the local backend and after publishing, and which file defines it. If two paths lead to the same item, select its card to choose a connection. You can also use Tab to reach a line and Enter or Space to select it.
 
@@ -37,11 +37,32 @@ If the app connects to nothing outside, the view says **No outside data yet** an
 
 **Overview** shows data flow directly on the map. For a read, the arrow points from the source toward the app. A two-way arrow means the connection also allows changes. For a function, the arrow points to the service it calls.
 
-1. Select a line to inspect the connection, or select the app's name to see the list under **Data flow**.
+1. Select a line to inspect the connection, or select the app's name to see the list under **Data flow**. Select **Website** to see what its code uses, under **What it uses**.
 2. Under **Functions**, select **Show functions**, then select a function name. The map highlights the function's dependencies, and the details list the services and secret names found in its code.
 3. Select **Open the code** to see the function, or select a connection to follow it.
 
 The map shows what Fabricator can infer from the files, not a recording of requests. Calls made through shared helpers or built dynamically may not appear. To start from a button in your app instead, see [Show a selection in Blueprint](/docs/build/touch-up#show-a-selection-in-blueprint).
+
+## See where the app's data comes from
+
+When the app has [supporting items](/docs/build/supporting-items), **Overview** also shows how the data gets to the app. Read it from right to left: the data starts in **Original sources**, such as a website, a database, a lakehouse that isn't the app's or files in the app's folder. A notebook writes it to a lakehouse, or Fabricator loads the files there. A semantic model reads the lakehouse, and the app reads the model.
+
+![The part of the map behind the Contoso Expenses sample app's data, in two frames. In Original sources on the right, the SQL Server sql.contoso.com leads to the notebook Load expenses, which ran 2 hours ago, and the data file categories.csv leads straight to the Expenses lakehouse, which has 3 tables. In the Contoso Apps workspace, the notebook writes to that lakehouse, and the semantic model Expense trends reads it, refreshed 2 hours ago. A line runs on from the model to the app.](/screenshots/blueprint-pipeline.webp)
+
+- A green line carries data from one item to the next. Its arrow points both ways when a notebook also reads tables of the lakehouse it writes to.
+- A notebook's card says how its latest run in Fabric went, and a semantic model's card how its latest refresh went, such as **Ran 2 hours ago** or **Latest refresh failed 5 minutes ago**. Hover over a time to see the date and time in your time zone. Fabricator checks again every few minutes while the view is open, or every minute during a run or a refresh.
+- A dashed card or line is part of the plan: the item isn't in Fabric yet.
+
+Select an item, an original source or a line to highlight the whole way the data takes, from where it starts to the people who see it. The details show:
+
+- **Where its data comes from** and **Where its data goes**. Select an entry to follow it.
+- For a lakehouse, its tables, with the file or notebook each one came from and when.
+- For a notebook, the tables it reads, writes and deletes, the values a run can set, and what it signs in with. A table in another lakehouse has that lakehouse's name in front, such as `Bronze.orders`.
+- For a line, how the data gets across, which tables, and the last time it did.
+
+Fabricator works this out from the definitions in `supporting-items`, so it needs no sign-in to draw the map. It shows the addresses written in a notebook's code. A notebook that puts an address together while it runs can read from places the map doesn't show.
+
+To apply, refresh or run an item, select **Supporting items** in its details, which opens [that view](/docs/build/supporting-items#supporting-items-in-blueprint).
 
 ## Review what changed
 
@@ -50,7 +71,7 @@ The map shows what Fabricator can infer from the files, not a recording of reque
 3. Select an added or changed item to see it on the map. For a removed item, the map shows the part it belonged to, or the app if that part is gone too.
 4. Select **Open History** for [the changes to the files](/docs/build/code-and-history#compare-snapshots).
 
-The list covers changes to the app's services, connections, identities, function dependencies, secrets, tables and relationships. A change to a page's wording, for example, doesn't change the architecture. Fabricator needs a saved version to compare with. If no version was recorded before your last message, try again after sending your next one.
+The list covers changes to the app's services, connections, identities, function dependencies, secrets, tables, relationships and supporting items. A change to a page's wording, for example, doesn't change the architecture. Fabricator needs a saved version to compare with. If no version was recorded before your last message, try again after sending your next one.
 
 ## Which identity a connection uses
 
@@ -58,7 +79,8 @@ The list covers changes to the app's services, connections, identities, function
 | --- | --- | --- |
 | **Uses user’s identity** | Delegated access. The connection runs as the signed-in person, so Fabric checks their own permissions and each person sees only what they can access. | Connectors with `auth.type: delegated`, and semantic models in `fabric.yaml` |
 | **Uses app identity** | Application access. The connection runs as the app identity, so everyone sees the same data. | Connectors with `auth.type: application`, and function connections through `ctx.Tokens` |
-| **Uses a key** | The function sends its own key or token. Anyone who has the key has the same access. | Web APIs that functions call directly |
+| **Uses a key** | The function sends its own key or token. Anyone who has the key has the same access. Fabricator goes by the code, so an API that needs no key can also say this when the function that calls it handles a key or token for something else. | Web APIs that functions call directly |
+| **Uses no key** | The function's code sends no key or token that Fabricator can see, as for a public API that answers everyone. | Web APIs that functions call directly |
 
 The app's own database always uses the user's identity, and each table's access rules decide which rows a person can see. Learn more in the [Rayfin delegated access docs](https://rayfin.ai/docs/auth/delegated-access).
 
@@ -113,6 +135,7 @@ Depending on what you select, the details can include:
 - **View the model**, which opens a semantic model in the **Fabric connections** view.
 - **View the tables**, which opens a SQL database, warehouse or lakehouse in the **Fabric connections** view.
 - **Open in Fabric**, which opens a source or its workspace in the Fabric portal.
+- **Open definition** or **Open the code**, which opens a supporting item's file in **Code**, and **Open latest run**, which opens a notebook's latest run in Fabric.
 - **Harden access** and **Open the data model** on **Database**.
 
 The actions that change code send a prompt to the Build chat. They don't publish the app directly. The actions for viewing models, tables, files or Fabric open those places instead.

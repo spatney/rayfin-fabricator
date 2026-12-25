@@ -2,11 +2,11 @@ import type { JSX } from 'react'
 import type { SupportingNotebook } from '@shared/ipc'
 import { formatList, useTranslation } from '../../i18n'
 import { Codicon } from '../icons'
-import { notebookLine, notebookSourceIcon, notebookSourceText } from './text'
+import { notebookLine, notebookSourceIcon, notebookSourceText, tablesText } from './text'
 
 /**
- * A supporting notebook at a glance: the lakehouse it runs on, its cells, the
- * tables it writes, the values a run can set and the packages it installs,
+ * A supporting notebook at a glance: the lakehouse it runs on, its cells, the tables
+ * it reads, writes and deletes, the values a run can set and the packages it installs,
  * then what it reaches outside the app, which the user should see before it's
  * created or run. Shared by the review card and Blueprint. `compact` keeps to
  * where it runs, for a run that's under way or over: its approval showed the rest.
@@ -30,7 +30,9 @@ export function NotebookFacts({
       </div>
     )
   }
-  const writes = notebook.writes ?? []
+  const reads = notebook.reads ?? []
+  const writes = tablesText(notebook.writes, notebook.writesMore)
+  const deletes = tablesText(notebook.deletes, notebook.deletesMore)
   const parameters = listParameters ? (notebook.parameters ?? []) : []
   const installs = notebook.installs ?? []
   const sources = notebook.sources ?? []
@@ -38,7 +40,9 @@ export function NotebookFacts({
     <>
       <div className="sup-meta">
         <span>{notebookLine(notebook)}</span>
-        {writes.length > 0 && <span>{t('notebook.writes', { tables: formatList(writes) })}</span>}
+        {reads.length > 0 && <span>{t('notebook.reads', { tables: formatList(reads) })}</span>}
+        {writes && <span>{t('notebook.writes', { tables: writes })}</span>}
+        {deletes && <span>{t('notebook.deletes', { tables: deletes })}</span>}
         {parameters.length > 0 && (
           <span>{t('notebook.parameters', { names: formatList(parameters) })}</span>
         )}

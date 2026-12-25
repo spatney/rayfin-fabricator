@@ -8,21 +8,24 @@ import type { JSX } from 'react'
 export const IDENTITY_LABEL = {
   user: 'identity.user',
   app: 'identity.app',
-  key: 'identity.key'
+  key: 'identity.key',
+  none: 'identity.none'
 } as const satisfies Record<Identity, string>
 
 /** What a part's connections use to sign in, as its port says it: keys into the `blueprint` catalog. */
 export const PORT_LABEL = {
   user: 'port.user',
   app: 'port.app',
-  key: 'port.key'
+  key: 'port.key',
+  none: 'port.none'
 } as const satisfies Record<Identity, string>
 
 /** A port's accessible name, "{{part}}, uses …": keys into the `blueprint` catalog. */
 export const PORT_ARIA = {
   user: 'portAria.user',
   app: 'portAria.app',
-  key: 'portAria.key'
+  key: 'portAria.key',
+  none: 'portAria.none'
 } as const satisfies Record<Identity, string>
 
 /** The app identity in a few words: who it is, or how it will be decided. */
@@ -31,7 +34,7 @@ export function appIdentityName(identity: AppIdentityInfo, published: boolean): 
   return identity.who ?? (published ? t('appIdentity.firstPublisher') : t('appIdentity.nextPublisher'))
 }
 
-export const IDENTITY_ICON: Record<Identity, string> = { user: 'person', app: 'robot', key: 'key' }
+export const IDENTITY_ICON: Record<Identity, string> = { user: 'person', app: 'robot', key: 'key', none: 'globe' }
 
 /** A published app's links: its own address, and its item in the Fabric portal. */
 export interface DeployState {

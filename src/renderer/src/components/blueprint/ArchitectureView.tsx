@@ -21,21 +21,24 @@ import {
   type ServiceNode,
   type SourceNode
 } from '../../model/architecture'
+import { bothWays, isFeed, layoutFlow, type Feed, type FlowLayout } from '../../model/lineage'
 import type { DataModel } from '../../model/parseSchema'
 import type { PreviewTrace } from '../../pick/useTouchUp'
 import { Codicon } from '../icons'
+import { useNow } from '../team/runProgress'
 import ArchitectureInspector from './ArchitectureInspector'
 import { LensPanel, LensPicker, lensMarks, MARK_ICONS, SelectionChanges, type Lens } from './ArchitectureLenses'
 import { baselineCommit, useChanges, type Baseline } from './changes'
-import { connectionsOf, flowDirection, flowTitle, nodeTitle, pathNodes } from './paths'
+import { appPath, closeNodes, connectionsOf, feedTitle, flowDirection, flowNode, flowTitle, nodeTitle, pathNodes, usedParts } from './paths'
+import { feedText, flowType, FlowZone, FrameEdge, SourceRow, tableNames, ZoneHead, type NodeProps } from './FlowZone'
 import { traceNodes, usePreviewReferences } from './previewTrace'
 import type { ChatPrompt } from './prompts'
-import { loadFabricInfo, type FabricInfo } from './fabricInfo'
+import { loadFabricInfo, withFabricNames, type FabricInfo } from './fabricInfo'
+import { useSupportingStates } from './useSupportingStates'
 import {
   appIdentityName,
   appWorkspaceId,
   deployState,
-  FabricMark,
   host,
   hueOf,
   IDENTITY_ICON,
@@ -53,6 +56,8 @@ interface Props {
   trace: PreviewTrace | null
   onClearTrace: () => void
   project: StudioProject
+  /** It's in sight, not covered by another screen. */
+  visible: boolean
   /** Whose credentials "the app" uses. */
   appIdentity: AppIdentityInfo
   /** The Fabric workspace the app lives in, by name, when known. */
@@ -67,6 +72,8 @@ interface Props {
   onOpenFabricData: (key: string) => void
   /** Open Code → Secrets. */
   onOpenSecrets?: () => void
+  /** Show the Supporting items view. */
+  onOpenSupporting?: () => void
 }
 
 interface ViewT {
@@ -77,15 +84,19 @@ interface ViewT {
 
 interface Edge {
   id: string
-  kind: 'people' | 'source' | 'ghost'
+  kind: 'people' | 'source' | 'feed' | 'wire' | 'ghost'
   service?: string
   identity?: Identity
   source?: string
+  /** What a line behind the app's sources carries. */
+  feed?: Feed
   d: string
   x1: number
   y1: number
   x2: number
   y2: number
+  /** Where a line that passes other cards by first straightens out, for its arrow. */
+  bend?: { x: number; y: number }
 }
 
 /** Where a group of sources lives: a Fabric workspace, Fabric itself, Azure or the web. */
@@ -94,7 +105,10 @@ export interface Zone {
   kind: 'workspace' | 'fabric' | 'azure' | 'web'
   title: string
   meta?: string
+  /** The app's sources here, without the ones `flow` draws. */
   sources: SourceNode[]
+  /** The app's supporting items, in the workspace they're in: its sources among them, and what's behind those. */
+  flow?: FlowLayout
 }
 
 const MIN_SCALE = 0.3
@@ -117,13 +131,18 @@ function offsetWithin(el: HTMLElement, root: HTMLElement): { x: number; y: numbe
   return { x, y }
 }
 
-function curve(x1: number, y1: number, x2: number, y2: number): string {
+function bezier(x1: number, y1: number, x2: number, y2: number): string {
   const c = Math.max(28, (x2 - x1) * 0.5)
-  return `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`
+  return `C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`
+}
+
+function curve(x1: number, y1: number, x2: number, y2: number): string {
+  return `M${x1},${y1} ${bezier(x1, y1, x2, y2)}`
 }
 
 function FlowArrow({ edge, direction }: { edge: Edge; direction: ReturnType<typeof flowDirection> }): JSX.Element {
-  const { x1, y1, x2, y2 } = edge
+  const { x1, y1 } = edge
+  const { x: x2, y: y2 } = edge.bend ?? { x: edge.x2, y: edge.y2 }
   const angle = Math.atan2(y2 - y1, (x2 - x1) / 2) * 180 / Math.PI
   return (
     <g className="bp-flow-arrow" transform={`translate(${(x1 + x2) / 2},${(y1 + y2) / 2}) rotate(${angle})`}>
@@ -133,30 +152,45 @@ function FlowArrow({ edge, direction }: { edge: Edge; direction: ReturnType<type
   )
 }
 
-/** Group the sources by where they live, the app's own workspace first. */
+/**
+ * Group the sources by where they live, the app's own workspace first. The
+ * workspace of its supporting items also has what's behind them.
+ */
 export function zonesOf(arch: AppArchitecture, info: FabricInfo | null, appWs?: string): Zone[] {
   const t = translator('blueprint')
   const zones = new Map<string, Zone>()
+  const workspace = (wsId: string, name?: string): Omit<Zone, 'id' | 'sources'> => {
+    const ws = info?.workspaces.get(wsId)
+    const kind = wsId === appWs ? t('view.zone.appWorkspace') : t('view.zone.fabricWorkspace')
+    const where = ws?.sku ? `${ws.sku}${ws.region ? ` · ${ws.region}` : ''}` : undefined
+    const title = ws?.displayName || name
+    return title
+      ? { kind: 'workspace', title, meta: where ? `${kind} · ${where}` : kind }
+      : { kind: 'workspace', title: kind, meta: t('view.zone.id', { id: wsId.slice(0, 8) }) }
+  }
+  const flow = arch.lineage
+  if (flow) {
+    const ws = flow.workspace
+    const id = ws ? `zone:ws:${ws.id.toLowerCase()}` : 'zone:supporting'
+    zones.set(id, {
+      id,
+      ...(ws
+        ? workspace(ws.id.toLowerCase(), ws.name)
+        : { kind: 'workspace', title: t('tab.supportingItems'), meta: t('flow.noWorkspace') }),
+      sources: [],
+      flow: layoutFlow(flow, arch.sources.map((s) => s.id))
+    })
+  }
   const add = (id: string, make: () => Omit<Zone, 'id' | 'sources'>, src: SourceNode): void => {
     const zone = zones.get(id) ?? { id, ...make(), sources: [] }
     zone.sources.push(src)
     zones.set(id, zone)
   }
   for (const src of arch.sources) {
+    if (flow?.nodes.some((n) => n.id === src.id)) continue
     if (src.workspaceId) {
       const wsId = src.workspaceId.toLowerCase()
-      add(
-        `zone:ws:${wsId}`,
-        () => {
-          const ws = info?.workspaces.get(wsId)
-          const kind = wsId === appWs ? t('view.zone.appWorkspace') : t('view.zone.fabricWorkspace')
-          const where = ws?.sku ? `${ws.sku}${ws.region ? ` · ${ws.region}` : ''}` : undefined
-          return ws?.displayName
-            ? { kind: 'workspace', title: ws.displayName, meta: where ? `${kind} · ${where}` : kind }
-            : { kind: 'workspace', title: kind, meta: t('view.zone.id', { id: wsId.slice(0, 8) }) }
-        },
-        src
-      )
+      add(`zone:ws:${wsId}`, () => workspace(wsId), src)
     } else if (src.vendor === 'fabric') {
       add('zone:fabric', () => ({ kind: 'fabric', title: 'Microsoft Fabric' }), src)
     } else if (src.vendor === 'azure') {
@@ -176,13 +210,14 @@ export function zonesOf(arch: AppArchitecture, info: FabricInfo | null, appWs?: 
 }
 
 export default function ArchitectureView({
-  arch,
+  arch: read,
   model,
   incomplete,
   trace,
   onClearTrace,
   onOpenHistory,
   project,
+  visible,
   appIdentity,
   workspaceName,
   onOpenFile,
@@ -190,7 +225,8 @@ export default function ArchitectureView({
   onConnectData,
   onOpenEntity,
   onOpenFabricData,
-  onOpenSecrets
+  onOpenSecrets,
+  onOpenSupporting
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation('blueprint')
   const [lens, setLens] = useState<Lens>('overview')
@@ -217,22 +253,19 @@ export default function ArchitectureView({
   const fitPending = useRef(true)
 
   const deploy = deployState(project)
-  const hasSources = arch.sources.length > 0
+  const arch = useMemo(() => withFabricNames(read, info), [read, info])
   const ports = useMemo(() => portsOf(arch), [arch])
   const usesApp = arch.routes.some((r) => r.identity === 'app')
   const appWs = appWorkspaceId(project)
   // zonesOf names the zones in the language shown, so a new language renames them.
   const language = i18n.language
   const zones = useMemo(() => zonesOf(arch, info, appWs), [arch, info, appWs, language])
-  const nameOf = useCallback(
-    (src: SourceNode): string => (src.itemId && info?.models.get(src.itemId.toLowerCase())?.name) || src.title,
-    [info]
-  )
-  const connections = useMemo(() => connectionsOf(arch).map((c) => ({
-    ...c, source: { ...c.source, title: nameOf(c.source) }
-  })), [arch, nameOf])
+  const flow = zones.find((zone) => zone.flow)?.flow
+  const wires = useMemo(() => usedParts(arch), [arch])
+  const sourceById = useMemo(() => new Map(arch.sources.map((s) => [s.id, s])), [arch])
+  const connections = useMemo(() => connectionsOf(arch), [arch])
   const byId = useMemo(() => new Map(connections.map((c) => [c.id, c])), [connections])
-  const comparison = useChanges(project, arch, incomplete ? null : model, lens === 'changes' ? baseline : null)
+  const comparison = useChanges(project, read, incomplete ? null : model, lens === 'changes' ? baseline : null)
   const references = usePreviewReferences(trace, arch)
   const inferred = useMemo(() => traceNodes(arch, connections, references ?? []), [arch, connections, references])
   const observed = useMemo(() => traceNodes(arch, connections, trace?.activity ?? []), [arch, connections, trace])
@@ -259,6 +292,7 @@ export default function ArchitectureView({
     for (const [svc, list] of ports) for (const p of list) s.add(ids.port(svc, p.identity))
     if (usesApp) s.add(ids.identity('app'))
     for (const src of arch.sources) s.add(src.id)
+    for (const { id } of [...(arch.lineage?.nodes ?? []), ...(arch.lineage?.feeds ?? [])]) s.add(id)
     return s
   }, [arch, ports, usesApp, byId])
   useEffect(() => {
@@ -274,15 +308,26 @@ export default function ArchitectureView({
   // Fill in workspace and model names from Fabric, quietly.
   useEffect(() => {
     let alive = true
-    const workspaceIds = [...new Set(arch.sources.flatMap((s) => (s.workspaceId ? [s.workspaceId] : [])))]
-    const modelWorkspaceIds = arch.sources.flatMap((s) => (s.semanticKey && s.workspaceId ? [s.workspaceId] : []))
+    const workspaceIds = [
+      ...new Set([...read.sources.map((s) => s.workspaceId), read.lineage?.workspace?.id].filter((id) => id !== undefined))
+    ]
+    const modelWorkspaceIds = read.sources.flatMap((s) => (s.semanticKey && s.workspaceId ? [s.workspaceId] : []))
     void loadFabricInfo({ workspaceIds, modelWorkspaceIds }).then((next) => {
       if (alive) setInfo(next)
     })
     return () => {
       alive = false
     }
-  }, [arch])
+  }, [read])
+
+  // How the supporting items' latest refreshes and runs went, as quietly.
+  const items = useMemo(
+    () => read.lineage?.nodes.flatMap((n) => (n.item && n.kind !== 'endpoint' ? [n.item] : [])) ?? [],
+    [read]
+  )
+  const states = useSupportingStates(project.id, items, visible) ?? null
+  // "5 minutes ago" stays right while the view is open.
+  useNow(visible, 60_000)
 
   const setNodeRef = useCallback(
     (id: string) =>
@@ -335,6 +380,26 @@ export default function ArchitectureView({
         y2: anchor ? anchor.y + anchor.h / 2 : app.y + 28
       })
     }
+    // The website and what it uses of the app, along the inside of the app's edge.
+    const site = rect(ids.service('website'))
+    for (const service of site ? wires : []) {
+      const part = rect(service)
+      if (!site || !part) continue
+      const y1 = site.y + site.h - 16
+      const y2 = part.y + Math.min(part.h / 2, 26)
+      const rail = site.x - 11
+      const r = 6
+      next.push({
+        id: ids.wire(service),
+        kind: 'wire',
+        service,
+        d: `M${site.x},${y1} H${rail + r} Q${rail},${y1} ${rail},${y1 + r} V${y2 - r} Q${rail},${y2} ${rail + r},${y2} H${part.x}`,
+        x1: site.x,
+        y1,
+        x2: part.x,
+        y2
+      })
+    }
     if (app) {
       for (const r of arch.routes) {
         const part = rect(r.service)
@@ -353,6 +418,32 @@ export default function ArchitectureView({
           y2: card.y + card.h / 2
         })
       }
+      for (const { feed, near, far, lanes } of flow?.lines ?? []) {
+        const from = rect(near)
+        const to = rect(far)
+        if (!from || !to) continue
+        const start = { x: from.x + from.w, y: from.y + from.h / 2 }
+        const end = { x: to.x, y: to.y + to.h / 2 }
+        let d = `M${start.x},${start.y}`
+        let at = start
+        const stops = lanes.map(rect).filter((r) => r !== null)
+        for (const lane of stops) {
+          const y = lane.y + lane.h / 2
+          d += ` ${bezier(at.x, at.y, lane.x, y)} H${lane.x + lane.w}`
+          at = { x: lane.x + lane.w, y }
+        }
+        next.push({
+          id: feed.id,
+          kind: 'feed',
+          feed,
+          d: `${d} ${bezier(at.x, at.y, end.x, end.y)}`,
+          x1: start.x,
+          y1: start.y,
+          x2: end.x,
+          y2: end.y,
+          bend: stops[0] && { x: stops[0].x, y: stops[0].y + stops[0].h / 2 }
+        })
+      }
       const ghost = rect('ghost')
       if (ghost) {
         push({ id: 'ghost', kind: 'ghost', x1: app.x + app.w, y1: app.y + app.h / 2, x2: ghost.x, y2: ghost.y + ghost.h / 2 })
@@ -364,7 +455,7 @@ export default function ArchitectureView({
       fitPending.current = false
       fit()
     }
-  }, [arch, zones, ports, measureTick, fit, lens, showFunctions])
+  }, [arch, zones, flow, wires, ports, measureTick, fit, lens, showFunctions])
 
   // Re-measure when a node changes size (fonts loading, names arriving from Fabric).
   useEffect(() => {
@@ -479,7 +570,7 @@ export default function ArchitectureView({
       }
       return
     }
-    const near = selected === ids.app ? null : pathNodes(arch, selected)
+    const near = selected === ids.app ? null : closeNodes(arch, selected)
     resizingTarget.current = near
     glide()
     fitTo(near)
@@ -576,12 +667,19 @@ export default function ArchitectureView({
     }
     for (const src of arch.sources) {
       const ws = src.workspaceId ? info?.workspaces.get(src.workspaceId.toLowerCase())?.displayName : undefined
-      if (hit(src.title, nameOf(src), src.typeLabel, src.ability, ws, ...src.hosts, ...src.functions, ...src.connectors.map((c) => c.name))) {
+      if (hit(src.title, src.typeLabel, src.ability, ws, ...src.hosts, ...src.functions, ...src.modelAliases, ...src.connectors.map((c) => c.name))) {
         s.add(src.id)
       }
     }
+    for (const node of arch.lineage?.nodes ?? []) {
+      const code = node.item?.notebook
+      const reached = [...(node.origin?.addresses ?? []), ...(node.origin?.parts ?? []), ...(code?.sources ?? []).map((o) => o.detail)]
+      if (hit(node.name, flowType(node), node.item?.folder, ...tableNames(node), ...(code?.reads ?? []), ...(code?.writes ?? []), ...(code?.deletes ?? []), ...(node.left ?? []), ...reached)) {
+        s.add(node.id)
+      }
+    }
     return s
-  }, [query, arch, info, nameOf])
+  }, [query, arch, info])
 
   const focusId = selected ?? hovered
   const lit = useMemo(() => {
@@ -591,10 +689,13 @@ export default function ArchitectureView({
     for (const id of marks.keys()) {
       // A destination marked by a single changed path should not light every path to it.
       if (connections.some((c) => c.source.id === id && marks.has(c.id))) continue
-      for (const node of pathNodes(arch, id)) highlighted.add(node)
+      // A change is where it is, not in everything its data comes from or reaches.
+      const nodes = lens !== 'changes' ? pathNodes(arch, id) : flowNode(arch, id) ? [id] : appPath(arch, id, false)
+      for (const node of nodes) highlighted.add(node)
     }
+    for (const f of arch.lineage?.feeds ?? []) if (highlighted.has(f.from) && highlighted.has(f.to)) highlighted.add(f.id)
     return highlighted
-  }, [arch, focusId, marks, connections, matched])
+  }, [arch, focusId, marks, connections, matched, lens])
 
   const dim = (id: string): boolean => {
     if (id === ids.app) return false
@@ -604,8 +705,9 @@ export default function ArchitectureView({
   }
   const edgeMood = (e: Edge): '' | ' bp-edge--hot' | ' bp-edge--dim' => {
     if (lit) return lit.has(e.id) ? ' bp-edge--hot' : ' bp-edge--dim'
-    if (matched) return matched.has(e.source!) || matched.has(e.service!) ? '' : ' bp-edge--dim'
-    return ''
+    if (!matched) return ''
+    const ends = e.feed ? [e.feed.from, e.feed.to] : [e.source, e.service].filter((id) => id !== undefined)
+    return ends.some((id) => matched.has(id)) ? '' : ' bp-edge--dim'
   }
 
   const handlers = (id: string, label: string) => ({
@@ -631,10 +733,18 @@ export default function ArchitectureView({
     onMouseLeave: () => setHovered((h) => (h === id ? null : h))
   })
 
+  // Something behind the app's sources is selected: its whole way is marked, end to end.
+  const behind = Boolean(selected && (isFeed(selected) || flowNode(arch, selected)))
   const cls = (base: string, id: string): string =>
     `${base}${selected === id ? ' bp-is-selected' : ''}${dim(id) ? ' bp-is-dim' : ''}${
-      lit?.has(id) && selected && (byId.has(selected) || selected.startsWith('fn:')) ? ' bp-on-path' : ''
+      lit?.has(id) && selected && (byId.has(selected) || selected.startsWith('fn:') || behind) ? ' bp-on-path' : ''
     }`
+
+  const bind = (id: string, label: string, base: string): NodeProps => ({
+    className: cls(base, id),
+    elRef: setNodeRef(id),
+    ...handlers(id, label)
+  })
 
   const badge = (id: string): JSX.Element | null => {
     const kinds = marks.get(id)
@@ -744,10 +854,11 @@ export default function ArchitectureView({
           <div
             className={`bp-canvas${gliding ? ' bp-canvas--glide' : ''}`}
             style={{
-              transform: `translate(${Math.round(view.tx)}px, ${Math.round(view.ty)}px) scale(${view.scale})`
-            }}
+              transform: `translate(${Math.round(view.tx)}px, ${Math.round(view.ty)}px) scale(${view.scale})`,
+              '--bp-zoom': view.scale
+            } as CSSProperties}
           >
-            <div className="bp-stage" ref={stageRef}>
+            <div className={`bp-stage${flow ? ' bp-stage--flow' : ''}`} ref={stageRef}>
               {/* People */}
               <div className="bp-col bp-col--people">
                 <div
@@ -822,7 +933,7 @@ export default function ArchitectureView({
                       />
                     )}
                   </div>
-                  <div className="bp-section">
+                  <div className={`bp-section${arch.config.hosting.enabled && arch.services.length > 2 ? ' bp-section--wired' : ''}`}>
                     {arch.services.map((svc) => {
                       const svcPorts = ports.get(svc.id) ?? []
                       const svcDim = dim(svc.id)
@@ -894,38 +1005,38 @@ export default function ArchitectureView({
 
               {/* Where it reaches, grouped by where those things live */}
               <div className="bp-col bp-col--zones">
-                {hasSources ? (
-                  zones.map((zone) => (
-                    <section key={zone.id} className={`bp-zone bp-zone--${zone.kind}`} ref={setNodeRef(zone.id)} style={enter()}>
-                      <header className="bp-zone-head">
-                        <span className="bp-zone-mark" aria-hidden="true">
-                          {zone.kind === 'workspace' || zone.kind === 'fabric' ? (
-                            <FabricMark size={22} />
-                          ) : (
-                            <Codicon name={zone.kind === 'azure' ? 'azure' : 'globe'} />
-                          )}
-                        </span>
-                        <span className="bp-zone-titles">
-                          <span className="bp-zone-title">{zone.title}</span>
-                          {zone.meta && <span className="bp-zone-meta">{zone.meta}</span>}
-                        </span>
-                      </header>
-                      {zone.sources.map((src) => (
-                        <SourceRow
-                          key={src.id}
-                          src={src}
-                          name={nameOf(src)}
-                          badge={badge(src.id)}
-                          className={cls('bp-row bp-src', src.id)}
-                          elRef={setNodeRef(src.id)}
-                          {...handlers(
-                            src.id,
-                            t('view.sourceAria', { name: nameOf(src), type: src.typeLabel })
-                          )}
-                        />
-                      ))}
-                    </section>
-                  ))
+                {zones.length > 0 ? (
+                  zones.map((zone) =>
+                    zone.flow ? (
+                      <FlowZone
+                        key={zone.id}
+                        zone={zone}
+                        sources={sourceById}
+                        states={states}
+                        badge={badge}
+                        bind={bind}
+                        elRef={setNodeRef}
+                        style={enter()}
+                      />
+                    ) : (
+                      <section key={zone.id} className={`bp-zone bp-zone--${zone.kind}`} ref={setNodeRef(zone.id)} style={enter()}>
+                        <FrameEdge />
+                        <ZoneHead zone={zone} />
+                        {zone.sources.map((src) => (
+                          <SourceRow
+                            key={src.id}
+                            src={src}
+                            badge={badge(src.id)}
+                            {...bind(
+                              src.id,
+                              t('view.sourceAria', { name: src.title, type: src.typeLabel }),
+                              'bp-row bp-src'
+                            )}
+                          />
+                        ))}
+                      </section>
+                    )
+                  )
                 ) : (
                   <div className="bp-node bp-ghost" data-node="ghost" ref={setNodeRef('ghost')} style={enter()}>
                     <span className="bp-ghost-ico" aria-hidden="true">
@@ -949,24 +1060,31 @@ export default function ArchitectureView({
               <svg className="bp-edges" width={stage.w} height={stage.h}>
                 {edges.map((e) => {
                   const link = byId.get(e.id)
+                  // The lines are the last layout's, and the app may have lost its supporting items since.
+                  const feed = arch.lineage && e.feed
                   const label = link
                     ? `${flowTitle(link)} · ${t(IDENTITY_LABEL[link.route.identity])}`
-                    : nodeTitle(arch, ids.entry)
+                    : feed
+                      ? `${feedTitle(arch.lineage!, feed)} · ${feedText(arch.lineage!, feed)}`
+                      : nodeTitle(arch, ids.entry)
                   const mark = marks.get(e.id)?.[0]
-                  const interactive = e.kind === 'people' || link
+                  const interactive = e.kind === 'people' || link || feed
+                  // Which way data moves: `in` is towards the app.
+                  const direction = link
+                    ? flowDirection(link)
+                    : feed && (bothWays(feed) ? 'both' : feed.how === 'reads' ? 'out' : 'in')
                   return (
                     <g
                       key={e.id}
-                      className={`bp-edge bp-edge--${e.kind}${e.identity ? ` bp-edge--${e.identity}` : ''}${edgeMood(e)}${mark ? ` bp-mark--${mark}` : ''}`}
+                      className={`bp-edge bp-edge--${e.kind}${e.identity ? ` bp-edge--${e.identity}` : ''}${feed?.planned ? ' bp-edge--planned' : ''}${edgeMood(e)}${mark ? ` bp-mark--${mark}` : ''}`}
                       {...(interactive ? handlers(e.id, label) : { 'aria-hidden': true })}
                     >
                       {interactive && <title>{label}</title>}
-                      <path d={e.d} pathLength={1} className="bp-edge-line" />
-                      {link && lens === 'overview' ? (
-                        <FlowArrow edge={e} direction={flowDirection(link)} />
-                      ) : (
-                        <path d={e.d} className="bp-edge-flow" />
+                      <path d={e.d} pathLength={feed?.planned ? undefined : 1} className="bp-edge-line" />
+                      {direction !== 'both' && e.kind !== 'wire' && (
+                        <path d={e.d} className={`bp-edge-flow${direction === 'in' ? ' bp-edge-flow--in' : ''}`} />
                       )}
+                      {direction && lens === 'overview' && <FlowArrow edge={e} direction={direction} />}
                       <circle cx={e.x1} cy={e.y1} r={3} className="bp-port" />
                       <circle cx={e.x2} cy={e.y2} r={3} className="bp-port" />
                       {interactive && <path d={e.d} className="bp-edge-hit" />}
@@ -997,6 +1115,8 @@ export default function ArchitectureView({
             onOpenEntity={onOpenEntity}
             onOpenFabricData={onOpenFabricData}
             onOpenSecrets={onOpenSecrets}
+            states={states}
+            onOpenSupporting={onOpenSupporting}
           />
         ) : (lens === 'changes' || trace) && (
           <LensPanel lens={lens} arch={arch} connections={connections}
@@ -1011,11 +1131,6 @@ export default function ArchitectureView({
 }
 
 /* ------------------------------- parts ------------------------------- */
-
-type RowProps = Omit<JSX.IntrinsicElements['div'], 'ref'> & {
-  /** Registers the element for line routing (function components don't get `ref`). */
-  elRef: (el: HTMLElement | null) => void
-}
 
 /** How each table count reads: keys into the `blueprint` catalog. */
 const ACCESS_WORDS = [
@@ -1089,7 +1204,7 @@ function PortRow({
   className,
   elRef,
   ...rest
-}: { identity: Identity; count: number } & RowProps): JSX.Element {
+}: { identity: Identity; count: number } & NodeProps): JSX.Element {
   const { t } = useTranslation('blueprint')
   return (
     <div className={className} ref={elRef} {...rest}>
@@ -1111,7 +1226,7 @@ function AppIdentityRow({
   className,
   elRef,
   ...rest
-}: { who: string; servicePrincipal: boolean } & RowProps): JSX.Element {
+}: { who: string; servicePrincipal: boolean } & NodeProps): JSX.Element {
   const { t } = useTranslation('blueprint')
   return (
     <div className={className} ref={elRef} {...rest}>
@@ -1122,46 +1237,6 @@ function AppIdentityRow({
         <span className="bp-row-kicker">{t('identity.app')}</span>
         <strong title={who}>{who}</strong>
       </div>
-    </div>
-  )
-}
-
-function SourceRow({
-  src,
-  name,
-  badge,
-  className,
-  elRef,
-  ...rest
-}: { src: SourceNode; name: string; badge: JSX.Element | null } & RowProps): JSX.Element {
-  const { t } = useTranslation('blueprint')
-  const danger = src.issues.find((i) => i.tone === 'danger')
-  const second =
-    (src.kind === 'audience' || src.kind === 'api') && src.functions.length
-      ? t('view.calledBy', { functions: src.functions.join(', ') })
-      : [src.typeLabel, src.connectors.length > 1
-          ? t('view.connections', { count: src.connectors.length }) : src.ability].filter(Boolean).join(' · ')
-  return (
-    <div className={className} ref={elRef} {...rest}>
-      <span className="bp-tile">
-        <Codicon name={src.icon} />
-      </span>
-      <div className="bp-row-text">
-        <strong>
-          {name}
-          {src.supporting && (
-            <span className="bp-supporting-tag" title={t('view.supportingTitle')}>
-              {t('view.supportingTag')}
-            </span>
-          )}
-        </strong>
-        <span>{second}</span>
-      </div>
-      {badge ?? (danger ? (
-        <Codicon name="warning" className="bp-flag bp-flag--danger" title={danger.text} />
-      ) : src.issues.length > 0 ? (
-        <Codicon name="info" className="bp-flag" title={src.issues[0].text} />
-      ) : null)}
     </div>
   )
 }

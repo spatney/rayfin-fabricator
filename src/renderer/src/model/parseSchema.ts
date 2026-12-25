@@ -182,7 +182,8 @@ export function maskComments(src: string): string {
       i = end
       continue
     }
-    if (c === '/' && src[i + 1] === '/') {
+    // Not in a pattern, such as `/^https?:\/\//`.
+    if (c === '/' && src[i + 1] === '/' && src[i - 1] !== '\\') {
       const start = i
       while (i < n && src[i] !== '\n') i++
       out += blank(start, i)

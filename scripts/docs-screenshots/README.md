@@ -168,8 +168,8 @@ show personal data, real tenant or workspace names, or other people from your di
 This copies `harness/` into the checkout's `src/renderer`, serves it with Vite on port
 1437, captures each `?shot=` with headless Edge in both themes (`&theme=light` for the light
 one), then removes the copied files. Add a shot by adding a case to
-`harness/docs-harness.tsx`. `setup`, `help` and `settings-experiments` are framed in a shorter
-window (760, 680 and 780 px high), `training-data`, `chat-defaults` and `supporting-items` in a
+`harness/docs-harness.tsx`. `setup`, `help`, `settings-experiments` and `blueprint-pipeline` are
+framed in a shorter window (760, 680, 780 and 640 px high), `training-data`, `chat-defaults` and `supporting-items` in a
 taller one (1000 px), and `mcp-servers` at 1100 px so the whole dialog or view fits;
 the script picks that height for them unless you pass `-Height`.
 
@@ -225,6 +225,7 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `pipeline-run` | harness | `384,87,672,726` |
 | `share` | live, `--open` on Share, `--close` on Cancel | `400,240,640,420` |
 | `team-overview`, `skills`, `secrets`, `blueprint`, `app-gallery` | harness | none |
+| `blueprint-pipeline` | harness, shorter window (picked by the script) | `510,277,910,167` |
 | `model-relations`, `model-access` | harness | `0,0,1440,770` |
 | `local-data` | harness | `0,0,1440,580` |
 | `seed-offer` | harness | `270,170,900,86` |

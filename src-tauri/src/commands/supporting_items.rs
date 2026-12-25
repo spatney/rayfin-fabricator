@@ -377,7 +377,8 @@ pub struct FabricState {
   /// A lakehouse's tables, as Fabric lists them.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub tables: Option<Vec<String>>,
-  /// How a notebook's latest run went: `running`, `succeeded`, `failed`, `cancelled`…
+  /// How a notebook's latest run went: `running`, `succeeded`, `failed`,
+  /// `cancelled`…, or `never` when Fabric has none; `None` when it couldn't say.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub run: Option<String>,
   /// When that run ended, or started while it runs (RFC 3339).
@@ -390,6 +391,19 @@ pub struct FabricState {
   pub needs_sign_in: bool,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
+}
+
+impl FabricState {
+  /// How a notebook's latest run went, or that it has none.
+  fn set_run(&mut self, latest: Option<fabric::JobStatus>) {
+    let Some(latest) = latest else {
+      self.run = Some("never".into());
+      return;
+    };
+    self.ran_at = latest.end_time.or(latest.start_time);
+    self.run_url = latest.snapshot_url;
+    self.run = Some(latest.status).filter(|s| !s.is_empty() && s != "unknown");
+  }
 }
 
 /// What Fabric says about each supporting item the app created: whether it's
@@ -426,10 +440,8 @@ pub async fn supporting_items_fabric(project_id: String) -> Result<Vec<FabricSta
         return out;
       }
       if applied.item_type == NOTEBOOK {
-        if let Ok(Some(latest)) = fabric::latest_job(&account, &ws.id, &applied.item_id).await {
-          out.ran_at = latest.end_time.clone().or(latest.start_time.clone());
-          out.run_url = latest.snapshot_url.clone();
-          out.run = Some(latest.status).filter(|s| !s.is_empty() && s != "unknown");
+        if let Ok(latest) = fabric::latest_job(&account, &ws.id, &applied.item_id).await {
+          out.set_run(latest);
         }
         return out;
       }
@@ -578,6 +590,26 @@ mod tests {
     state.items.insert("d".into(), item("Clean retail", NOTEBOOK));
     let order: Vec<String> = deletion_order(&state).into_iter().map(|(_, item)| item.display_name).collect();
     assert_eq!(order, ["Retail sales", "Budget", "Clean retail", "Retail"]);
+  }
+
+  #[test]
+  fn a_notebook_never_ran_only_when_fabric_has_no_runs_of_it() {
+    let run = |latest: Option<serde_json::Value>| {
+      let mut state = FabricState::default();
+      state.set_run(latest.map(|job| serde_json::from_value(job).unwrap()));
+      (state.run, state.ran_at)
+    };
+    let (start, end) = ("2026-12-24T19:52:10Z", "2026-12-24T19:54:42Z");
+    assert_eq!(run(None), (Some("never".into()), None));
+    assert_eq!(
+      run(Some(serde_json::json!({ "status": "succeeded", "startTime": start, "endTime": end }))),
+      (Some("succeeded".into()), Some(end.into()))
+    );
+    assert_eq!(
+      run(Some(serde_json::json!({ "status": "running", "startTime": start }))),
+      (Some("running".into()), Some(start.into()))
+    );
+    assert_eq!(run(Some(serde_json::json!({ "status": "unknown" }))), (None, None), "Fabric didn't say");
   }
 
   fn ws(id: &str, name: &str) -> fabric::ListedWorkspace {

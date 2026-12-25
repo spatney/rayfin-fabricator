@@ -12,7 +12,8 @@ import {
   type ConnectorConfig,
   type TableInfo
 } from '../../model/architecture'
-import { flowTitle, nodeTitle, type Connection } from './paths'
+import { isFeed, type FeedHow } from '../../model/lineage'
+import { feedTitle, flowNode, flowTitle, nodeTitle, pathNodes, type Connection } from './paths'
 
 /** How every hand-off ends: the change shows in the preview and is published when the user publishes. */
 export const NO_DEPLOY =
@@ -28,6 +29,36 @@ export interface ChatPrompt {
 
 export const QUESTIONS = ['explain', 'depends', 'remove', 'publish', 'simplify'] as const
 
+/** How data gets from one supporting item to another, in English. */
+const FEED_HOW: Record<FeedHow, string> = {
+  directLake: 'Direct Lake',
+  import: 'imported by a refresh',
+  directQuery: 'DirectQuery',
+  mixed: 'mixed storage',
+  endpoint: 'SQL analytics endpoint',
+  writes: 'written by the notebook',
+  reads: 'read by the notebook',
+  readsAndWrites: 'read and written by the notebook',
+  files: 'loaded from files in the app’s folder',
+  code: 'read by the notebook’s code'
+}
+
+/** What's behind the app's sources on the way through a node, as the diagram draws it. */
+function lineageContext(arch: AppArchitecture, id: string): string[] {
+  const flow = arch.lineage
+  if (!flow) return []
+  const lit = id === ids.app ? null : pathNodes(arch, id)
+  const shown = (node: string): boolean => !lit || lit.has(node)
+  return [
+    ...flow.feeds.filter((f) => shown(f.id)).slice(0, 15).map((f) =>
+      [feedTitle(flow, f), FEED_HOW[f.how], f.tables.slice(0, 20).join(', '), f.more && 'and tables its code names only as it runs', f.planned && 'not in Fabric yet']
+        .filter(Boolean).join(' · ')
+    ),
+    ...flow.nodes.filter((n) => n.item && n.kind !== 'endpoint' && shown(n.id)).slice(0, 10)
+      .map((n) => `${n.name}: supporting item in supporting-items/${n.item!.folder}`)
+  ]
+}
+
 /** Only structural facts go to the composer, not file contents, preview text or secret values. */
 export function askAbout(
   arch: AppArchitecture,
@@ -42,8 +73,10 @@ export function askAbout(
   const target = fn ? `${fn.name} (${fn.file}:${fn.line})`
     : link ? flowTitle(link)
       : service?.title ?? nodeTitle(arch, id)
+  // Behind the app's sources, what counts is the connections its data ends up in.
+  const behind = isFeed(id) || flowNode(arch, id) ? pathNodes(arch, id) : undefined
   const routes = routesThrough(arch, id)
-  const related = connections.filter((c) => !routes || routes.includes(c.route))
+  const related = connections.filter((c) => (behind ? behind.has(c.id) : !routes || routes.includes(c.route)))
   const context = [
     `Blueprint: ${target}${port ? ` (${port.identity})` : ''}`,
     service?.summary,
@@ -64,11 +97,12 @@ export function askAbout(
         fn ? fn.name : source.functions.join(', '),
         fn ? fn.file : source.files.slice(0, 3).join(', ')
       ].filter(Boolean).join(' · ')
-    })
+    }),
+    ...lineageContext(arch, id)
   ].filter(Boolean).join('\n')
   return {
     display: question,
-    prompt: `${question}\n\n${context}\n\nUse ${arch.configFile} and the app's source to check the diagram. Explain in plain language. Do not read secret values, change files or publish.`,
+    prompt: `${question}\n\n${context}\n\nUse ${arch.configFile}${arch.lineage ? ', supporting-items/' : ''} and the app's source to check the diagram. Explain in plain language. Do not read secret values, change files or publish.`,
     stage: true
   }
 }

@@ -22,6 +22,8 @@ import {
   type AppArchitecture,
   type ConnectorConfig
 } from '../../model/architecture'
+import { withSupportingItems } from '../../model/lineage'
+import { readWebsite, withWebsiteUse } from '../../model/websiteUse'
 import {
   buildSqlSource,
   connectorDir,
@@ -40,6 +42,8 @@ import type { PreviewTrace } from '../../pick/useTouchUp'
 import './blueprint.css'
 
 interface Props {
+  /** The project is in sight, not covered by Home or another screen. */
+  visible?: boolean
   project: StudioProject
   /** Bumped by the parent when files may have changed (e.g. after a chat turn). */
   refreshKey: number
@@ -157,6 +161,8 @@ interface Loaded {
   arch: AppArchitecture | { error: string }
   incomplete: boolean
   sqlSources: SqlSourceModel[]
+  /** The website's code, once it's read: it's the most to read, so the rest doesn't wait for it. */
+  website: string[]
 }
 
 async function loadBlueprint(projectId: string, projectName: string): Promise<Loaded> {
@@ -180,7 +186,7 @@ async function loadBlueprint(projectId: string, projectName: string): Promise<Lo
     dataModel,
     functionSources: functions.files
   })
-  return { dataModel, arch, sqlSources, incomplete: functions.incomplete }
+  return { dataModel, arch, sqlSources, incomplete: functions.incomplete, website: [] }
 }
 
 /**
@@ -203,6 +209,7 @@ async function loadBlueprint(projectId: string, projectName: string): Promise<Lo
  * The chosen view is remembered per project.
  */
 export default function BlueprintTab({
+  visible = true,
   project,
   refreshKey,
   onOpenFile,
@@ -248,8 +255,12 @@ export default function BlueprintTab({
   const language = i18n.language
   useEffect(() => {
     let alive = true
-    void loadBlueprint(project.id, project.name).then((next) => {
-      if (alive) setLoaded(next)
+    void loadBlueprint(project.id, project.name).then(async (next) => {
+      if (!alive) return
+      setLoaded(next)
+      if ('error' in next.arch || !next.arch.config.hosting.enabled) return
+      const website = await readWebsite(project.id, await readTree(project.id), next.arch.config.hosting.path)
+      if (alive) setLoaded((now) => (now === next ? { ...next, website } : now))
     })
     return () => {
       alive = false
@@ -259,12 +270,16 @@ export default function BlueprintTab({
   // The app's supporting items: what `supporting-items/` defines, which Fabricator
   // creates and changes in Fabric with the user's approval (an experiment).
   const [supporting, setSupporting] = useState<SupportingItems | null>(null)
+  // The architecture waits for them: they change how much there is to draw, and fit.
+  const [supportingRead, setSupportingRead] = useState(!window.api.supportingItems)
   useEffect(() => {
     let alive = true
-    window.api.supportingItems?.list(project.id).then(
-      (next) => alive && setSupporting(next),
-      () => alive && setSupporting(null)
-    )
+    const done = (next: SupportingItems | null): void => {
+      if (!alive) return
+      setSupporting(next)
+      setSupportingRead(true)
+    }
+    window.api.supportingItems?.list(project.id).then(done, () => done(null))
     return () => {
       alive = false
     }
@@ -286,26 +301,13 @@ export default function BlueprintTab({
   const semanticModels = useMemo(() => arch?.semanticModels ?? [], [arch])
   const sqlSources = useMemo(() => loaded?.sqlSources ?? [], [loaded])
   const fabricSources = semanticModels.length + sqlSources.length
-  // The sources that are the app's supporting items, marked as such, with the
-  // supporting lakehouse a Direct Lake one reads.
-  const supportingFolders = useMemo(() => {
-    const byItem = new Map<string, { folder: string; lakehouse?: string }>()
-    for (const item of supporting?.items ?? []) {
-      const lakehouse = item.summary?.sources.find((s) => s.item)?.item
-      if (item.itemId) byItem.set(item.itemId.toLowerCase(), { folder: item.folder, lakehouse })
-    }
-    return byItem
-  }, [supporting])
-  const shownArch = useMemo(() => {
-    if (!arch || supportingFolders.size === 0) return arch
-    return {
-      ...arch,
-      sources: arch.sources.map((src) => {
-        const found = src.itemId ? supportingFolders.get(src.itemId.toLowerCase()) : undefined
-        return found ? { ...src, supporting: found } : src
-      })
-    }
-  }, [arch, supportingFolders])
+  // The app with what its website uses of it, and with its supporting items: its
+  // sources that are ones of them, and what's behind those.
+  const website = loaded?.website
+  const shownArch = useMemo(
+    () => arch && withSupportingItems(withWebsiteUse(arch, website ?? []), supporting),
+    [arch, website, supporting]
+  )
   const usedItemIds = useMemo(
     () => new Set((arch?.sources ?? []).flatMap((s) => (s.itemId ? [s.itemId.toLowerCase()] : []))),
     [arch]
@@ -373,6 +375,7 @@ export default function BlueprintTab({
     body = (
       <SupportingItemsView
         project={project}
+        visible={visible}
         items={supporting}
         usedItemIds={usedItemIds}
         onChanged={setSupporting}
@@ -392,7 +395,7 @@ export default function BlueprintTab({
         onSendToChat={onSendToChat}
       />
     )
-  } else if (!loaded) {
+  } else if (!loaded || (active === 'architecture' && !supportingRead)) {
     body = <div className="model-empty">{t('tab.reading')}</div>
   } else if (active === 'data') {
     body = (
@@ -438,6 +441,7 @@ export default function BlueprintTab({
         trace={trace}
         onClearTrace={() => setTrace(null)}
         project={project}
+        visible={visible}
         appIdentity={appIdentity}
         workspaceName={workspaceName}
         onOpenFile={onOpenFile}
@@ -446,6 +450,7 @@ export default function BlueprintTab({
         onOpenEntity={openEntity}
         onOpenFabricData={openFabricData}
         onOpenSecrets={onOpenSecrets}
+        onOpenSupporting={() => pick('supporting')}
       />
     )
   }

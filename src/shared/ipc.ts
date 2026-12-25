@@ -1490,10 +1490,12 @@ export interface SupportingTableLoad {
 
 /** Something outside the app a supporting notebook reaches, as its code says. */
 export interface SupportingNotebookSource {
-  /** 'secret' | 'connection' | 'token' | 'database' | 'storage' | 'web'. */
+  /** 'secret' | 'connection' | 'token' | 'database' | 'storage' | 'lakehouse' (one that isn't the app's) | 'web'. */
   kind: string
-  /** The secret's name and vault, the connection's id or name, the token's audience, or the host. */
+  /** The secret's name and vault, the connection's id or name, the token's audience, the host, or the lakehouse's name or id and its workspace. */
   detail: string
+  /** Of a lakehouse: the code only writes there. */
+  written?: boolean
 }
 
 /** A supporting notebook at a glance: where it runs and what it does. */
@@ -1506,8 +1508,19 @@ export interface SupportingNotebook {
   sqlCells: number
   /** The variables of its parameters cell, which a run can set. */
   parameters?: string[]
-  /** The tables its code writes, as far as the code says. */
+  /**
+   * The tables of the app's lakehouses its code reads, as far as it says, without the ones it writes itself:
+   * `orders` in the lakehouse it runs on, `Bronze.orders` in another.
+   */
+  reads?: string[]
+  /** The tables its code writes or changes, as far as the code says, named the same way. */
   writes?: string[]
+  /** It writes others too, whose names are made when it runs. */
+  writesMore?: boolean
+  /** The tables its code deletes and doesn't write again. */
+  deletes?: string[]
+  /** It deletes others too, whose names are made when it runs. */
+  deletesMore?: boolean
   /** What it reaches outside the app's lakehouses. */
   sources?: SupportingNotebookSource[]
   /** The packages it installs with `%pip install`. */
@@ -1686,7 +1699,10 @@ export interface SupportingFabricState {
   refreshedAt?: string
   /** A lakehouse's tables, as Fabric lists them. */
   tables?: string[]
-  /** How a notebook's latest run went: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'notStarted' | 'deduped'. */
+  /**
+   * How a notebook's latest run went: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'notStarted' | 'deduped',
+   * or 'never' when Fabric has none. Absent when it couldn't say.
+   */
   run?: string
   /** When that run ended, or started while it runs. */
   ranAt?: string

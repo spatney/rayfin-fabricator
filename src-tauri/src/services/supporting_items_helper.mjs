@@ -1154,12 +1154,14 @@ export function refreshSummary(entry, refreshId) {
   for (const error of serviceExceptionErrors(exception)) {
     if (!errors.some((known) => known.message === error.message)) errors.push(error)
   }
+  const startTime = utcTime(entry?.startTime)
+  const endTime = utcTime(entry?.endTime)
   return {
     ok: true,
     status,
     ...(refreshId ? { refreshId } : {}),
-    ...(text(entry?.startTime) ? { startTime: text(entry.startTime) } : {}),
-    ...(text(entry?.endTime) ? { endTime: text(entry.endTime) } : {}),
+    ...(startTime ? { startTime } : {}),
+    ...(endTime ? { endTime } : {}),
     errors,
     ...(needsCredentials(errors) ? { needsCredentials: true } : {})
   }
@@ -1199,6 +1201,15 @@ async function refreshStatusOf(client, base, refreshId) {
     latest,
     GUID.test(text(latest.requestId)) ? text(latest.requestId) : undefined
   )
+}
+
+// A time of Power BI's or Fabric's, marked as UTC. All of theirs are, but only some
+// say so (`…T10:02:31Z`): one that doesn't (`…T10:02:31.5`) would read as local
+// time, hours off. A time that never was (`0001-01-01T00:00:00`) is none.
+export function utcTime(value) {
+  const time = text(value)
+  if (time.startsWith('0001-')) return ''
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(time) ? `${time}Z` : time
 }
 
 // ── Notebook runs ────────────────────────────────────────────────────────────
@@ -1303,8 +1314,10 @@ export function jobSummary(body) {
   const status = jobState(body?.status)
   const out = { ok: true, status }
   if (GUID.test(text(body?.id))) out.jobId = text(body.id)
-  if (text(body?.startTimeUtc)) out.startTime = text(body.startTimeUtc)
-  if (text(body?.endTimeUtc)) out.endTime = text(body.endTimeUtc)
+  const startTime = utcTime(body?.startTimeUtc)
+  const endTime = utcTime(body?.endTimeUtc)
+  if (startTime) out.startTime = startTime
+  if (endTime) out.endTime = endTime
   const reason = body?.failureReason
   if (reason && typeof reason === 'object') {
     const info = describeApiError(reason)
@@ -1366,8 +1379,10 @@ async function runLatestJob(client, _deps, req) {
   )
   if (res.status !== 200 || !Array.isArray(res.body?.value))
     return apiFailure('Fabric', "list the notebook's runs", res)
-  // One that hasn't started yet is the newest.
-  const started = (job) => text(job?.startTimeUtc) || '\uffff'
+  // One that hasn't started yet is the newest; one that ended without starting is from when it ended.
+  const started = (job) =>
+    utcTime(job?.startTimeUtc) ||
+    (FINISHED.has(jobState(job?.status)) ? utcTime(job?.endTimeUtc) : '\uffff')
   const latest = [...res.body.value].sort((a, b) => started(b).localeCompare(started(a)))[0]
   return latest ? { ...jobSummary(latest), found: true } : { ok: true, found: false }
 }

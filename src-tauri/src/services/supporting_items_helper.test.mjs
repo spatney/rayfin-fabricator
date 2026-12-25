@@ -6,7 +6,8 @@ import {
   oneLakeRoot,
   parseRequest,
   run,
-  runErrorOf
+  runErrorOf,
+  utcTime
 } from './supporting_items_helper.mjs'
 
 const FABRIC = 'https://api.fabric.microsoft.com/v1'
@@ -1182,8 +1183,8 @@ test('refreshStatus reads an enhanced refresh by id', async () => {
     ok: true,
     status: 'succeeded',
     refreshId: REFRESH,
-    startTime: '2026-11-24T08:40:31.57',
-    endTime: '2026-11-24T08:40:43.87',
+    startTime: '2026-11-24T08:40:31.57Z',
+    endTime: '2026-11-24T08:40:43.87Z',
     errors: []
   })
   assert.equal(completed.calls[0].url, `${PBI}/groups/${WS}/datasets/${MODEL}/refreshes/${REFRESH}`)
@@ -1834,7 +1835,7 @@ test('jobStatus says how a run stands, and once it ends, why it failed or what i
     ok: true,
     status: 'running',
     jobId: JOB,
-    startTime: '2026-12-12T10:00:00.1234567'
+    startTime: '2026-12-12T10:00:00.1234567Z'
   })
   assert.equal(calls[0].url, JOB_URL)
 
@@ -1854,8 +1855,22 @@ test('jobStatus says how a run stands, and once it ends, why it failed or what i
     ok: true,
     status: 'succeeded',
     jobId: JOB,
-    endTime: '2026-12-12T10:05:00'
+    endTime: '2026-12-12T10:05:00Z'
   })
+})
+
+test('times are marked as UTC, whether or not Fabric and Power BI say so', () => {
+  // Fabric's jobs: UTC, by the field's name only.
+  assert.equal(utcTime('2026-12-24T19:54:42.2460017'), '2026-12-24T19:54:42.2460017Z')
+  assert.equal(utcTime('2026-12-24T19:54'), '2026-12-24T19:54Z')
+  assert.equal(Date.parse(utcTime('2026-12-24T19:54:42')), Date.UTC(2026, 11, 24, 19, 54, 42))
+  // Power BI's refresh history says it itself.
+  for (const time of ['2026-12-24T19:54:42.153Z', '2026-12-24T11:54:42-08:00']) {
+    assert.equal(utcTime(time), time)
+  }
+  // Never, and nothing.
+  assert.equal(utcTime('0001-01-01T00:00:00'), '')
+  assert.equal(utcTime(null), '')
 })
 
 test("jobStatus reads a run's exit value, and opens only Fabric's own pages", async () => {
@@ -1884,13 +1899,14 @@ test('latestJob returns the newest run, one not started yet first, or found:fals
       value: [
         { id: OP, status: 'Completed', startTimeUtc: '2026-12-10T08:00:00' },
         { id: JOB, status: 'Failed', startTimeUtc: '2026-12-12T08:00:00' },
-        { id: REFRESH, status: 'Cancelled', startTimeUtc: '2026-12-11T08:00:00' }
+        // Skipped before it started.
+        { id: REFRESH, status: 'Deduped', startTimeUtc: null, endTimeUtc: '2026-12-11T08:00:00' }
       ]
     }),
     response(200, {
       value: [
         { id: OP, status: 'Completed', startTimeUtc: '2026-12-10T08:00:00' },
-        { id: JOB, status: 'NotStarted' }
+        { id: JOB, status: 'NotStarted', startTimeUtc: '0001-01-01T00:00:00' }
       ]
     }),
     response(200, { value: [] })

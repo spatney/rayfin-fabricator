@@ -17,6 +17,11 @@ const TODO = [
 ].join('\n')
 
 describe('maskComments', () => {
+  it('finds no comment in a pattern for an address', () => {
+    const src = 'const web = /^https?:\\/\\//.test(url) // is it?'
+    expect(maskComments(src).trimEnd()).toBe('const web = /^https?:\\/\\//.test(url)')
+  })
+
   it('blanks comments while keeping offsets, newlines, and strings', () => {
     const src = "a // c\nb /* x\ny */ c 'http://keep'"
     const masked = maskComments(src)
