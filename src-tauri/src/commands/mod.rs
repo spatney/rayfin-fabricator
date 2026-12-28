@@ -25,6 +25,7 @@ pub mod git;
 pub mod github;
 pub mod github_repo;
 pub mod help;
+pub mod kaizen;
 pub mod mcp;
 pub mod misc;
 pub mod pick;

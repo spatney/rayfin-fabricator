@@ -13,6 +13,7 @@
     "code": "Code",
     "blueprint": "Blueprint",
     "advisor": "Advisor",
+    "kaizen": "Kaizen",
     "pick": "Turn {{feature}} on or off"
   },
   "chat": {

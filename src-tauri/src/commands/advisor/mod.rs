@@ -393,12 +393,12 @@ fn now_ms() -> f64 {
 /// Tool calls the deep review makes, mapped to the chat's `ChatToolCall` shape
 /// so the renderer can show them with the same step rows.
 #[derive(Default)]
-struct Activity {
+pub(crate) struct Activity {
   tools: HashMap<String, ChatToolCall>,
 }
 
 impl Activity {
-  fn feed(&mut self, event_type: &str, data: &Value) -> Option<ChatToolCall> {
+  pub(crate) fn feed(&mut self, event_type: &str, data: &Value) -> Option<ChatToolCall> {
     match event_type {
       "tool.execution_start" => {
         let name = data.get("toolName").and_then(Value::as_str).unwrap_or("tool").to_string();

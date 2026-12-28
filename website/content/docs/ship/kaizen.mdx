@@ -1,0 +1,169 @@
+---
+title: Get suggestions from how people use your app
+description: Kaizen reads how people use your published app and where it fails, and Copilot suggests fixes, improvements and features to build next. An experiment.
+---
+
+Kaizen helps you decide what to improve next. It's named after the practice of constant small
+improvements. It reads how people use your published app and where it fails, and GitHub Copilot compares
+that with the app's code. You get a short list of what to fix, improve or add, each with the numbers and
+code behind it. Your app doesn't change until you send a suggestion to chat.
+
+> [!WARNING]
+> Kaizen is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a
+> future update.
+
+## What you need
+
+- Rayfin 2.0 or later in the app. See [Rayfin versions](/docs/ship/rayfin-versions).
+- **Write** permission on the published app in Microsoft Fabric. You have it if you published the app
+  yourself.
+- A Fabric workspace where Microsoft offers app telemetry. See
+  [Monitor usage and troubleshoot your Fabric app](https://learn.microsoft.com/en-us/fabric/apps/app-metrics).
+
+Kaizen doesn't work with [team apps](/docs/team) yet.
+
+## Turn on Kaizen
+
+1. Open **Settings**.
+2. Under **Experiments**, turn on **Kaizen**.
+
+Your projects now have a **Kaizen** tab after **Advisor**. To open it from the keyboard, press `Ctrl+5`
+(`Cmd+5` on macOS).
+
+## Set up an app
+
+Kaizen lists what the app still needs, one step at a time.
+
+1. Open the project and select **Kaizen**.
+2. If the app uses an earlier Rayfin version, select **Update Rayfin**.
+3. Select **Turn on with Copilot**. In the app's chat, Copilot turns telemetry on and has the app record
+   page views, the main things people do, and errors.
+4. Publish the app, even if it was published before. Fabric records telemetry from that publish on.
+5. Let people use the app. New activity takes a few minutes to show up.
+
+> [!WARNING]
+> If you turn an app's telemetry off and publish, Fabric deletes what it recorded. Turning it on again
+> starts from nothing.
+
+## Run Kaizen
+
+In the app's **Kaizen** tab, select **Run now**.
+
+Kaizen first reads the last 7 days of the app's telemetry, and the 7 days before to compare them with:
+
+- Sign-ins, app loads, data queries, function runs, connector requests and storage requests: how many,
+  how many failed, and how long they took.
+- The pages people open and the events the app records.
+- The errors the app reports.
+
+Then Copilot compares the numbers with the app's code. It can ask the telemetry more, such as which page
+an error happens on. It only reads: it can't change files, run commands or open websites. Kaizen uses
+the model in your [chat defaults](/docs/reference/settings#chat-defaults).
+
+Copilot has up to 10 minutes for a run, and you can work in other views meanwhile. To end a run, select
+**Stop**. The suggestions it made by then stay.
+
+The app's numbers show above the suggestions, each with what it was in the 7 days before. To see every
+page, event, error and function, select **Everything Kaizen read**.
+
+> [!NOTE]
+> Kaizen can only see what the app reports. No errors in the telemetry doesn't mean that nobody ran into
+> one.
+
+## Use the suggestions
+
+A suggestion is a **Fix**, an **Improvement** or a **New feature**. It says why, what would change, and
+under **Based on**, the numbers behind it, which come from the telemetry and not from Copilot. The ones
+that help the most for the least work come first. Select **Details** for the code it's about and what
+Copilot asked the telemetry.
+
+![The Kaizen tab of a sample expense app, titled What to improve next. Above, the app's numbers for the last 7 days beside the week before, with more errors and slower queries. Below, a suggested fix with what to change, the error it's based on, and the buttons Fix with Copilot and Dismiss. On the right, a weekly schedule and what Kaizen looks for.](/screenshots/kaizen.webp)
+
+- **Fix with Copilot**, or **Build with Copilot** for an improvement or a new feature, sends the
+  suggestion to the app's chat. Copilot builds it like anything else you ask for.
+- **Dismiss** puts the suggestion away. Kaizen doesn't make it again.
+
+**Sent to chat** keeps the suggestions you sent, and says whether each did any good: its number when it
+was suggested and at the last run, and whether that's better or worse. The numbers come from the
+published app, so publish the change first.
+
+To bring back a suggestion you sent or dismissed, select **Move back to suggestions**.
+
+## Run Kaizen on a schedule
+
+1. In the **Kaizen** tab, set **Schedule** to **Every day** or **Every week**.
+2. Choose the time, and for every week, the day.
+
+Fabricator has to be open for a scheduled run. If you missed one, or several, Kaizen runs once when you
+open Fabricator again.
+
+A scheduled run compares the numbers with the ones Copilot last looked at. When nothing notable changed,
+it ends there and uses no AI credits. A new error, a higher error rate, something that got slower, or a
+clear change in how much something is used counts as notable. To have Copilot look at the same numbers,
+select **Have it look anyway**.
+
+When a scheduled run finds something, Fabricator tells you, and the **Kaizen** tab shows how many
+suggestions are new.
+
+## Choose what Kaizen looks for
+
+Under **What to look for**, write what matters to you in your own words, then select **Save**. For
+example, name the screens you care about most, or ask only for fixes until the app is stable. To get
+fewer suggestions, lower **Most new suggestions in a run**.
+
+### Edit the file
+
+These settings are a [GitHub Agentic Workflows](https://github.github.com/gh-aw/) file that's saved with
+the app. Select **Open the file** to see it. Fabricator makes the file the first time you do that or
+change a setting. To change it, ask Copilot in chat, or use your own editor.
+
+```md title=".github/workflows/kaizen.md"
+---
+description: Reads how people use this app and where it fails, and suggests what to build next.
+on:
+  workflow_dispatch:
+  schedule: weekly on monday around 9am
+safe-outputs:
+  create-issue:
+    max: 5
+---
+
+# Kaizen
+
+Look at how people use this app and where it fails, then suggest what to do next.
+```
+
+| In the file | What Kaizen uses it for |
+| --- | --- |
+| `on.schedule` | When it runs: `daily around 9am`, `weekly on friday around 17:00`, or a daily or weekly cron expression. A time is your computer's, unless it has an offset such as `utc-5`. Cron expressions are in UTC. |
+| `safe-outputs.create-issue.max` | The most new suggestions in a run, from 1 to 10. |
+| The text below the header | What to look for. |
+
+Kaizen keeps everything else in the file and doesn't use it. Kaizen runs in Fabricator and shows its
+suggestions there: it doesn't create GitHub issues.
+
+> [!NOTE]
+> If you also compile the file to run on GitHub, GitHub reads times without an offset as UTC, and the
+> workflow there can't read the app's telemetry.
+
+## What Kaizen reads and sends
+
+Kaizen asks Fabric for totals, not for what one person did. In page names and error messages, email
+addresses, IDs and numbers are replaced before they leave Fabric. Fabricator also masks email addresses,
+IDs and values that look like secrets. It refuses questions from Copilot about who or where someone is,
+and leaves that out of the answers.
+
+The numbers, names and messages, and the code Copilot reads, go to GitHub Copilot, or to the provider of
+a model on your own API key. Kaizen keeps its runs and suggestions on this computer. See
+[Privacy](/docs/reference/privacy#kaizen).
+
+## If a run doesn't work
+
+| You see | What to do |
+| --- | --- |
+| "The published app doesn’t record telemetry yet. Publish it again, then give people time to use it." | Telemetry is on in the project, and the published app is from before. Select **Publish**. |
+| "Fabric doesn’t offer app telemetry in this app’s workspace." | Ask your Fabric administrator, or publish the app to a workspace that has it. |
+| "Your Fabric account can’t read this app’s telemetry. It needs Write permission on the app." | Ask the app's owner for **Write** permission, or switch to the Fabric account that published it in [Accounts](/docs/start/accounts). |
+| "The app’s telemetry shows no activity in the last 7 days." | Wait a few minutes after someone uses the app. If the app's **Metrics** page in Fabric shows activity and Kaizen doesn't, Fabric doesn't send those numbers to telemetry in your workspace yet. |
+| "Kaizen can’t see which pages people open, because the app doesn’t report them." | Select **Add page tracking**, then publish. |
+| "Kaizen doesn’t run this schedule. Choose another to replace it." | The file has a schedule that isn't daily or weekly. Choose one under **Schedule**. |

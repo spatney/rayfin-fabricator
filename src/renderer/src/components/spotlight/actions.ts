@@ -79,6 +79,8 @@ export interface ActionContext {
   inGallery: boolean
   /** Ask your apps is on, and not already showing. */
   askApps?: boolean
+  /** Kaizen is on, and works for the open project. */
+  kaizen?: boolean
   /** The open team app's workspace. */
   teamWorkspaceName?: string
   theme: ThemePreference
@@ -124,6 +126,13 @@ const VIEWS = [
     icon: 'shield',
     detail: 'act.viewAdvisor.subtitle',
     keywords: ['review', 'issues', 'security', 'checks', 'quality']
+  },
+  {
+    view: 'kaizen',
+    title: 'act.viewKaizen.title',
+    icon: 'kaizen',
+    detail: 'act.viewKaizen.subtitle',
+    keywords: ['telemetry', 'usage', 'errors', 'suggestions', 'ideas', 'monitor', 'analytics']
   }
 ] as const satisfies ReadonlyArray<{
   view: ProjectView
@@ -165,6 +174,7 @@ function actionsIn(ctx: ActionContext, t: Translate): SearchItem[] {
 
   if (project && ctx.toolsReady) {
     VIEWS.forEach((v, i) => {
+      if (v.view === 'kaizen' && !ctx.kaizen) return
       const current = ctx.onProjectScreen && ctx.view === v.view
       add({
         id: `action:view-${v.view}`,

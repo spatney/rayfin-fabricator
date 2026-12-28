@@ -10,11 +10,15 @@
       "build": "作成",
       "code": "コード",
       "blueprint": "Blueprint",
-      "advisor": "アドバイザー"
+      "advisor": "アドバイザー",
+      "kaizen": "Kaizen"
     },
     "views": "プロジェクトのビュー",
     "advisorIssues_other": "アドバイザー — 重要度が高または中の未解決の問題: {{count}} 件",
     "openIssues_other": "未解決の問題: {{count}} 件",
+    "kaizenAbout": "Kaizen: アプリの使われ方からわかる、次に改善するところ",
+    "kaizenNew_other": "Kaizen — 新しい提案 {{count}} 件",
+    "kaizenProblem": "Kaizen — 前回のスケジュール実行が終了しませんでした",
     "allProjects": "すべてのプロジェクト",
     "allProjectsLabel": "{{name}} — すべてのプロジェクト",
     "allProjectsTitle": "{{path}}\nすべてのプロジェクト",

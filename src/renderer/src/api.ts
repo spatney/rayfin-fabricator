@@ -75,6 +75,7 @@ import {
   type ZipProgressEvent
 } from '@shared/ipc'
 import type { PickCommand, PickLocateTarget, PickSetOptions } from '@shared/pick'
+import type { KaizenEventEnvelope } from '@shared/kaizen'
 import type { PipelineCheck, ProjectRun } from '@shared/pipelines'
 import { toLocalBackendError } from './localBackend'
 
@@ -534,6 +535,16 @@ export const api: RayfinStudioApi = {
     save: (dataUrl: string) => invoke('screenshot_save', { dataUrl }),
     read: (path: string) => invoke('screenshot_read', { path }),
     cleanup: (paths: string[]) => invoke('screenshot_cleanup', { paths })
+  },
+
+  kaizen: {
+    load: (projectId) => invoke('kaizen_load', { projectId }),
+    save: (projectId, patch) => invoke('kaizen_save', { projectId, patch }),
+    run: (projectId) => invoke('kaizen_run', { projectId }),
+    cancel: (projectId) => invoke('kaizen_cancel', { projectId }),
+    mark: (projectId, id, status) => invoke('kaizen_mark', { projectId, id, status }),
+    seen: (projectId) => invoke('kaizen_seen', { projectId }),
+    onEvent: (cb) => subscribe<KaizenEventEnvelope>(IpcChannels.kaizenEvent, cb)
   },
 
   pipelines: {

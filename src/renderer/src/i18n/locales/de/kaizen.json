@@ -1,0 +1,234 @@
+{
+  "title": "Kaizen",
+  "loading": "Kaizen wird geladen …",
+  "bar": {
+    "last": "Letzte Ausführung {{time}}",
+    "next": "nächste {{when}}",
+    "never": "Noch nicht ausgeführt",
+    "run": "Jetzt ausführen",
+    "runTitle": "Die Telemetrie der App lesen und von Copilot mit dem Code vergleichen lassen",
+    "notReady": "Bereite zuerst die App vor. Was noch fehlt, steht unten."
+  },
+  "intro": {
+    "title": "Finde heraus, was du als Nächstes verbessern solltest",
+    "text": "Kaizen steht für ständige Verbesserung in kleinen Schritten. Es sieht sich an, wie deine veröffentlichte App genutzt wird, und gibt dir eine kurze Liste, was du beheben, verbessern oder ergänzen solltest.",
+    "note": "Es liest nur. Deine App ändert sich erst, wenn du einen Vorschlag an den Chat sendest."
+  },
+  "how": {
+    "title": "So funktioniert es",
+    "read": "Lesen",
+    "readText": "Kaizen liest, was in der App geöffnet und getan wird, was langsam ist und was fehlschlägt.",
+    "suggest": "Vorschlagen",
+    "suggestText": "Copilot vergleicht das mit dem Code und schlägt Korrekturen, Verbesserungen und neue Funktionen vor.",
+    "build": "Umsetzen",
+    "buildText": "Du wählst, was sich lohnt. Copilot setzt jeden Vorschlag um, den du an den Chat sendest.",
+    "check": "Prüfen",
+    "checkText": "Nach dem Veröffentlichen zeigt die nächste Ausführung, ob die Zahlen besser geworden sind.",
+    "example": "Zum Beispiel",
+    "exampleRead": "37 Fehler auf der Ausgabenseite",
+    "exampleSuggest": "Ausgaben ohne Datum unterstützen",
+    "exampleCheck": "2 Fehler in der Woche danach"
+  },
+  "setup": {
+    "title": "Vor der ersten Ausführung",
+    "ready": "bereit",
+    "missing": "fehlt",
+    "rayfin": "Rayfin 2.0 oder höher",
+    "rayfinHas": "Diese App verwendet Rayfin {{version}}.",
+    "rayfinNone": "Rayfin ist in dieser App nicht installiert.",
+    "update": "Rayfin aktualisieren",
+    "telemetry": "Telemetrie aktiviert",
+    "telemetryHint": "Copilot richtet die App so ein, dass sie Seitenaufrufe, Aktionen und Fehler aufzeichnet, ohne Namen und ohne Eingaben.",
+    "turnOn": "Mit Copilot aktivieren",
+    "published": "In Fabric veröffentlicht",
+    "publishedHint": "Fabric zeichnet auf, was in der veröffentlichten App geschieht. Veröffentliche sie deshalb, nachdem du die Telemetrie aktiviert hast.",
+    "publish": "Veröffentlichen",
+    "titleAgain": "Vor der nächsten Ausführung",
+    "count": "{{done}} von {{total}} erledigt"
+  },
+  "progress": {
+    "starting": "Wird gestartet",
+    "app": "Anmeldungen, Abfragen und andere Aktivitäten werden gelesen",
+    "pages": "Seitenaufrufe werden gelesen",
+    "events": "Aktionen werden gelesen",
+    "errors": "Fehler werden gelesen",
+    "logs": "Fehlerprotokolle werden gelesen",
+    "functions": "Funktionsaufrufe werden gelesen",
+    "reviewing": "Copilot vergleicht die Zahlen mit deinem Code",
+    "steps": "Schritte von Copilot",
+    "running": "Kaizen wird ausgeführt",
+    "background": "Du kannst währenddessen weiterarbeiten.",
+    "elapsed": "Verstrichene Zeit"
+  },
+  "head": {
+    "title": "Was du als Nächstes verbessern kannst",
+    "by": "Copilot · {{time}}"
+  },
+  "source": {
+    "app": "Anmeldungen, Abfragen und andere Aktivitäten",
+    "pages": "Seitenaufrufe",
+    "events": "Aktionen",
+    "errors": "Fehler",
+    "logs": "Fehlerprotokolle",
+    "functions": "Funktionsaufrufe"
+  },
+  "result": {
+    "nothingNew": "Es gibt nichts Neues vorzuschlagen.",
+    "quiet": "Seit Copilot zuletzt nachgesehen hat, hat sich nichts Nennenswertes geändert. Deshalb wurde es bei dieser Ausführung nicht gefragt.",
+    "lookAnyway": "Trotzdem nachsehen lassen",
+    "noActivity": "Die Telemetrie der App zeigt in den letzten {{count}} Tagen keine Aktivität. Neue Aktivität erscheint erst nach einigen Minuten.",
+    "noPages": "Kaizen sieht nicht, welche Seiten geöffnet werden, weil die App sie nicht meldet.",
+    "addTracking": "Seitenaufrufe erfassen",
+    "unread": "Ein Teil der Telemetrie konnte diesmal nicht gelesen werden: {{parts}}."
+  },
+  "problem": {
+    "notPublished": "Veröffentliche zuerst die App. Kaizen liest, wie die veröffentlichte App genutzt wird.",
+    "notEnabled": "Die veröffentlichte App zeichnet noch keine Telemetrie auf. Veröffentliche sie erneut, und warte dann, bis sie genutzt wurde.",
+    "off": "Die Telemetrie ist in dieser App deaktiviert. Aktiviere sie, und veröffentliche dann die App.",
+    "notAvailable": "Fabric bietet im Arbeitsbereich dieser App keine App-Telemetrie an.",
+    "signIn": "Für Kaizen musst du dich erneut bei Fabric anmelden.",
+    "signInAction": "Bei Fabric anmelden",
+    "denied": "Dein Fabric-Konto kann die Telemetrie dieser App nicht lesen. Es benötigt die Schreibberechtigung für die App.",
+    "unreachable": "Fabricator konnte die Telemetrie der App nicht erreichen. Prüfe deine Verbindung.",
+    "spec": "Fabricator kann die Datei von Kaizen nicht lesen.",
+    "copilot": "Copilot wurde nicht fertig.",
+    "stopped": "Die letzte Ausführung wurde beendet.",
+    "failed": "Fabricator konnte die Telemetrie der App nicht lesen."
+  },
+  "numbers": {
+    "label": "Die Zahlen der App",
+    "errors": "Gemeldete Fehler",
+    "was": "vorher {{value}}",
+    "period": "Letzte {{count}} Tage im Vergleich zu den {{count}} Tagen davor",
+    "read": "gelesen {{time}}",
+    "all": "Alles, was Kaizen gelesen hat",
+    "what": "Was",
+    "now": "Jetzt",
+    "before": "Vorher",
+    "visits": "Besuche"
+  },
+  "group": {
+    "app": "Die App",
+    "page": "Seiten",
+    "event": "Aktionen",
+    "error": "Fehler",
+    "function": "Funktionen"
+  },
+  "metric": {
+    "signIns": "Anmeldungen",
+    "appLoads": "App-Aufrufe",
+    "queries": "Datenabfragen",
+    "functions": "Funktionsaufrufe",
+    "connectors": "Connectoranforderungen",
+    "storage": "Speicheranforderungen",
+    "errors": "{{thing}}: fehlgeschlagen",
+    "errorRate": "{{thing}}: Fehlerrate",
+    "avgMs": "{{thing}}: durchschnittliche Dauer",
+    "p95Ms": "{{thing}}: langsamste 5 %",
+    "page": "Seite „{{name}}“",
+    "event": "Ereignis „{{name}}“"
+  },
+  "tabs": {
+    "label": "Vorschläge",
+    "open": "Vorschläge",
+    "sent": "An den Chat gesendet",
+    "dismissed": "Ausgeblendet"
+  },
+  "empty": {
+    "running": "Vorschläge erscheinen hier, sobald Copilot sie findet.",
+    "doneTitle": "Alles erledigt",
+    "done": "Kaizen fügt Vorschläge hinzu, wenn es etwas zu verbessern findet.",
+    "weekly": "Jede Woche nachsehen lassen",
+    "sent": "Hier erscheinen Vorschläge, die du an den Chat sendest. Nach dem Veröffentlichen zeigt die nächste Ausführung, ob ihre Zahlen besser geworden sind.",
+    "dismissed": "Hier erscheinen Vorschläge, die du ausblendest. Kaizen macht sie nicht noch einmal."
+  },
+  "kind": {
+    "fix": "Korrektur",
+    "improve": "Verbesserung",
+    "feature": "Neue Funktion"
+  },
+  "impact": {
+    "high": "Große Wirkung",
+    "medium": "Mittlere Wirkung",
+    "low": "Geringe Wirkung"
+  },
+  "effort": {
+    "small": "Kleine Änderung",
+    "medium": "Mittlere Änderung",
+    "large": "Große Änderung"
+  },
+  "card": {
+    "evidence": "Beruht auf",
+    "details": "Details",
+    "change": "Was zu ändern ist",
+    "code": "Code",
+    "answers": "Was Copilot die Telemetrie gefragt hat",
+    "query": "Abfrage",
+    "rows_one": "{{count, number}} Zeile",
+    "rows_other": "{{count, number}} Zeilen",
+    "firstRows_one": "Die ersten {{shown}} von {{count, number}} Zeile",
+    "firstRows_other": "Die ersten {{shown}} von {{count, number}} Zeilen",
+    "visits_one": "bei {{count, number}} Besuch",
+    "visits_other": "bei {{count, number}} Besuchen",
+    "build": "Mit Copilot umsetzen",
+    "busy": "Copilot arbeitet im Chat dieser App. Warte, bis es fertig ist.",
+    "found": "Gefunden {{time}}",
+    "again": "Erneut gefunden {{time}}",
+    "sent": "An den Chat gesendet {{time}}",
+    "dismissed": "Ausgeblendet {{time}}",
+    "reopen": "Zurück zu den Vorschlägen",
+    "fix": "Mit Copilot beheben",
+    "dismiss": "Ausblenden",
+    "dismissedToast": "„{{title}}“ ausgeblendet"
+  },
+  "since": {
+    "good": "Seitdem besser",
+    "bad": "Seitdem schlechter",
+    "same": "Seitdem unverändert",
+    "plain": "Seitdem",
+    "waiting": "Nach dem Veröffentlichen zeigt die nächste Ausführung, ob es geholfen hat.",
+    "numbers": "{{name}}: {{before}} beim Vorschlag, {{now}} bei der letzten Ausführung"
+  },
+  "spec": {
+    "title": "Wie Kaizen ausgeführt wird",
+    "schedule": "Zeitplan",
+    "off": "Nur wenn ich es starte",
+    "day": "Jeden Tag",
+    "week": "Jede Woche",
+    "on": "Tag",
+    "at": "Uhrzeit",
+    "scheduleHint": "Fabricator muss geöffnet sein. Eine verpasste Ausführung startet, wenn du es wieder öffnest. Hat sich nichts Nennenswertes geändert, verbraucht eine Ausführung keine KI-Credits.",
+    "other": "Diesen Zeitplan führt Kaizen nicht aus. Wähle einen anderen, um ihn zu ersetzen.",
+    "max": "Neue Vorschläge pro Ausführung, höchstens",
+    "instructions": "Worauf geachtet werden soll",
+    "instructionsHint": "In deinen eigenen Worten. Copilot liest das bei jeder Ausführung.",
+    "undo": "Änderungen verwerfen",
+    "file": "Wird mit der App gespeichert, als Datei für GitHub Agentic Workflows.",
+    "openFile": "Datei öffnen",
+    "learnMore": "Weitere Informationen",
+    "offHint": "Mit einem Zeitplan sucht Kaizen von selbst nach Verbesserungen."
+  },
+  "runs": {
+    "title": "Letzte Ausführungen",
+    "added_one": "{{count, number}} neuer Vorschlag",
+    "added_other": "{{count, number}} neue Vorschläge",
+    "nothingNew": "Nichts Neues vorzuschlagen",
+    "quiet": "Nichts Nennenswertes geändert",
+    "noActivity": "Keine Aktivität",
+    "failed": "Nicht fertig geworden",
+    "byHand": "Von dir gestartet, {{time}}",
+    "scheduled": "Geplant, {{time}}",
+    "moved": "Geändert: {{what}}",
+    "all": "Alle {{count}} anzeigen"
+  },
+  "news": {
+    "title": "Kaizen hat sich {{name}} angesehen",
+    "added_one": "Es gibt {{count, number}} neuen Vorschlag.",
+    "added_other": "Es gibt {{count, number}} neue Vorschläge.",
+    "show": "Anzeigen"
+  },
+  "chat": {
+    "build": "Setze diesen Vorschlag von Kaizen um: {{title}}",
+    "telemetry": "Aktiviere die Telemetrie, damit Kaizen sieht, wie diese App genutzt wird"
+  }
+}

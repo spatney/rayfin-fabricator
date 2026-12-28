@@ -378,6 +378,7 @@ impl AppState {
       || !self.suggest_cancels.lock().unwrap().is_empty()
       || !self.explain_cancels.lock().unwrap().is_empty()
       || !self.verify_cancels.lock().unwrap().is_empty()
+      || crate::commands::kaizen::busy()
   }
 
   /// Register a fresh advisor-run cancel token for a project only if none is

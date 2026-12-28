@@ -190,6 +190,7 @@ in `.md`.
 | `share` | The share dialog | `/docs/ship/share` |
 | `advisor` | The Advisor: grade, check strip, summary and issues | `/docs/ship/advisor` |
 | `advisor-finding` | An open Advisor issue with its fix actions | `/docs/ship/advisor` |
+| `kaizen` | **Kaizen** after a weekly run: the app's numbers, a suggested fix and the schedule (sample data) | `/docs/ship/kaizen` |
 | `rayfin-version` | The Rayfin version control with an update available | `/docs/ship/rayfin-versions` |
 | `settings` | The Settings dialog: General (with **Model providers**, **MCP servers**, **Chat defaults** and **Custom instructions**), with Appearance below (sample data) | `/docs/reference/settings` |
 | `chat-defaults` | **Chat defaults**: Claude Opus 5.5 at High, with Fabric IQ and the Charts MCP server on, Work IQ, Microsoft Learn and Issue tracker off, and a **Time limit** of 5 hours under **Messages** (sample data) | `/docs/reference/settings` |

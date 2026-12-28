@@ -983,7 +983,10 @@ pub async fn remove_project(
   if let Some(project) = &project {
     crate::commands::pipelines::forget(project);
   }
-  Ok(crate::commands::util::annotate_state(store::remove_project(&id)))
+  let state = crate::commands::util::annotate_state(store::remove_project(&id));
+  // Once it's gone, a run that's still ending drops what it found, too.
+  crate::commands::kaizen::forget(&id);
+  Ok(state)
 }
 
 /// How long releasing a project waits for its chat turn to stop.
@@ -991,8 +994,9 @@ const TURN_STOP_WAIT: Duration = Duration::from_secs(10);
 
 /// Stop what Fabricator runs in a project's folder, which Windows can't move or
 /// delete while a process runs in it: its chat turn, its chat's Copilot
-/// session, whose MCP servers and shells run in the folder, its terminals, and
-/// its local backend, which also holds the app's database and logs there.
+/// session, whose MCP servers and shells run in the folder, its Kaizen's run, its
+/// terminals, and its local backend, which also holds the app's database and logs
+/// there.
 pub(crate) async fn release_project(app: &AppHandle, state: &AppState, id: &str) {
   // A turn that's still starting could open the session again after it goes.
   if state.cancel_chat(id) {
@@ -1002,6 +1006,7 @@ pub(crate) async fn release_project(app: &AppHandle, state: &AppState, id: &str)
     }
   }
   state.copilot.forget(id).await;
+  crate::commands::kaizen::end(id).await;
   if let Some(terminals) = app.try_state::<crate::services::terminal::Terminals>() {
     let (terminals, id) = (terminals.inner().clone(), id.to_string());
     let _ = tokio::task::spawn_blocking(move || terminals.kill_all(Some(&id))).await;

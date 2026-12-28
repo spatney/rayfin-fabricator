@@ -21,6 +21,7 @@
     "supportingItems": "/docs/build/supporting-items",
     "teamAdmins": "/docs/team/administrators",
     "install": "/docs/start/install",
-    "askApps": "/docs/build/ask-your-apps"
+    "askApps": "/docs/build/ask-your-apps",
+    "kaizen": "/docs/ship/kaizen"
   }
 }

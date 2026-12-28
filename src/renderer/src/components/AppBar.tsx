@@ -17,13 +17,14 @@ import { initials, markHue } from './gallery/model'
 import { displayPath } from './projectDisplay'
 
 /** The active project's content views, switched from the app bar's tabs. */
-export type ProjectView = 'build' | 'code' | 'blueprint' | 'advisor'
+export type ProjectView = 'build' | 'code' | 'blueprint' | 'advisor' | 'kaizen'
 
 const TABS = [
   { id: 'build', label: 'appBar.tabs.build', icon: 'layout-panel-left' },
   { id: 'code', label: 'appBar.tabs.code', icon: 'code' },
   { id: 'blueprint', label: 'appBar.tabs.blueprint', icon: 'layers' },
-  { id: 'advisor', label: 'appBar.tabs.advisor', icon: 'shield' }
+  { id: 'advisor', label: 'appBar.tabs.advisor', icon: 'shield' },
+  { id: 'kaizen', label: 'appBar.tabs.kaizen', icon: 'kaizen' }
 ] as const satisfies ReadonlyArray<{ id: ProjectView; label: string; icon: string }>
 
 /** Other projects the switcher lists; Home lists every one. */
@@ -269,7 +270,8 @@ export function ProjectTabs({
   view,
   onChange,
   advisorBadge,
-  chatActivity
+  chatActivity,
+  kaizen
 }: {
   view: ProjectView
   onChange: (view: ProjectView) => void
@@ -277,19 +279,28 @@ export function ProjectTabs({
   advisorBadge: DerivedAdvisor['badge']
   /** What Copilot is up to in the project's chat, while that's off screen: marked on Build. */
   chatActivity?: ChatActivity
+  /** What's new in Kaizen (an experiment); its tab shows only when set. */
+  kaizen?: { unseen: number; problem: boolean }
 }): JSX.Element {
   const { t } = useTranslation('app')
+  const tabs = kaizen ? TABS : TABS.filter((tab) => tab.id !== 'kaizen')
   return (
     <div className="project-tabs" role="tablist" aria-label={t('appBar.views')} onKeyDown={moveTabFocus}>
-      {TABS.map((tab, i) => {
+      {tabs.map((tab, i) => {
         const badge = tab.id === 'advisor' ? advisorBadge : null
         const doing = tab.id === 'build' ? chatActivity : undefined
+        const news = tab.id === 'kaizen' ? kaizen : undefined
+        const newsLabel = news?.unseen
+          ? t('appBar.kaizenNew', { count: news.unseen })
+          : news?.problem
+            ? t('appBar.kaizenProblem')
+            : undefined
         const about =
           tab.id === 'advisor' && badge
             ? t('appBar.advisorIssues', { count: badge.count })
             : doing
               ? `${t(tab.label)}: ${t(ACTIVITY_LABEL[doing])}`
-              : t(tab.label)
+              : (newsLabel ?? t(tab.id === 'kaizen' ? 'appBar.kaizenAbout' : tab.label))
         return (
           <button
             key={tab.id}
@@ -312,6 +323,14 @@ export function ProjectTabs({
                 aria-label={t('appBar.openIssues', { count: badge.count })}
               >
                 {badge.count}
+              </span>
+            )}
+            {newsLabel && (
+              <span
+                className={`project-tab-badge project-tab-badge--${news?.unseen ? 'new' : 'medium'}`}
+                aria-label={newsLabel}
+              >
+                {news?.unseen || '!'}
               </span>
             )}
           </button>

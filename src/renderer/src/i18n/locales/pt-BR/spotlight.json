@@ -165,6 +165,10 @@
       "title": "Consultor",
       "subtitle": "Verifique se há problemas em {{name}} antes de compartilhá-lo"
     },
+    "viewKaizen": {
+      "title": "Kaizen",
+      "subtitle": "Veja o que melhorar em {{name}}, com base em como as pessoas usam o aplicativo"
+    },
     "history": {
       "title": "Histórico",
       "subtitle": "Todas as versões de {{name}} e o que mudou"

@@ -100,17 +100,6 @@ pub fn first_requests(project_id: &str) -> Vec<String> {
     .collect()
 }
 
-/// The language the summary is written in: the one Fabricator is shown in.
-fn language_name() -> &'static str {
-  match crate::i18n::language() {
-    "es" => "Spanish",
-    "de" => "German",
-    "ja" => "Japanese",
-    "pt-BR" => "Brazilian Portuguese",
-    _ => "English",
-  }
-}
-
 fn prompt(name: &str, facts: &AppFacts, requests: &[String], language: &str) -> String {
   let mut parts = vec![format!(
     "Describe this app for an assistant that answers people's questions from their own apps, so it can tell which \
@@ -190,7 +179,7 @@ async fn summarize(app: &AppHandle, project_id: &str) -> Result<(), String> {
   if !entry.needs_summary() {
     return Ok(());
   }
-  let text = prompt(&project.name, &entry.facts, &first_requests(project_id), language_name());
+  let text = prompt(&project.name, &entry.facts, &first_requests(project_id), crate::i18n::language_name());
   // A folder of Ask's own, so the session reads none of the app's files as instructions.
   let cwd = index::dir();
   std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;

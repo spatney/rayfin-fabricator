@@ -104,6 +104,10 @@
     "askApps": {
       "title": "Frag deine Apps",
       "desc": "Stell unter „Start“ Fragen zu deinen Daten in deinen eigenen Worten. Fabricator kennt die Apps auf diesem Computer, findet die, die antworten können, und liest ihre Daten in deinem Namen: die Daten einer veröffentlichten App in Fabric oder die Daten einer App, die du nicht veröffentlicht hast, auf diesem Computer. Daten einer App fügt es nur hinzu oder ändert sie, und ihre Funktionen führt es nur aus, wenn du es freigibst."
+    },
+    "kaizen": {
+      "title": "Kaizen",
+      "desc": "Verbessere deine veröffentlichten Apps in kleinen Schritten. Sieh, wie sie genutzt werden und wo sie Fehler haben, und erhalte eine kurze Liste, was du beheben, verbessern oder ergänzen solltest. Copilot vergleicht die Telemetrie jeder App mit ihrem Code, wenn du es anforderst oder nach einem Zeitplan. Deine Apps ändern sich erst, wenn du einen Vorschlag an den Chat sendest. Erfordert Rayfin 2.0 oder höher und einen Arbeitsbereich, in dem Fabric App-Telemetrie anbietet."
     }
   },
   "about": {

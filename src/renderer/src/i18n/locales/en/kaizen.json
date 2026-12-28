@@ -1,0 +1,234 @@
+{
+  "title": "Kaizen",
+  "loading": "Loading Kaizen…",
+  "bar": {
+    "last": "Last run {{time}}",
+    "next": "next run {{when}}",
+    "never": "Hasn’t run yet",
+    "run": "Run now",
+    "runTitle": "Read the app’s telemetry, then have Copilot compare it with the code",
+    "notReady": "Set the app up first. What’s left is listed below."
+  },
+  "intro": {
+    "title": "Find out what to improve next",
+    "text": "Kaizen is the practice of constant small improvements. It looks at how people use your published app, and gives you a short list of what to fix, improve or add.",
+    "note": "It only reads. Your app doesn’t change until you send a suggestion to chat."
+  },
+  "how": {
+    "title": "How it works",
+    "read": "Read",
+    "readText": "Kaizen reads what people open and do in the app, what’s slow and what fails.",
+    "suggest": "Suggest",
+    "suggestText": "Copilot compares that with the code and suggests fixes, improvements and features.",
+    "build": "Build",
+    "buildText": "You choose what’s worth it. Copilot builds each suggestion you send to chat.",
+    "check": "Check",
+    "checkText": "After you publish, the next run shows whether the numbers got better.",
+    "example": "For example",
+    "exampleRead": "37 errors on the expenses page",
+    "exampleSuggest": "Handle expenses without a date",
+    "exampleCheck": "2 errors the week after"
+  },
+  "setup": {
+    "title": "Before the first run",
+    "ready": "ready",
+    "missing": "missing",
+    "rayfin": "Rayfin 2.0 or later",
+    "rayfinHas": "This app uses Rayfin {{version}}.",
+    "rayfinNone": "Rayfin isn’t installed in this app.",
+    "update": "Update Rayfin",
+    "telemetry": "Telemetry turned on",
+    "telemetryHint": "Copilot sets the app up to record page views, what people do, and errors, without names or what people type.",
+    "turnOn": "Turn on with Copilot",
+    "published": "Published to Fabric",
+    "publishedHint": "Fabric records what happens in the published app, so publish after you turn telemetry on.",
+    "publish": "Publish",
+    "titleAgain": "Before the next run",
+    "count": "{{done}} of {{total}} done"
+  },
+  "progress": {
+    "starting": "Starting",
+    "app": "Reading sign-ins, queries and other activity",
+    "pages": "Reading page views",
+    "events": "Reading what people do",
+    "errors": "Reading errors",
+    "logs": "Reading error logs",
+    "functions": "Reading function runs",
+    "reviewing": "Copilot is comparing the numbers with your code",
+    "steps": "Copilot’s steps",
+    "running": "Kaizen is running",
+    "background": "You can keep working while it runs.",
+    "elapsed": "Elapsed time"
+  },
+  "head": {
+    "title": "What to improve next",
+    "by": "Copilot · {{time}}"
+  },
+  "source": {
+    "app": "sign-ins, queries and other activity",
+    "pages": "page views",
+    "events": "what people do",
+    "errors": "errors",
+    "logs": "error logs",
+    "functions": "function runs"
+  },
+  "result": {
+    "nothingNew": "There’s nothing new to suggest.",
+    "quiet": "Nothing notable changed since Copilot last looked, so this run didn’t ask it.",
+    "lookAnyway": "Have it look anyway",
+    "noActivity": "The app’s telemetry shows no activity in the last {{count}} days. New activity takes a few minutes to show up.",
+    "noPages": "Kaizen can’t see which pages people open, because the app doesn’t report them.",
+    "addTracking": "Add page tracking",
+    "unread": "Some of the telemetry couldn’t be read this time: {{parts}}."
+  },
+  "problem": {
+    "notPublished": "Publish the app first. Kaizen reads how people use the published app.",
+    "notEnabled": "The published app doesn’t record telemetry yet. Publish it again, then give people time to use it.",
+    "off": "Telemetry is off in this app. Turn it on, then publish.",
+    "notAvailable": "Fabric doesn’t offer app telemetry in this app’s workspace.",
+    "signIn": "Kaizen needs you to sign in to Fabric again.",
+    "signInAction": "Sign in to Fabric",
+    "denied": "Your Fabric account can’t read this app’s telemetry. It needs Write permission on the app.",
+    "unreachable": "Fabricator couldn’t reach the app’s telemetry. Check your connection.",
+    "spec": "Fabricator can’t read Kaizen’s file.",
+    "copilot": "Copilot didn’t finish.",
+    "stopped": "The last run was stopped.",
+    "failed": "Fabricator couldn’t read the app’s telemetry."
+  },
+  "numbers": {
+    "label": "The app’s numbers",
+    "errors": "Errors reported",
+    "was": "was {{value}}",
+    "period": "Last {{count}} days, compared with the {{count}} days before",
+    "read": "read {{time}}",
+    "all": "Everything Kaizen read",
+    "what": "What",
+    "now": "Now",
+    "before": "Before",
+    "visits": "Visits"
+  },
+  "group": {
+    "app": "The app",
+    "page": "Pages",
+    "event": "What people do",
+    "error": "Errors",
+    "function": "Functions"
+  },
+  "metric": {
+    "signIns": "Sign-ins",
+    "appLoads": "App loads",
+    "queries": "Data queries",
+    "functions": "Function runs",
+    "connectors": "Connector requests",
+    "storage": "Storage requests",
+    "errors": "{{thing}}: failed",
+    "errorRate": "{{thing}}: error rate",
+    "avgMs": "{{thing}}: average time",
+    "p95Ms": "{{thing}}: slowest 5%",
+    "page": "Page “{{name}}”",
+    "event": "Event “{{name}}”"
+  },
+  "tabs": {
+    "label": "Suggestions",
+    "open": "Suggestions",
+    "sent": "Sent to chat",
+    "dismissed": "Dismissed"
+  },
+  "empty": {
+    "running": "Suggestions show up here as Copilot finds them.",
+    "doneTitle": "You’re all caught up",
+    "done": "Kaizen adds suggestions when it finds something to improve.",
+    "weekly": "Have it look every week",
+    "sent": "Suggestions you send to chat show up here. After you publish, the next run shows whether their numbers got better.",
+    "dismissed": "Suggestions you dismiss show up here. Kaizen doesn’t make them again."
+  },
+  "kind": {
+    "fix": "Fix",
+    "improve": "Improvement",
+    "feature": "New feature"
+  },
+  "impact": {
+    "high": "High impact",
+    "medium": "Medium impact",
+    "low": "Low impact"
+  },
+  "effort": {
+    "small": "Small change",
+    "medium": "Medium change",
+    "large": "Large change"
+  },
+  "card": {
+    "evidence": "Based on",
+    "details": "Details",
+    "change": "What to change",
+    "code": "Code",
+    "answers": "What Copilot asked the telemetry",
+    "query": "Query",
+    "rows_one": "{{count, number}} row",
+    "rows_other": "{{count, number}} rows",
+    "firstRows_one": "The first {{shown}} of {{count, number}} row",
+    "firstRows_other": "The first {{shown}} of {{count, number}} rows",
+    "visits_one": "in {{count, number}} visit",
+    "visits_other": "in {{count, number}} visits",
+    "build": "Build with Copilot",
+    "busy": "Copilot is working in this app’s chat. Wait until it’s done.",
+    "found": "Found {{time}}",
+    "again": "Found again {{time}}",
+    "sent": "Sent to chat {{time}}",
+    "dismissed": "Dismissed {{time}}",
+    "reopen": "Move back to suggestions",
+    "fix": "Fix with Copilot",
+    "dismiss": "Dismiss",
+    "dismissedToast": "Dismissed “{{title}}”"
+  },
+  "since": {
+    "good": "Better since then",
+    "bad": "Worse since then",
+    "same": "No change since then",
+    "plain": "Since then",
+    "waiting": "After you publish this, the next run shows whether it helped.",
+    "numbers": "{{name}}: {{before}} when it was suggested, {{now}} at the last run"
+  },
+  "spec": {
+    "title": "How Kaizen runs",
+    "schedule": "Schedule",
+    "off": "Only when I start it",
+    "day": "Every day",
+    "week": "Every week",
+    "on": "Day",
+    "at": "Time",
+    "scheduleHint": "Fabricator has to be open. A run you missed starts when you open it again. When nothing notable changed, a run uses no AI credits.",
+    "other": "Kaizen doesn’t run this schedule. Choose another to replace it.",
+    "max": "Most new suggestions in a run",
+    "instructions": "What to look for",
+    "instructionsHint": "In your own words. Copilot reads this in every run.",
+    "undo": "Undo changes",
+    "file": "Saved with the app, as a GitHub Agentic Workflows file.",
+    "openFile": "Open the file",
+    "learnMore": "Learn more",
+    "offHint": "Set a schedule, and Kaizen looks for improvements on its own."
+  },
+  "runs": {
+    "title": "Recent runs",
+    "added_one": "{{count, number}} new suggestion",
+    "added_other": "{{count, number}} new suggestions",
+    "nothingNew": "Nothing new to suggest",
+    "quiet": "Nothing notable changed",
+    "noActivity": "No activity",
+    "failed": "Didn’t finish",
+    "byHand": "Started by you, {{time}}",
+    "scheduled": "Scheduled, {{time}}",
+    "moved": "Changed: {{what}}",
+    "all": "Show all {{count}}"
+  },
+  "news": {
+    "title": "Kaizen looked at {{name}}",
+    "added_one": "It has {{count, number}} new suggestion.",
+    "added_other": "It has {{count, number}} new suggestions.",
+    "show": "Show"
+  },
+  "chat": {
+    "build": "Build this suggestion from Kaizen: {{title}}",
+    "telemetry": "Turn on telemetry, so Kaizen can see how people use this app"
+  }
+}

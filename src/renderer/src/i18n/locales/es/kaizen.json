@@ -1,0 +1,234 @@
+{
+  "title": "Kaizen",
+  "loading": "Cargando Kaizen…",
+  "bar": {
+    "last": "Última ejecución: {{time}}",
+    "next": "próxima: {{when}}",
+    "never": "Todavía no se ha ejecutado",
+    "run": "Ejecutar ahora",
+    "runTitle": "Lee la telemetría de la aplicación y pide a Copilot que la compare con el código",
+    "notReady": "Primero prepara la aplicación. Abajo se indica lo que falta."
+  },
+  "intro": {
+    "title": "Descubre qué mejorar a continuación",
+    "text": "Kaizen es la práctica de mejorar siempre, poco a poco. Observa cómo usa la gente tu aplicación publicada y te da una lista breve de lo que conviene corregir, mejorar o agregar.",
+    "note": "Solo lee. Tu aplicación no cambia hasta que envías una sugerencia al chat."
+  },
+  "how": {
+    "title": "Cómo funciona",
+    "read": "Leer",
+    "readText": "Kaizen lee qué abre y hace la gente en la aplicación, qué va lento y qué falla.",
+    "suggest": "Sugerir",
+    "suggestText": "Copilot lo compara con el código y sugiere correcciones, mejoras y funciones nuevas.",
+    "build": "Crear",
+    "buildText": "Tú eliges lo que merece la pena. Copilot crea cada sugerencia que envías al chat.",
+    "check": "Comprobar",
+    "checkText": "Después de publicar, la siguiente ejecución muestra si los números mejoraron.",
+    "example": "Por ejemplo",
+    "exampleRead": "37 errores en la página de gastos",
+    "exampleSuggest": "Admitir gastos sin fecha",
+    "exampleCheck": "2 errores la semana siguiente"
+  },
+  "setup": {
+    "title": "Antes de la primera ejecución",
+    "ready": "listo",
+    "missing": "falta",
+    "rayfin": "Rayfin 2.0 o posterior",
+    "rayfinHas": "Esta aplicación usa Rayfin {{version}}.",
+    "rayfinNone": "Rayfin no está instalado en esta aplicación.",
+    "update": "Actualizar Rayfin",
+    "telemetry": "Telemetría activada",
+    "telemetryHint": "Copilot prepara la aplicación para registrar las páginas vistas, lo que hace la gente y los errores, sin nombres ni lo que se escribe.",
+    "turnOn": "Activar con Copilot",
+    "published": "Publicada en Fabric",
+    "publishedHint": "Fabric registra lo que ocurre en la aplicación publicada, así que publícala después de activar la telemetría.",
+    "publish": "Publicar",
+    "titleAgain": "Antes de la próxima ejecución",
+    "count": "{{done}} de {{total}} listos"
+  },
+  "progress": {
+    "starting": "Iniciando",
+    "app": "Leyendo inicios de sesión, consultas y otra actividad",
+    "pages": "Leyendo páginas vistas",
+    "events": "Leyendo lo que hace la gente",
+    "errors": "Leyendo errores",
+    "logs": "Leyendo registros de errores",
+    "functions": "Leyendo ejecuciones de funciones",
+    "reviewing": "Copilot está comparando los números con tu código",
+    "steps": "Pasos de Copilot",
+    "running": "Kaizen se está ejecutando",
+    "background": "Puedes seguir trabajando mientras se ejecuta.",
+    "elapsed": "Tiempo transcurrido"
+  },
+  "head": {
+    "title": "Qué mejorar a continuación",
+    "by": "Copilot · {{time}}"
+  },
+  "source": {
+    "app": "inicios de sesión, consultas y otra actividad",
+    "pages": "páginas vistas",
+    "events": "lo que hace la gente",
+    "errors": "errores",
+    "logs": "registros de errores",
+    "functions": "ejecuciones de funciones"
+  },
+  "result": {
+    "nothingNew": "No hay nada nuevo que sugerir.",
+    "quiet": "Nada destacable ha cambiado desde la última vez que miró Copilot, así que esta ejecución no le preguntó.",
+    "lookAnyway": "Pedirle que mire de todos modos",
+    "noActivity": "La telemetría de la aplicación no muestra actividad en los últimos {{count}} días. La actividad nueva tarda unos minutos en aparecer.",
+    "noPages": "Kaizen no puede ver qué páginas abre la gente, porque la aplicación no las comunica.",
+    "addTracking": "Agregar seguimiento de páginas",
+    "unread": "Esta vez no se pudo leer parte de la telemetría: {{parts}}."
+  },
+  "problem": {
+    "notPublished": "Publica primero la aplicación. Kaizen lee cómo usa la gente la aplicación publicada.",
+    "notEnabled": "La aplicación publicada todavía no registra telemetría. Vuelve a publicarla y da tiempo a que la gente la use.",
+    "off": "La telemetría está desactivada en esta aplicación. Actívala y luego publica.",
+    "notAvailable": "Fabric no ofrece telemetría de aplicaciones en el área de trabajo de esta aplicación.",
+    "signIn": "Kaizen necesita que vuelvas a iniciar sesión en Fabric.",
+    "signInAction": "Iniciar sesión en Fabric",
+    "denied": "Tu cuenta de Fabric no puede leer la telemetría de esta aplicación. Necesita el permiso de escritura en la aplicación.",
+    "unreachable": "Fabricator no pudo acceder a la telemetría de la aplicación. Comprueba tu conexión.",
+    "spec": "Fabricator no puede leer el archivo de Kaizen.",
+    "copilot": "Copilot no terminó.",
+    "stopped": "La última ejecución se detuvo.",
+    "failed": "Fabricator no pudo leer la telemetría de la aplicación."
+  },
+  "numbers": {
+    "label": "Los números de la aplicación",
+    "errors": "Errores comunicados",
+    "was": "antes {{value}}",
+    "period": "Últimos {{count}} días, en comparación con los {{count}} días anteriores",
+    "read": "leído {{time}}",
+    "all": "Todo lo que leyó Kaizen",
+    "what": "Qué",
+    "now": "Ahora",
+    "before": "Antes",
+    "visits": "Visitas"
+  },
+  "group": {
+    "app": "La aplicación",
+    "page": "Páginas",
+    "event": "Lo que hace la gente",
+    "error": "Errores",
+    "function": "Funciones"
+  },
+  "metric": {
+    "signIns": "Inicios de sesión",
+    "appLoads": "Cargas de la aplicación",
+    "queries": "Consultas de datos",
+    "functions": "Ejecuciones de funciones",
+    "connectors": "Solicitudes a conectores",
+    "storage": "Solicitudes de almacenamiento",
+    "errors": "{{thing}}: con error",
+    "errorRate": "{{thing}}: tasa de errores",
+    "avgMs": "{{thing}}: tiempo medio",
+    "p95Ms": "{{thing}}: el 5 % más lento",
+    "page": "Página «{{name}}»",
+    "event": "Evento «{{name}}»"
+  },
+  "tabs": {
+    "label": "Sugerencias",
+    "open": "Sugerencias",
+    "sent": "Enviadas al chat",
+    "dismissed": "Descartadas"
+  },
+  "empty": {
+    "running": "Las sugerencias aparecen aquí a medida que Copilot las encuentra.",
+    "doneTitle": "Estás al día",
+    "done": "Kaizen agrega sugerencias cuando encuentra algo que mejorar.",
+    "weekly": "Pedirle que mire cada semana",
+    "sent": "Aquí aparecen las sugerencias que envías al chat. Después de publicar, la siguiente ejecución muestra si sus números mejoraron.",
+    "dismissed": "Aquí aparecen las sugerencias que descartas. Kaizen no las repite."
+  },
+  "kind": {
+    "fix": "Corrección",
+    "improve": "Mejora",
+    "feature": "Función nueva"
+  },
+  "impact": {
+    "high": "Impacto alto",
+    "medium": "Impacto medio",
+    "low": "Impacto bajo"
+  },
+  "effort": {
+    "small": "Cambio pequeño",
+    "medium": "Cambio mediano",
+    "large": "Cambio grande"
+  },
+  "card": {
+    "evidence": "Basada en",
+    "details": "Detalles",
+    "change": "Qué cambiar",
+    "code": "Código",
+    "answers": "Lo que Copilot preguntó a la telemetría",
+    "query": "Consulta",
+    "rows_one": "{{count, number}} fila",
+    "rows_other": "{{count, number}} filas",
+    "firstRows_one": "Las primeras {{shown}} de {{count, number}} fila",
+    "firstRows_other": "Las primeras {{shown}} de {{count, number}} filas",
+    "visits_one": "en {{count, number}} visita",
+    "visits_other": "en {{count, number}} visitas",
+    "build": "Crear con Copilot",
+    "busy": "Copilot está trabajando en el chat de esta aplicación. Espera a que termine.",
+    "found": "Encontrada {{time}}",
+    "again": "Encontrada de nuevo {{time}}",
+    "sent": "Enviada al chat {{time}}",
+    "dismissed": "Descartada {{time}}",
+    "reopen": "Devolver a sugerencias",
+    "fix": "Corregir con Copilot",
+    "dismiss": "Descartar",
+    "dismissedToast": "Se descartó «{{title}}»"
+  },
+  "since": {
+    "good": "Mejor desde entonces",
+    "bad": "Peor desde entonces",
+    "same": "Sin cambios desde entonces",
+    "plain": "Desde entonces",
+    "waiting": "Cuando lo publiques, la siguiente ejecución mostrará si ayudó.",
+    "numbers": "{{name}}: {{before}} cuando se sugirió, {{now}} en la última ejecución"
+  },
+  "spec": {
+    "title": "Cómo se ejecuta Kaizen",
+    "schedule": "Programación",
+    "off": "Solo cuando yo lo inicie",
+    "day": "Cada día",
+    "week": "Cada semana",
+    "on": "Día",
+    "at": "Hora",
+    "scheduleHint": "Fabricator tiene que estar abierto. Si te pierdes una ejecución, se inicia cuando vuelvas a abrirlo. Si nada destacable ha cambiado, la ejecución no usa créditos de IA.",
+    "other": "Kaizen no ejecuta esta programación. Elige otra para reemplazarla.",
+    "max": "Máximo de sugerencias nuevas por ejecución",
+    "instructions": "Qué buscar",
+    "instructionsHint": "Con tus propias palabras. Copilot lo lee en cada ejecución.",
+    "undo": "Deshacer cambios",
+    "file": "Se guarda con la aplicación, como un archivo de GitHub Agentic Workflows.",
+    "openFile": "Abrir el archivo",
+    "learnMore": "Más información",
+    "offHint": "Elige una programación y Kaizen buscará mejoras por su cuenta."
+  },
+  "runs": {
+    "title": "Ejecuciones recientes",
+    "added_one": "{{count, number}} sugerencia nueva",
+    "added_other": "{{count, number}} sugerencias nuevas",
+    "nothingNew": "Nada nuevo que sugerir",
+    "quiet": "Ningún cambio destacable",
+    "noActivity": "Sin actividad",
+    "failed": "No terminó",
+    "byHand": "Iniciada por ti, {{time}}",
+    "scheduled": "Programada, {{time}}",
+    "moved": "Cambió: {{what}}",
+    "all": "Mostrar las {{count}}"
+  },
+  "news": {
+    "title": "Kaizen revisó {{name}}",
+    "added_one": "Tiene {{count, number}} sugerencia nueva.",
+    "added_other": "Tiene {{count, number}} sugerencias nuevas.",
+    "show": "Mostrar"
+  },
+  "chat": {
+    "build": "Crea esta sugerencia de Kaizen: {{title}}",
+    "telemetry": "Activa la telemetría para que Kaizen vea cómo usa la gente esta aplicación"
+  }
+}

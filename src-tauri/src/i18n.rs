@@ -81,6 +81,17 @@ pub fn language() -> &'static str {
   *LANGUAGE.read().unwrap_or_else(|e| e.into_inner())
 }
 
+/// That language's name in English, to ask Copilot to write in it.
+pub fn language_name() -> &'static str {
+  match language() {
+    "es" => "Spanish",
+    "de" => "German",
+    "ja" => "Japanese",
+    "pt-BR" => "Brazilian Portuguese",
+    _ => "English",
+  }
+}
+
 /// Show the core's text in the language a preference asks for: one Fabricator
 /// comes in, or the computer's for "system" or none.
 pub fn set_preference(preference: Option<&str>) {

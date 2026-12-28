@@ -104,6 +104,10 @@
     "askApps": {
       "title": "Pergunte aos seus aplicativos",
       "desc": "Faça perguntas sobre seus dados com suas próprias palavras, na tela Início. O Fabricator conhece os aplicativos neste computador, encontra os que podem responder e lê os dados deles como você: os dados de um aplicativo publicado no Fabric, ou os dados neste computador de um aplicativo que você não publicou. Ele só adiciona ou altera os dados de um aplicativo, e executa as funções dele, quando você aprova."
+    },
+    "kaizen": {
+      "title": "Kaizen",
+      "desc": "Melhore seus aplicativos publicados aos poucos. Veja como as pessoas os usam e onde eles falham, e receba uma lista curta do que corrigir, melhorar ou adicionar. O Copilot compara a telemetria de cada aplicativo com o código dele, quando você pede ou em um agendamento. Seus aplicativos só mudam quando você envia uma sugestão para o chat. Requer o Rayfin 2.0 ou posterior e um workspace em que o Fabric ofereça telemetria de aplicativos."
     }
   },
   "about": {

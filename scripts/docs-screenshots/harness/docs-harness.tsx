@@ -54,6 +54,7 @@ import type {
   WorkspaceDataItem,
   WorkspaceModel
 } from '@shared/ipc'
+import type { KaizenMetric, KaizenState, KaizenSuggestion } from '@shared/kaizen'
 import type {
   PipelineCatalog,
   PipelineIndex,
@@ -87,6 +88,7 @@ import SettingsModal from './components/SettingsModal'
 import ChatDefaultsModal from './components/ChatDefaultsModal'
 import CustomInstructionsModal from './components/CustomInstructionsModal'
 import BlueprintTab from './components/blueprint/BlueprintTab'
+import KaizenView from './components/kaizen/KaizenView'
 import { ModelPicker } from './components/models/ModelPicker'
 import { AddMenu, PluginsMenu } from './components/chat/ComposerMenus'
 import { offeredPlugins } from './components/chat/plugins'
@@ -3268,8 +3270,199 @@ function NewProjectGithubShot({ adding = false }: { adding?: boolean }): JSX.Ele
   )
 }
 
+/** Kaizen on the sample app, after a weekly run: its numbers, and what Copilot suggests. */
+function KaizenShot({ setup = false }: { setup?: boolean }): JSX.Element {
+  const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+  const app = (id: string, unit: KaizenMetric['unit'], now: number, before: number): KaizenMetric => ({
+    id,
+    group: 'app',
+    unit,
+    now,
+    before
+  })
+  const crash: KaizenMetric = {
+    id: 'error:1',
+    group: 'error',
+    label: 'RangeError: Invalid time value',
+    unit: 'count',
+    now: 37,
+    before: 0,
+    sessions: 12
+  }
+  const slow = app('queries.avgMs', 'ms', 1240, 610)
+  const dashboard: KaizenMetric = {
+    id: 'page:1',
+    group: 'page',
+    label: 'Dashboard',
+    unit: 'count',
+    now: 412,
+    before: 388,
+    sessions: 96
+  }
+  const exported: KaizenMetric = {
+    id: 'event:1',
+    group: 'event',
+    label: 'expenses.copied',
+    unit: 'count',
+    now: 58,
+    before: 41,
+    sessions: 22
+  }
+  const monday = new Date()
+  monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || 7))
+  monday.setHours(9, 0, 0, 0)
+  const suggestions: KaizenSuggestion[] = [
+    {
+      id: 'a',
+      kind: 'fix',
+      title: 'Handle expenses without a date',
+      why: 'The expenses page stops working for people whose list has an expense without a date. It started after the last publish.',
+      change:
+        'On the expenses page, show “No date” for an expense without one instead of formatting it. Make the date required in the new expense form.',
+      impact: 'high',
+      effort: 'small',
+      evidence: [
+        { type: 'metric', metric: crash },
+        {
+          type: 'answer',
+          answer: {
+            id: 'query:1',
+            label: 'Which page does it happen on?',
+            kql: "exceptions | where outerMessage has 'Invalid time value' | summarize errors = count() by operation_Name",
+            columns: ['page', 'errors'],
+            rows: [['Expenses', '37']],
+            total: 1
+          }
+        }
+      ],
+      places: [
+        {
+          file: 'src/pages/Expenses.tsx',
+          line: 48,
+          first: 46,
+          excerpt:
+            "        <td>{expense.category}</td>\n        <td>{money.format(expense.amount)}</td>\n        <td>{format(new Date(expense.date), 'd MMM')}</td>\n      </tr>"
+        }
+      ],
+      status: 'open',
+      at: ago(2)
+    },
+    {
+      id: 'b',
+      kind: 'improve',
+      title: 'Load only this month’s expenses on the dashboard',
+      why: 'The dashboard is the page people open most, and its data takes twice as long as a week ago, because it loads every expense to add up one month.',
+      change: 'Filter the dashboard’s query by the current month.',
+      impact: 'medium',
+      effort: 'small',
+      evidence: [
+        { type: 'metric', metric: slow },
+        { type: 'metric', metric: dashboard }
+      ],
+      places: [
+        { file: 'src/pages/Dashboard.tsx', line: 12, first: 11, excerpt: 'const all = await client.data.Expense' }
+      ],
+      status: 'open',
+      at: ago(2)
+    },
+    {
+      id: 'c',
+      kind: 'feature',
+      title: 'Export expenses to a file',
+      why: 'People often copy the whole table, mostly at the end of the month.',
+      change: 'Add an Export button to the expenses page that saves the filtered list as a CSV file.',
+      impact: 'medium',
+      effort: 'medium',
+      evidence: [{ type: 'metric', metric: exported }],
+      status: 'open',
+      at: ago(2)
+    }
+  ]
+  const state: KaizenState = {
+    setup: { rayfin: '2.1.0', rayfinOk: true, telemetryOn: !setup, tracksPages: !setup, published: !setup },
+    spec: {
+      path: '.github/workflows/kaizen.md',
+      schedule: setup ? { every: 'off' } : { every: 'week', on: 'monday', at: '09:00' },
+      maxSuggestions: 5,
+      instructions: [
+        'Look at how people use this app and where it fails, then suggest what to do next.',
+        '',
+        'Look for:',
+        '',
+        '- errors people run into, the most frequent first',
+        '- pages, queries and functions that are slow',
+        '- what people use most, and what nobody uses'
+      ].join('\n')
+    },
+    runs: setup
+      ? []
+      : [
+          {
+            id: 'r1',
+            at: ago(2),
+            trigger: 'schedule',
+            outcome: 'reviewed',
+            durationMs: 141_000,
+            summary: 'People use the app more than last week, but the expenses page fails for some of them.',
+            added: 3,
+            changes: [{ direction: 'new', metric: crash }]
+          },
+          { id: 'r2', at: ago(170), trigger: 'schedule', outcome: 'quiet', durationMs: 9_000, added: 0 }
+        ],
+    suggestions: setup ? [] : suggestions,
+    signals: setup
+      ? undefined
+      : {
+          at: ago(2),
+          days: 7,
+          metrics: [
+            app('signIns.calls', 'count', 148, 131),
+            app('appLoads.calls', 'count', 503, 460),
+            app('queries.calls', 'count', 6120, 5480),
+            app('queries.errorRate', 'percent', 0.4, 0.5),
+            slow,
+            crash,
+            dashboard,
+            exported
+          ],
+          empty: [],
+          unread: []
+        },
+    running: false,
+    nextRun: setup ? undefined : monday.toISOString(),
+    unseen: 0,
+    unseenProblem: false
+  }
+  return (
+    <KaizenView
+      project={project}
+      kaizen={{
+        state,
+        error: null,
+        running: false,
+        live: null,
+        run: noop,
+        stop: noop,
+        mark: async () => true,
+        save: async () => true
+      }}
+      chatBusy={false}
+      onBuild={noop}
+      onTurnOnTelemetry={noop}
+      onUpdateRayfin={noop}
+      onPublish={noop}
+      onSignIn={noop}
+      onOpenFile={noop}
+    />
+  )
+}
+
 function Shot({ id }: { id: string | null }): JSX.Element {
   switch (id) {
+    case 'kaizen':
+      return <KaizenShot />
+    case 'kaizen-setup':
+      return <KaizenShot setup />
     case 'touch-up':
       return <TouchUpShot />
     case 'touch-up-draw':

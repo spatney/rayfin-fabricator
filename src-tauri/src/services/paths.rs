@@ -116,6 +116,12 @@ pub fn advisor_dir() -> PathBuf {
   d
 }
 
+/// Where Kaizen keeps its runs and suggestions, one file per project (see
+/// `commands::kaizen::saved`).
+pub fn kaizen_dir() -> PathBuf {
+  data_dir().join("kaizen")
+}
+
 /// Directory holding the Help assistant's saved conversation.
 pub fn help_dir() -> PathBuf {
   let d = data_dir().join("help");
@@ -141,7 +147,7 @@ pub fn advisor_state_file(project_id: &str) -> PathBuf {
   advisor_dir().join(format!("{}.state.json", safe_segment(project_id)))
 }
 
-fn safe_segment(id: &str) -> String {
+pub(crate) fn safe_segment(id: &str) -> String {
   id.chars()
     .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
     .collect()

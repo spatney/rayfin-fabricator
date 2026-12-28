@@ -104,6 +104,10 @@
     "askApps": {
       "title": "Pregunta a tus aplicaciones",
       "desc": "Haz preguntas sobre tus datos con tus propias palabras, desde Inicio. Fabricator conoce las aplicaciones de este dispositivo, busca las que pueden responder y lee sus datos en tu nombre: los datos de una aplicación publicada en Fabric, o los datos en este dispositivo de una aplicación que no publicaste. Solo agrega o cambia los datos de una aplicación, y ejecuta sus funciones, cuando lo apruebas."
+    },
+    "kaizen": {
+      "title": "Kaizen",
+      "desc": "Mejora tus aplicaciones publicadas poco a poco. Mira cómo las usa la gente y dónde fallan, y recibe una lista breve de lo que conviene corregir, mejorar o agregar. Copilot compara la telemetría de cada aplicación con su código, cuando lo pides o de forma programada. Tus aplicaciones no cambian hasta que envías una sugerencia al chat. Requiere Rayfin 2.0 o posterior y un área de trabajo en la que Fabric ofrezca telemetría de aplicaciones."
     }
   },
   "about": {

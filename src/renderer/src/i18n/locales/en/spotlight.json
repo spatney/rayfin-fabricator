@@ -165,6 +165,10 @@
       "title": "Advisor",
       "subtitle": "Check {{name}} for problems before you share it"
     },
+    "viewKaizen": {
+      "title": "Kaizen",
+      "subtitle": "See what to improve next in {{name}}, from how people use it"
+    },
     "history": {
       "title": "History",
       "subtitle": "Every version of {{name}}, and what changed"

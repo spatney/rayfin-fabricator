@@ -64,6 +64,7 @@ fn default_flags() -> ExperimentFlags {
     training_data: Some(false),
     ask_apps: Some(false),
     publish_pipelines: Some(false),
+    kaizen: Some(false),
     newer: serde_json::Map::new(),
   }
 }
@@ -401,6 +402,7 @@ fn merge_experiments(experiments: &mut Option<ExperimentFlags>, patch: Experimen
   if let Some(v) = patch.training_data { current.training_data = Some(v); }
   if let Some(v) = patch.ask_apps { current.ask_apps = Some(v); }
   if let Some(v) = patch.publish_pipelines { current.publish_pipelines = Some(v); }
+  if let Some(v) = patch.kaizen { current.kaizen = Some(v); }
 }
 
 /// Each provider's models and the ones shown in the model pickers.
@@ -448,6 +450,11 @@ pub fn ask_apps_enabled() -> bool {
 /// True when the experiment for GitHub and Azure DevOps steps in publish pipelines is on.
 pub fn pipeline_providers_enabled() -> bool {
   with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.publish_pipelines).unwrap_or(false))
+}
+
+/// True when the Kaizen experiment is on.
+pub fn kaizen_enabled() -> bool {
+  with_cache(|c| c.settings.experiments.as_ref().and_then(|e| e.kaizen).unwrap_or(false))
 }
 
 /// The MCP servers the user added, in the order they were added.
@@ -921,11 +928,11 @@ mod tests {
   }
 
   #[test]
-  fn ask_apps_flag_merges() {
+  fn ask_apps_and_kaizen_flags_merge() {
     let mut flags: Option<ExperimentFlags> =
       Some(serde_json::from_value(serde_json::json!({"workIq":true})).unwrap());
-    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"askApps":true})).unwrap());
-    assert_eq!(serde_json::to_value(flags.unwrap()).unwrap(), serde_json::json!({"workIq":true,"askApps":true}));
+    merge_experiments(&mut flags, serde_json::from_value(serde_json::json!({"askApps":true,"kaizen":true})).unwrap());
+    assert_eq!(serde_json::to_value(flags.unwrap()).unwrap(), serde_json::json!({"workIq":true,"askApps":true,"kaizen":true}));
   }
 
   /// Settings saved with flags for graduated or removed experiments still load,

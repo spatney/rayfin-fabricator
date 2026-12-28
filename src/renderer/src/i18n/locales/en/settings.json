@@ -104,6 +104,10 @@
     "askApps": {
       "title": "Ask your apps",
       "desc": "Ask questions about your data in your own words, from Home. Fabricator keeps track of the apps on this computer, finds the ones that can answer, and reads their data as you: a published app’s data in Fabric, or the data on this computer of an app you haven’t published. It adds or changes an app’s data, and runs its functions, only when you approve."
+    },
+    "kaizen": {
+      "title": "Kaizen",
+      "desc": "Keep improving your published apps in small steps. See how people use them and where they fail, and get a short list of what to fix, improve or add. Copilot compares each app’s telemetry with its code, when you ask or on a schedule. Your apps don’t change until you send a suggestion to chat. Needs Rayfin 2.0 or later, and a workspace where Fabric offers app telemetry."
     }
   },
   "about": {

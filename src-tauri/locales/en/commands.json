@@ -590,5 +590,16 @@
   "toolMaker": {
     "filter": "Fabricator tool",
     "cantExport": "Couldn't save the file ({{error}})."
+  },
+  "kaizen": {
+    "off": "Kaizen is off. Turn it on in Settings → Experiments.",
+    "team": "Kaizen doesn’t work with team apps yet.",
+    "running": "Kaizen is already running for this app.",
+    "elsewhere": "Kaizen is running for this app in another Fabricator window.",
+    "busy": "Something else is changing this project. Wait until it’s done, then try again.",
+    "cantSave": "Couldn’t save Kaizen’s spec: {{error}}",
+    "gone": "That suggestion isn’t there anymore.",
+    "timedOut": "Copilot didn’t finish in 10 minutes.",
+    "noReport": "Copilot ended without reporting what it found."
   }
 }

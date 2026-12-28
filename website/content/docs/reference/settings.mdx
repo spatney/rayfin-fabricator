@@ -167,6 +167,13 @@ Under **Experiments**, use the switch next to each feature to turn it on or off.
 > [!WARNING]
 > Ask your apps is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a future update.
 
+### Kaizen
+
+**Kaizen** adds a **Kaizen** tab to your projects. It reads how people use a published app and where it fails, and Copilot compares that with the app's code and suggests fixes, improvements and features, when you ask or on a schedule. Your app doesn't change until you send a suggestion to chat. It needs Rayfin 2.0 or later and a workspace where Fabric offers app telemetry. Turning the experiment off stops Kaizen's runs and keeps its suggestions. See [Get suggestions from how people use your app](/docs/ship/kaizen).
+
+> [!WARNING]
+> Kaizen is an experiment. Turn it on in **Settings → Experiments**. It may change or be removed in a future update.
+
 ### GitHub and Azure DevOps steps in publish pipelines
 
 **GitHub and Azure DevOps steps in publish pipelines** adds steps to [publish pipelines](/docs/ship/publish-pipelines) that open a pull request and wait for a teammate's review, or start and follow a workflow. With it on, an app can require a reviewed pipeline, and team apps offer **Publish with review**. Turning it off ends the runs under way that have such steps, and lets you publish an app directly that required a pipeline. It keeps your pipelines and their history, and doesn't undo completed changes or cancel work already started on GitHub or Azure DevOps. See [Steps on GitHub and Azure DevOps](/docs/ship/publish-pipelines#steps-on-github-and-azure-devops).

@@ -103,6 +103,9 @@ import { SuppressPreview, topLayerOpen } from '../overlay'
 import RayfinVersionControl from '../components/RayfinVersionControl'
 import StatusMenu from '../components/StatusMenu'
 import AdvisorView from '../components/advisor/AdvisorView'
+import KaizenView from '../components/kaizen/KaizenView'
+import { buildPrompt, telemetryPrompt, type KaizenHandOff } from '../components/kaizen/prompts'
+import { useKaizen } from '../components/kaizen/useKaizen'
 import { AdvisorFixContext, type AdvisorFixLinks } from '../components/advisor/AdvisorFixSummary'
 import { useAdvisor } from '../advisor/store'
 import { fixOutcomes } from '../advisor/lifecycle'
@@ -304,8 +307,8 @@ function lastDeployFailed(project: StudioProject, deploy: DeployUiState | undefi
   return deploy?.result ? !deploy.result.ok : project.lastDeploy?.status === 'error'
 }
 
-/** The project's views, in the order of Ctrl+1 to Ctrl+4 (Cmd on macOS). */
-const VIEW_KEYS: readonly ProjectView[] = ['build', 'code', 'blueprint', 'advisor']
+/** The project's views, in the order of Ctrl+1 to Ctrl+5 (Cmd on macOS). */
+const VIEW_KEYS: readonly ProjectView[] = ['build', 'code', 'blueprint', 'advisor', 'kaizen']
 
 /** The least and most of the build view the chat takes, and how far an arrow key moves the divider. */
 const SPLIT = { min: 0.2, max: 0.8, step: 0.02, bigStep: 0.1 }
@@ -394,6 +397,7 @@ export default function Workbench({
 }: Props): JSX.Element {
   const { t } = useTranslation('workbench')
   const { t: pipe } = useTranslation('pipelines')
+  const { t: kaizenText } = useTranslation('kaizen')
   const toast = useToast()
   const [versions, setVersions] = useState<AppVersions | null>(null)
   const [signingOut, setSigningOut] = useState(false)
@@ -1071,6 +1075,12 @@ export default function Workbench({
     setAskScreen({ from })
   }, [])
   const closeAsk = useCallback((): void => setAskScreen(null), [])
+  /** Kaizen (experimental): suggestions from how people use the published app. Not for team apps yet. */
+  const kaizenEnabled = Boolean(settings?.experiments?.kaizen)
+  const kaizenOffered = kaizenEnabled && Boolean(active) && !active?.team
+  useEffect(() => {
+    if (settings && !kaizenOffered) setViewMode((view) => (view === 'kaizen' ? 'build' : view))
+  }, [settings, kaizenOffered])
   // Ask closes when its experiment is turned off.
   useEffect(() => {
     if (!askEnabled) setAskScreen(null)
@@ -2376,14 +2386,14 @@ export default function Workbench({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Ctrl+1 to Ctrl+4 (Cmd on macOS) show the project's views, Ctrl+, opens
+  // Ctrl+1 to Ctrl+5 (Cmd on macOS) show the project's views, Ctrl+, opens
   // Settings and Ctrl+/ lists the shortcuts. Not over a dialog or Search, which
   // keep the keyboard, nor in a terminal, whose programs use these keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return
       if (event.repeat || topLayerOpen() || terminalFocused()) return
-      const digit = event.shiftKey ? null : /^Digit([1-4])$/.exec(event.code)
+      const digit = event.shiftKey ? null : /^Digit([1-5])$/.exec(event.code)
       const done = digit
         ? showViewRef.current(VIEW_KEYS[Number(digit[1]) - 1])
         : event.key === '/' || event.key === '?'
@@ -2448,13 +2458,16 @@ export default function Workbench({
     if (viewMode === 'advisor') setAdvisorMounted(true)
   }, [viewMode])
 
+  /** The project being opened to show its Kaizen, rather than its Build view. */
+  const openAtKaizenRef = useRef<string | null>(null)
   // Re-gate per project: opening a *different* project resets to the Build view,
   // unmounts Advisor until its tab is opened again (so the opt-in stale auto-run
   // never fires for a project whose Advisor tab the user hasn't visited), and
   // dismisses the launcher overlay. Keyed on active.id, so re-opening the project
   // that's already active (no id change) preserves whatever view it was left on.
   useEffect(() => {
-    setViewMode('build')
+    setViewMode(active && openAtKaizenRef.current === active.id ? 'kaizen' : 'build')
+    openAtKaizenRef.current = null
     setAdvisorMounted(false)
     setAdvisorOpen(null)
     setShowHome(false)
@@ -2904,6 +2917,7 @@ export default function Workbench({
   /** Show one of the open project's views, from wherever it's in the background. False when it can't. */
   function showView(view: ProjectView): boolean {
     if (!active || depsReadyId !== active.id || terminalBlocked) return false
+    if (view === 'kaizen' && !kaizenOffered) return false
     showProjectScreen()
     setViewMode(view)
     if (view === 'build') {
@@ -3147,6 +3161,54 @@ export default function Workbench({
   const openChatRef = useRef(openChat)
   // A notice shows over a pipeline that's being edited.
   openChatRef.current = (projectId) => leavePipelines(() => openChat(projectId))
+
+  // ── Kaizen ──────────────────────────────────────────────────────────────
+  /** Show a project's Kaizen, opening the project if another is open. */
+  function openKaizen(projectId: string): void {
+    const project = projects?.projects.find((p) => p.id === projectId)
+    if (!project) return
+    setShowHelp(false)
+    setTeamMap(null)
+    if (projectId === active?.id) {
+      showProjectScreen()
+      setViewMode('kaizen')
+    } else {
+      openAtKaizenRef.current = projectId
+      void selectProject(project)
+    }
+  }
+  const openKaizenRef = useRef(openKaizen)
+  openKaizenRef.current = (projectId) => leavePipelines(() => openKaizen(projectId))
+  const kaizenOnScreen = onProjectScreen && viewMode === 'kaizen'
+  const kaizen = useKaizen(active, {
+    enabled: kaizenEnabled,
+    visible: kaizenOnScreen,
+    refreshKey: gitRefresh,
+    onNews: (projectId, run) => {
+      const project = projects?.projects.find((p) => p.id === projectId)
+      if (!project || run.added === 0) return
+      requestAttention()
+      if (kaizenOnScreen && projectId === active?.id) return
+      toast.info(kaizenText('news.added', { count: run.added }), {
+        title: kaizenText('news.title', { name: project.name }),
+        // Someone in another app finds it when they're back.
+        duration: document.hasFocus() ? undefined : 0,
+        // A full-screen flow, such as New project, keeps what's typed in it.
+        action:
+          showCreate || showClone
+            ? undefined
+            : { label: kaizenText('news.show'), run: () => openKaizenRef.current(projectId) },
+        record: false
+      })
+    }
+  })
+  /** Send what Kaizen asks for to the open project's chat. */
+  const sendKaizenToChat = (handOff: KaizenHandOff): void => {
+    if (!active) return
+    setViewMode('build')
+    setFocusPane(null)
+    setChatOutbound({ id: `kaizen-${Date.now()}`, projectId: active.id, ...handOff })
+  }
 
   // ── The open app's local backend ──────────────────────────────────────────
   // A personal app runs on its local backend (rayfin-local) from the moment it
@@ -3579,6 +3641,7 @@ export default function Workbench({
       terminalOpen: shellShowing && onProjectScreen,
       inGallery: Boolean(gallery),
       askApps: askEnabled && !askScreen,
+      kaizen: kaizenOffered,
       teamWorkspaceName: activeTeamWorkspace?.name,
       theme: settings?.theme ?? 'system',
       uiScale: settings?.uiScale ?? 1,
@@ -3825,6 +3888,14 @@ export default function Workbench({
                 view={viewMode}
                 onChange={setViewMode}
                 advisorBadge={advisor.derived.badge}
+                kaizen={
+                  kaizenOffered
+                    ? {
+                        unseen: kaizen.state?.unseen ?? 0,
+                        problem: Boolean(kaizen.state?.unseenProblem)
+                      }
+                    : undefined
+                }
                 chatActivity={active && !chatOnScreen ? activity[active.id] : undefined}
               />
             )}
@@ -4055,6 +4126,25 @@ export default function Workbench({
                       teamManifest={activeTeamWorkspace?.manifest}
                       onRefreshAuth={active.team ? undefined : () => openAuthRefresh(active)}
                       onPluginsChanged={() => void refreshProjects()}
+                    />
+                  ) : viewMode === 'kaizen' && kaizenOffered ? (
+                    <KaizenView
+                      project={active}
+                      kaizen={kaizen}
+                      chatBusy={activeChatBusy}
+                      onBuild={(suggestion) => {
+                        sendKaizenToChat(buildPrompt(suggestion))
+                        void kaizen.mark(suggestion.id, 'sent')
+                      }}
+                      onTurnOnTelemetry={() => sendKaizenToChat(telemetryPrompt())}
+                      onUpdateRayfin={() => {
+                        if (!versionInfo || !requestRayfinUpdate(versionInfo)) {
+                          toast.info(t('rayfin.noUpdate', { name: active.name }))
+                        }
+                      }}
+                      onPublish={publishCurrent}
+                      onSignIn={() => openAuthRefresh(active)}
+                      onOpenFile={openFileInCode}
                     />
                   ) : viewMode === 'build' ? (
                     <div
@@ -4581,7 +4671,9 @@ export default function Workbench({
 
       {showTrainingData && <TrainingDataModal onClose={() => setShowTrainingData(false)} />}
 
-      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+      {showShortcuts && (
+        <ShortcutsModal kaizen={kaizenEnabled} onClose={() => setShowShortcuts(false)} />
+      )}
 
       {mcpDialog && (
         <McpServersModal

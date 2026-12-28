@@ -1,0 +1,229 @@
+{
+  "title": "Kaizen",
+  "loading": "Kaizen を読み込んでいます…",
+  "bar": {
+    "last": "前回の実行: {{time}}",
+    "next": "次回: {{when}}",
+    "never": "まだ実行していません",
+    "run": "今すぐ実行",
+    "runTitle": "アプリのテレメトリを読み取り、Copilot がコードと照らし合わせます",
+    "notReady": "先にアプリの準備をしてください。残りの手順は下にあります。"
+  },
+  "intro": {
+    "title": "次に改善するところを見つける",
+    "text": "Kaizen は、小さな改善を積み重ねるための機能です。公開済みのアプリがどう使われているかを調べ、修正、改善、追加するとよいところを短い一覧にまとめます。",
+    "note": "読み取るだけです。提案をチャットに送るまで、アプリは変わりません。"
+  },
+  "how": {
+    "title": "しくみ",
+    "read": "読み取る",
+    "readText": "アプリで開かれているページや操作、遅いところ、失敗しているところを Kaizen が読み取ります。",
+    "suggest": "提案する",
+    "suggestText": "Copilot がそれをコードと照らし合わせ、修正、改善、新機能を提案します。",
+    "build": "作る",
+    "buildText": "取り組むものを選びます。チャットに送った提案を Copilot が作ります。",
+    "check": "確かめる",
+    "checkText": "公開した後の次の実行で、数値が良くなったかどうかがわかります。",
+    "example": "例",
+    "exampleRead": "経費ページで 37 件のエラー",
+    "exampleSuggest": "日付のない経費に対応する",
+    "exampleCheck": "翌週のエラーは 2 件"
+  },
+  "setup": {
+    "title": "最初の実行の前に",
+    "ready": "準備完了",
+    "missing": "未設定",
+    "rayfin": "Rayfin 2.0 以降",
+    "rayfinHas": "このアプリは Rayfin {{version}} を使っています。",
+    "rayfinNone": "このアプリには Rayfin がインストールされていません。",
+    "update": "Rayfin を更新",
+    "telemetry": "テレメトリがオン",
+    "telemetryHint": "Copilot が、ページの表示、利用者の操作、エラーを記録するようにアプリを設定します。名前や入力内容は記録しません。",
+    "turnOn": "Copilot でオンにする",
+    "published": "Fabric に公開済み",
+    "publishedHint": "Fabric は公開済みのアプリで起きたことを記録します。テレメトリをオンにしてから公開してください。",
+    "publish": "公開",
+    "titleAgain": "次の実行の前に",
+    "count": "{{total}} 件中 {{done}} 件完了"
+  },
+  "progress": {
+    "starting": "開始しています",
+    "app": "サインインやクエリなどのアクティビティを読み取っています",
+    "pages": "ページの表示を読み取っています",
+    "events": "利用者の操作を読み取っています",
+    "errors": "エラーを読み取っています",
+    "logs": "エラー ログを読み取っています",
+    "functions": "関数の実行を読み取っています",
+    "reviewing": "Copilot が数値とコードを照らし合わせています",
+    "steps": "Copilot の手順",
+    "running": "Kaizen を実行しています",
+    "background": "実行中も作業を続けられます。",
+    "elapsed": "経過時間"
+  },
+  "head": {
+    "title": "次に改善するところ",
+    "by": "Copilot · {{time}}"
+  },
+  "source": {
+    "app": "サインインやクエリなどのアクティビティ",
+    "pages": "ページの表示",
+    "events": "利用者の操作",
+    "errors": "エラー",
+    "logs": "エラー ログ",
+    "functions": "関数の実行"
+  },
+  "result": {
+    "nothingNew": "新しい提案はありません。",
+    "quiet": "Copilot が前回確認してから目立った変化がなかったため、この実行では Copilot に確認していません。",
+    "lookAnyway": "それでも確認してもらう",
+    "noActivity": "アプリのテレメトリには、過去 {{count}} 日間のアクティビティがありません。新しいアクティビティが表示されるまで数分かかります。",
+    "noPages": "アプリが報告していないため、どのページが開かれているか Kaizen にはわかりません。",
+    "addTracking": "ページの記録を追加",
+    "unread": "今回は一部のテレメトリを読み取れませんでした: {{parts}}。"
+  },
+  "problem": {
+    "notPublished": "先にアプリを公開してください。Kaizen は公開済みのアプリの使われ方を読み取ります。",
+    "notEnabled": "公開済みのアプリは、まだテレメトリを記録していません。もう一度公開し、使われるまで待ってください。",
+    "off": "このアプリではテレメトリがオフです。オンにしてから公開してください。",
+    "notAvailable": "このアプリのワークスペースでは、Fabric のアプリ テレメトリを利用できません。",
+    "signIn": "Kaizen を使うには、Fabric にもう一度サインインしてください。",
+    "signInAction": "Fabric にサインイン",
+    "denied": "お使いの Fabric アカウントでは、このアプリのテレメトリを読み取れません。アプリに対する書き込みアクセス許可が必要です。",
+    "unreachable": "Fabricator がアプリのテレメトリに接続できませんでした。接続を確認してください。",
+    "spec": "Fabricator が Kaizen のファイルを読み取れません。",
+    "copilot": "Copilot が終了しませんでした。",
+    "stopped": "前回の実行は停止されました。",
+    "failed": "Fabricator がアプリのテレメトリを読み取れませんでした。"
+  },
+  "numbers": {
+    "label": "アプリの数値",
+    "errors": "報告されたエラー",
+    "was": "以前は {{value}}",
+    "period": "過去 {{count}} 日間と、その前の {{count}} 日間の比較",
+    "read": "読み取り: {{time}}",
+    "all": "Kaizen が読み取ったすべての数値",
+    "what": "項目",
+    "now": "現在",
+    "before": "以前",
+    "visits": "訪問"
+  },
+  "group": {
+    "app": "アプリ全体",
+    "page": "ページ",
+    "event": "利用者の操作",
+    "error": "エラー",
+    "function": "関数"
+  },
+  "metric": {
+    "signIns": "サインイン",
+    "appLoads": "アプリの読み込み",
+    "queries": "データ クエリ",
+    "functions": "関数の実行",
+    "connectors": "コネクタの要求",
+    "storage": "ストレージの要求",
+    "errors": "{{thing}}: 失敗",
+    "errorRate": "{{thing}}: エラー率",
+    "avgMs": "{{thing}}: 平均時間",
+    "p95Ms": "{{thing}}: 最も遅い 5%",
+    "page": "ページ「{{name}}」",
+    "event": "イベント「{{name}}」"
+  },
+  "tabs": {
+    "label": "提案",
+    "open": "提案",
+    "sent": "チャットに送信済み",
+    "dismissed": "却下済み"
+  },
+  "empty": {
+    "running": "Copilot が見つけた提案が、ここに順に表示されます。",
+    "doneTitle": "未対応の提案はありません",
+    "done": "改善できるところが見つかると、Kaizen が提案を追加します。",
+    "weekly": "毎週確認してもらう",
+    "sent": "チャットに送った提案がここに表示されます。公開した後の次の実行で、数値が良くなったかどうかがわかります。",
+    "dismissed": "却下した提案がここに表示されます。Kaizen は同じ提案をしません。"
+  },
+  "kind": {
+    "fix": "修正",
+    "improve": "改善",
+    "feature": "新機能"
+  },
+  "impact": {
+    "high": "影響: 大",
+    "medium": "影響: 中",
+    "low": "影響: 小"
+  },
+  "effort": {
+    "small": "小さな変更",
+    "medium": "中程度の変更",
+    "large": "大きな変更"
+  },
+  "card": {
+    "evidence": "提案の根拠",
+    "details": "詳細",
+    "change": "変更する内容",
+    "code": "コード",
+    "answers": "Copilot がテレメトリに確認したこと",
+    "query": "クエリ",
+    "rows_other": "{{count, number}} 行",
+    "firstRows_other": "{{count, number}} 行のうち最初の {{shown}} 行",
+    "visits_other": "{{count, number}} 回の訪問",
+    "build": "Copilot で作成",
+    "busy": "Copilot がこのアプリのチャットで作業中です。終わるまでお待ちください。",
+    "found": "検出: {{time}}",
+    "again": "再検出: {{time}}",
+    "sent": "チャットに送信: {{time}}",
+    "dismissed": "却下: {{time}}",
+    "reopen": "提案に戻す",
+    "fix": "Copilot で修正",
+    "dismiss": "却下",
+    "dismissedToast": "「{{title}}」を却下しました"
+  },
+  "since": {
+    "good": "その後、良くなりました",
+    "bad": "その後、悪くなりました",
+    "same": "その後、変化はありません",
+    "plain": "その後",
+    "waiting": "公開した後の次の実行で、効果があったかどうかがわかります。",
+    "numbers": "{{name}}: 提案時は {{before}}、前回の実行では {{now}}"
+  },
+  "spec": {
+    "title": "Kaizen の実行方法",
+    "schedule": "スケジュール",
+    "off": "自分で開始したときだけ",
+    "day": "毎日",
+    "week": "毎週",
+    "on": "曜日",
+    "at": "時刻",
+    "scheduleHint": "Fabricator が開いている必要があります。逃した実行は、次に開いたときに始まります。目立った変化がなければ、AI クレジットは使いません。",
+    "other": "Kaizen はこのスケジュールでは実行しません。別のスケジュールを選ぶと置き換わります。",
+    "max": "1 回の実行での新しい提案の上限",
+    "instructions": "注目する点",
+    "instructionsHint": "自分の言葉で書いてください。Copilot が実行のたびに読みます。",
+    "undo": "変更を元に戻す",
+    "file": "GitHub Agentic Workflows のファイルとして、アプリと一緒に保存されます。",
+    "openFile": "ファイルを開く",
+    "learnMore": "詳細情報",
+    "offHint": "スケジュールを設定すると、Kaizen が自動で改善点を探します。"
+  },
+  "runs": {
+    "title": "最近の実行",
+    "added_other": "新しい提案 {{count, number}} 件",
+    "nothingNew": "新しい提案なし",
+    "quiet": "目立った変化なし",
+    "noActivity": "アクティビティなし",
+    "failed": "終了しませんでした",
+    "byHand": "手動で開始、{{time}}",
+    "scheduled": "スケジュール、{{time}}",
+    "moved": "変化: {{what}}",
+    "all": "{{count}} 件すべて表示"
+  },
+  "news": {
+    "title": "Kaizen が {{name}} を確認しました",
+    "added_other": "新しい提案が {{count, number}} 件あります。",
+    "show": "表示"
+  },
+  "chat": {
+    "build": "Kaizen のこの提案を作成してください: {{title}}",
+    "telemetry": "Kaizen がこのアプリの使われ方を確認できるように、テレメトリをオンにしてください"
+  }
+}

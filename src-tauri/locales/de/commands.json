@@ -590,5 +590,16 @@
   "toolMaker": {
     "filter": "Fabricator-Tool",
     "cantExport": "Die Datei konnte nicht gespeichert werden ({{error}})."
+  },
+  "kaizen": {
+    "off": "Kaizen ist deaktiviert. Aktiviere es unter Einstellungen → Experimente.",
+    "team": "Kaizen funktioniert noch nicht mit Team-Apps.",
+    "running": "Kaizen läuft für diese App bereits.",
+    "elsewhere": "Kaizen läuft für diese App in einem anderen Fabricator-Fenster.",
+    "busy": "Dieses Projekt wird gerade geändert. Warte, bis das fertig ist, und versuche es dann erneut.",
+    "cantSave": "Die Spezifikation von Kaizen konnte nicht gespeichert werden: {{error}}",
+    "gone": "Dieser Vorschlag ist nicht mehr vorhanden.",
+    "timedOut": "Copilot wurde nicht innerhalb von 10 Minuten fertig.",
+    "noReport": "Copilot wurde beendet, ohne ein Ergebnis zu melden."
   }
 }

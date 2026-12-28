@@ -1395,19 +1395,40 @@ where
   R: AsyncReadExt + Unpin,
 {
   let mut tmp = [0u8; 8192];
+  // The first bytes of a character whose others come with the next read.
+  let mut held: Vec<u8> = Vec::new();
   loop {
-    match reader.read(&mut tmp).await {
-      Ok(0) => break,
-      Ok(n) => {
-        let chunk = String::from_utf8_lossy(&tmp[..n]).to_string();
-        buf.lock().await.push_str(&chunk);
-        if let Some(cb) = &on_data {
-          cb(stream, &chunk);
-        }
+    let n = reader.read(&mut tmp).await.unwrap_or(0);
+    held.extend_from_slice(&tmp[..n]);
+    let whole = if n == 0 { held.len() } else { whole_characters(&held) };
+    if whole > 0 {
+      let chunk = String::from_utf8_lossy(&held[..whole]).to_string();
+      held.drain(..whole);
+      buf.lock().await.push_str(&chunk);
+      if let Some(cb) = &on_data {
+        cb(stream, &chunk);
       }
-      Err(_) => break,
+    }
+    if n == 0 {
+      break;
     }
   }
+}
+
+/// How many of `bytes` can be decoded now: all but a last UTF-8 character that isn't whole yet.
+fn whole_characters(bytes: &[u8]) -> usize {
+  let len = bytes.len();
+  for back in 1..=len.min(3) {
+    let needs = match bytes[len - back] {
+      0x80..=0xBF => continue,
+      0xC2..=0xDF => 2,
+      0xE0..=0xEF => 3,
+      0xF0..=0xF4 => 4,
+      _ => 1,
+    };
+    return if needs > back { len - back } else { len };
+  }
+  len
 }
 
 #[cfg(test)]
@@ -1646,6 +1667,22 @@ fn version_from(res: RunResult) -> Option<String> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[tokio::test]
+  async fn a_character_split_across_two_reads_stays_whole() {
+    let read = |bytes: Vec<u8>| async move {
+      let buf = Arc::new(Mutex::new(String::new()));
+      pump(bytes.as_slice(), Stream::Stdout, None, buf.clone()).await;
+      let text = buf.lock().await.clone();
+      text
+    };
+    for text in ["a".repeat(8191) + "経費", "a".repeat(8190) + "😀é", "é".to_string()] {
+      assert_eq!(read(text.clone().into_bytes()).await, text);
+    }
+    // Output that ends in the middle of one, or isn't UTF-8.
+    assert_eq!(read(vec![b'a', 0xE3, 0x81]).await, "a\u{fffd}");
+    assert_eq!(read(vec![0x93, 0xFA, b'a']).await, "\u{fffd}\u{fffd}a");
+  }
 
   #[tokio::test]
   async fn a_command_that_is_stopped_or_too_slow_ends_with_what_it_started() {

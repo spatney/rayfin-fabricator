@@ -873,6 +873,11 @@ pub struct ExperimentFlags {
   /// name is from when all of pipelines was the experiment, so those who had it on keep them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub publish_pipelines: Option<bool>,
+  /// Kaizen: Copilot reads how a published app is used and where it fails, from its telemetry, and
+  /// suggests what to do next, when asked or on a schedule (see `commands::kaizen`). Opt-in (off by
+  /// default); turning it off stops its runs and keeps what it suggested.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub kaizen: Option<bool>,
   /// The flags of experiments a newer Fabricator added, which this one doesn't
   /// know: kept, so that saving the settings here doesn't turn them off there.
   /// Retired experiments' flags are dropped when the store is read

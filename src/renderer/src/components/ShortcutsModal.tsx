@@ -8,7 +8,14 @@ import { Codicon } from './icons'
 import './shortcuts.css'
 
 /** Every keyboard shortcut Fabricator has, by where it works. */
-export default function ShortcutsModal({ onClose }: { onClose: () => void }): JSX.Element {
+export default function ShortcutsModal({
+  kaizen,
+  onClose
+}: {
+  /** Kaizen (an experiment) is on, so projects have its view. */
+  kaizen?: boolean
+  onClose: () => void
+}): JSX.Element {
   useSuppressPreview()
   const { t } = useTranslation('shortcuts')
   const titleId = useId()
@@ -43,6 +50,7 @@ export default function ShortcutsModal({ onClose }: { onClose: () => void }): JS
         [t('project.code'), mod, '2'],
         [t('project.blueprint'), mod, '3'],
         [t('project.advisor'), mod, '4'],
+        ...(kaizen ? [[t('project.kaizen'), mod, '5'] as [string, ...string[]]] : []),
         [t('project.pick', { feature: touchUpLabel() }), mod, shift, 'C']
       ]
     },

@@ -18,6 +18,7 @@ import gallery from './locales/en/gallery.json'
 import git from './locales/en/git.json'
 import help from './locales/en/help.json'
 import home from './locales/en/home.json'
+import kaizen from './locales/en/kaizen.json'
 import mascot from './locales/en/mascot.json'
 import mcp from './locales/en/mcp.json'
 import models from './locales/en/models.json'
@@ -57,6 +58,7 @@ export const en = {
   git,
   help,
   home,
+  kaizen,
   mascot,
   mcp,
   models,

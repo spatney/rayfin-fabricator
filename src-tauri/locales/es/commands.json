@@ -590,5 +590,16 @@
   "toolMaker": {
     "filter": "Herramienta de Fabricator",
     "cantExport": "No se pudo guardar el archivo ({{error}})."
+  },
+  "kaizen": {
+    "off": "Kaizen está desactivado. Actívalo en Configuración → Experimentos.",
+    "team": "Kaizen todavía no funciona con las aplicaciones de equipo.",
+    "running": "Kaizen ya se está ejecutando para esta aplicación.",
+    "elsewhere": "Kaizen se está ejecutando para esta aplicación en otra ventana de Fabricator.",
+    "busy": "Otra tarea está cambiando este proyecto. Espera a que termine y vuelve a intentarlo.",
+    "cantSave": "No se pudo guardar la especificación de Kaizen: {{error}}",
+    "gone": "Esa sugerencia ya no está.",
+    "timedOut": "Copilot no terminó en 10 minutos.",
+    "noReport": "Copilot terminó sin informar de lo que encontró."
   }
 }

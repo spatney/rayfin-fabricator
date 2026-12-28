@@ -50,6 +50,7 @@ pub fn settings_set(patch: SettingsPatch) -> AppSettings {
   let work_iq_changed = patch.experiments.as_ref().is_some_and(|e| e.work_iq.is_some());
   let ask_apps_off = patch.experiments.as_ref().is_some_and(|e| e.ask_apps == Some(false));
   let pipelines_off = patch.experiments.as_ref().is_some_and(|e| e.publish_pipelines == Some(false));
+  let kaizen_off = patch.experiments.as_ref().is_some_and(|e| e.kaizen == Some(false));
   let language_changed = patch.language.is_some();
   let mut settings = store::set_settings(
     patch.theme,
@@ -80,6 +81,9 @@ pub fn settings_set(patch: SettingsPatch) -> AppSettings {
   }
   if pipelines_off {
     crate::commands::pipelines::turned_off();
+  }
+  if kaizen_off {
+    crate::commands::kaizen::turned_off();
   }
   settings
 }

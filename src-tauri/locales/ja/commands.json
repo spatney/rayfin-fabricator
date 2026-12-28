@@ -588,5 +588,16 @@
   "toolMaker": {
     "filter": "Fabricator ツール",
     "cantExport": "ファイルを保存できませんでした ({{error}})。"
+  },
+  "kaizen": {
+    "off": "Kaizen はオフです。[設定] → [試験的機能] でオンにしてください。",
+    "team": "Kaizen はまだチーム アプリに対応していません。",
+    "running": "このアプリの Kaizen は既に実行中です。",
+    "elsewhere": "このアプリの Kaizen は、Fabricator の別のウィンドウで実行中です。",
+    "busy": "別の処理がこのプロジェクトを変更しています。終わってから、もう一度お試しください。",
+    "cantSave": "Kaizen の仕様を保存できませんでした: {{error}}",
+    "gone": "その提案はもうありません。",
+    "timedOut": "Copilot が 10 分以内に終わりませんでした。",
+    "noReport": "Copilot は結果を報告せずに終了しました。"
   }
 }

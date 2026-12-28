@@ -165,6 +165,10 @@
       "title": "Berater",
       "subtitle": "{{name}} vor dem Teilen auf Probleme prüfen"
     },
+    "viewKaizen": {
+      "title": "Kaizen",
+      "subtitle": "Sieh, was du in {{name}} als Nächstes verbessern kannst, ausgehend von der Nutzung"
+    },
     "history": {
       "title": "Verlauf",
       "subtitle": "Jede Version von {{name}} und was sich geändert hat"

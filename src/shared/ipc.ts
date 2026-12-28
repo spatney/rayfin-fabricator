@@ -2471,6 +2471,12 @@ export interface ExperimentFlags {
    * always there.
    */
   publishPipelines?: boolean
+  /**
+   * Kaizen: Copilot reads how people use a published app and where it fails,
+   * from its telemetry, and suggests what to do next, when asked or on a
+   * schedule. Turning it off stops its runs and keeps what it suggested.
+   */
+  kaizen?: boolean
 }
 
 /**
@@ -4934,6 +4940,7 @@ export const IpcChannels = {
   trainingProgress: 'training:progress',
   trainingExportProgress: 'training:export-progress',
   pipelineRun: 'pipeline:run',
+  kaizenEvent: 'kaizen:event',
   appsState: 'apps:state',
   appsLog: 'apps:log',
   appsProgress: 'apps:progress',
@@ -4963,6 +4970,7 @@ export interface OpenInEditorResult {
 
 export interface RayfinStudioApi {
   pipelines: import('./pipelines').PipelinesApi
+  kaizen: import('./kaizen').KaizenApi
   ping: () => Promise<string>
   getVersions: () => Promise<AppVersions>
   /** Open a URL in the user's default browser. */

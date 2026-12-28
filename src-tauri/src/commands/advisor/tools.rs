@@ -28,9 +28,9 @@ const MAX_TEXT: usize = 1500;
 const MAX_SUMMARY: usize = 800;
 const MAX_LOCATIONS: usize = 10;
 
-/// True for the Advisor's own reporting tools (hidden from the activity feed).
+/// True for the tools the Advisor and Kaizen report through (hidden from the activity feed).
 pub fn is_reporting_tool(name: &str) -> bool {
-  name.starts_with("fabricator_advisor_")
+  name.starts_with("fabricator_advisor_") || name.starts_with("fabricator_kaizen_")
 }
 
 fn clip(text: &str, max: usize) -> String {

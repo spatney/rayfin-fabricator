@@ -31,6 +31,7 @@ import type {
   StudioProject,
   UndoneTurn
 } from '@shared/ipc'
+import type { KaizenEventEnvelope, KaizenState, KaizenSuggestion } from '@shared/kaizen'
 import type { PipelineIndex, PipelineRun, PipelinesApi, ProjectRun } from '@shared/pipelines'
 import { ToastProvider } from '../toast'
 import { MascotProvider } from '../components/mascot/stage'
@@ -3978,6 +3979,129 @@ describe('Workbench Ask your apps', () => {
     const outbound = chatProps.mock.lastCall![0].outbound
     expect(outbound?.stage).toBe(true)
     expect(outbound?.prompt).toContain('externalEntraExchange: true')
+  })
+})
+
+describe('Workbench Kaizen', () => {
+  const settings: AppSettings = { theme: 'system', experiments: { kaizen: true } }
+  const suggestion: KaizenSuggestion = {
+    id: 's1',
+    kind: 'fix',
+    title: 'Open orders without lines',
+    why: 'It fails.',
+    change: 'Treat no lines as empty.',
+    impact: 'high',
+    effort: 'small',
+    evidence: [],
+    status: 'open',
+    at: '2026-12-01T00:00:00Z'
+  }
+  const state: KaizenState = {
+    setup: { rayfin: '2.1.0', rayfinOk: true, telemetryOn: true, tracksPages: true, published: true },
+    spec: { path: '.github/workflows/kaizen.md', schedule: { every: 'off' }, maxSuggestions: 5, instructions: '' },
+    runs: [],
+    suggestions: [suggestion],
+    running: false,
+    unseen: 2,
+    unseenProblem: false
+  }
+  function installKaizen(team = false) {
+    const api = installApi(true)
+    let emit: (envelope: KaizenEventEnvelope) => void = () => {}
+    const kaizen = {
+      load: vi.fn(async () => state),
+      mark: vi.fn(async () => state),
+      seen: vi.fn(async () => {}),
+      onEvent: vi.fn((cb: typeof emit) => {
+        emit = cb
+        return () => {}
+      })
+    }
+    Object.assign(window.api, { kaizen })
+    if (team) {
+      const shared = { ...project, team: { workspaceId: 'w', folder: 'one' } } as StudioProject
+      const opened = { workspaceRoot: 'C:\\projects', activeProjectId: project.id, projects: [shared] }
+      api.projects.state.mockResolvedValue(opened)
+      api.deploy.reconcile.mockResolvedValue(opened)
+    }
+    return { api, kaizen, emit: (envelope: KaizenEventEnvelope) => act(() => emit(envelope)) }
+  }
+
+  it('has a tab only while its experiment is on, and not for a team app', async () => {
+    installKaizen()
+    const { unmount } = render(<Workbench {...makeProps()} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    expect(screen.queryByRole('tab', { name: /Kaizen/ })).toBeNull()
+    fireEvent.keyDown(window, { code: 'Digit5', ctrlKey: true })
+    expect(screen.getByRole('tab', { name: 'Build' }).getAttribute('aria-selected')).toBe('true')
+    unmount()
+
+    installKaizen(true)
+    render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    expect(screen.queryByRole('tab', { name: /Kaizen/ })).toBeNull()
+  })
+
+  it('sends a suggestion to the app’s chat and remembers that it did', async () => {
+    const { kaizen } = installKaizen()
+    render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    fireEvent.click(await screen.findByRole('tab', { name: /2 new suggestions/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix with Copilot' }))
+    const outbound = chatProps.mock.lastCall![0].outbound
+    expect(outbound?.prompt).toContain('Treat no lines as empty.')
+    expect(outbound?.stage).toBeUndefined()
+    expect(kaizen.mark).toHaveBeenCalledWith(project.id, 's1', 'sent')
+    await act(async () => {})
+  })
+
+  it('says when a scheduled run found something, and shows it', async () => {
+    const { emit } = installKaizen()
+    render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    const done = (added: number): KaizenEventEnvelope => ({
+      projectId: project.id,
+      event: {
+        type: 'done',
+        run: { id: 'r', at: '2026-12-01T00:00:00Z', trigger: 'schedule', outcome: 'reviewed', durationMs: 1, added }
+      }
+    })
+    emit(done(0))
+    expect(screen.queryByText('Kaizen looked at Project One')).toBeNull()
+    emit(done(3))
+    expect(await screen.findByText('It has 3 new suggestions.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(await screen.findByRole('article', { name: suggestion.title })).toBeTruthy()
+    await act(async () => {})
+  })
+
+  it('opens another project at its Kaizen from there, and the next one as usual', async () => {
+    const { api, emit } = installKaizen()
+    const other: StudioProject = { ...project, id: 'p2', name: 'Project Two', path: 'C:\\projects\\p2' }
+    let current = { workspaceRoot: 'C:\\projects', activeProjectId: project.id as string | null, projects: [project, other] }
+    api.projects.state.mockImplementation(async () => current)
+    api.deploy.reconcile.mockImplementation(async () => current)
+    api.projects.setActive.mockImplementation(async (id) => (current = { ...current, activeProjectId: id }))
+    render(<Workbench {...makeProps({ settings })} />, { wrapper: Wrapper })
+    await screen.findByLabelText('Chat draft')
+    emit({
+      projectId: other.id,
+      event: {
+        type: 'done',
+        run: { id: 'r', at: '2026-12-01T00:00:00Z', trigger: 'schedule', outcome: 'reviewed', durationMs: 1, added: 1 }
+      }
+    })
+    expect(await screen.findByText('Kaizen looked at Project Two')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    await screen.findByRole('button', { name: 'Project Two — Switch projects' })
+    const selected = (): string | null | undefined =>
+      screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true')?.textContent
+    await waitFor(() => expect(selected()).toContain('Kaizen'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Project Two — Switch projects' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Project One/ }))
+    await screen.findByRole('button', { name: 'Project One — Switch projects' })
+    await waitFor(() => expect(selected()).toContain('Build'))
+    await act(async () => {})
   })
 })
 

@@ -601,6 +601,12 @@ export default function SettingsModal({
                 onChange={(v) => onChange({ experiments: { askApps: v } })}
               />
               <ToggleRow
+                label={t('experiments.kaizen.title')}
+                hint={t('experiments.kaizen.desc')}
+                checked={Boolean(settings.experiments?.kaizen)}
+                onChange={(v) => onChange({ experiments: { kaizen: v } })}
+              />
+              <ToggleRow
                 label={t('experiments.publishPipelines.title')}
                 hint={t('experiments.publishPipelines.desc')}
                 checked={Boolean(settings.experiments?.publishPipelines)}

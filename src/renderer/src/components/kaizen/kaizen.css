@@ -1,0 +1,905 @@
+/* ------------------------------------------------------------------ *
+ * Kaizen tab. Its bar, banners and pickers are the Advisor's.
+ * ------------------------------------------------------------------ */
+
+.kai-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(248px, 288px);
+  align-items: start;
+  gap: 40px;
+}
+
+.kai-inner--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.kai-main,
+.kai-side,
+.kai-suggestions,
+.kai-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kai-main {
+  gap: 20px;
+}
+
+.kai-side {
+  gap: 28px;
+}
+
+.kai-suggestions,
+.kai-list {
+  gap: 14px;
+}
+
+.kai-list:focus {
+  outline: none;
+}
+
+@container adv (max-width: 900px) {
+  .kai-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kai-side {
+    padding-top: 28px;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.kai-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.kai-note--error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.kai-note--warn {
+  color: var(--pending);
+}
+
+.kai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+/* ── What Kaizen is for ── */
+.kai-intro {
+  display: flex;
+  gap: 18px;
+  padding: 8px 0 4px;
+}
+
+.kai-intro-mark {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-xl);
+}
+
+.kai-intro-mark .codicon {
+  font-size: 24px;
+}
+
+.kai-intro-text {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.kai-intro .kai-row {
+  margin-top: 16px;
+}
+
+.kai-how {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.kai-loop {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kai-loop li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.kai-loop li + li {
+  border-left: 1px solid var(--border-soft);
+}
+
+.kai-loop strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kai-loop .codicon {
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.kai-loop .is-now {
+  background: var(--accent-soft);
+}
+
+.kai-loop .is-done .codicon {
+  color: var(--ok);
+}
+
+.kai-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 11px 18px;
+  font-size: 12.5px;
+  color: var(--text);
+  border-top: 1px solid var(--border-soft);
+}
+
+.kai-example > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kai-example .codicon {
+  font-size: 14px;
+}
+
+.kai-example .is-bad .codicon {
+  color: var(--danger);
+}
+
+.kai-example .is-good .codicon {
+  color: var(--ok);
+}
+
+.kai-example > span:first-child,
+.kai-example .codicon.kai-then {
+  color: var(--text-faint);
+}
+
+.kai-example .kai-then {
+  margin-right: 4px;
+}
+
+.kai-example .adv-link {
+  margin-left: auto;
+}
+
+@container adv (max-width: 900px) {
+  .kai-loop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kai-loop li:nth-child(3) {
+    border-left: 0;
+  }
+
+  .kai-loop li:nth-child(n + 3) {
+    border-top: 1px solid var(--border-soft);
+  }
+}
+
+/* ── What the app still needs ── */
+.kai-setup {
+  padding: 16px 18px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.kai-setup header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kai-setup h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.kai-setup ol {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kai-setup li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  padding: 10px 0;
+}
+
+.kai-setup li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.kai-setup-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-faint);
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.kai-setup .is-next .kai-setup-mark {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.kai-setup .is-done .kai-setup-mark {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  border-color: transparent;
+}
+
+.kai-setup-mark .codicon {
+  font-size: 14px;
+}
+
+.kai-setup-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.kai-setup-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kai-setup .is-done strong {
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+/* ── A run under way ── */
+.kai-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.kai-progress-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.kai-progress-text p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kai-progress-text > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kai-progress-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.kai-clock {
+  font-size: 13px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.kai-progress > .adv-activity {
+  flex-basis: 100%;
+  margin-top: 10px;
+}
+
+/* ── What Copilot saw ── */
+.kai-head > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  max-width: 92ch;
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.kai-head .kai-note {
+  white-space: nowrap;
+}
+
+/* ── The app's numbers ── */
+.kai-numbers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The tiles of a short last row stretch, so none is left blank. */
+.kai-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.kai-tile {
+  flex: 1 1 124px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 11px 14px;
+  box-shadow:
+    1px 0 0 var(--border-soft),
+    0 1px 0 var(--border-soft);
+}
+
+.kai-tile dt {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+.kai-tile dd {
+  margin: 0;
+}
+
+.kai-tile strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kai-was {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.kai-was .codicon {
+  align-self: center;
+  font-size: 12px;
+}
+
+.kai-was--good .codicon {
+  color: var(--ok);
+}
+
+.kai-was--bad .codicon {
+  color: var(--danger);
+}
+
+/* Too narrow for them all in one row: three to a row rather than one left over. */
+@container adv (max-width: 1160px) {
+  .kai-tile {
+    flex-basis: 30%;
+  }
+}
+
+.kai-numbers-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.kai-table-wrap {
+  overflow-x: auto;
+}
+
+.kai-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kai-table th,
+.kai-table td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.kai-table thead th {
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.kai-table tbody th {
+  font-weight: 400;
+}
+
+.kai-table .kai-group th {
+  padding-top: 14px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.kai-table--numbers :is(td, thead th:not(:first-child)) {
+  width: 84px;
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ── Suggestions ── */
+.kai-suggestions {
+  margin-top: 6px;
+}
+
+.kai-suggestions > .adv-seg {
+  align-self: flex-start;
+}
+
+.kai-card {
+  --kai-tone: var(--accent);
+  container: kai-card / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  animation: advRise 0.16s ease both;
+}
+
+.kai-card--fix {
+  --kai-tone: var(--danger);
+}
+
+.kai-card--feature {
+  --kai-tone: var(--ok);
+}
+
+.kai-card-head {
+  display: flex;
+  gap: 14px;
+}
+
+.kai-card-mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--kai-tone);
+  background: color-mix(in srgb, var(--kai-tone) 12%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.kai-card-mark .codicon {
+  font-size: 18px;
+}
+
+.kai-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.kai-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 1px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.kai-card-meta li + li::before {
+  content: '·';
+  margin: 0 6px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.kai-kind {
+  font-weight: 600;
+  color: var(--kai-tone);
+}
+
+.kai-card-meta .is-high {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kai-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 36%);
+  align-items: start;
+  gap: 16px 28px;
+}
+
+.kai-card-what {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 72ch;
+}
+
+.kai-card-what p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.kai-card-what .kai-change {
+  white-space: pre-wrap;
+}
+
+/* Everything lines up with the title, unless the card is too narrow for it. */
+@container kai-card (min-width: 640px) {
+  .kai-since,
+  .kai-card-body,
+  .kai-card-foot,
+  .kai-details {
+    margin-left: 48px;
+  }
+}
+
+@container kai-card (max-width: 540px) {
+  .kai-card-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kai-section h4 {
+  margin: 0 0 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.kai-card-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 60%, var(--bg-elev));
+}
+
+.kai-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kai-fact {
+  padding: 7px 0;
+}
+
+.kai-fact:last-child {
+  padding-bottom: 0;
+}
+
+.kai-fact + .kai-fact {
+  border-top: 1px solid var(--border-soft);
+}
+
+.kai-fact-name {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.kai-fact-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin-top: 1px;
+}
+
+.kai-fact-value strong {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Whether building it helped ── */
+.kai-since {
+  --kai-since: var(--text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--kai-since) 9%, transparent);
+  border-radius: var(--radius);
+}
+
+.kai-since--good {
+  --kai-since: var(--ok);
+}
+
+.kai-since--bad {
+  --kai-since: var(--pending);
+}
+
+.kai-since-how {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kai-since:not(.kai-since--waiting) .kai-since-how {
+  font-weight: 600;
+  color: var(--kai-since);
+}
+
+.kai-since .codicon {
+  font-size: 14px;
+}
+
+.kai-since-numbers {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kai-since-numbers strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ── The code and queries behind it ── */
+.kai-details {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.kai-place + .kai-place,
+.kai-answer + .kai-answer {
+  margin-top: 12px;
+}
+
+.kai-place .adv-evidence {
+  margin-top: 6px;
+}
+
+.kai-answer {
+  margin: 0;
+}
+
+.kai-answer figcaption {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.kai-kql {
+  margin-top: 6px;
+}
+
+.kai-kql summary {
+  width: fit-content;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.kai-kql pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kai-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Its label lines up with the text above, not its invisible edge. */
+.kai-card-foot > .btn--ghost:first-child {
+  margin-left: -10px;
+}
+
+.kai-more {
+  margin-left: auto;
+}
+
+/* ── When it runs, and what it looks for ── */
+.kai-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.kai-panel h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kai-panel > .adv-link,
+.kai-panel > .btn {
+  align-self: flex-start;
+}
+
+.kai-side .field-input {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.kai-side select.field-input {
+  padding-right: 28px;
+  background-position: right 9px center;
+  background-size: 12px 12px;
+}
+
+.kai-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kai-when:not(.kai-when--day) > :first-child {
+  grid-column: 1 / -1;
+}
+
+.kai-when input::-webkit-calendar-picker-indicator {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  padding: 0;
+  opacity: 0.7;
+}
+
+/* As tall as what's in it, where the web view can; eight lines otherwise. */
+.kai-text {
+  field-sizing: content;
+  min-height: 7lh;
+  max-height: 24lh;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.kai-most {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.kai-most select {
+  flex: none;
+  width: 60px;
+}
+
+.kai-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.kai-runs li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 8px;
+}
+
+.kai-runs li > span {
+  grid-column: 2;
+}
+
+.kai-runs .codicon {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--text-faint);
+}
+
+.kai-run--failed .codicon {
+  color: var(--pending);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kai-card {
+    animation: none;
+  }
+}

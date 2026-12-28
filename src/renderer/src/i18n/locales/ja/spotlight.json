@@ -162,6 +162,10 @@
       "title": "アドバイザー",
       "subtitle": "共有する前に {{name}} に問題がないか確認します"
     },
+    "viewKaizen": {
+      "title": "Kaizen",
+      "subtitle": "{{name}} の使われ方から、次に改善するところを確認します"
+    },
     "history": {
       "title": "履歴",
       "subtitle": "{{name}} のすべてのバージョンと変更内容"

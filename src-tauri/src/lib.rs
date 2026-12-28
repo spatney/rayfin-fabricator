@@ -318,6 +318,9 @@ pub fn run() {
       // changes, so the app signs in, and reaches data, as the new account.
       services::local_backend::watch_azure_account(app.handle());
 
+      // Start the Kaizen runs that are due (an experiment; idle while it's off).
+      commands::kaizen::watch(app.handle());
+
       // Housekeeping nothing needs during startup runs off the main thread, so
       // the window and the first commands aren't kept waiting on the disk:
       //   - materialize Fabricator's product-scoped agent skills/instructions
@@ -634,6 +637,13 @@ pub fn run() {
       commands::advisor::advisor_explain_cancel,
       commands::advisor::advisor_verify,
       commands::advisor::advisor_verify_cancel,
+      // kaizen (experimental)
+      commands::kaizen::kaizen_load,
+      commands::kaizen::kaizen_save,
+      commands::kaizen::kaizen_run,
+      commands::kaizen::kaizen_cancel,
+      commands::kaizen::kaizen_mark,
+      commands::kaizen::kaizen_seen,
       // help assistant
       commands::help::help_ask,
       commands::help::help_cancel,
