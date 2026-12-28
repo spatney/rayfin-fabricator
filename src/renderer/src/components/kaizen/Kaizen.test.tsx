@@ -428,6 +428,14 @@ describe('useKaizen', () => {
     )
     expect(result.current.state?.suggestions.map((s) => s.title)).toEqual(['Again'])
 
+    // One the user dismissed meanwhile stays so, also when Copilot finds it again.
+    api.mark.mockResolvedValue(
+      stateWith({ running: true, suggestions: [{ ...suggestion, status: 'dismissed' }] })
+    )
+    await act(async () => void (await result.current.mark('s1', 'dismissed')))
+    act(() => emit({ projectId: 'p1', event: { type: 'suggestion', suggestion } }))
+    expect(result.current.state?.suggestions.map((s) => s.status)).toEqual(['dismissed'])
+
     api.load.mockResolvedValue(stateWith({ runs: [run()], suggestions: [suggestion] }))
     act(() => emit({ projectId: 'p1', event: { type: 'done', run: run() } }))
     await waitFor(() => expect(result.current.state?.runs).toHaveLength(1))

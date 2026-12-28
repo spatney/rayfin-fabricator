@@ -135,7 +135,12 @@ export function useKaizen(
       // Show it as it's found.
       setLoaded((current) => {
         if (current?.id !== projectId) return current
-        const others = current.state.suggestions.filter((s) => s.id !== event.suggestion.id)
+        const { suggestions } = current.state
+        // Copilot knows the suggestions as they were when it started. What the user
+        // dismissed or sent since then stays that way.
+        const known = suggestions.find((s) => s.id === event.suggestion.id)
+        if (known && known.status !== 'open') return current
+        const others = suggestions.filter((s) => s !== known)
         return {
           ...current,
           state: { ...current.state, suggestions: [event.suggestion, ...others] }

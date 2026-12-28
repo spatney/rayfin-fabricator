@@ -234,9 +234,11 @@ impl Memory {
     }
   }
 
-  /// Whether a window runs the app now.
+  /// Whether a window runs the app now. The lock is shared here, so asking twice
+  /// at once doesn't look like a run.
   pub fn held(&self, id: &str) -> bool {
-    self.file(id, "run.lock").exists() && self.begin(id).is_none()
+    self.file(id, "run.lock").exists()
+      && self.lock(id, "run.lock").is_some_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
   }
 
   pub fn forget(&self, id: &str) {

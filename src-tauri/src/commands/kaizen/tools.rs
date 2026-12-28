@@ -269,7 +269,7 @@ fn check(kql: &str) -> Result<(), String> {
     return Err("Only queries can run here, not commands.".into());
   }
   if ELSEWHERE.is_match(kql) {
-    return Err("A query can only read this app's own telemetry.".into());
+    return Err("A query can only read this app's own telemetry. If this one does, leave its comments out.".into());
   }
   if PERSON.is_match(kql) {
     return Err(NOT_WHO.into());
@@ -441,7 +441,7 @@ pub fn all(ctx: Arc<Context>) -> Vec<Tool> {
       "additionalProperties": false,
       "properties": {
         "question": text("What you're asking, in a few plain words. The user sees it."),
-        "kql": text("A KQL query over pageViews, customEvents, exceptions, traces, requests or customMetrics. Filter on timestamp, and summarize rather than list."),
+        "kql": text("A KQL query over pageViews, customEvents, exceptions, traces, requests or customMetrics. Filter on timestamp, summarize rather than list, and leave comments out."),
         "days": { "type": "integer", "minimum": 1, "maximum": MAX_QUERY_DAYS },
       },
       "required": ["question", "kql"]
