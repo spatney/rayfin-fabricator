@@ -234,12 +234,53 @@ static UNNAMED: Lazy<Regex> = Lazy::new(|| {
   )
   .unwrap()
 });
-/// The columns that say it, by the names a query brings them along under: `any_user_Id`, `client_City1`.
+/// The columns that say it, or tell one visit from another, by the names a query
+/// brings them along under: `any_user_Id`, `client_City1`.
 static PRIVATE: Lazy<Regex> = Lazy::new(|| {
-  Regex::new(r"(?i)(user_(Authenticated|Account)?Id|client_(IP|City|StateOrProvince|CountryOrRegion))\d*$").unwrap()
+  Regex::new(
+    r"(?i)((user_(Authenticated|Account)?|session_|operation_(Parent)?|item)Id|client_(IP|City|StateOrProvince|CountryOrRegion))\d*$",
+  )
+  .unwrap()
 });
+/// The steps that turn events into totals.
+static TOTALS: Lazy<Regex> = Lazy::new(|| {
+  Regex::new(
+    r"(?i)^\s*(summarize|count|distinct|make-series|top-nested|top-hitters|sample-distinct|evaluate\s+(autocluster|basket|diffpatterns|pivot))\b",
+  )
+  .unwrap()
+});
+/// Totals of each visit, request or event, which is a list of them.
+static EACH: Lazy<Regex> =
+  Lazy::new(|| Regex::new(r"(?i)\bby\b.*\b(session_Id|user_Id|operation_(Parent)?Id|itemId)\b").unwrap());
 
-/// Whether a column tells who someone is or where. How many people there were doesn't.
+/// The steps of a query's last statement, which decide what comes back, without
+/// what's in parentheses or quotes.
+fn steps(kql: &str) -> String {
+  let (mut steps, mut depth, mut quote, mut escaped) = (String::new(), 0usize, None, false);
+  for c in kql.trim_end_matches(|c: char| c == ';' || c.is_whitespace()).chars() {
+    match (quote, c) {
+      (Some(_), _) if escaped => escaped = false,
+      (Some(_), '\\') => escaped = true,
+      (Some(open), _) if c == open => quote = None,
+      (Some(_), _) => {}
+      (None, '\'' | '"') => quote = Some(c),
+      (None, '(') => depth += 1,
+      (None, ')') => depth = depth.saturating_sub(1),
+      (None, ';') if depth == 0 => steps.clear(),
+      (None, _) if depth == 0 => steps.push(if c == '\n' { ' ' } else { c }),
+      _ => {}
+    }
+  }
+  steps
+}
+
+/// Whether a query answers with totals, rather than with what happened one by one.
+fn totals(kql: &str) -> bool {
+  steps(kql).split('|').rfind(|step| TOTALS.is_match(step)).is_some_and(|step| !EACH.is_match(step))
+}
+
+/// Whether a column tells who someone is or where, or whose visit it was. How
+/// many there were doesn't.
 fn private(column: &str) -> bool {
   let name = column.to_ascii_lowercase();
   PRIVATE.is_match(&name) && !name.starts_with("dcount") && !name.starts_with("count")
@@ -276,6 +317,13 @@ fn check(kql: &str) -> Result<(), String> {
   }
   if UNNAMED.is_match(kql) {
     return Err("Name the columns you need, instead of packing them or looking them up.".into());
+  }
+  if !totals(kql) {
+    return Err(
+      "Ask for totals: end in a summary, such as `summarize count() by name`, with no row for each visit or event. \
+       For an example of a value, summarize `take_any()` of it."
+        .into(),
+    );
   }
   Ok(())
 }
@@ -434,14 +482,14 @@ pub fn all(ctx: Arc<Context>) -> Vec<Tool> {
   let query = Tool::new(QUERY)
     .with_description(
       "Ask this app's telemetry a follow-up question in KQL, such as which page an error happens on. \
-       Read-only. The answer gets an id you can cite.",
+       Read-only, and for totals only: single events and visits can't be listed. The answer gets an id you can cite.",
     )
     .with_parameters(json!({
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "question": text("What you're asking, in a few plain words. The user sees it."),
-        "kql": text("A KQL query over pageViews, customEvents, exceptions, traces, requests or customMetrics. Filter on timestamp, summarize rather than list, and leave comments out."),
+        "kql": text("A KQL query over pageViews, customEvents, exceptions, traces, requests or customMetrics. Filter on timestamp, end in a summary such as `summarize count() by name`, and leave comments out. The user sees the answer, so give it few, short columns with plain names."),
         "days": { "type": "integer", "minimum": 1, "maximum": MAX_QUERY_DAYS },
       },
       "required": ["question", "kql"]
@@ -571,26 +619,53 @@ pub mod tests {
     assert!(said.contains("`query:1`") && said.contains("7.12") && !said.contains("contoso"), "{said}");
     let kept = record(&ctx, params(json!({ "evidence": ["query:1"] }))).unwrap();
     assert!(matches!(&kept.evidence[..], [Evidence::Answer { answer }] if answer.label == "Where does it fail?"));
-    assert!(query(&ctx, ask("traces | take 1")).await.unwrap().starts_with("No rows"));
+    assert!(query(&ctx, ask("traces | count")).await.unwrap().starts_with("No rows"));
     let _ = std::fs::remove_dir_all(root);
   }
 
   #[tokio::test]
   async fn an_answer_leaves_out_who_and_where_someone_is() {
-    // What `take` gives: every column, some with more of them inside.
+    // What `*` gives: every column, some with more of them inside.
     let packed = json!({ "user_Id": "u-9", "page": "Orders", "inner": "{\"client_City\":\"Lisbon\",\"ok\":1}" });
     let rows = json!([{
       "outerMessage": "Failed for 6f9619ff-8b86-d011-b42d-00c04fc964ff", "user_AuthenticatedId": "ana.p", "user_Id1": "u-1",
       "client_City": "Porto", "any_client_IP": "10.1.2.3", "dcount_user_Id": 4, "pack_": packed, "customDimensions": packed.to_string(),
+      "session_Id": "76c6668f77534918", "operation_Id": "aa11bb22",
     }]);
     let (ctx, root) = context(Vec::new(), Tables { answers: vec![("exceptions", Ok(rows))], ..Default::default() });
     let ask = |kql: &str| QueryParams { question: "q".into(), kql: kql.into(), days: None };
-    let said = query(&ctx, ask("exceptions | take 5")).await.unwrap();
-    for hidden in ["ana.p", "u-1", "u-9", "Porto", "Lisbon", "10.1.2.3", "6f9619ff"] {
+    let said = query(&ctx, ask("exceptions | summarize arg_max(timestamp, *) by type")).await.unwrap();
+    for hidden in ["ana.p", "u-1", "u-9", "Porto", "Lisbon", "10.1.2.3", "6f9619ff", "76c6668f", "aa11bb22"] {
       assert!(!said.contains(hidden), "{hidden} in {said}");
     }
     assert!(said.contains("Failed for (id)") && said.contains("dcount_user_Id") && said.contains("Orders"), "{said}");
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn an_answer_is_totals_and_not_what_one_person_did() {
+    for kql in [
+      "exceptions | take 5",
+      "exceptions | project timestamp, type, session_Id",
+      "let bad = exceptions | distinct session_Id; union pageViews, customEvents | where session_Id in (bad) | order by timestamp asc",
+      "pageViews | where session_Id in ((exceptions | distinct session_Id)) | project name",
+      "pageViews | where name == '| summarize' | take 5",
+      "exceptions | evaluate bag_unpack(customDimensions)",
+      "pageViews | summarize make_list(name) by session_Id",
+      "pageViews\n| summarize n = count()\n  by name, operation_Id\n| order by n desc",
+    ] {
+      assert!(!totals(kql), "{kql}");
+    }
+    for kql in [
+      "exceptions | summarize errors = count(), take_any(details) by problemId;",
+      "pageViews | where name == 'it\\'s (new' | count",
+      "let bad = exceptions | distinct session_Id; pageViews | where session_Id in (bad) | summarize count() by name | top 5 by count_",
+      "pageViews | summarize path = make_list(name) by session_Id | summarize visits = count() by tostring(path) | order by visits desc",
+      "requests | make-series n = count() on timestamp step 1d by name",
+      "exceptions | project type, outerMessage | evaluate autocluster()",
+    ] {
+      assert!(totals(kql), "{kql}");
+    }
   }
 
   #[tokio::test]
@@ -619,7 +694,7 @@ pub mod tests {
     }
     assert_eq!(ctx.log.lock().unwrap().asked, 0);
     // Names that only look like those.
-    for kql in ["requests | summarize failed_requests = countif(success == false), people = dcount(user_Id)", "pageViews | where name == 'app'"] {
+    for kql in ["requests | summarize failed_requests = countif(success == false), people = dcount(user_Id)", "pageViews | where name == 'app' | count"] {
       assert_eq!(check(kql), Ok(()), "{kql}");
     }
     for n in 0..=MAX_QUERIES {

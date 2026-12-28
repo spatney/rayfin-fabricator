@@ -164,6 +164,7 @@
     "code": "Code",
     "answers": "What Copilot asked the telemetry",
     "query": "Query",
+    "seeAnswer": "See the answer",
     "rows_one": "{{count, number}} row",
     "rows_other": "{{count, number}} rows",
     "firstRows_one": "The first {{shown}} of {{count, number}} row",

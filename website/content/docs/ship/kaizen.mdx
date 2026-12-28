@@ -150,8 +150,9 @@ suggestions there: it doesn't create GitHub issues.
 
 Kaizen asks Fabric for totals, not for what one person did. In page names and error messages, email
 addresses, IDs and numbers are replaced before they leave Fabric. Fabricator also masks email addresses,
-IDs and values that look like secrets. It refuses questions from Copilot about who or where someone is,
-and leaves that out of the answers.
+IDs and values that look like secrets. Copilot's own questions have to ask for totals too: Fabricator
+refuses the ones that list single events or visits, or ask who or where someone is, and leaves that out
+of the answers.
 
 The numbers, names and messages, and the code Copilot reads, go to GitHub Copilot, or to the provider of
 a model on your own API key. Kaizen keeps its runs and suggestions on this computer. See

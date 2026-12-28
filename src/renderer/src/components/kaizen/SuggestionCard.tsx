@@ -8,9 +8,9 @@ import type {
 } from '@shared/kaizen'
 import { useTranslation } from '../../i18n'
 import { EvidenceView } from '../advisor/EvidenceView'
-import { relativeTime } from '../advisor/format'
+import { CodeText, relativeTime } from '../advisor/format'
 import { Codicon } from '../icons'
-import { formatValue, metricName, trendOf } from './format'
+import { formatValue, metricName, shortAnswer, trendOf } from './format'
 
 // Trends are plain arrows, so an improvement isn't one.
 const KIND_ICON = { fix: 'bug', improve: 'arrow-circle-up', feature: 'lightbulb' } as const
@@ -28,16 +28,32 @@ export function Was({ metric }: { metric: KaizenMetric }): JSX.Element | null {
   )
 }
 
-function EvidenceItem({ evidence }: { evidence: KaizenEvidence }): JSX.Element {
+function EvidenceItem({
+  evidence,
+  onSee
+}: {
+  evidence: KaizenEvidence
+  /** Show an answer's table. */
+  onSee: (answer: KaizenAnswer) => void
+}): JSX.Element {
   const { t } = useTranslation('kaizen')
   if (evidence.type === 'answer') {
-    const { label, rows, total } = evidence.answer
+    const { answer } = evidence
+    const short = shortAnswer(answer)
     return (
       <li className="kai-fact">
-        <span className="kai-fact-name">{label}</span>
+        <span className="kai-fact-name">{answer.label}</span>
         <span className="kai-fact-value">
-          <strong>{rows[0]?.join(' · ')}</strong>
-          {total > 1 && <span className="kai-was">{t('card.rows', { count: total })}</span>}
+          {short ? (
+            <strong>{short}</strong>
+          ) : (
+            <button type="button" className="adv-link" onClick={() => onSee(answer)}>
+              {t('card.seeAnswer')}
+            </button>
+          )}
+          {answer.total > 1 && (
+            <span className="kai-was">{t('card.rows', { count: answer.total })}</span>
+          )}
         </span>
       </li>
     )
@@ -94,18 +110,22 @@ function Since({ watch, latest }: { watch: KaizenMetric; latest?: KaizenMetric }
   )
 }
 
-function Answer({ answer }: { answer: KaizenAnswer }): JSX.Element {
+function Answer({ id, answer }: { id: string; answer: KaizenAnswer }): JSX.Element {
   const { t } = useTranslation('kaizen')
+  // A column with nothing in it only takes room.
+  const columns = answer.columns.flatMap((name, i) =>
+    answer.rows.some((row) => row[i]) ? [{ name, i }] : []
+  )
   return (
-    <figure className="kai-answer">
+    <figure id={id} className="kai-answer">
       <figcaption>{answer.label}</figcaption>
       <div className="kai-table-wrap">
         <table className="kai-table">
           <thead>
             <tr>
-              {answer.columns.map((column) => (
-                <th key={column} scope="col">
-                  {column}
+              {columns.map(({ name }) => (
+                <th key={name} scope="col">
+                  {name}
                 </th>
               ))}
             </tr>
@@ -113,8 +133,8 @@ function Answer({ answer }: { answer: KaizenAnswer }): JSX.Element {
           <tbody>
             {answer.rows.map((row, n) => (
               <tr key={n}>
-                {row.map((cell, i) => (
-                  <td key={i}>{cell}</td>
+                {columns.map(({ name, i }) => (
+                  <td key={name}>{row[i]}</td>
                 ))}
               </tr>
             ))}
@@ -163,6 +183,15 @@ export function SuggestionCard({
   const { status, watch, latest } = suggestion
   const places = suggestion.places ?? []
   const answers = suggestion.evidence.flatMap((e) => (e.type === 'answer' ? [e.answer] : []))
+  const answerId = (answer: KaizenAnswer): string => `${titleId}-${answer.id}`
+  const see = (answer: KaizenAnswer): void => {
+    setOpen(true)
+    requestAnimationFrame(() =>
+      document
+        .getElementById(answerId(answer))
+        ?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    )
+  }
   const when =
     status === 'sent'
       ? t('card.sent', { time: relativeTime(suggestion.closedAt) })
@@ -183,7 +212,9 @@ export function SuggestionCard({
           <Codicon name={KIND_ICON[suggestion.kind]} />
         </span>
         <div>
-          <h3 id={titleId}>{suggestion.title}</h3>
+          <h3 id={titleId}>
+            <CodeText text={suggestion.title} />
+          </h3>
           <ul className="kai-card-meta">
             <li className="kai-kind">{t(`kind.${suggestion.kind}`)}</li>
             <li className={suggestion.impact === 'high' ? 'is-high' : undefined}>
@@ -197,9 +228,13 @@ export function SuggestionCard({
       {status === 'sent' && watch && <Since watch={watch} latest={latest} />}
       <div className="kai-card-body">
         <div className="kai-card-what">
-          <p>{suggestion.why}</p>
+          <p>
+            <CodeText text={suggestion.why} />
+          </p>
           <Section title={t('card.change')}>
-            <p className="kai-change">{suggestion.change}</p>
+            <p className="kai-change">
+              <CodeText text={suggestion.change} />
+            </p>
           </Section>
         </div>
         <div className="kai-card-facts">
@@ -209,6 +244,7 @@ export function SuggestionCard({
                 <EvidenceItem
                   key={evidence.type === 'metric' ? evidence.metric.id : evidence.answer.id}
                   evidence={evidence}
+                  onSee={see}
                 />
               ))}
             </ul>
@@ -241,7 +277,7 @@ export function SuggestionCard({
           {answers.length > 0 && (
             <Section title={t('card.answers')}>
               {answers.map((answer) => (
-                <Answer key={answer.id} answer={answer} />
+                <Answer key={answer.id} id={answerId(answer)} answer={answer} />
               ))}
             </Section>
           )}

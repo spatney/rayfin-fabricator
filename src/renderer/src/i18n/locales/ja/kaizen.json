@@ -164,6 +164,7 @@
     "code": "コード",
     "answers": "Copilot がテレメトリに確認したこと",
     "query": "クエリ",
+    "seeAnswer": "回答を見る",
     "rows_other": "{{count, number}} 行",
     "firstRows_other": "{{count, number}} 行のうち最初の {{shown}} 行",
     "visits_other": "{{count, number}} 回の訪問",

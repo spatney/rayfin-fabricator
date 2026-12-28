@@ -4,7 +4,7 @@ import type { KaizenRun, KaizenState, KaizenStatus, KaizenSuggestion } from '@sh
 import { formatList, useTranslation } from '../../i18n'
 import { moveTabFocus } from '../../menuFocus'
 import { useToast } from '../../toast'
-import { clock, relativeTime } from '../advisor/format'
+import { clock, CodeText, plainText, relativeTime } from '../advisor/format'
 import { describeStep, stepLabel } from '../chat/toolPresentation'
 import { StepLog } from '../goals/StepLog'
 import { Codicon } from '../icons'
@@ -304,7 +304,7 @@ export default function KaizenView(props: Props): JSX.Element {
     const n = lists[suggestion.status].indexOf(suggestion)
     if (!(await kaizen.mark(suggestion.id, status))) return
     if (status === 'dismissed') {
-      toast.info(t('card.dismissedToast', { title: suggestion.title }), {
+      toast.info(t('card.dismissedToast', { title: plainText(suggestion.title) }), {
         action: {
           label: t('actions.undo'),
           run: () => void kaizen.mark(suggestion.id, suggestion.status, project.id)
@@ -371,7 +371,7 @@ export default function KaizenView(props: Props): JSX.Element {
                 {review && (review.summary || review.added === 0) && (
                   <p>
                     <span>
-                      {review.summary}{' '}
+                      {review.summary && <CodeText text={review.summary} />}{' '}
                       {review === run && review.added === 0 && t('result.nothingNew')}
                     </span>
                     <span className="kai-note">

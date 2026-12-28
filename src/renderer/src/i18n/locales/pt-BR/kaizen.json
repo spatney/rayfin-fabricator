@@ -164,6 +164,7 @@
     "code": "Código",
     "answers": "O que o Copilot perguntou à telemetria",
     "query": "Consulta",
+    "seeAnswer": "Ver a resposta",
     "rows_one": "{{count, number}} linha",
     "rows_other": "{{count, number}} linhas",
     "firstRows_one": "As primeiras {{shown}} de {{count, number}} linha",

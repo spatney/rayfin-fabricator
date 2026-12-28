@@ -1,4 +1,10 @@
-import type { KaizenMetric, KaizenSchedule, KaizenSuggestion, KaizenUnit } from '@shared/kaizen'
+import type {
+  KaizenAnswer,
+  KaizenMetric,
+  KaizenSchedule,
+  KaizenSuggestion,
+  KaizenUnit
+} from '@shared/kaizen'
 import { KAIZEN_DAYS } from '@shared/kaizen'
 import { formatLocale, translator } from '../../i18n'
 
@@ -26,7 +32,8 @@ export function metricName(metric: KaizenMetric, t: Translate = translator('kaiz
   const label = metric.label ?? ''
   if (metric.group === 'page') return t('metric.page', { name: label })
   if (metric.group === 'event') return t('metric.event', { name: label })
-  if (metric.group === 'error') return label
+  // An error named after its message would say it twice: "Timed out: Timed out".
+  if (metric.group === 'error') return label.replace(/^(.+?): (?=\1(?:$|\W))/, '')
   const [id, measure] = metric.id.split('.')
   const key = THINGS[id as keyof typeof THINGS]
   const thing = label || (key ? t(key) : id)
@@ -67,6 +74,17 @@ export function trendOf(metric: KaizenMetric): Trend | null {
   const trouble =
     metric.unit !== 'count' || metric.group === 'error' || metric.id.endsWith('.errors')
   return { direction, tone: trouble ? (direction === 'up' ? 'bad' : 'good') : 'plain' }
+}
+
+/** Times, ids and JSON: fine in a table, noise in a headline. */
+const RAW = /^\d{4}-\d\d-\d\dT|^[\da-f-]{32,}$|^[[{]/i
+
+/** An answer that reads at a glance, such as "Expenses · 37", or null when it takes a table. */
+export function shortAnswer({ rows }: KaizenAnswer): string | null {
+  const cells = (rows[0] ?? []).filter(Boolean)
+  const text = cells.join(' · ')
+  const short = cells.length > 0 && cells.length <= 3 && text.length <= 48
+  return short && !cells.some((cell) => RAW.test(cell)) ? text : null
 }
 
 const IMPACT = ['high', 'medium', 'low'] as const

@@ -10,6 +10,7 @@ import {
   within
 } from '@testing-library/react'
 import type {
+  KaizenAnswer,
   KaizenEventEnvelope,
   KaizenMetric,
   KaizenRun,
@@ -19,7 +20,7 @@ import type {
 import { makeProject } from '../../../test/harness'
 import { ToastProvider } from '../../toast'
 import KaizenView from './KaizenView'
-import { formatValue, localSchedule, metricName, trendOf } from './format'
+import { formatValue, localSchedule, metricName, shortAnswer, trendOf } from './format'
 import { buildPrompt } from './prompts'
 import { useKaizen, type KaizenController } from './useKaizen'
 
@@ -268,6 +269,40 @@ describe('KaizenView', () => {
     expect(kaizen.mark).toHaveBeenCalledWith('s1', 'dismissed')
     fireEvent.click(card.getByRole('button', { name: 'Fix with Copilot' }))
     expect(onBuild).toHaveBeenCalledWith(suggestion)
+  })
+
+  it('keeps an answer that doesn’t read at a glance for its table', () => {
+    // Kept by v1.91.0: single events, with times, ids and JSON.
+    const listed: KaizenAnswer = {
+      id: 'query:2',
+      label: 'What happened?',
+      kql: 'exceptions | take 13',
+      columns: ['timestamp', 'page', 'details'],
+      rows: [['2026-12-28T19:25:35.309Z', '', '[{"type":"SdkError"}]']],
+      total: 13
+    }
+    const raw: KaizenSuggestion = {
+      ...suggestion,
+      change: 'Retry `list()` once.',
+      evidence: [...suggestion.evidence, { type: 'answer', answer: listed }]
+    }
+    show(stateWith({ runs: [run()], suggestions: [raw] }))
+    const card = within(screen.getByRole('article', { name: suggestion.title }))
+    expect(card.getByText('Orders · 37')).toBeTruthy()
+    expect(card.queryByText(/SdkError/)).toBeNull()
+    expect(card.getByText('13 rows')).toBeTruthy()
+    expect(card.getByText('list()').tagName).toBe('CODE')
+
+    fireEvent.click(card.getByRole('button', { name: 'See the answer' }))
+    const table = within(
+      card.getByText(listed.label, { selector: 'figcaption' }).parentElement as HTMLElement
+    )
+    expect(table.getByRole('cell', { name: /SdkError/ })).toBeTruthy()
+    // Nothing was in that column.
+    expect(table.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'timestamp',
+      'details'
+    ])
   })
 
   it('waits for the chat before it sends anything there', () => {
@@ -537,6 +572,31 @@ describe('what Kaizen says', () => {
     ])
     expect(trendOf(errorRate)).toEqual({ direction: 'up', tone: 'bad' })
     expect(trendOf({ ...errorRate, id: 'signIns.calls', unit: 'count' })?.tone).toBe('plain')
+  })
+
+  it('names an error once when its type is its message', () => {
+    const named = (label: string): string => metricName({ ...crash, label })
+    expect(named('Timed out after #ms: Timed out after #ms')).toBe('Timed out after #ms')
+    expect(named('TypeError: TypeError: x is undefined')).toBe('TypeError: x is undefined')
+    for (const label of [crash.label ?? '', 'E: Error in the parser'])
+      expect(named(label)).toBe(label)
+  })
+
+  it('has a headline only for an answer that reads at a glance', () => {
+    const first = (...row: string[]): string | null =>
+      shortAnswer({ id: 'q', label: '', kql: '', columns: [], rows: [row], total: 1 })
+    expect(first('Expenses', '', '37')).toBe('Expenses · 37')
+    for (const row of [
+      [],
+      [''],
+      ['2026-12-28T19:25:04.482Z', '5'],
+      ['76c6668f775349184df481489f1e7078'],
+      ['{"a":1}'],
+      ['a', 'b', 'c', 'd'],
+      ['A message that goes on for much longer than fits on a line']
+    ]) {
+      expect(first(...row)).toBeNull()
+    }
   })
 
   it('shows a time given in UTC as this computer’s', () => {

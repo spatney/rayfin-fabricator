@@ -1,4 +1,4 @@
-import { useId, useState, type JSX } from 'react'
+import { useId, useState, type CSSProperties, type JSX } from 'react'
 import type { KaizenGroup, KaizenMetric, KaizenSignals } from '@shared/kaizen'
 import { useTranslation } from '../../i18n'
 import { relativeTime } from '../advisor/format'
@@ -41,9 +41,13 @@ export function Numbers({ signals }: { signals: KaizenSignals }): JSX.Element {
       before: sum((m) => m.before)
     })
   }
+  // In rows of about the same length, so none is left with a single tile.
+  const inRows = (most: number): number =>
+    tiles.length > most ? Math.ceil(tiles.length / 2) : tiles.length
+  const row = { '--wide': inRows(6), '--narrow': inRows(4) } as CSSProperties
   return (
     <section className="kai-numbers" aria-label={t('numbers.label')}>
-      <dl className="kai-tiles">
+      <dl className="kai-tiles" style={row}>
         {tiles.map((metric) => (
           <div key={metric.id} className="kai-tile">
             <dt>{metricName(metric)}</dt>
