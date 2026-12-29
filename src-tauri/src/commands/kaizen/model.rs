@@ -186,6 +186,8 @@ pub enum Kind {
   Fix,
   Improve,
   Feature,
+  /// Something for the app to record, so a later run can tell more.
+  Telemetry,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,7 +226,8 @@ pub struct Answer {
   pub columns: Vec<String>,
   /// The first rows, as text.
   pub rows: Vec<Vec<String>>,
-  /// How many rows there were.
+  /// How many rows there were. None says that nothing was recorded, which only
+  /// a telemetry suggestion can rest on.
   pub total: usize,
 }
 
@@ -270,7 +273,7 @@ pub struct Suggestion {
   pub evidence: Vec<Evidence>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub places: Vec<Place>,
-  /// The number that should move once it's built.
+  /// The number that should move once it's built. For telemetry, the event it adds.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub watch: Option<Metric>,
   /// That number at the last run, for a suggestion that was sent to chat.

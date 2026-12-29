@@ -90,9 +90,13 @@ export function shortAnswer({ rows }: KaizenAnswer): string | null {
 const IMPACT = ['high', 'medium', 'low'] as const
 const EFFORT = ['small', 'medium', 'large'] as const
 
-/** Suggestions that help the most first, and of those, the ones that take the least. */
+/**
+ * Suggestions that help the most first, and of those, the ones that take the
+ * least. What only helps Kaizen comes after what helps the people using the app.
+ */
 export function byWorth(a: KaizenSuggestion, b: KaizenSuggestion): number {
   return (
+    Number(a.kind === 'telemetry') - Number(b.kind === 'telemetry') ||
     IMPACT.indexOf(a.impact) - IMPACT.indexOf(b.impact) ||
     EFFORT.indexOf(a.effort) - EFFORT.indexOf(b.effort)
   )

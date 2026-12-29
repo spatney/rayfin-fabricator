@@ -340,6 +340,12 @@ fn counts(rows: &[Row], group: Group, kind: &str) -> Vec<Metric> {
   metrics
 }
 
+/// An event the app doesn't record yet, as the number it'll be once it does.
+pub fn unrecorded_event(name: &str) -> Metric {
+  let label = clean(name);
+  Metric { id: hashed("event", &label), group: Group::Event, label, unit: Unit::Count, now: Some(0.0), before: None, sessions: None }
+}
+
 /// How often something ran and failed, and how long it took, as numbers of their own.
 fn measured(id: &str, group: Group, label: &str, slow: &str, now: Period, before: Period) -> Vec<Metric> {
   let metric = |measure: &str, unit, now, before| Metric {
@@ -397,10 +403,14 @@ const RATE_LEAST: f64 = 5.0;
 /// How much slower something has to get, and how slow it has to be.
 const SLOWER: f64 = 1.5;
 const SLOW_MS: f64 = 500.0;
+/// How often an event Copilot had the app record has to happen to tell something.
+const AWAITED_LEAST: f64 = 5.0;
 
 /// What moved enough since Copilot last looked at the numbers for it to look
 /// again. Small and rare things don't count, so a quiet app costs nothing.
-pub fn notable(then: &Signals, now: &Signals) -> Vec<Change> {
+/// `awaited` are the ids of events the app was to record so Copilot could tell
+/// more: it looks at those once there are enough.
+pub fn notable(then: &Signals, now: &Signals, awaited: &[&str]) -> Vec<Change> {
   // Another number of the same thing: how often it ran, for how long it took.
   let beside = |metric: &Metric, measure: &str| {
     let id = metric.id.rsplit_once('.').map_or("", |(id, _)| id);
@@ -415,6 +425,7 @@ pub fn notable(then: &Signals, now: &Signals) -> Vec<Change> {
       (Unit::Count, Group::Error) => is >= ERROR_LEAST && is >= old * 2.0,
       // The error rate says it.
       (Unit::Count, _) if metric.id.ends_with(".errors") => false,
+      (Unit::Count, _) if old < AWAITED_LEAST && awaited.contains(&metric.id.as_str()) => is >= AWAITED_LEAST,
       (Unit::Count, _) if is.max(old) < USE_LEAST => false,
       (Unit::Count, _) if is <= old * (1.0 - USE_SHARE) => return Some(Direction::Down),
       (Unit::Count, _) => is >= old * (1.0 + USE_SHARE),
@@ -594,11 +605,25 @@ pub mod tests {
     assert_eq!(now(&Signals { metrics: Vec::new(), ..signals }, &gone), None);
   }
 
+  #[tokio::test]
+  async fn an_event_a_suggestion_adds_is_known_by_its_name_once_its_recorded() {
+    let left = unrecorded_event("order.left");
+    let read = |events: Value| async move {
+      let tables = Tables { answers: vec![("customEvents", Ok(events))], ..Default::default() };
+      collect(&tables, &CancelToken::new(), |_| {}).await.unwrap()
+    };
+    let saved = json!({ "what": "order.saved", "period": "now", "total": 31 });
+    let before = read(json!([saved])).await;
+    assert_eq!(latest(&before, &left).and_then(|m| m.now), Some(0.0));
+    let after = read(json!([saved, { "what": "order.left", "period": "now", "total": 12 }])).await;
+    assert_eq!(latest(&after, &left).and_then(|m| m.now), Some(12.0));
+  }
+
   #[test]
   fn only_a_change_that_matters_is_notable() {
     let signals = |metrics: Vec<Metric>| Signals { metrics, ..Default::default() };
     let moved = |then: Vec<Metric>, now: Vec<Metric>| {
-      let changes = notable(&signals(then), &signals(now));
+      let changes = notable(&signals(then), &signals(now), &["event:1"]);
       changes.iter().map(|c| format!("{} {:?}", c.metric.id, c.direction)).collect::<Vec<_>>().join(", ")
     };
     let calls = |n| metric("queries.calls", Group::App, Unit::Count, n);
@@ -621,5 +646,12 @@ pub mod tests {
     assert_eq!(moved(vec![page(4.0)], vec![page(12.0)]), "", "too few to tell");
     assert_eq!(moved(vec![page(100.0)], vec![page(40.0)]), "page:1 Down");
     assert_eq!(moved(vec![], vec![page(30.0)]), "page:1 New");
+
+    let awaited = |n| metric("event:1", Group::Event, Unit::Count, n);
+    assert_eq!(moved(vec![], vec![awaited(4.0)]), "", "too few to tell");
+    assert_eq!(moved(vec![], vec![awaited(5.0)]), "event:1 New");
+    assert_eq!(moved(vec![awaited(2.0)], vec![awaited(6.0)]), "event:1 Up", "there were too few before");
+    assert_eq!(moved(vec![awaited(5.0)], vec![awaited(9.0)]), "", "Copilot looked at it already");
+    assert_eq!(moved(vec![], vec![metric("event:2", Group::Event, Unit::Count, 9.0)]), "", "nobody waits for it");
   }
 }

@@ -145,12 +145,14 @@
   "kind": {
     "fix": "修正",
     "improve": "改善",
-    "feature": "新機能"
+    "feature": "新機能",
+    "telemetry": "テレメトリ"
   },
   "impact": {
     "high": "影響: 大",
     "medium": "影響: 中",
-    "low": "影響: 小"
+    "low": "影響: 小",
+    "telemetry": "より良い提案のため"
   },
   "effort": {
     "small": "小さな変更",
@@ -165,6 +167,7 @@
     "answers": "Copilot がテレメトリに確認したこと",
     "query": "クエリ",
     "seeAnswer": "回答を見る",
+    "noRecords": "記録なし",
     "rows_other": "{{count, number}} 行",
     "firstRows_other": "{{count, number}} 行のうち最初の {{shown}} 行",
     "visits_other": "{{count, number}} 回の訪問",
@@ -176,6 +179,7 @@
     "dismissed": "却下: {{time}}",
     "reopen": "提案に戻す",
     "fix": "Copilot で修正",
+    "record": "Copilot で追加",
     "dismiss": "却下",
     "dismissedToast": "「{{title}}」を却下しました"
   },
@@ -185,6 +189,8 @@
     "same": "その後、変化はありません",
     "plain": "その後",
     "waiting": "公開した後の次の実行で、効果があったかどうかがわかります。",
+    "recorded": "Kaizen で確認できるようになりました",
+    "unrecorded": "公開した後にアプリが使われると、記録された内容を Kaizen が利用できます。",
     "numbers": "{{name}}: 提案時は {{before}}、前回の実行では {{now}}"
   },
   "spec": {

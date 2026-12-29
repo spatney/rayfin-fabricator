@@ -145,12 +145,14 @@
   "kind": {
     "fix": "Fix",
     "improve": "Improvement",
-    "feature": "New feature"
+    "feature": "New feature",
+    "telemetry": "Telemetry"
   },
   "impact": {
     "high": "High impact",
     "medium": "Medium impact",
-    "low": "Low impact"
+    "low": "Low impact",
+    "telemetry": "For better suggestions"
   },
   "effort": {
     "small": "Small change",
@@ -165,6 +167,7 @@
     "answers": "What Copilot asked the telemetry",
     "query": "Query",
     "seeAnswer": "See the answer",
+    "noRecords": "Nothing recorded",
     "rows_one": "{{count, number}} row",
     "rows_other": "{{count, number}} rows",
     "firstRows_one": "The first {{shown}} of {{count, number}} row",
@@ -179,6 +182,7 @@
     "dismissed": "Dismissed {{time}}",
     "reopen": "Move back to suggestions",
     "fix": "Fix with Copilot",
+    "record": "Add with Copilot",
     "dismiss": "Dismiss",
     "dismissedToast": "Dismissed “{{title}}”"
   },
@@ -188,6 +192,8 @@
     "same": "No change since then",
     "plain": "Since then",
     "waiting": "After you publish this, the next run shows whether it helped.",
+    "recorded": "Kaizen can see this now",
+    "unrecorded": "After you publish this and people use the app, Kaizen can use what it records.",
     "numbers": "{{name}}: {{before}} when it was suggested, {{now}} at the last run"
   },
   "spec": {

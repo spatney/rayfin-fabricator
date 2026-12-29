@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::model::{Outcome, Problem, Run, Signals, Status, Suggestion, Trigger};
+use super::model::{Kind, Outcome, Problem, Run, Signals, Status, Suggestion, Trigger};
 use super::spec::Schedule;
 use super::{schedule, signals};
 use crate::services::{paths, store::replace_file};
@@ -69,6 +69,12 @@ impl Saved {
   /// Whether the last scheduled run failed, unseen.
   pub fn unseen_problem(&self) -> bool {
     self.runs.first().is_some_and(|run| run.trigger == Trigger::Schedule && run.outcome == Outcome::Failed && self.unseen(&run.at))
+  }
+
+  /// The events the app was to record so Copilot could tell more, by id.
+  pub fn awaited(&self) -> Vec<&str> {
+    let added = self.suggestions.iter().filter(|s| s.kind == Kind::Telemetry && s.status == Status::Sent);
+    added.filter_map(|s| s.watch.as_ref()).map(|event| event.id.as_str()).collect()
   }
 
   /// Keep what a run found: a suggestion found again changes in place, and one
@@ -252,7 +258,7 @@ impl Memory {
 pub mod tests {
   use chrono::FixedOffset;
 
-  use super::super::model::{Group, Kind, Level, ProblemKind, Size, Unit};
+  use super::super::model::{Group, Level, ProblemKind, Size, Unit};
   use super::super::signals::tests::metric;
   use super::*;
 

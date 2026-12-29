@@ -47,6 +47,7 @@ Look for:
 - pages, queries and functions that are slow
 - what people use most, and what nobody uses
 - things people try to do that the app doesn't help with
+- what the app could record to make later suggestions better
 
 Prefer small changes that fit what the app is for, and whose effect would show in the numbers.
 ";

@@ -207,7 +207,7 @@ async fn work(
   }
   let known = memory.read(id).map_err(|e| Problem::with(ProblemKind::Failed, e))?;
   if let Some(reviewed) = &known.reviewed {
-    run.changes = signals::notable(reviewed, &signals);
+    run.changes = signals::notable(reviewed, &signals, &known.awaited());
     if run.trigger == Trigger::Schedule && run.changes.is_empty() {
       return Ok(Outcome::Quiet);
     }
@@ -221,6 +221,7 @@ async fn work(
     instructions: &spec.instructions,
     max: spec.max,
     signals: &signals,
+    untracked: signals.empty.contains(&signals::Source::Pages) && !tracks_pages(root),
     changes: &run.changes,
     earlier: &known.suggestions,
     language: crate::i18n::language_name(),
@@ -523,6 +524,41 @@ mod tests {
     let titles: Vec<_> = saved.suggestions.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(titles, ["Cache the orders", "Never asked", "Retry failed queries"]);
     assert_eq!((saved.runs.len(), saved.unseen_suggestions()), (4, 3));
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[tokio::test]
+  async fn a_scheduled_run_looks_at_the_telemetry_it_had_added_once_there_is_enough() {
+    let (memory, dir) = memory();
+    let code = "const close = () => navigate('/orders');";
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/Order.tsx"), code).unwrap();
+    let asks: Review = Box::new(move |ctx| {
+      let places = json!([{ "file": "src/Order.tsx", "excerpt": code }]);
+      let idea = json!({ "kind": "telemetry", "event": "order.left", "evidence": ["queries.errorRate"], "places": places });
+      tools::record(ctx, params(idea)).unwrap();
+      ctx.log.lock().unwrap().done = true;
+      Ok(())
+    });
+    play(&stage(2, asks), &memory, &dir, Trigger::Manual).await;
+    let id = memory.load("app").suggestions[0].id.clone();
+    let sent = Utc::now() - chrono::Duration::hours(1);
+    assert!(memory.update("app", |saved| saved.mark(&id, Status::Sent, sent)).unwrap());
+
+    let left = |times: u32| {
+      let mut stage = stage(2, suggests("Shorten the order form"));
+      let rows = json!([{ "what": "order.left", "period": "now", "total": times }]);
+      Arc::get_mut(&mut stage).unwrap().telemetry.answers.push(("customEvents", Ok(rows)));
+      stage
+    };
+    let recorded = |memory: &Memory| memory.load("app").suggestions.iter().find(|s| s.id == id).unwrap().latest.clone().unwrap().now;
+    assert_eq!(play(&left(2), &memory, &dir, Trigger::Schedule).await.outcome, Outcome::Quiet);
+    assert_eq!(recorded(&memory), Some(2.0));
+    let enough = left(12);
+    let run = play(&enough, &memory, &dir, Trigger::Schedule).await;
+    assert_eq!((run.outcome, run.changes[0].metric.label.as_str()), (Outcome::Reviewed, "order.left"));
+    assert!(enough.prompts.lock().unwrap()[0].contains("with the event \"order.left\""));
+    assert_eq!(recorded(&memory), Some(12.0));
     let _ = std::fs::remove_dir_all(dir);
   }
 

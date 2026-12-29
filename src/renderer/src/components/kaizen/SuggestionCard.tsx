@@ -13,7 +13,12 @@ import { Codicon } from '../icons'
 import { formatValue, metricName, shortAnswer, trendOf } from './format'
 
 // Trends are plain arrows, so an improvement isn't one.
-const KIND_ICON = { fix: 'bug', improve: 'arrow-circle-up', feature: 'lightbulb' } as const
+const KIND_ICON = {
+  fix: 'bug',
+  improve: 'arrow-circle-up',
+  feature: 'lightbulb',
+  telemetry: 'pulse'
+} as const
 
 /** Whether a number went up or down since the period before, and what it was. */
 export function Was({ metric }: { metric: KaizenMetric }): JSX.Element | null {
@@ -46,6 +51,8 @@ function EvidenceItem({
         <span className="kai-fact-value">
           {short ? (
             <strong>{short}</strong>
+          ) : answer.total === 0 ? (
+            <strong>{t('card.noRecords')}</strong>
           ) : (
             <button type="button" className="adv-link" onClick={() => onSee(answer)}>
               {t('card.seeAnswer')}
@@ -81,19 +88,32 @@ const SINCE_ICON = {
   waiting: 'clock'
 } as const
 
-/** How the number a suggestion is about did once it was sent to chat: whether building it helped. */
-function Since({ watch, latest }: { watch: KaizenMetric; latest?: KaizenMetric }): JSX.Element {
+/**
+ * How the number a suggestion is about did once it was sent to chat: whether
+ * building it helped, or for telemetry, whether the app records it by now.
+ */
+function Since({
+  watch,
+  latest,
+  telemetry
+}: {
+  watch: KaizenMetric
+  latest?: KaizenMetric
+  telemetry: boolean
+}): JSX.Element {
   const { t } = useTranslation('kaizen')
-  // Without a number there's nothing to tell yet, such as the error rate of no queries.
-  const known = latest?.now !== undefined
-  const trend = known && trendOf({ ...latest, before: watch.now })
-  const how = known ? (trend ? trend.tone : 'same') : 'waiting'
+  // There's nothing to tell yet without a number, such as the error rate of no
+  // queries, or while the app doesn't record what telemetry adds.
+  const known = latest?.now !== undefined && !(telemetry && latest.now === 0)
+  const trend = known ? trendOf({ ...latest, before: watch.now }) : null
+  const how = !known ? 'waiting' : telemetry ? 'good' : (trend?.tone ?? 'same')
+  const says = !telemetry ? how : known ? 'recorded' : 'unrecorded'
   const before = formatValue(watch.now, watch.unit)
   const now = formatValue(latest?.now, watch.unit)
   return (
     <div className={`kai-since kai-since--${how}`}>
       <span className="kai-since-how">
-        <Codicon name={SINCE_ICON[how]} /> {t(`since.${how}`)}
+        <Codicon name={SINCE_ICON[how]} /> {t(`since.${says}`)}
       </span>
       {known && (
         <>
@@ -119,28 +139,32 @@ function Answer({ id, answer }: { id: string; answer: KaizenAnswer }): JSX.Eleme
   return (
     <figure id={id} className="kai-answer">
       <figcaption>{answer.label}</figcaption>
-      <div className="kai-table-wrap">
-        <table className="kai-table">
-          <thead>
-            <tr>
-              {columns.map(({ name }) => (
-                <th key={name} scope="col">
-                  {name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {answer.rows.map((row, n) => (
-              <tr key={n}>
-                {columns.map(({ name, i }) => (
-                  <td key={name}>{row[i]}</td>
+      {answer.total === 0 ? (
+        <p className="kai-note">{t('card.noRecords')}</p>
+      ) : (
+        <div className="kai-table-wrap">
+          <table className="kai-table">
+            <thead>
+              <tr>
+                {columns.map(({ name }) => (
+                  <th key={name} scope="col">
+                    {name}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {answer.rows.map((row, n) => (
+                <tr key={n}>
+                  {columns.map(({ name, i }) => (
+                    <td key={name}>{row[i]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {answer.total > answer.rows.length && (
         <p className="kai-note">
           {t('card.firstRows', { shown: answer.rows.length, count: answer.total })}
@@ -181,6 +205,7 @@ export function SuggestionCard({
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const { status, watch, latest } = suggestion
+  const telemetry = suggestion.kind === 'telemetry'
   const places = suggestion.places ?? []
   const answers = suggestion.evidence.flatMap((e) => (e.type === 'answer' ? [e.answer] : []))
   const answerId = (answer: KaizenAnswer): string => `${titleId}-${answer.id}`
@@ -217,15 +242,20 @@ export function SuggestionCard({
           </h3>
           <ul className="kai-card-meta">
             <li className="kai-kind">{t(`kind.${suggestion.kind}`)}</li>
-            <li className={suggestion.impact === 'high' ? 'is-high' : undefined}>
-              {t(`impact.${suggestion.impact}`)}
-            </li>
+            {telemetry ? (
+              // The people who use the app don't notice it, so it says what it's for instead.
+              <li>{t('impact.telemetry')}</li>
+            ) : (
+              <li className={suggestion.impact === 'high' ? 'is-high' : undefined}>
+                {t(`impact.${suggestion.impact}`)}
+              </li>
+            )}
             <li>{t(`effort.${suggestion.effort}`)}</li>
             <li>{when}</li>
           </ul>
         </div>
       </header>
-      {status === 'sent' && watch && <Since watch={watch} latest={latest} />}
+      {status === 'sent' && watch && <Since watch={watch} latest={latest} telemetry={telemetry} />}
       <div className="kai-card-body">
         <div className="kai-card-what">
           <p>
@@ -293,7 +323,8 @@ export function SuggestionCard({
               disabled={chatBusy}
               title={chatBusy ? t('card.busy') : undefined}
             >
-              <Codicon name="sparkle" /> {t(suggestion.kind === 'fix' ? 'card.fix' : 'card.build')}
+              <Codicon name="sparkle" />{' '}
+              {t(suggestion.kind === 'fix' ? 'card.fix' : telemetry ? 'card.record' : 'card.build')}
             </button>
             <button
               type="button"

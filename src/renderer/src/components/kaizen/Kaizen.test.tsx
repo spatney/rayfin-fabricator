@@ -21,7 +21,7 @@ import { makeProject } from '../../../test/harness'
 import { ToastProvider } from '../../toast'
 import KaizenView from './KaizenView'
 import { formatValue, localSchedule, metricName, shortAnswer, trendOf } from './format'
-import { buildPrompt } from './prompts'
+import { buildPrompt, telemetryPrompt } from './prompts'
 import { useKaizen, type KaizenController } from './useKaizen'
 
 const project = makeProject('p1')
@@ -72,6 +72,28 @@ const suggestion: KaizenSuggestion = {
   watch: crash,
   status: 'open',
   at: NOW
+}
+
+/** What the app doesn't record, from a question the telemetry had no answer to. */
+const telemetry: KaizenSuggestion = {
+  ...suggestion,
+  id: 't1',
+  kind: 'telemetry',
+  title: 'Record when people leave an order',
+  evidence: [
+    {
+      type: 'answer',
+      answer: {
+        id: 'query:1',
+        label: 'Where do people leave an order?',
+        kql: 'customEvents | summarize count() by name',
+        columns: [],
+        rows: [],
+        total: 0
+      }
+    }
+  ],
+  watch: { id: 'event:5e6f7a8b', group: 'event', label: 'order.left', unit: 'count', now: 0 }
 }
 
 const run = (over: Partial<KaizenRun> = {}): KaizenRun => ({
@@ -206,11 +228,17 @@ describe('KaizenView', () => {
     expect(screen.queryByRole('button', { name: 'Have it look every week' })).toBeNull()
   })
 
-  it('lists what helps the most for the least work first', () => {
-    const like = (id: string, impact: 'high' | 'medium', effort: 'small' | 'large') => ({
+  it('lists what helps the most for the least work first, and telemetry last', () => {
+    const like = (
+      id: string,
+      impact: 'high' | 'medium',
+      effort: 'small' | 'large',
+      kind: KaizenSuggestion['kind'] = 'fix'
+    ) => ({
       ...suggestion,
       id,
       title: id,
+      kind,
       impact,
       effort
     })
@@ -218,6 +246,7 @@ describe('KaizenView', () => {
       stateWith({
         runs: [run()],
         suggestions: [
+          like('for Kaizen', 'high', 'small', 'telemetry'),
           like('later', 'medium', 'small'),
           like('second', 'high', 'large'),
           like('first', 'high', 'small')
@@ -228,7 +257,7 @@ describe('KaizenView', () => {
       screen
         .getAllByRole('article')
         .map((card) => within(card).getByRole('heading', { level: 3 }).textContent)
-    ).toEqual(['first', 'second', 'later'])
+    ).toEqual(['first', 'second', 'later', 'for Kaizen'])
   })
 
   it('takes a dismissal back, and leaves the focus on the next suggestion', async () => {
@@ -345,6 +374,49 @@ describe('KaizenView', () => {
     expect(screen.queryByText('No change since then')).toBeNull()
     fireEvent.click(button('Move back to suggestions'))
     expect(kaizen.mark).toHaveBeenCalledWith('s1', 'open')
+  })
+
+  it('says what telemetry is for, and what nobody recorded', () => {
+    const { onBuild } = show(stateWith({ runs: [run()], suggestions: [telemetry] }))
+    const card = within(screen.getByRole('article', { name: telemetry.title }))
+    expect(card.getByText('For better suggestions')).toBeTruthy()
+    expect(card.queryByText('High impact')).toBeNull()
+    expect(card.getByText('Nothing recorded')).toBeTruthy()
+    expect(card.queryByRole('button', { name: 'See the answer' })).toBeNull()
+
+    fireEvent.click(card.getByRole('button', { name: 'Details' }))
+    expect(card.queryByRole('table')).toBeNull()
+    expect(card.getByText('customEvents | summarize count() by name')).toBeTruthy()
+    fireEvent.click(card.getByRole('button', { name: 'Add with Copilot' }))
+    expect(onBuild).toHaveBeenCalledWith(telemetry)
+  })
+
+  it('says when the app records what telemetry added', () => {
+    const sent = (now?: number): KaizenState =>
+      stateWith({
+        runs: [run()],
+        suggestions: [
+          {
+            ...telemetry,
+            status: 'sent',
+            closedAt: NOW,
+            latest: now === undefined ? undefined : { ...telemetry.watch!, now }
+          }
+        ]
+      })
+    const { update } = show(sent())
+    fireEvent.click(screen.getByRole('tab', { name: /Sent to chat/ }))
+    const waits = 'After you publish this and people use the app, Kaizen can use what it records.'
+    expect(screen.getByText(waits)).toBeTruthy()
+    // Read again before it was published, or before anyone did it.
+    update(sent(0))
+    expect(screen.getByText(waits)).toBeTruthy()
+    expect(screen.queryByText('No change since then')).toBeNull()
+    update(sent(12))
+    expect(screen.getByText('Kaizen can see this now')).toBeTruthy()
+    expect(
+      screen.getByText('Event “order.left”: 0 when it was suggested, 12 at the last run')
+    ).toBeTruthy()
   })
 
   it('offers what would fix a run that failed', () => {
@@ -624,5 +696,21 @@ describe('what Kaizen says', () => {
     ]) {
       expect(prompt).toContain(part)
     }
+    expect(prompt).not.toContain('Never record')
+  })
+
+  it('tells chat what telemetry to add by which name, and what never to record', () => {
+    const { prompt } = buildPrompt(telemetry)
+    for (const part of [
+      "telemetry the app doesn't record yet",
+      '- Where do people leave an order?: nothing recorded',
+      'Name the event exactly `order.left`',
+      'Never record names, emails, what people type'
+    ]) {
+      expect(prompt).toContain(part)
+    }
+    // Detail for an event that's there has no name of its own.
+    expect(buildPrompt({ ...telemetry, watch: undefined }).prompt).not.toContain('Name the event')
+    expect(telemetryPrompt().prompt).toContain('Never record names, emails, what people type')
   })
 })

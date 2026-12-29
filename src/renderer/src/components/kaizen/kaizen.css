@@ -537,6 +537,11 @@
   --kai-tone: var(--ok);
 }
 
+/* It's for Kaizen rather than for the people who use the app, so it stays quiet. */
+.kai-card--telemetry {
+  --kai-tone: var(--text-dim);
+}
+
 .kai-card-head {
   display: flex;
   gap: 14px;

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::model::{Answer, Evidence, KaizenEvent, Kind, Level, Place, Signals, Size, Status, Suggestion};
-use super::signals::{clean, Row, Telemetry, DAYS};
+use super::signals::{clean, unrecorded_event, Row, Telemetry, DAYS};
 use crate::commands::advisor::{evidence, mask_secrets};
 use crate::commands::util::now_iso;
 use crate::types::{ChatToolCall, ChatToolState};
@@ -26,6 +26,9 @@ pub const DONE: &str = "fabricator_kaizen_done";
 
 /// Most questions Copilot can ask the telemetry in a run.
 pub const MAX_QUERIES: usize = 10;
+/// Most new suggestions in a run to record more. They only help the people who
+/// use the app by way of later suggestions, so they mustn't crowd out the others.
+pub const MAX_TELEMETRY: usize = 2;
 const MAX_QUERY_DAYS: u32 = 30;
 const ANSWER_ROWS: u32 = 50;
 /// How many rows of an answer a card shows.
@@ -85,6 +88,9 @@ pub struct SuggestParams {
   places: Vec<PlaceParams>,
   #[serde(default)]
   watch: Option<String>,
+  /// The event that telemetry adds.
+  #[serde(default)]
+  event: Option<String>,
   #[serde(default)]
   repeats: Option<String>,
 }
@@ -136,8 +142,9 @@ pub fn record(ctx: &Context, params: SuggestParams) -> Result<Suggestion, String
   }
   let places = params.places.iter().take(MAX_PLACES).map(|p| place(ctx, p)).collect::<Result<Vec<_>, _>>()?;
   if places.is_empty() && params.kind != Kind::Feature {
-    return Err("A fix or an improvement has to quote the code it changes in `places`. Find it first, or leave this one out.".into());
+    return Err("Only a new feature has no code yet: quote the code this changes in `places`. Find it first, or leave this one out.".into());
   }
+  let telemetry = params.kind == Kind::Telemetry;
 
   let mut log = ctx.log.lock().unwrap();
   let mut cited: Vec<Evidence> = Vec::new();
@@ -148,6 +155,9 @@ pub fn record(ctx: &Context, params: SuggestParams) -> Result<Suggestion, String
       .map(|metric| Evidence::Metric { metric: metric.clone() })
       .or_else(|| log.answers.iter().find(|a| a.id == id).map(|answer| Evidence::Answer { answer: answer.clone() }))
       .ok_or_else(|| format!("`{id}` isn't a number or an answer you were given. Cite ids exactly as they're written, such as `queries.errorRate` or `query:1`."))?;
+    if !telemetry && matches!(&evidence, Evidence::Answer { answer } if answer.total == 0) {
+      return Err(format!("`{id}` had no rows, which can mean the app doesn't report it. Only a `telemetry` suggestion can rest on that."));
+    }
     if cited.len() < MAX_EVIDENCE && !cited.iter().any(|c| c.id() == id) {
       cited.push(evidence);
     }
@@ -155,23 +165,36 @@ pub fn record(ctx: &Context, params: SuggestParams) -> Result<Suggestion, String
   let Some(first) = cited.first() else {
     return Err("Cite at least one number or answer in `evidence`. Without one, leave this suggestion out.".into());
   };
-  let watch = params
-    .watch
-    .as_deref()
-    .and_then(|id| ctx.signals.get(id.trim().trim_matches('`')))
-    .or_else(|| cited.iter().find_map(|c| match c { Evidence::Metric { metric } => Some(metric), _ => None }))
-    .cloned();
+  let watch = if telemetry {
+    let name = params.event.as_deref().map(|name| name.trim().trim_matches(['`', '"'])).filter(|name| !name.is_empty());
+    let event = name.map(unrecorded_event);
+    if let Some(known) = event.as_ref().and_then(|event| ctx.signals.get(&event.id)) {
+      return Err(format!(
+        "The app already records the event {:?}. Look at what it says, or leave `event` out if you only add detail to it.",
+        known.label
+      ));
+    }
+    event
+  } else {
+    params
+      .watch
+      .as_deref()
+      .and_then(|id| ctx.signals.get(id.trim().trim_matches('`')))
+      .or_else(|| cited.iter().find_map(|c| match c { Evidence::Metric { metric } => Some(metric), _ => None }))
+      .cloned()
+  };
 
   if log.found.iter().any(|s| same_title(&s.title, &title)) {
     return Err("You already made that suggestion in this run.".into());
   }
   // The same code for the same reason is the same suggestion, whatever it's called.
-  let alike = |s: &Suggestion| {
-    same_title(&s.title, &title)
-      || (s.kind == params.kind
-        && s.evidence.first().is_some_and(|e| e.id() == first.id())
-        && s.places.first().zip(places.first()).is_some_and(|(a, b)| a.file == b.file && a.excerpt == b.excerpt))
+  // So is the same event.
+  let same_code = |s: &Suggestion| {
+    s.evidence.first().is_some_and(|e| e.id() == first.id())
+      && s.places.first().zip(places.first()).is_some_and(|(a, b)| a.file == b.file && a.excerpt == b.excerpt)
   };
+  let same_event = |s: &Suggestion| telemetry && s.watch.as_ref().zip(watch.as_ref()).is_some_and(|(a, b)| a.id == b.id);
+  let alike = |s: &Suggestion| same_title(&s.title, &title) || (s.kind == params.kind && (same_code(s) || same_event(s)));
   let repeats = params.repeats.as_deref().map(|id| id.trim().trim_matches('`')).filter(|id| !id.is_empty());
   let earlier = match repeats {
     Some(id) => Some(ctx.earlier.iter().find(|s| s.id == id).ok_or_else(|| format!("There's no earlier suggestion `{id}`."))?),
@@ -189,6 +212,9 @@ pub fn record(ctx: &Context, params: SuggestParams) -> Result<Suggestion, String
     Some(s) => (s.id.clone(), s.at.clone(), Some(now)),
     None if log.added >= ctx.max => {
       return Err(format!("That's all {} new suggestions for this run. Finish with `{DONE}`.", ctx.max));
+    }
+    None if telemetry && log.found.iter().filter(|s| s.kind == Kind::Telemetry && s.again_at.is_none()).count() >= MAX_TELEMETRY => {
+      return Err(format!("That's all {MAX_TELEMETRY} suggestions to record more for this run. Suggest what the app can do better, or finish with `{DONE}`."));
     }
     None => {
       log.added += 1;
@@ -352,27 +378,30 @@ pub async fn query(ctx: &Context, params: QueryParams) -> Result<String, String>
   let rows: Vec<Row> = ctx.telemetry.query(kql, days, ANSWER_ROWS).await.map_err(|problem| {
     format!("The query failed: {}", problem.detail.unwrap_or_else(|| format!("{:?}", problem.kind)))
   })?;
-  if rows.is_empty() {
-    return Ok("No rows. That can mean the app doesn't report it, not that it never happened.".into());
-  }
   // A query that doesn't name its columns gets all of them.
-  let columns: Vec<String> = rows[0].keys().filter(|column| !private(column)).cloned().collect();
-  if columns.is_empty() {
+  let columns: Vec<String> =
+    rows.first().into_iter().flat_map(Row::keys).filter(|column| !private(column)).cloned().collect();
+  if columns.is_empty() && !rows.is_empty() {
     return Err(NOT_WHO.into());
   }
   let text: Vec<Vec<String>> = rows.iter().map(|row| columns.iter().map(|c| row.get(c).map_or(String::new(), cell)).collect()).collect();
   let mut log = ctx.log.lock().unwrap();
   let id = format!("query:{}", log.answers.len() + 1);
-  let table: Vec<String> = std::iter::once(columns.join(" | ")).chain(text.iter().map(|row| row.join(" | "))).collect();
+  let said = if text.is_empty() {
+    format!("No rows. That can mean the app doesn't report it, not that it never happened. Only a `telemetry` suggestion can cite this, as `{id}`.")
+  } else {
+    let table: Vec<String> = std::iter::once(columns.join(" | ")).chain(text.iter().map(|row| row.join(" | "))).collect();
+    format!("Cite this answer as `{id}`.\n{}", clip(&table.join("\n"), MAX_ANSWER))
+  };
   log.answers.push(Answer {
-    id: id.clone(),
+    id,
     label: clip(&params.question, MAX_TITLE),
     kql: kql.to_string(),
     columns,
     total: text.len(),
     rows: text.into_iter().take(SHOWN_ROWS).collect(),
   });
-  Ok(format!("Cite this answer as `{id}`.\n{}", clip(&table.join("\n"), MAX_ANSWER)))
+  Ok(said)
 }
 
 fn reply(result: Result<String, String>) -> ToolResult {
@@ -450,17 +479,17 @@ pub fn all(ctx: Arc<Context>) -> Vec<Tool> {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "kind": { "type": "string", "enum": ["fix", "improve", "feature"], "description": "fix: something fails. improve: something works but could be better. feature: something new." },
+        "kind": { "type": "string", "enum": ["fix", "improve", "feature", "telemetry"], "description": "fix: something fails. improve: something works but could be better. feature: something new. telemetry: something for the app to record, so a later run can tell what you couldn't." },
         "title": text("What to do, in at most 10 words, starting with a verb."),
-        "why": text("What the numbers show and what it means for the people who use the app, in 1-3 sentences. Leave the figures out: they're shown beside it."),
-        "change": text("What to change, concretely enough for a coding agent to build: which screen, data or function, and how it should behave after."),
-        "impact": { "type": "string", "enum": ["high", "medium", "low"], "description": "How much it would matter to the people who use the app." },
+        "why": text("What the numbers show and what it means for the people who use the app, in 1-3 sentences. Leave the figures out: they're shown beside it. For telemetry: what nobody can tell now, and what knowing it would help decide."),
+        "change": text("What to change, concretely enough for a coding agent to build: which screen, data or function, and how it should behave after. For telemetry: what to record, when, and with which attributes."),
+        "impact": { "type": "string", "enum": ["high", "medium", "low"], "description": "How much it would matter to the people who use the app. For telemetry, how much better you could tell what they need." },
         "effort": { "type": "string", "enum": ["small", "medium", "large"] },
-        "evidence": { "type": "array", "minItems": 1, "maxItems": MAX_EVIDENCE, "items": { "type": "string" }, "description": "Ids of the numbers and answers it rests on, the most telling first." },
+        "evidence": { "type": "array", "minItems": 1, "maxItems": MAX_EVIDENCE, "items": { "type": "string" }, "description": "Ids of the numbers and answers it rests on, the most telling first. For telemetry, the ones that raise the question, or a query that had no rows." },
         "places": {
           "type": "array",
           "maxItems": MAX_PLACES,
-          "description": "The code to change. Required for fix and improve.",
+          "description": "The code to change. Required, except for a feature. For telemetry, where what it records happens.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -472,7 +501,8 @@ pub fn all(ctx: Arc<Context>) -> Vec<Tool> {
             "required": ["file", "excerpt"]
           }
         },
-        "watch": text("Id of the number that should move once it's built."),
+        "watch": text("Id of the number that should move once it's built. Not for telemetry."),
+        "event": text("For telemetry that adds an event: its name, in the style of the app's other events, such as `order.left`. With more than one, the main one. The user is told once it's recorded."),
         "repeats": text("Id of the earlier open suggestion this one repeats."),
       },
       "required": ["kind", "title", "why", "change", "impact", "effort", "evidence"]
@@ -511,7 +541,7 @@ pub fn all(ctx: Arc<Context>) -> Vec<Tool> {
 
 #[cfg(test)]
 pub mod tests {
-  use super::super::model::{Group, Unit};
+  use super::super::model::{Group, Metric, Unit};
   use super::super::saved::tests::suggestion;
   use super::super::signals::tests::{metric, Tables};
   use super::*;
@@ -608,6 +638,65 @@ pub mod tests {
     assert_eq!((log.found.len(), log.added), (3, 2));
     drop(log);
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  /// Telemetry that would tell why people leave an order without saving it.
+  fn telemetry(value: Value) -> SuggestParams {
+    let mut all = json!({ "kind": "telemetry", "title": "Record when people leave an order", "event": "order.left" });
+    for (key, value) in value.as_object().unwrap() {
+      all[key] = value.clone();
+    }
+    params(all)
+  }
+
+  #[tokio::test]
+  async fn only_telemetry_can_rest_on_a_question_that_had_no_answer() {
+    let (ctx, root) = context(Vec::new(), Tables::default());
+    let kql = "customEvents | where name == 'order.left' | summarize count() by name";
+    let asked = QueryParams { question: "Where do people leave an order?".into(), kql: kql.into(), days: None };
+    assert!(query(&ctx, asked).await.unwrap().contains("as `query:1`"));
+    let cites = json!({ "evidence": ["query:1"] });
+    assert!(record(&ctx, params(cites.clone())).unwrap_err().contains("had no rows"));
+    let kept = record(&ctx, telemetry(cites)).unwrap();
+    assert!(matches!(&kept.evidence[..], [Evidence::Answer { answer }] if (answer.total, answer.kql.as_str()) == (0, kql)));
+    // It still has to say where in the code.
+    assert!(record(&ctx, telemetry(json!({ "title": "Other", "places": [] }))).unwrap_err().contains("quote the code"));
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn telemetry_waits_for_the_event_it_adds_and_not_for_the_number_behind_it() {
+    let (mut ctx, root) = context(Vec::new(), Tables::default());
+    ctx.signals.metrics.push(Metric { now: Some(31.0), ..unrecorded_event("order.saved") });
+    let kept = record(&ctx, telemetry(json!({ "watch": "error:1", "event": "`order.left`" }))).unwrap();
+    assert_eq!(kept.watch, Some(unrecorded_event("order.left")));
+    assert!(record(&ctx, telemetry(json!({ "title": "Record saves", "event": "order.saved" }))).unwrap_err().contains("already records"));
+    // More about an event that's there isn't an event to wait for.
+    let more = record(&ctx, telemetry(json!({ "title": "Record how orders are saved", "event": null }))).unwrap();
+    assert_eq!(more.watch, None);
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn telemetry_leaves_room_for_other_suggestions_and_isnt_made_again_in_other_words() {
+    let (mut ctx, root) = context(Vec::new(), Tables::default());
+    ctx.max = 5;
+    let mut first = None;
+    for event in ["order.left", "order.printed"] {
+      let kept = record(&ctx, telemetry(json!({ "title": event, "event": event }))).unwrap();
+      first.get_or_insert(kept);
+    }
+    let third = telemetry(json!({ "title": "order.shared", "event": "order.shared" }));
+    assert!(record(&ctx, third).unwrap_err().contains("all 2 suggestions to record more"));
+    assert!(record(&ctx, params(json!({}))).is_ok());
+
+    let sent = Suggestion { status: Status::Sent, ..first.unwrap() };
+    let (ctx, second) = context(vec![sent], Tables::default());
+    let again = telemetry(json!({ "title": "See who gives up", "evidence": ["queries.errorRate"] }));
+    assert!(record(&ctx, again).unwrap_err().contains("already sent"));
+    for dir in [root, second] {
+      let _ = std::fs::remove_dir_all(dir);
+    }
   }
 
   #[tokio::test]

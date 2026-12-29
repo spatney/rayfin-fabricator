@@ -145,12 +145,14 @@
   "kind": {
     "fix": "Correção",
     "improve": "Melhoria",
-    "feature": "Novo recurso"
+    "feature": "Novo recurso",
+    "telemetry": "Telemetria"
   },
   "impact": {
     "high": "Alto impacto",
     "medium": "Médio impacto",
-    "low": "Baixo impacto"
+    "low": "Baixo impacto",
+    "telemetry": "Para melhorar as sugestões"
   },
   "effort": {
     "small": "Alteração pequena",
@@ -165,6 +167,7 @@
     "answers": "O que o Copilot perguntou à telemetria",
     "query": "Consulta",
     "seeAnswer": "Ver a resposta",
+    "noRecords": "Nada registrado",
     "rows_one": "{{count, number}} linha",
     "rows_other": "{{count, number}} linhas",
     "firstRows_one": "As primeiras {{shown}} de {{count, number}} linha",
@@ -179,6 +182,7 @@
     "dismissed": "Ignorada {{time}}",
     "reopen": "Voltar para sugestões",
     "fix": "Corrigir com o Copilot",
+    "record": "Adicionar com o Copilot",
     "dismiss": "Ignorar",
     "dismissedToast": "“{{title}}” foi ignorada"
   },
@@ -188,6 +192,8 @@
     "same": "Sem mudança desde então",
     "plain": "Desde então",
     "waiting": "Depois que você publicar, a próxima execução mostra se ajudou.",
+    "recorded": "O Kaizen já consegue ver isto",
+    "unrecorded": "Depois que você publicar e as pessoas usarem o aplicativo, o Kaizen poderá usar o que ele registrar.",
     "numbers": "{{name}}: {{before}} quando foi sugerida, {{now}} na última execução"
   },
   "spec": {

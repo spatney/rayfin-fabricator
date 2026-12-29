@@ -145,12 +145,14 @@
   "kind": {
     "fix": "Korrektur",
     "improve": "Verbesserung",
-    "feature": "Neue Funktion"
+    "feature": "Neue Funktion",
+    "telemetry": "Telemetrie"
   },
   "impact": {
     "high": "Große Wirkung",
     "medium": "Mittlere Wirkung",
-    "low": "Geringe Wirkung"
+    "low": "Geringe Wirkung",
+    "telemetry": "Für bessere Vorschläge"
   },
   "effort": {
     "small": "Kleine Änderung",
@@ -165,6 +167,7 @@
     "answers": "Was Copilot die Telemetrie gefragt hat",
     "query": "Abfrage",
     "seeAnswer": "Antwort ansehen",
+    "noRecords": "Nichts aufgezeichnet",
     "rows_one": "{{count, number}} Zeile",
     "rows_other": "{{count, number}} Zeilen",
     "firstRows_one": "Die ersten {{shown}} von {{count, number}} Zeile",
@@ -179,6 +182,7 @@
     "dismissed": "Ausgeblendet {{time}}",
     "reopen": "Zurück zu den Vorschlägen",
     "fix": "Mit Copilot beheben",
+    "record": "Mit Copilot hinzufügen",
     "dismiss": "Ausblenden",
     "dismissedToast": "„{{title}}“ ausgeblendet"
   },
@@ -188,6 +192,8 @@
     "same": "Seitdem unverändert",
     "plain": "Seitdem",
     "waiting": "Nach dem Veröffentlichen zeigt die nächste Ausführung, ob es geholfen hat.",
+    "recorded": "Kaizen sieht das jetzt",
+    "unrecorded": "Sobald du das veröffentlicht hast und die App genutzt wird, kann Kaizen verwenden, was sie aufzeichnet.",
     "numbers": "{{name}}: {{before}} beim Vorschlag, {{now}} bei der letzten Ausführung"
   },
   "spec": {

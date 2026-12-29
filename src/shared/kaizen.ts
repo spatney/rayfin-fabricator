@@ -81,6 +81,7 @@ export interface KaizenAnswer {
   columns: string[]
   /** The first rows. */
   rows: string[][]
+  /** How many there were. None: nothing was recorded, which only telemetry rests on. */
   total: number
 }
 
@@ -91,7 +92,8 @@ export type KaizenStatus = 'open' | 'sent' | 'dismissed'
 
 export interface KaizenSuggestion {
   id: string
-  kind: 'fix' | 'improve' | 'feature'
+  /** `telemetry`: something for the app to record, so a later run can tell more. */
+  kind: 'fix' | 'improve' | 'feature' | 'telemetry'
   title: string
   why: string
   /** What to change, which is what chat is asked for. */
@@ -100,7 +102,10 @@ export interface KaizenSuggestion {
   effort: 'small' | 'medium' | 'large'
   evidence: KaizenEvidence[]
   places?: { file: string; line: number; excerpt: string; first: number }[]
-  /** The number that should move once it's built, as it was when suggested. */
+  /**
+   * The number that should move once it's built, as it was when suggested. For
+   * telemetry, the event it adds, which nobody recorded yet.
+   */
   watch?: KaizenMetric
   /** That number at the last run, once it was sent to chat. */
   latest?: KaizenMetric
