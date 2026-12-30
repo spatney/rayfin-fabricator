@@ -9,6 +9,10 @@
 //! in [`crate::services::copilot`]. They are therefore present *only* in
 //! Fabricator-driven sessions, never in the project on disk.
 //!
+//! Build chat also loads existing `.agents/skills` and `.copilot/skills`
+//! folders under the current user's home directory, after Fabricator's and
+//! the project's skills. Each contains `<skill>/SKILL.md` folders.
+//!
 //! There are two sets, each with its own skills and instructions folder, and
 //! [`guidance_for`] picks one per session:
 //!
