@@ -1,6 +1,6 @@
 {
   "$comment": "The rayfin-local release Fabricator bundles as a sidecar (scripts/rayfin-local/fetch.mjs), and the Rayfin SDK versions it runs (sdk.supported, sdk.tested and sdk.testedVersions, as its `version --json` says). New projects get the newest Rayfin version within sdk.newProjects, one of those lines, unless New project picks an older one; a line's release in sdk.testedVersions (sdk.tested for sdk.newProjects) when npm can't be reached. Apps can update to the others.",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "repository": "spatney/rayfin-local",
   "sdk": {
     "supported": ">=1.36.0-0 <1.37.0 || >=2.0.0-0 <2.1.0 || >=2.1.0-0 <2.2.0 || >=2.2.0-0 <2.3.0",
@@ -10,12 +10,12 @@
   },
   "targets": {
     "x86_64-pc-windows-msvc": {
-      "archive": "rayfin-local-0.2.18-x86_64-pc-windows-msvc.zip",
-      "sha256": "60df5bbb7b8f66b7b6a8c10d6f493f4525540856c88cedcb69b028058eeb1d8f"
+      "archive": "rayfin-local-0.2.19-x86_64-pc-windows-msvc.zip",
+      "sha256": "83bbce374a6e0da193a754dd190e4d9da1409ddd8a90fd44582be38318bf5d5e"
     },
     "aarch64-apple-darwin": {
-      "archive": "rayfin-local-0.2.18-aarch64-apple-darwin.tar.gz",
-      "sha256": "6e756eec9097151b73c8031c215ae0b17474142c580e47ba3f4110751add6a3d"
+      "archive": "rayfin-local-0.2.19-aarch64-apple-darwin.tar.gz",
+      "sha256": "9fb55e59dc30f8288ac8246b38297c4f8515ab97a08ccd0b0a7c9793a08b9bb9"
     }
   }
 }
