@@ -164,7 +164,8 @@
       "signin": "O Fabric quer que você entre novamente antes de publicar este aplicativo.",
       "stopped": "A publicação foi interrompida antes de terminar.",
       "unsupported": "Os aplicativos do Fabric ainda não estão disponíveis na região desse workspace. Vamos escolher um workspace em outra região.",
-      "unsupportedRegion": "A capacidade desse workspace fica em {{region}}, e os aplicativos do Fabric ainda não chegaram lá. Vamos escolher um workspace em outra região."
+      "unsupportedRegion": "A capacidade desse workspace fica em {{region}}, e os aplicativos do Fabric ainda não chegaram lá. Vamos escolher um workspace em outra região.",
+      "notReady": "Seu aplicativo está no ar, mas um dos conectores ainda não funciona. Quer que eu descubra o motivo?"
     },
     "steps": {
       "packages": "Pegando alguns pacotes antes de zarpar…",

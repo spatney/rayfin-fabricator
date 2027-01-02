@@ -45,7 +45,7 @@ Fabric apps aren't available in every Fabric region yet. If Fabric turns the app
 
 ### Pro workspaces
 
-A Pro workspace is a shared workspace without a dedicated Fabric or Power BI Premium capacity. To publish there, select a workspace marked **Pro**. Your app needs Rayfin 2.1.0 or later, including 2.1.0's alpha releases; new projects start on Rayfin 2.1. If it uses an earlier version, the picker lists Pro workspaces under **Not eligible** and tells you to [update the app's Rayfin version](/docs/ship/rayfin-versions). **My workspace** isn't a Pro workspace.
+A Pro workspace is a shared workspace without a dedicated Fabric or Power BI Premium capacity. To publish there, select a workspace marked **Pro**. Your app needs Rayfin 2.1.0 or later, including 2.1.0's alpha releases; new projects start on Rayfin 2.2. If it uses an earlier version, the picker lists Pro workspaces under **Not eligible** and tells you to [update the app's Rayfin version](/docs/ship/rayfin-versions). **My workspace** isn't a Pro workspace.
 
 Pro workspaces don't support file storage or functions, and an app's data there must use PostgreSQL rather than MSSQL, Rayfin's default. When you choose a Pro workspace for an app that uses any of these, the picker says "Pro workspaces don’t support what this app uses, so publishing to one will likely fail:" and lists which of them the app uses: File storage, Functions or MSSQL data, which adds "Pro workspaces need PostgreSQL". **Publish** then reads **Publish anyway**: select it to publish there anyway. **+ New workspace** shows the same warning when you choose **No capacity (Pro workspace)**.
 
@@ -91,7 +91,7 @@ If Fabric asks you to sign in again, publishing waits for you to finish in your 
 
 ![The publish screen: Ray says "Building your app. Fins crossed!" above Publishing Contoso Expenses and a list of steps. Five are checked off, Building and uploading your app is in progress with the CLI's words "Deploying static content" under it, and Going live is still to come.](/screenshots/deploy-progress.webp)
 
-During publishing you can select **View logs** on the publish screen. If publishing fails, Ray stays above the preview and says "Your app didn’t make it to Fabric. Want me to find out why?" He offers **Find out why**, which opens Help to explain what went wrong, and **View logs** for the publish log. When Fabric wants you to sign in again, he offers **Refresh Fabric authentication** too. When Fabric apps aren't available in the workspace's region, he offers **Choose another workspace** and **Region availability** instead. See [A deploy failed](/docs/troubleshooting/deploy#a-deploy-failed).
+During publishing you can select **View logs** on the publish screen. If publishing fails, Ray stays above the preview and says "Your app didn’t make it to Fabric. Want me to find out why?" He offers **Find out why**, which opens Help to explain what went wrong, and **View logs** for the publish log. When Fabric wants you to sign in again, he offers **Refresh Fabric authentication** too. When Fabric apps aren't available in the workspace's region, he offers **Choose another workspace** and **Region availability** instead. When the app is published but one of its connectors isn't set up, he says "Your app is live, but one of its connectors isn’t working yet." See [A deploy failed](/docs/troubleshooting/deploy#a-deploy-failed).
 
 Each publish also takes the app's picture with it, as `fabricator-thumbnail.webp` among its files, and when the app has no description in Fabric, Copilot writes one. The [App gallery](/docs/build/app-gallery) shows both, to you and to the people you share the app with. See [Pictures of your apps](/docs/build/app-gallery#pictures-of-your-apps) and [Give an app a description](/docs/build/app-gallery#give-an-app-a-description).
 
@@ -103,7 +103,7 @@ After the first publish, the publish control in the app bar names the published 
 | --- | --- |
 | **Publish** | Before the first publish, the button is highlighted and opens the publish form. Once everything is published, it's quiet, and selecting it runs `rayfin up` again for the active published app. |
 | **Publish 3 changes** | Files in the app's folder changed since the app was last published; the number counts them. In a repository that holds other apps too, their changes don't count. When Fabricator can't tell which version is published, it says **Publish changes**. |
-| **Try again** | The last publish didn't finish, and the publish control says **· Failed** after the name. Open it to see what went wrong, and select **Find out why** to ask Help. |
+| **Try again** | The last publish didn't finish, and the publish control says **· Failed** after the name, or **· Not ready** when the app is live but one of its connectors isn't working. Open it to see what went wrong, and select **Find out why** to ask Help. |
 | **Publishing…** | Publishing is running, with how far it has got, such as **Publishing… 40%**. Select it to see the step in progress. |
 
 While Copilot is working on a turn, the button is turned off: publishing then would send a half-finished change. Its tooltip says "Copilot is working on this app. Publishing waits until the turn finishes."

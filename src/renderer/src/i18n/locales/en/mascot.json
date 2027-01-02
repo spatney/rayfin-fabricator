@@ -164,7 +164,8 @@
       "signin": "Fabric wants you to sign in again before you can publish this app.",
       "stopped": "Publishing was stopped before it finished.",
       "unsupported": "Fabric apps aren’t available in that workspace’s region yet. Let’s pick a workspace in another region.",
-      "unsupportedRegion": "That workspace’s capacity is in {{region}}, and Fabric apps aren’t there yet. Let’s pick a workspace in another region."
+      "unsupportedRegion": "That workspace’s capacity is in {{region}}, and Fabric apps aren’t there yet. Let’s pick a workspace in another region.",
+      "notReady": "Your app is live, but one of its connectors isn’t working yet. Want me to find out why?"
     },
     "steps": {
       "packages": "Grabbing a few packages before we set off…",

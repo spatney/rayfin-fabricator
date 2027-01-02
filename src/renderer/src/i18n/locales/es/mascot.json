@@ -164,7 +164,8 @@
       "signin": "Fabric necesita que vuelvas a iniciar sesión antes de publicar esta aplicación.",
       "stopped": "La publicación se detuvo antes de terminar.",
       "unsupported": "Las aplicaciones de Fabric aún no están disponibles en la región de esa área de trabajo. Elijamos un área de trabajo de otra región.",
-      "unsupportedRegion": "La capacidad de esa área de trabajo está en {{region}}, y las aplicaciones de Fabric aún no llegan ahí. Elijamos un área de trabajo de otra región."
+      "unsupportedRegion": "La capacidad de esa área de trabajo está en {{region}}, y las aplicaciones de Fabric aún no llegan ahí. Elijamos un área de trabajo de otra región.",
+      "notReady": "Tu aplicación está en línea, pero uno de sus conectores todavía no funciona. ¿Quieres que averigüe por qué?"
     },
     "steps": {
       "packages": "Cargando unos paquetes antes de zarpar…",

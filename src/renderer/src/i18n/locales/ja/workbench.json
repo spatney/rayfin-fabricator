@@ -27,6 +27,7 @@
     "waitForTurn": "Copilot がまだこのアプリで作業中です。ターンが終わってから公開してください。",
     "waitForTurnTitle": "公開は Copilot の完了を待っています",
     "failedNamed": "{{name}} を公開できませんでした",
+    "notReadyTitle": "{{name}} は公開中ですが、一部が未完了です",
     "published": "{{name}} を公開しました。"
   },
   "team": {

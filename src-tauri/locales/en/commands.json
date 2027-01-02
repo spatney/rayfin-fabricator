@@ -200,6 +200,7 @@
     "exitedWithoutReason": "rayfin up exited with code {{code}} without a detailed failure reason. View the publish log. If Fabric sign-in looks successful but publishing keeps failing, use Refresh Fabric authentication and update the project's Rayfin CLI and SDK to 1.35.1 or newer.",
     "unknownCode": "unknown",
     "authCache": "{{detail}} Use Refresh Fabric authentication to clear the CLI credentials and sign in again. This project's Rayfin CLI and SDK should be 1.35.1 or newer.",
+    "notReady": "The app is live, but one of its connectors isn't working yet. {{detail}}",
     "cantStartHistory": "Could not start this app's version history, so Fabricator can't tell what changed. {{error}}",
     "cantReadPublished": "Could not read this project's published apps. {{error}}",
     "invalidListResponse": "Could not read this project's published apps: invalid CLI response. Nothing was deleted.",
@@ -215,7 +216,7 @@
   },
   "doctor": {
     "hints": {
-      "node": "Install Node.js 22.12 or newer (includes npm).",
+      "node": "Install Node.js 22.19 or newer (includes npm).",
       "npm": "npm ships with Node.js.",
       "git": "Install Git for version control of your apps.",
       "az": "Optional. Sign in to Azure to share published apps and add Fabric data, and to let your app's functions and connectors use your Azure access while you develop.",

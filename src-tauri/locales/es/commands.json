@@ -200,6 +200,7 @@
     "exitedWithoutReason": "rayfin up terminó con el código {{code}} sin un motivo de error detallado. Consulta el registro de publicación. Si el inicio de sesión en Fabric parece correcto pero la publicación sigue fallando, usa Actualizar la autenticación de Fabric y actualiza la CLI y el SDK de Rayfin del proyecto a la versión 1.35.1 o posterior.",
     "unknownCode": "desconocido",
     "authCache": "{{detail}} Usa Actualizar la autenticación de Fabric para borrar las credenciales de la CLI y volver a iniciar sesión. La CLI y el SDK de Rayfin de este proyecto deben tener la versión 1.35.1 o posterior.",
+    "notReady": "La aplicación está en línea, pero uno de sus conectores todavía no funciona. {{detail}}",
     "cantStartHistory": "No se pudo iniciar el historial de versiones de esta aplicación, así que Fabricator no puede saber qué cambió. {{error}}",
     "cantReadPublished": "No se pudieron leer las aplicaciones publicadas de este proyecto. {{error}}",
     "invalidListResponse": "No se pudieron leer las aplicaciones publicadas de este proyecto: la respuesta de la CLI no es válida. No se eliminó nada.",
@@ -215,7 +216,7 @@
   },
   "doctor": {
     "hints": {
-      "node": "Instala Node.js 22.12 o una versión posterior (incluye npm).",
+      "node": "Instala Node.js 22.19 o una versión posterior (incluye npm).",
       "npm": "npm se incluye con Node.js.",
       "git": "Instala Git para el control de versiones de tus aplicaciones.",
       "az": "Opcional. Inicia sesión en Azure para compartir aplicaciones publicadas y agregar datos de Fabric, y para que las funciones y los conectores de tu aplicación usen tu acceso a Azure mientras desarrollas.",

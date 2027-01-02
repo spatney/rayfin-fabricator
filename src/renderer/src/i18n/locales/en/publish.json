@@ -110,7 +110,8 @@
       "signin": "Fabric needs you to sign in again before you can publish this app.",
       "stopped": "Publishing was stopped before it finished.",
       "unsupported": "Fabric apps aren’t available in this workspace’s region. Choose a workspace in another region.",
-      "unsupportedRegion": "This workspace’s capacity is in {{region}}, where Fabric apps aren’t available yet. Choose a workspace in another region."
+      "unsupportedRegion": "This workspace’s capacity is in {{region}}, where Fabric apps aren’t available yet. Choose a workspace in another region.",
+      "notReady": "This app is live, but one of its connectors isn’t working yet. Help can find out why."
     },
     "refreshAuth": "Refresh Fabric authentication",
     "diagnoseTitle": "Open Help, which reads what happened and explains it",
@@ -300,10 +301,12 @@
     "chip": {
       "label": "Published app:",
       "failedNote": "Failed",
+      "notReadyNote": "Not ready",
       "auto": "Auto",
       "publishing": "Publishing to {{name}}…",
       "none": "Not published yet. Click to choose a workspace.",
       "failed": "Couldn't publish to {{name}}. Click for details.",
+      "notReady": "{{name}} is live, but one of its connectors isn't working yet. Click for details.",
       "liveIn": "{{name}} is live in {{workspace}}. Click for details, or to switch or add a published app.",
       "live": "{{name}} is live. Click for details, or to switch or add a published app.",
       "autoOn": "Publish after each chat turn is on: chat changes publish as each turn finishes.",
@@ -311,6 +314,7 @@
     },
     "status": {
       "failed": "Couldn't publish",
+      "notReady": "Live, but not ready",
       "published": "Published",
       "publishedWhen": "Published {{when}}"
     },

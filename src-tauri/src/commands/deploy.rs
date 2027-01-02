@@ -51,6 +51,8 @@ static GENERIC_FAILURE_RE: Lazy<Regex> =
 static ITEM_CREATE_FAILED_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\bfailed to create rayfin item\b").unwrap());
 static FEATURE_UNAVAILABLE_RE: Lazy<Regex> =
   Lazy::new(|| Regex::new(r"(?i)\bthe feature is not available\b|\bFeatureNotAvailable\b").unwrap());
+static NOT_READY_RE: Lazy<Regex> =
+  Lazy::new(|| Regex::new(r"(?i)\bdeployment completed, but the app is not ready\b").unwrap());
 /// How long a refused publish waits to learn the workspace's name and region.
 const WORKSPACE_LOOKUP_TIMEOUT_MS: u64 = 15_000;
 
@@ -167,6 +169,22 @@ fn failure_outcome(error: &str) -> &'static str {
 fn apps_unavailable(output: &str) -> bool {
   let output = crate::commands::chat_tools::strip_ansi(output);
   ITEM_CREATE_FAILED_RE.is_match(&output) && FEATURE_UNAVAILABLE_RE.is_match(&output)
+}
+
+/// What doesn't work in an app that `rayfin up` published all the same. Since
+/// Rayfin 2.2, it exits with 1 when Fabric didn't take a connector's
+/// configuration ("Deployed, but not ready"), and says which one and why.
+fn not_ready(output: &str) -> Option<String> {
+  let output = crate::commands::chat_tools::strip_ansi(output);
+  if !NOT_READY_RE.is_match(&output) {
+    return None;
+  }
+  let blockers: Vec<&str> = output
+    .lines()
+    .filter_map(|line| line.trim().strip_prefix('•').map(str::trim))
+    .filter(|line| line.starts_with("Connector "))
+    .collect();
+  Some(blockers.join(" "))
 }
 
 /// What to say when Fabric turned an app down for `workspace` with `error`, because it has no apps
@@ -972,7 +990,9 @@ async fn run_deploy_inner(
     return refused_publish(&project, workspace_target.as_deref(), &renderer).await;
   }
 
-  if !result.ok {
+  let unready = if result.ok { None } else { not_ready(&captured_text) };
+
+  if !result.ok && unready.is_none() {
     let fallback = t!(
       "commands.deploy.exitedWithoutReason",
       code = result.exit_code.map(|c| c.to_string()).unwrap_or_else(|| t!("commands.deploy.unknownCode"))
@@ -1008,7 +1028,8 @@ async fn run_deploy_inner(
     };
   }
 
-  // Success: the registry `rayfin up` just wrote has the addresses. `rayfin up
+  // The app is live, with or without everything in it working: the registry
+  // `rayfin up` just wrote has the addresses. `rayfin up
   // status` (about 6 s more) is only asked when it doesn't, or when it records
   // another workspace than the one this deploy targeted.
   let hosting = scrape_hosting_url(&captured_text);
@@ -1028,15 +1049,18 @@ async fn run_deploy_inner(
   };
   let url = pick_preview_url(hosting.as_deref().or(recorded_hosting.as_deref()), api.as_deref(), portal.as_deref());
 
+  let error = unready.map(|detail| t!("commands.deploy.notReady", detail = detail).trim().to_string());
+  let (status, outcome) = if error.is_some() { ("error", "not-ready") } else { ("success", "success") };
+
   {
-    let (url, api, portal) = (url.clone(), api.clone(), portal.clone());
+    let (url, api, portal, error) = (url.clone(), api.clone(), portal.clone(), error.clone());
     patch_deploy(&project_id, move |d| {
       d.url = url;
       d.api_url = api;
       d.portal_url = portal;
-      d.status = Some("success".into());
-      d.outcome = Some("success".into());
-      d.error = None;
+      d.status = Some(status.into());
+      d.outcome = Some(outcome.into());
+      d.error = error;
       d.at = Some(now_iso());
     });
   }
@@ -1050,17 +1074,22 @@ async fn run_deploy_inner(
   let commit = head_sha(&project.path).await;
   super::pipelines::record_direct(&project, commit.clone());
   patch_deploy(&project_id, move |d| d.commit = commit);
-  telemetry::track_deploy(get_cached_identity().as_ref(), true);
-  let live = url.as_deref().map(|u| format!("Live at {u}")).unwrap_or_default();
-  renderer(Stream::System, &format!("\n✅ Published. {live}\n"));
+  telemetry::track_deploy(get_cached_identity().as_ref(), error.is_none());
+  if let Some(error) = &error {
+    crashlog::log_error("deploy", &format!("exit={:?} outcome={outcome}: {error}", result.exit_code));
+    renderer(Stream::System, &format!("\n{error}\n"));
+  } else {
+    let live = url.as_deref().map(|u| format!("Live at {u}")).unwrap_or_default();
+    renderer(Stream::System, &format!("\n✅ Published. {live}\n"));
+  }
 
   DeployResult {
-    ok: true,
-    outcome: "success".into(),
+    ok: error.is_none(),
+    outcome: outcome.into(),
     url,
     api_url: api,
     portal_url: portal,
-    error: None,
+    error,
     unsupported: None,
   }
 }
@@ -1608,6 +1637,26 @@ mod tests {
     ] {
       assert_eq!(failure_outcome(message), "error", "{message}");
     }
+  }
+
+  #[test]
+  fn an_app_that_is_live_without_one_of_its_connectors_is_told_apart_from_a_failed_publish() {
+    // The end of `rayfin up` on Rayfin 2.2, which exits with 1.
+    let output = "Component results:\n  connectors: warning\n  staticHosting: success\n\n\
+      Deployment of \"Sales\" completed.\n\
+      \x20  • Open in Fabric portal: https://app.fabric.microsoft.com/groups/1/apps/2\n\
+      \x20  • App URL: https://sales.example.app\n\
+      \x1b[33m⚠️  Deployed, but not ready. These required components failed:\x1b[0m\n\
+      \x1b[33m   • Connector \"orders\": Failed to apply configuration: 403 Forbidden\x1b[0m\n\
+      \x1b[33m     Fix the reported problem, then repeat the original deployment command.\x1b[0m\n\
+      \x20  • Connector \"stock\": dab-config.json was not generated\n\
+      \x1b[31m❌ Deployment completed, but the app is not ready.\x1b[0m\n\
+      \x20  Fix the blockers listed above, or add --allow-partial to that command.\n";
+    assert_eq!(
+      not_ready(output).as_deref(),
+      Some("Connector \"orders\": Failed to apply configuration: 403 Forbidden Connector \"stock\": dab-config.json was not generated")
+    );
+    assert_eq!(not_ready("❌ Deployment failed: Static build command failed."), None);
   }
 
   #[test]

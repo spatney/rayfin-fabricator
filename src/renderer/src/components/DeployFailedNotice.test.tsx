@@ -52,6 +52,7 @@ describe('what a failed publish offers', () => {
     expect(deployTrouble('auth-cache-error')).toBe('signin')
     expect(deployTrouble('cancelled')).toBe('stopped')
     expect(deployTrouble('workspace-unsupported')).toBe('unsupported')
+    expect(deployTrouble('not-ready')).toBe('notReady')
   })
 
   it('has Ray swim in and say it, then offer to find out why', () => {

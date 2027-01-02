@@ -27,6 +27,7 @@
     "waitForTurn": "O Copilot ainda está trabalhando neste aplicativo. Publique-o quando o turno terminar.",
     "waitForTurnTitle": "A publicação aguarda o Copilot",
     "failedNamed": "Não foi possível publicar {{name}}",
+    "notReadyTitle": "{{name}} está no ar, mas não está pronto",
     "published": "{{name}} foi publicado."
   },
   "team": {

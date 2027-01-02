@@ -110,7 +110,8 @@
       "signin": "Du musst dich erneut bei Fabric anmelden, bevor du diese App veröffentlichen kannst.",
       "stopped": "Die Veröffentlichung wurde vor dem Abschluss gestoppt.",
       "unsupported": "Fabric-Apps sind in der Region dieses Arbeitsbereichs nicht verfügbar. Wähle einen Arbeitsbereich in einer anderen Region aus.",
-      "unsupportedRegion": "Die Kapazität dieses Arbeitsbereichs befindet sich in {{region}}, wo Fabric-Apps noch nicht verfügbar sind. Wähle einen Arbeitsbereich in einer anderen Region aus."
+      "unsupportedRegion": "Die Kapazität dieses Arbeitsbereichs befindet sich in {{region}}, wo Fabric-Apps noch nicht verfügbar sind. Wähle einen Arbeitsbereich in einer anderen Region aus.",
+      "notReady": "Diese App ist live, aber einer ihrer Connectors funktioniert noch nicht. Die Hilfe kann die Ursache herausfinden."
     },
     "refreshAuth": "Fabric-Authentifizierung aktualisieren",
     "diagnoseTitle": "Hilfe öffnen – sie liest, was passiert ist, und erklärt es",
@@ -300,10 +301,12 @@
     "chip": {
       "label": "Veröffentlichte App:",
       "failedNote": "Fehlgeschlagen",
+      "notReadyNote": "Nicht bereit",
       "auto": "Automatisch",
       "publishing": "Wird in {{name}} veröffentlicht…",
       "none": "Noch nicht veröffentlicht. Klicke, um einen Arbeitsbereich auszuwählen.",
       "failed": "Veröffentlichung in {{name}} fehlgeschlagen. Klicke für Details.",
+      "notReady": "{{name}} ist live, aber einer der Connectors funktioniert noch nicht. Klicke für Details.",
       "liveIn": "{{name}} ist in {{workspace}} live. Klicke für Details oder um eine veröffentlichte App zu wechseln oder hinzuzufügen.",
       "live": "{{name}} ist live. Klicke für Details oder um eine veröffentlichte App zu wechseln oder hinzuzufügen.",
       "autoOn": "„Nach jedem Chat-Durchgang veröffentlichen“ ist aktiviert: Änderungen aus dem Chat werden am Ende jedes Durchgangs veröffentlicht.",
@@ -311,6 +314,7 @@
     },
     "status": {
       "failed": "Veröffentlichung fehlgeschlagen",
+      "notReady": "Live, aber nicht bereit",
       "published": "Veröffentlicht",
       "publishedWhen": "Veröffentlicht {{when}}"
     },

@@ -35,6 +35,7 @@ export function deployTrouble(outcome: DeployOutcome | undefined): DeployTrouble
   if (outcome === 'not-signed-in' || outcome === 'auth-cache-error') return 'signin'
   if (outcome === 'cancelled') return 'stopped'
   if (outcome === 'workspace-unsupported') return 'unsupported'
+  if (outcome === 'not-ready') return 'notReady'
   return 'failed'
 }
 
@@ -43,7 +44,8 @@ const PLAIN_LINES = {
   failed: 'failedNotice.plain.failed',
   signin: 'failedNotice.plain.signin',
   stopped: 'failedNotice.plain.stopped',
-  unsupported: 'failedNotice.plain.unsupported'
+  unsupported: 'failedNotice.plain.unsupported',
+  notReady: 'failedNotice.plain.notReady'
 } as const satisfies Record<DeployTrouble, string>
 
 /** What the notice says: Ray's line or the plain one, naming the region when Fabric did. */

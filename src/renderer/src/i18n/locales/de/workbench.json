@@ -27,6 +27,7 @@
     "waitForTurn": "Copilot arbeitet noch an dieser App. Veröffentliche sie, sobald der Durchgang abgeschlossen ist.",
     "waitForTurnTitle": "Veröffentlichung wartet auf Copilot",
     "failedNamed": "{{name}} konnte nicht veröffentlicht werden",
+    "notReadyTitle": "{{name}} ist live, aber nicht bereit",
     "published": "{{name}} ist veröffentlicht."
   },
   "team": {

@@ -799,6 +799,41 @@ describe('DeploymentsControl chip', () => {
     })
   })
 
+  it('keeps the address of an app that is live without one of its connectors', async () => {
+    installApi()
+    const error =
+      "The app is live, but one of its connectors isn't working yet. Connector \"orders\": 403 Forbidden"
+    const onRedeploy = vi.fn()
+    render(
+      <ToastProvider>
+        <OverlayProvider>
+          <DeploymentsControl
+            project={makeProject({
+              workspace: 'ws1',
+              lastDeploy: {
+                url: 'https://sales.example.app/',
+                status: 'error',
+                outcome: 'not-ready',
+                error
+              }
+            })}
+            running={false}
+            onCreate={vi.fn()}
+            onRedeploy={onRedeploy}
+            onSwitch={vi.fn()}
+            onChanged={vi.fn()}
+          />
+        </OverlayProvider>
+      </ToastProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^Published app:.*· Not ready$/ }))
+    expect(await screen.findByText(error)).toBeTruthy()
+    expect(screen.queryByText("Publishing didn't finish.")).toBeNull()
+    expect(screen.getByText(/sales\.example\.app/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRedeploy).toHaveBeenCalledOnce()
+  })
+
   describe('DeploymentsControl when Fabric turns a workspace down', () => {
     const turnedDown = (id: string): DeployUiState => ({
       running: false,

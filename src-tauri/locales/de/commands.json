@@ -200,6 +200,7 @@
     "exitedWithoutReason": "rayfin up wurde mit Code {{code}} ohne detaillierten Fehlergrund beendet. Sieh dir das Veröffentlichungsprotokoll an. Wenn die Fabric-Anmeldung erfolgreich aussieht, das Veröffentlichen aber weiterhin fehlschlägt, verwende „Fabric-Authentifizierung aktualisieren“ und aktualisiere die Rayfin CLI und das SDK des Projekts auf 1.35.1 oder höher.",
     "unknownCode": "unbekannt",
     "authCache": "{{detail}} Verwende „Fabric-Authentifizierung aktualisieren“, um die Anmeldeinformationen der CLI zu löschen und dich erneut anzumelden. Die Rayfin CLI und das SDK dieses Projekts sollten Version 1.35.1 oder höher haben.",
+    "notReady": "Die App ist live, aber einer ihrer Connectors funktioniert noch nicht. {{detail}}",
     "cantStartHistory": "Der Versionsverlauf dieser App konnte nicht gestartet werden, daher kann Fabricator nicht erkennen, was sich geändert hat. {{error}}",
     "cantReadPublished": "Die veröffentlichten Apps dieses Projekts konnten nicht gelesen werden. {{error}}",
     "invalidListResponse": "Die veröffentlichten Apps dieses Projekts konnten nicht gelesen werden: ungültige CLI-Antwort. Es wurde nichts gelöscht.",
@@ -215,7 +216,7 @@
   },
   "doctor": {
     "hints": {
-      "node": "Installiere Node.js 22.12 oder höher (enthält npm).",
+      "node": "Installiere Node.js 22.19 oder höher (enthält npm).",
       "npm": "npm ist in Node.js enthalten.",
       "git": "Installiere Git für die Versionskontrolle deiner Apps.",
       "az": "Optional. Melde dich bei Azure an, um veröffentlichte Apps zu teilen und Fabric-Daten hinzuzufügen, und damit die Funktionen und Connectors deiner App während der Entwicklung deinen Azure-Zugriff verwenden können.",

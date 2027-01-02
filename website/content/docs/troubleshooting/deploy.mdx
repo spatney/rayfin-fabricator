@@ -31,6 +31,16 @@ To put the notice away, select the **×** beside it. It comes back if the next p
 
 If the log is unclear, [Report a problem](/docs/troubleshooting/report-a-problem) and attach diagnostics.
 
+## The app is live, but a connector isn't working
+
+Ray says "Your app is live, but one of its connectors isn’t working yet. Want me to find out why?", and the publish control says **· Not ready** after the app's name. The publish log says "⚠️  Deployed, but not ready. These required components failed:", with the name of the connector and the reason.
+
+Your app and its latest changes are published, but Fabric didn't take the configuration of a connector, so the parts of the app that read its data fail. Apps on Rayfin 2.2 or later say so; on earlier versions, only the publish log mentions it.
+
+1. Select **Find out why**, or read the reason in the log.
+2. Fix what it names. Often, the account that publishes can't read the warehouse, database or semantic model, or the connector's settings in `rayfin/rayfin.yml` name one that was deleted or moved.
+3. Select **Try again** in the app bar. Publishing sets up the connector again.
+
 ## The preview says Choose where to publish
 
 The preview says "Choose where to publish" and "`<name>` hasn’t been published yet. Select Publish in the header above to name it and pick the Fabric workspace to publish it to."
@@ -155,7 +165,7 @@ If you're starting from an example, ask your registry's administrator to make th
 
 1. If Fabricator created the project anyway, move it to the trash. See [Move a local project to trash](/docs/build/projects#move-a-local-project-to-trash).
 2. On **Your projects**, select **New project**.
-3. Under **Rayfin version**, choose an earlier version, such as **Rayfin 1.36**.
+3. Under **Rayfin version**, choose an earlier version, such as **Rayfin 2.1**.
 4. Select **Create project**.
 5. If it still fails, ask your registry's administrator to add Rayfin's packages, `@microsoft/create-rayfin` and the `@microsoft/rayfin-*` packages, of the version you need.
 

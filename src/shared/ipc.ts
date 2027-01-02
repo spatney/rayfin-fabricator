@@ -1835,6 +1835,8 @@ export type DeployOutcome =
   | 'needs-workspace'
   /** Fabric wouldn't create the app in the workspace: Fabric apps aren't available there. */
   | 'workspace-unsupported'
+  /** The app is live, but Fabric didn't take one of its connectors. */
+  | 'not-ready'
 
 /**
  * A workspace Fabric wouldn't create an app in ("The feature is not available"),

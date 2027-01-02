@@ -164,7 +164,8 @@
       "signin": "Fabric möchte, dass du dich erneut anmeldest, bevor du diese App veröffentlichen kannst.",
       "stopped": "Die Veröffentlichung wurde gestoppt, bevor sie fertig war.",
       "unsupported": "Fabric-Apps sind in der Region dieses Arbeitsbereichs noch nicht verfügbar. Wählen wir einen Arbeitsbereich in einer anderen Region.",
-      "unsupportedRegion": "Die Kapazität dieses Arbeitsbereichs liegt in {{region}}, und dort gibt es noch keine Fabric-Apps. Wählen wir einen Arbeitsbereich in einer anderen Region."
+      "unsupportedRegion": "Die Kapazität dieses Arbeitsbereichs liegt in {{region}}, und dort gibt es noch keine Fabric-Apps. Wählen wir einen Arbeitsbereich in einer anderen Region.",
+      "notReady": "Deine App ist live, aber einer ihrer Connectors funktioniert noch nicht. Soll ich herausfinden, warum?"
     },
     "steps": {
       "packages": "Packe noch ein paar Pakete ein, bevor wir in See stechen…",

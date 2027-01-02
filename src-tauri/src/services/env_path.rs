@@ -239,9 +239,9 @@ mod tests {
 
   #[test]
   fn skips_later_nodes_that_are_too_old_and_replaces_an_unreadable_first_one() {
-    let (root, path) = path_of(&["nvm-broken", "old-22.11.0", "new-22.12.0", "newest-24.0.0"]);
+    let (root, path) = path_of(&["nvm-broken", "old-22.18.0", "new-22.19.0", "newest-24.0.0"]);
     let switch = supported_node_first(&path, version).expect("a supported node");
-    assert_eq!(folders(&root, &switch.path), ["new-22.12.0", "nvm-broken", "old-22.11.0", "newest-24.0.0"]);
+    assert_eq!(folders(&root, &switch.path), ["new-22.19.0", "nvm-broken", "old-22.18.0", "newest-24.0.0"]);
     assert_eq!(switch.replaced, None);
     std::fs::remove_dir_all(root).unwrap();
   }

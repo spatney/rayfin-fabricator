@@ -323,13 +323,14 @@ export function deployLiveLine(name: string): string {
 }
 
 /** Why publishing didn't finish, as far as what to offer goes. */
-export type DeployTrouble = 'failed' | 'signin' | 'stopped' | 'unsupported'
+export type DeployTrouble = 'failed' | 'signin' | 'stopped' | 'unsupported' | 'notReady'
 
 const TROUBLE = {
   failed: 'deploy.trouble.failed',
   signin: 'deploy.trouble.signin',
   stopped: 'deploy.trouble.stopped',
-  unsupported: 'deploy.trouble.unsupported'
+  unsupported: 'deploy.trouble.unsupported',
+  notReady: 'deploy.trouble.notReady'
 } as const satisfies Record<DeployTrouble, string>
 
 /**

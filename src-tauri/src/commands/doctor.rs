@@ -17,9 +17,10 @@ use crate::services::emit::proc_streamer;
 use crate::services::exec::{self, OnData, RunOptions, Stream};
 use crate::types::{DoctorReport, InstallResult, ToolStatus};
 
-/// The oldest Node.js Fabricator supports. The Vite that runs a project's local
-/// preview (7 and 8) needs 20.19+ or 22.12+, and Node 20 is past end of life.
-pub(crate) const MIN_NODE_VERSION: &str = "22.12";
+/// The oldest Node.js Fabricator supports. Rayfin 2.2's packages, which new
+/// projects start on, need 22.19+ (or 24), and the Vite that runs a project's
+/// local preview (7 and 8) needs 20.19+ or 22.12+.
+pub(crate) const MIN_NODE_VERSION: &str = "22.19";
 
 struct SystemPkg {
   winget: Option<&'static str>,
@@ -622,7 +623,7 @@ mod tests {
     for old in ["18.20.4", "20.10.0", "20.19.5", "22.11.0"] {
       assert!(!meets_min_version(Some(old), min), "{old}");
     }
-    for supported in ["22.12.0", "24.17.0"] {
+    for supported in ["22.19.0", "24.17.0"] {
       assert!(meets_min_version(Some(supported), min), "{supported}");
     }
   }

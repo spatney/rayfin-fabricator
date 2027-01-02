@@ -1291,15 +1291,16 @@ export default function Workbench({
         // already reflected in the preview pane and the publish status — unless
         // another project is open by now.
         requestAttention()
-        const elsewhere =
-          activeIdRef.current === projectId
-            ? undefined
-            : projectsRef.current?.projects.find((p) => p.id === projectId)?.name
+        const name = projectsRef.current?.projects.find((p) => p.id === projectId)?.name
+        const elsewhere = activeIdRef.current === projectId ? undefined : name
         if (!result.ok) {
           toast.error(result.error ?? t('publish.didNotFinish'), {
-            title: elsewhere
-              ? t('publish.failedNamed', { name: elsewhere })
-              : t('publish.failedTitle')
+            title:
+              result.outcome === 'not-ready'
+                ? t('publish.notReadyTitle', { name })
+                : elsewhere
+                  ? t('publish.failedNamed', { name: elsewhere })
+                  : t('publish.failedTitle')
           })
         } else {
           if (elsewhere) toast.success(t('publish.published', { name: elsewhere }))

@@ -385,6 +385,8 @@ export default function DeploymentsControl({
     !running &&
     (deploy?.result ? !deploy.result.ok : project.lastDeploy?.status === 'error') &&
     !(turnedDown && elsewhere)
+  /** It's live, but Fabric didn't take one of its connectors. */
+  const notReady = failed && lastOutcome === 'not-ready'
   const meter = useDeployMeter(project.id, deploy?.log, deploy?.startedAt, running)
   const percent = meter ? Math.round(meter.fraction * 100) : null
   const files = pending?.changed ? pending.files : undefined
@@ -530,7 +532,7 @@ export default function DeploymentsControl({
         ? t('control.checkingForApp')
         : t('control.chip.none')
       : failed
-        ? t('control.chip.failed', { name })
+        ? t(notReady ? 'control.chip.notReady' : 'control.chip.failed', { name })
         : workspaceName && workspaceName !== name
           ? t('control.chip.liveIn', { name, workspace: workspaceName })
           : t('control.chip.live', { name })
@@ -550,7 +552,7 @@ export default function DeploymentsControl({
         ? t('control.checkingForApp')
         : t('control.notPublishedYet')
       : failed
-        ? `${t('control.status.failed')}${project.lastDeploy?.at ? ` · ${timeAgo(project.lastDeploy.at, now)}` : ''}`
+        ? `${t(notReady ? 'control.status.notReady' : 'control.status.failed')}${project.lastDeploy?.at ? ` · ${timeAgo(project.lastDeploy.at, now)}` : ''}`
         : deployedAt
           ? t('control.status.publishedWhen', { when: timeAgo(deployedAt, now) })
           : t('control.status.published')
@@ -836,7 +838,9 @@ export default function DeploymentsControl({
           <span className="sr-only">{t('control.chip.label')}</span>
           <span className="dep-chip-label">{label}</span>
           {status === 'err' ? (
-            <span className="dep-chip-note">· {t('control.chip.failedNote')}</span>
+            <span className="dep-chip-note">
+              · {t(notReady ? 'control.chip.notReadyNote' : 'control.chip.failedNote')}
+            </span>
           ) : (
             modeNote && <span className="dep-chip-note">· {modeNote}</span>
           )}
@@ -1044,7 +1048,7 @@ export default function DeploymentsControl({
                   status === 'err' && (
                     <div className="dep-callout">
                       <span className="dep-callout-text">
-                        {t('control.failedCallout')}
+                        {!notReady && t('control.failedCallout')}
                         {failure && <span className="dep-callout-detail">{failure}</span>}
                       </span>
                       {onDiagnose && (

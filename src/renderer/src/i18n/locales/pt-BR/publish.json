@@ -110,7 +110,8 @@
       "signin": "O Fabric precisa que você entre novamente antes de publicar este aplicativo.",
       "stopped": "A publicação foi interrompida antes de terminar.",
       "unsupported": "Os aplicativos do Fabric não estão disponíveis na região deste workspace. Escolha um workspace em outra região.",
-      "unsupportedRegion": "A capacidade deste workspace está em {{region}}, onde os aplicativos do Fabric ainda não estão disponíveis. Escolha um workspace em outra região."
+      "unsupportedRegion": "A capacidade deste workspace está em {{region}}, onde os aplicativos do Fabric ainda não estão disponíveis. Escolha um workspace em outra região.",
+      "notReady": "Este aplicativo está no ar, mas um dos conectores ainda não funciona. A Ajuda pode descobrir o motivo."
     },
     "refreshAuth": "Atualizar a autenticação do Fabric",
     "diagnoseTitle": "Abrir a Ajuda, que lê o que aconteceu e explica para você",
@@ -300,10 +301,12 @@
     "chip": {
       "label": "Aplicativo publicado:",
       "failedNote": "Falha",
+      "notReadyNote": "Não está pronto",
       "auto": "Auto",
       "publishing": "Publicando em {{name}}…",
       "none": "Ainda não publicado. Clique para escolher um workspace.",
       "failed": "Não foi possível publicar em {{name}}. Clique para ver os detalhes.",
+      "notReady": "{{name}} está no ar, mas um dos conectores ainda não funciona. Clique para ver os detalhes.",
       "liveIn": "{{name}} está no ar em {{workspace}}. Clique para ver os detalhes, trocar de aplicativo publicado ou adicionar outro.",
       "live": "{{name}} está no ar. Clique para ver os detalhes, trocar de aplicativo publicado ou adicionar outro.",
       "autoOn": "“Publicar após cada turno do chat” está ativado: as alterações do chat são publicadas ao fim de cada turno.",
@@ -311,6 +314,7 @@
     },
     "status": {
       "failed": "Falha ao publicar",
+      "notReady": "No ar, mas não está pronto",
       "published": "Publicado",
       "publishedWhen": "Publicado {{when}}"
     },

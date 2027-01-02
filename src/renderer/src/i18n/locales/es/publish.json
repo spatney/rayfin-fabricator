@@ -110,7 +110,8 @@
       "signin": "Fabric necesita que vuelvas a iniciar sesión para poder publicar esta aplicación.",
       "stopped": "La publicación se detuvo antes de terminar.",
       "unsupported": "Las aplicaciones de Fabric no están disponibles en la región de esta área de trabajo. Elige un área de trabajo de otra región.",
-      "unsupportedRegion": "La capacidad de esta área de trabajo está en {{region}}, donde las aplicaciones de Fabric aún no están disponibles. Elige un área de trabajo de otra región."
+      "unsupportedRegion": "La capacidad de esta área de trabajo está en {{region}}, donde las aplicaciones de Fabric aún no están disponibles. Elige un área de trabajo de otra región.",
+      "notReady": "Esta aplicación está en línea, pero uno de sus conectores todavía no funciona. Ayuda puede averiguar por qué."
     },
     "refreshAuth": "Actualizar la autenticación de Fabric",
     "diagnoseTitle": "Abrir Ayuda, que lee lo que ocurrió y te lo explica",
@@ -300,10 +301,12 @@
     "chip": {
       "label": "Aplicación publicada:",
       "failedNote": "Error",
+      "notReadyNote": "No está lista",
       "auto": "Automático",
       "publishing": "Publicando en {{name}}…",
       "none": "Aún sin publicar. Haz clic para elegir un área de trabajo.",
       "failed": "No se pudo publicar en {{name}}. Haz clic para ver los detalles.",
+      "notReady": "{{name}} está en línea, pero uno de sus conectores todavía no funciona. Haz clic para ver los detalles.",
       "liveIn": "{{name}} está en línea en {{workspace}}. Haz clic para ver los detalles, o para cambiar o agregar una aplicación publicada.",
       "live": "{{name}} está en línea. Haz clic para ver los detalles, o para cambiar o agregar una aplicación publicada.",
       "autoOn": "“Publicar después de cada turno de chat” está activado: los cambios del chat se publican al terminar cada turno.",
@@ -311,6 +314,7 @@
     },
     "status": {
       "failed": "No se pudo publicar",
+      "notReady": "En línea, pero no está lista",
       "published": "Publicada",
       "publishedWhen": "Publicada {{when}}"
     },
