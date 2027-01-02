@@ -8,7 +8,8 @@
  *
  *  - the app's own data always runs as the signed-in person (entity rules decide);
  *  - a connector runs as its `auth.type` says: `delegated` (each person) or
- *    `application` (the app). Semantic model and KQL connectors are delegated only;
+ *    `application` (the app). Semantic model connectors are delegated only, and KQL ones
+ *    too before Rayfin 2.0, which renamed them Eventhouse: those run only as the app;
  *  - function connections (`ctx.Tokens.<Audience>`) always run as the app;
  *  - other web APIs a function calls sign in with a key or token the code sends
  *    (`ctx.Secrets`, or worse, a key written into the code), or with nothing when
@@ -462,7 +463,7 @@ export function classifyHost(host: string): WebService | null {
 export interface ConnectorKind {
   label: string
   icon: string
-  /** A: Fabric SQL sources (delegated or application). B: delegated only. */
+  /** A: Fabric SQL sources (delegated or application). B: sources that allow only one of them. */
   category: 'A' | 'B'
   allowed: Identity[]
   /** What the source does when `operations` lists none (all allowed). */
@@ -508,6 +509,14 @@ const CONNECTOR_KINDS: Record<string, ConnectorKind> = {
     allowed: ['user'],
     defaultOps: ['executeQuery', 'executeCommand'],
     queryLabel: 'model.abilities.kqlQueries'
+  },
+  eventhouse: {
+    label: 'KQL database',
+    icon: 'pulse',
+    category: 'B',
+    allowed: ['app'],
+    defaultOps: ['executeQuery', 'executeCommand'],
+    queryLabel: 'model.abilities.kqlQueries'
   }
 }
 
@@ -540,6 +549,7 @@ function kindNames(type: string): { label: string; inList: string } | undefined 
     case 'fabric-semanticmodel':
       return { label: t('model.kinds.semanticModel'), inList: t('model.kindsInList.semanticModel') }
     case 'kusto':
+    case 'eventhouse':
       return { label: t('model.kinds.kqlDatabase'), inList: t('model.kindsInList.kqlDatabase') }
     default:
       return undefined
@@ -825,7 +835,9 @@ export function connectorIdentity(c: ConnectorConfig): { identity: Identity; iss
   if (!kind.allowed.includes(identity)) {
     issues.push({
       tone: 'danger',
-      text: t('model.auth.delegatedOnly', { kind: connectorTypeLabel(c.type) })
+      text: t(identity === 'app' ? 'model.auth.delegatedOnly' : 'model.auth.applicationOnly', {
+        kind: connectorTypeLabel(c.type)
+      })
     })
   }
   return { identity, issues }

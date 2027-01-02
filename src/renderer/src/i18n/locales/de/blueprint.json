@@ -144,7 +144,8 @@
       "missing": "`auth.type` fehlt. Rayfin 1.36 erfordert `delegated` oder `application`.",
       "invalid": "`auth.type: {{value}}` ist ungültig. Verwende `delegated` oder `application`.",
       "lowercase": "`auth.type` muss kleingeschrieben `{{lower}}` sein; `rayfin up` lehnt `{{raw}}` ab.",
-      "delegatedOnly": "Connectors vom Typ „{{kind}}“ erlauben nur `delegated`; `rayfin up` lehnt `application` ab."
+      "delegatedOnly": "Connectors vom Typ „{{kind}}“ erlauben nur `delegated`; `rayfin up` lehnt `application` ab.",
+      "applicationOnly": "Connectors vom Typ „{{kind}}“ erlauben nur `application`; `rayfin up` lehnt `delegated` ab."
     },
     "audiences": {
       "sql": {

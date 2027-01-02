@@ -311,6 +311,9 @@ describe('connectors', () => {
     expect(connectorIdentity(c('fabric-sqldatabase')).issues[0].text).toMatch(/no `auth.type`/)
     expect(connectorIdentity(c('fabric-sqldatabase', 'Application')).issues[0].text).toMatch(/lowercase/)
     expect(connectorIdentity(c('kusto', 'obo')).issues[0].text).toMatch(/isn’t valid/)
+
+    expect(connectorIdentity(c('eventhouse', 'application'))).toEqual({ identity: 'app', issues: [] })
+    expect(connectorIdentity(c('eventhouse', 'delegated')).issues[0].text).toMatch(/only allow `application`/)
   })
 
   it('describes what a connector can do', () => {

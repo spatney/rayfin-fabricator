@@ -52,8 +52,9 @@ function dataKind(
 }
 
 /** The Fabric items Add data and AI offers: the data `rayfin connector types` lists
- *  in Rayfin 2.x (new Eventhouse connectors can't be added, so KQL databases
- *  aren't offered), and data agents, which the app calls through a function. */
+ *  in Rayfin 2.x (KQL databases aren't offered: their Eventhouse connectors, which
+ *  Rayfin adds since 2.2, run only on Fabric), and data agents, which the app calls
+ *  through a function. */
 export const DATA_KINDS: readonly DataKindInfo[] = [
   dataKind('semanticmodel', 'SemanticModel', 'fabric-semanticmodel', 'graph'),
   dataKind('warehouse', 'Warehouse', 'fabric-warehouse', 'server'),

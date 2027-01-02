@@ -131,7 +131,8 @@
       "missing": "`auth.type` がありません。Rayfin 1.36 では `delegated` または `application` が必要です。",
       "invalid": "`auth.type: {{value}}` は無効です。`delegated` または `application` を使用してください。",
       "lowercase": "`auth.type` は小文字の `{{lower}}` にする必要があります。`rayfin up` は `{{raw}}` を拒否します。",
-      "delegatedOnly": "{{kind}} コネクタでは `delegated` しか使えません。`rayfin up` は `application` を拒否します。"
+      "delegatedOnly": "{{kind}} コネクタでは `delegated` しか使えません。`rayfin up` は `application` を拒否します。",
+      "applicationOnly": "{{kind}} コネクタでは `application` しか使えません。`rayfin up` は `delegated` を拒否します。"
     },
     "audiences": {
       "sql": {
