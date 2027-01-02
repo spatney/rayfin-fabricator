@@ -1,4 +1,4 @@
-import { isUnder, relativeTo } from '../../model/projectLayout'
+import { isUnder } from '../../model/projectLayout'
 import type { QuickContext } from '../context'
 import type { QuickHit, QuickRuleImpl } from '../quick'
 import { say } from '../quick'
@@ -15,22 +15,23 @@ import {
   resolveRelative,
   semverCore,
   yamlKeyLine,
-  type SemverCore,
-  type SourceFile
+  type SemverCore
 } from '../source'
-import { code, onRayfin } from './util'
+import {
+  code,
+  onRayfin,
+  swcCompilesEntities,
+  targetsEs2022,
+  usesSwc,
+  viteConfig
+} from './util'
 
 type Obj = Record<string, unknown>
 
 const TSCONFIG = /^(rayfin\/)?tsconfig[^/]*\.json$/
-const VITE_CONFIG = /^vite\.config\.(ts|mts|js|mjs|cjs)$/
 /** Local env files the CLI and frameworks read (root and `rayfin/`). */
 const ENV_FILE = /^(rayfin\/)?\.env(\.[^/]+)?$/
 const TEST_FILE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/i
-/** The SWC plugin's parser set to read decorators… */
-const SWC_DECORATORS = /\bdecorators\s*[:=]\s*true\b/
-/** …as TC39 Stage 3 ones. */
-const SWC_STAGE3 = /\bdecoratorVersion\s*[:=]\s*['"]2022-03['"]/
 const TYPESCRIPT = 'typescript'
 /** The TypeScript versions Rayfin 2.x compiles schemas with. */
 const SUPPORTED_TYPESCRIPT = '^5.7.2 || ^6.0.2'
@@ -43,10 +44,6 @@ function supportedTypeScript(version: string): boolean {
   const within = (lo: SemverCore, hi: SemverCore) =>
     compareSemver(v, lo) >= 0 && compareSemver(v, hi) < 0
   return within([5, 7, 2], [6, 0, 0]) || within([6, 0, 2], [7, 0, 0])
-}
-
-function viteConfig(ctx: QuickContext): SourceFile | undefined {
-  return ctx.sources((p) => VITE_CONFIG.test(relativeTo(p, ctx.layout.frontendRoot) ?? ''))[0]
 }
 
 /** Whether an import from `fromFile` pulls in the data model (its folder, or the data package). */
@@ -244,9 +241,7 @@ export const configRules: QuickRuleImpl[] = [
     id: 'config/swc-with-runtime-entities',
     run: (ctx) => {
       const vite = viteConfig(ctx)
-      if (!vite || !/plugin-react-swc/.test(vite.masked)) return []
-      // Stage 3 decorators turned on, as the Rayfin 2.x templates do, compile the entities.
-      if (SWC_DECORATORS.test(vite.masked) && SWC_STAGE3.test(vite.masked)) return []
+      if (!vite || !usesSwc(vite) || swcCompilesEntities(vite)) return []
       return runtimeEntityImports(ctx).map(({ from, ...where }) => ({
         ...where,
         ...say((w) =>
@@ -265,7 +260,8 @@ export const configRules: QuickRuleImpl[] = [
       const vite = viteConfig(ctx)
       const imports = runtimeEntityImports(ctx)
       if (!vite || imports.length === 0) return []
-      if (/target\s*:\s*['"`](es202[2-9]|es20[3-9]\d|esnext)['"`]/i.test(vite.masked)) return []
+      // SWC compiles the classes before esbuild reads them, as in the Universal App, which sets no target.
+      if (swcCompilesEntities(vite) || targetsEs2022(vite)) return []
       return [
         {
           file: vite.path,

@@ -1,14 +1,68 @@
 import { parseClasses } from '../../model/parseSchema'
 import { isUnder } from '../../model/projectLayout'
+import type { QuickContext } from '../context'
 import type { QuickHit, QuickRuleImpl } from '../quick'
 import { listLabels, say } from '../quick'
 import { lineOf, matchAll } from '../source'
-import { actionsLabel, code, dynamicClaimsDeclared, grantsOf, grantsWrite, onRayfin } from './util'
+import {
+  RESERVED_CLAIMS,
+  actionsLabel,
+  code,
+  connectorLine,
+  connectorsList,
+  dynamicClaimsDeclared,
+  grantsOf,
+  grantsWrite,
+  onRayfin
+} from './util'
 
 /** Field names that record which signed-in user owns a row. */
 const OWNER_FIELD = /^(user_?id|owner_?id|created_?by|author_?id|creator_?id)$/i
 const SUPPORTED_CLAIMS = new Set(['sub', 'email', 'role'])
 const PERMISSION_DECORATORS = new Set(['role', 'authenticated', 'anonymous'])
+/** Connectors whose entities take `@role` policies, and which take no `policy` of their own. */
+const SQL_CONNECTOR = /^fabric-(sqldatabase|warehouse|sqlanalytics)$/i
+/** One comparison of a connector's `policy`: `claims.<name>.eq('<text>')` or `.neq('<text>')`. */
+const POLICY_COMPARISON =
+  /^\s*claims\s*\.\s*([A-Za-z_]\w*)\s*\.\s*n?eq\s*\(\s*(?:'(?:[^'\\]|\\[\\'"])*'|"(?:[^"\\]|\\[\\'"])*")\s*\)/
+
+/**
+ * The claims a connector's `policy` compares, or `null` for one the Rayfin CLI
+ * can't read: comparisons joined with `.and(…)` and `.or(…)`.
+ */
+function policyClaims(policy: string): string[] | null {
+  const claims: string[] = []
+  let rest = policy
+  const take = (re: RegExp): RegExpExecArray | null => {
+    const m = re.exec(rest)
+    if (m) rest = rest.slice(m[0].length)
+    return m
+  }
+  const chain = (): boolean => {
+    const comparison = take(POLICY_COMPARISON)
+    if (!comparison) return false
+    claims.push(comparison[1])
+    while (take(/^\s*\.\s*(?:and|or)\s*\(/)) {
+      if (!chain() || !take(/^\s*\)/)) return false
+    }
+    return true
+  }
+  return chain() && !rest.trim() ? claims : null
+}
+
+/**
+ * Whether users' tokens can have a claim: a standard one, a static one from
+ * rayfin.yml, or one that a dynamic claims provider can return.
+ */
+function usersCanHave(ctx: QuickContext, claim: string): boolean {
+  if (SUPPORTED_CLAIMS.has(claim)) return true
+  if (Object.keys(ctx.service('auth')?.customClaims ?? {}).includes(claim)) return true
+  return (
+    dynamicClaimsDeclared(ctx) &&
+    !RESERVED_CLAIMS.has(claim.toLowerCase()) &&
+    !/^(_|dc_|rfn_|xms_)/i.test(claim)
+  )
+}
 
 export const policyRules: QuickRuleImpl[] = [
   {
@@ -128,6 +182,45 @@ export const policyRules: QuickRuleImpl[] = [
             })
           }
         }
+      }
+      return hits
+    }
+  },
+  {
+    id: 'policy/connector-policy',
+    run: (ctx) => {
+      const { yml } = ctx
+      if (!yml) return []
+      const hits: QuickHit[] = []
+      for (const c of connectorsList(ctx)) {
+        if (c.policy === undefined) continue
+        const type = String(c.type ?? '')
+        const name = String(c.name ?? type)
+        const text = typeof c.policy === 'string' ? c.policy : ''
+        // `${…}` is filled in when the app is published.
+        const claims = policyClaims(text.replace(/\$\{[^}]*\}/g, 'x'))
+        const unknown = [...new Set(claims ?? [])].filter((claim) => !usersCanHave(ctx, claim))
+        let problem: 'sqlConnector' | 'olderRelease' | 'unreadable' | 'unknownClaim' | undefined
+        if (SQL_CONNECTOR.test(type)) problem = 'sqlConnector'
+        else if (!onRayfin(ctx, [2, 2, 0])) problem = 'olderRelease'
+        else if (!claims && !text.includes('${')) problem = 'unreadable'
+        else if (unknown.length > 0) problem = 'unknownClaim'
+        if (!problem) continue
+        hits.push({
+          file: yml.path,
+          line: connectorLine(yml.text, name),
+          label: name,
+          ...say((w) =>
+            w.t(`policy/connector-policy.${problem}`, {
+              connector: code(name),
+              type: code(type),
+              policy: code('policy'),
+              version: ctx.rayfin,
+              example: code("claims.region.eq('West')"),
+              claims: w.list(unknown.map((claim) => code(`claims.${claim}`)))
+            })
+          )
+        })
       }
       return hits
     }

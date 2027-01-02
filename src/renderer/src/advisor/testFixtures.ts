@@ -128,7 +128,7 @@ const INSTALLED: AdvisorPackage[] = [
 ]
 
 /**
- * `GOOD_PROJECT` on Rayfin 2.1, as the 2.1 templates write it: an ES module
+ * `GOOD_PROJECT` on Rayfin 2.2, as the 2.2 templates write it: an ES module
  * app that composes its client with `RayfinClient.create`, declares the
  * adapter packages it uses, compiles its schema with TypeScript 6 and NodeNext,
  * and turns on SWC's Stage 3 decorators. It passes every quick rule.
@@ -139,16 +139,16 @@ export const GOOD_PROJECT_V2: Record<string, string> = {
     {
       type: 'module',
       dependencies: {
-        '@microsoft/rayfin-auth': '~2.1.0',
-        '@microsoft/rayfin-auth-provider-fabric': '~2.1.0',
-        '@microsoft/rayfin-client': '~2.1.0',
-        '@microsoft/rayfin-core': '~2.1.0',
-        '@microsoft/rayfin-data': '~2.1.0',
-        '@microsoft/rayfin-lib': '~2.1.0',
+        '@microsoft/rayfin-auth': '~2.2.0',
+        '@microsoft/rayfin-auth-provider-fabric': '~2.2.0',
+        '@microsoft/rayfin-client': '~2.2.0',
+        '@microsoft/rayfin-core': '~2.2.0',
+        '@microsoft/rayfin-data': '~2.2.0',
+        '@microsoft/rayfin-lib': '~2.2.0',
         react: '^19.0.0'
       },
       devDependencies: {
-        '@microsoft/rayfin-cli': '~2.1.0',
+        '@microsoft/rayfin-cli': '~2.2.0',
         '@vitejs/plugin-react-swc': '^4.3.1',
         typescript: '~6.0.2',
         vite: '^8.0.16'
@@ -202,23 +202,24 @@ export const GOOD_PROJECT_V2: Record<string, string> = {
 }
 
 const INSTALLED_V2: AdvisorPackage[] = [
-  { name: '@microsoft/rayfin-auth', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: '@microsoft/rayfin-auth', installed: '2.2.0', declared: '~2.2.0', dev: false },
   {
     name: '@microsoft/rayfin-auth-provider-fabric',
-    installed: '2.1.0',
-    declared: '~2.1.0',
+    installed: '2.2.0',
+    declared: '~2.2.0',
     dev: false
   },
-  { name: '@microsoft/rayfin-cli', installed: '2.1.0', declared: '~2.1.0', dev: true },
-  { name: '@microsoft/rayfin-client', installed: '2.1.0', declared: '~2.1.0', dev: false },
-  { name: '@microsoft/rayfin-core', installed: '2.1.0', declared: '~2.1.0', dev: false },
-  { name: '@microsoft/rayfin-data', installed: '2.1.0', declared: '~2.1.0', dev: false },
-  { name: '@microsoft/rayfin-lib', installed: '2.1.0', declared: '~2.1.0', dev: false },
+  { name: '@microsoft/rayfin-cli', installed: '2.2.0', declared: '~2.2.0', dev: true },
+  { name: '@microsoft/rayfin-client', installed: '2.2.0', declared: '~2.2.0', dev: false },
+  { name: '@microsoft/rayfin-core', installed: '2.2.0', declared: '~2.2.0', dev: false },
+  { name: '@microsoft/rayfin-data', installed: '2.2.0', declared: '~2.2.0', dev: false },
+  { name: '@microsoft/rayfin-lib', installed: '2.2.0', declared: '~2.2.0', dev: false },
   { name: 'typescript', installed: '6.0.3', declared: '~6.0.2', dev: true }
 ]
 
 /** The Rayfin releases the bundled local backend runs, as `rayfin-local.json` says. */
-export const LOCAL_SDK_RANGE = '>=1.36.0-0 <1.37.0 || >=2.0.0-0 <2.1.0 || >=2.1.0-0 <2.2.0'
+export const LOCAL_SDK_RANGE =
+  '>=1.36.0-0 <1.37.0 || >=2.0.0-0 <2.1.0 || >=2.1.0-0 <2.2.0 || >=2.2.0-0 <2.3.0'
 
 export function versionInfo(installed = '1.36.2', latest = '1.36.2'): RayfinVersionInfo {
   const pkg = (name: string, kind: 'cli' | 'sdk'): RayfinPackageVersion => ({
@@ -280,14 +281,21 @@ export async function check(
   return checkProject(GOOD_PROJECT, overrides, opts)
 }
 
-/** Run the quick rules over `GOOD_PROJECT_V2`, a Rayfin 2.1 app, with `overrides` applied. */
+/** Run the quick rules over `GOOD_PROJECT_V2` on `release` (default 2.2.0), with `overrides` applied. */
 export async function checkV2(
   overrides: Record<string, string | null> = {},
-  opts: FixtureOptions & { versions?: RayfinVersionInfo | null } = {}
+  {
+    release = '2.2.0',
+    ...opts
+  }: FixtureOptions & { versions?: RayfinVersionInfo | null; release?: string } = {}
 ) {
-  return checkProject(GOOD_PROJECT_V2, overrides, {
-    packages: INSTALLED_V2,
-    versions: versionInfo('2.1.0', '2.1.0'),
+  const pin = `~${release}`
+  const manifest = GOOD_PROJECT_V2['package.json'].replace(/~2\.2\.0/g, pin)
+  return checkProject({ ...GOOD_PROJECT_V2, 'package.json': manifest }, overrides, {
+    packages: INSTALLED_V2.map((p) =>
+      p.installed === '2.2.0' ? { ...p, installed: release, declared: pin } : p
+    ),
+    versions: versionInfo(release, release),
     ...opts
   })
 }

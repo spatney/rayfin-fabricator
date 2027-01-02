@@ -27,6 +27,17 @@
   "access/entra-exchange-not-enabled": {
     "hit": "{{file}} calls {{call}}, but rayfin.yml doesn't set {{setting}}."
   },
+  "access/static-claims": {
+    "reserved": "{{setting}} in rayfin.yml replaces the standard {{claim}} claim in every user's token.",
+    "empty": "{{setting}} in rayfin.yml is empty.",
+    "nonAscii": "{{setting}} in rayfin.yml is {{value}}, which isn't plain ASCII.",
+    "notText": "{{setting}} in rayfin.yml is {{value}}, which YAML doesn't read as text."
+  },
+  "access/external-client-ids": {
+    "notList": "{{setting}} in rayfin.yml isn't a list.",
+    "notClientId": "{{setting}} in rayfin.yml lists {{id}}, which isn't an Entra client ID.",
+    "duplicate": "{{setting}} in rayfin.yml lists {{id}} more than once."
+  },
   "policy/owner-field-without-policy": {
     "hit": "{{entity}} stores {{owner}}, but its {{grant}} grant has no row policy, so any signed-in user can change other users' rows.",
     "summary": "These entities store an owner but let any signed-in user change every row: {{entities}}."
@@ -44,6 +55,12 @@
   },
   "policy/unsupported-claim": {
     "hit": "{{entity}}'s policy compares {{claim}}, but policies only support {{sub}}, {{email}}, and {{role}}."
+  },
+  "policy/connector-policy": {
+    "sqlConnector": "The {{type}} connector {{connector}} has a {{policy}}, which SQL connectors don't take.",
+    "olderRelease": "The connector {{connector}} has a {{policy}}, which Rayfin checks only since 2.2, and this app is on Rayfin {{version}}.",
+    "unreadable": "Rayfin can't read the {{policy}} of the connector {{connector}}; one looks like {{example}}.",
+    "unknownClaim": "The {{policy}} of the connector {{connector}} compares {{claims}}, which no user's token has."
   },
   "policy/blob-without-permission": {
     "hit": "The {{blob}} storage class {{storageClass}} has no permission decorator."
@@ -329,6 +346,10 @@
     "duplicate": "{{file}} registers {{name}} again; it's first registered at {{first}}.",
     "case": "{{file}} registers {{name}}, which differs only by case from {{other}}, registered at {{first}}.",
     "authClaims": "{{file}} registers another {{call}} provider; the first is at {{first}}."
+  },
+  "platform/functions-inline-handler": {
+    "handler": "{{file}} calls {{call}} with a handler that isn't written in place.",
+    "name": "{{file}} calls {{call}} with a name that isn't text in quotes."
   },
   "platform/dynamic-claims-local": {
     "hit": "rayfin.yml declares {{setting}}, but the local backend doesn't run dynamic claims yet, so users who sign in on this computer don't get them."

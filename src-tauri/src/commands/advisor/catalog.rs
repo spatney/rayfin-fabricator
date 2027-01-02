@@ -161,7 +161,7 @@ mod tests {
     let all = ["data".to_string(), "connectors".to_string(), "functions".to_string()];
     for rule in ranged {
       let range = rule.rayfin.as_deref().unwrap();
-      for release in ["1.36.2", "2.0.0", "2.1.0"] {
+      for release in ["1.36.2", "2.0.0", "2.1.0", "2.2.0"] {
         let listed = ai_rules_for(&all, Some(release)).iter().any(|r| r.id == rule.id);
         assert_eq!(listed, in_range(range, release), "{} on {release}", rule.id);
       }

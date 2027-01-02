@@ -254,7 +254,7 @@ mod tests {
       facts: AdvisorFacts {
         services: vec!["auth".into(), "data".into()],
         conditions: vec!["data".into(), "auth".into()],
-        rayfin: Some("2.1.0".into()),
+        rayfin: Some("2.2.0".into()),
         entities: vec![AdvisorFactEntity { name: "Todo".into(), file: "rayfin/data/Todo.ts".into(), access: "Row-scoped policy".into() }],
         versions: vec![],
         stack: Some("React + Vite".into()),
@@ -302,7 +302,7 @@ mod tests {
     assert!(prompt.contains(FINDING_TOOL) && prompt.contains(PROGRESS_TOOL) && prompt.contains(COMPLETE_TOOL));
     assert!(prompt.contains("READ-ONLY"));
     assert!(prompt.contains("rayfin-guide"));
-    assert!(prompt.contains("The app's Rayfin release: 2.1.0"));
+    assert!(prompt.contains("The app's Rayfin release: 2.2.0"));
   }
 
   #[test]

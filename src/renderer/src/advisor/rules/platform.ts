@@ -1,6 +1,6 @@
 import type { AdvisorSeverity } from '@shared/ipc'
 import { severityRank } from '@shared/advisor/catalog'
-import { parseClasses, skipBalanced } from '../../model/parseSchema'
+import { parseClasses, skipBalanced, splitTopLevel } from '../../model/parseSchema'
 import { isUnder } from '../../model/projectLayout'
 import {
   matchesWorkspace,
@@ -34,11 +34,16 @@ import {
 import {
   CODE_FILE,
   code,
+  connectorLine,
+  connectorsList,
   dynamicClaimsDeclared,
-  lineContaining,
   onRayfin,
   packageLine,
-  regexHits
+  regexHits,
+  swcCompilesEntities,
+  targetsEs2022,
+  usesSwc,
+  viteConfig
 } from './util'
 
 const CLI = '@microsoft/rayfin-cli'
@@ -59,6 +64,7 @@ export const SDK_FAMILY = [
   '@microsoft/rayfin-connectors',
   '@microsoft/rayfin-telemetry',
   '@microsoft/rayfin-embed-host',
+  '@microsoft/rayfin-app-state-fabric',
   '@microsoft/rayfin-local-dev'
 ]
 const CONNECTOR_PACKAGE = /^@microsoft\/rayfin-connector(s|-.+)$/
@@ -69,6 +75,19 @@ const LOCAL_CONNECTOR_TYPES = new Set([
   'fabric-sqldatabase',
   'fabric-warehouse',
   'fabric-sqlanalytics'
+])
+/** Microsoft 365 and Entra ID connectors, which run only as the user since Rayfin 2.2. */
+const M365_CONNECTOR_TYPES = new Set([
+  'office365users',
+  'sharepointonline',
+  'office365',
+  'excelonlinebusiness',
+  'teams',
+  'onedriveforbusiness',
+  'office365groups',
+  'microsoftforms',
+  'planner',
+  'azuread'
 ])
 /** Ranges that let npm pick another release than the CLI's; a `~` range that keeps the minor is fine. */
 const LOOSE_RANGE = /^[\^><=*]|^(latest|preview|next|experimental)$|\.(x|\*)(\.|$)/i
@@ -130,6 +149,8 @@ const KUSTO_PACKAGE = '@microsoft/rayfin-connector-kusto'
 /** A `udf.func('name', …)` registration, and the name it exposes. */
 const REGISTRATION = /\budf\s*\.\s*func\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`$]+)\1/
 const AUTH_CLAIMS = /\budf\s*\.\s*authClaims\s*(?:<[^>]*>)?\s*\(/
+/** A call that registers a function or an auth claims provider, whatever its arguments are. */
+const REGISTERS = /\budf\s*\.\s*(func|authClaims)\s*(?:<[^>]*>)?\s*\(/
 /** A function's raw SQL call (`ctx.sql.query()`, `ctx.sql.execute()`), whatever the context is named. */
 const RAW_SQL = /\.\s*sql\s*\.\s*(query|execute)\s*(?:<[^>]*>)?\s*\(/
 const TEST_PATH = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/i
@@ -154,6 +175,14 @@ function registrations(ctx: QuickContext): Registration[] {
     }
   }
   return out
+}
+
+/** Whether `text` starts with a function written in place: an arrow function or a function expression. */
+function isInlineFunction(text: string): boolean {
+  if (/^(async\s+)?function\b/.test(text)) return true
+  const start = text.replace(/^async\b\s*/, '').replace(/^<[^()]*>\s*/, '')
+  if (!start.startsWith('(')) return /^[A-Za-z_$][\w$]*\s*=>/.test(start)
+  return /^\s*(:[\s\S]*?)?=>/.test(start.slice(skipBalanced(start, 0, '(', ')')))
 }
 
 function escapeRe(text: string): string {
@@ -197,7 +226,7 @@ function beyondLocal(ctx: QuickContext, version: SemverCore): boolean {
 
 /**
  * A release the local backend doesn't run that's newer than one it does, such
- * as 2.2 while it runs 1.36, 2.0 and 2.1. It runs the app anyway, and the
+ * as 2.3 while it runs 2.2 and older lines. It runs the app anyway, and the
  * preview says some things might not work, so that's the user's choice.
  */
 function newerThanLocal(local: LocalSdk, version: SemverCore): boolean {
@@ -295,18 +324,6 @@ function rayfinSpecs(ctx: QuickContext): DeclaredSpec[] {
   return out
 }
 
-function connectorsList(ctx: QuickContext): Obj[] {
-  const block = ctx.yml?.data.connectors
-  if (Array.isArray(block)) return block.filter((c): c is Obj => Boolean(c) && typeof c === 'object')
-  // Older CLIs wrote a map keyed by connector name, with the type under `connector`.
-  if (block && typeof block === 'object') {
-    return Object.entries(block as Obj)
-      .filter(([, v]) => Boolean(v) && typeof v === 'object')
-      .map(([name, v]) => ({ ...(v as Obj), name, type: (v as Obj).type ?? (v as Obj).connector }))
-  }
-  return []
-}
-
 function short(name: string): string {
   return name.replace('@microsoft/', '')
 }
@@ -322,25 +339,33 @@ function thenSay(w: Words, first: string, second: string | null): string {
   return second ? w.t('common.sentences', { first, second }) : first
 }
 
-/** 1-based line of a connector's entry in rayfin.yml. */
-function connectorLine(text: string, name: string): number | undefined {
-  return (
-    lineContaining(text, `name: ${name}`) ??
-    lineContaining(text, `${name}:`) ??
-    yamlKeyLine(text, ['connectors'])
-  )
+/**
+ * The only `auth.type` a connector type allows on the app's release, if it
+ * allows one. `kusto` is 1.36's connector for KQL databases in Fabric, which
+ * 2.0 replaced with `eventhouse`, and since 2.2 the one for Azure Data Explorer.
+ */
+function onlyAuth(ctx: QuickContext, type: string): 'delegated' | 'application' | undefined {
+  const v2 = onRayfin(ctx, [2, 0, 0])
+  const v22 = onRayfin(ctx, [2, 2, 0])
+  if (['fabric-semanticmodel', 'fabriciqmcp', 'fabric-dataagent'].includes(type)) return 'delegated'
+  if (type === 'eventhouse') return v2 ? 'application' : undefined
+  if (type === 'kusto') return v22 || !v2 ? 'delegated' : undefined
+  return v22 && M365_CONNECTOR_TYPES.has(type) ? 'delegated' : undefined
 }
 
 /**
- * The only `auth.type` a connector type allows, if it allows one: semantic
- * model and Fabric IQ connectors run as the user, Rayfin 2.0's Eventhouse ones
- * as the app, and 1.36's Kusto ones (which 2.0 replaced) as the user.
+ * Whether a `type: kusto` connector is Rayfin 1.36's, which names a KQL
+ * database in Fabric, and not Azure Data Explorer's, which 2.2 added under the
+ * same type and which names no Fabric item.
  */
-function onlyAuth(type: string, v2: boolean): 'delegated' | 'application' | undefined {
-  if (type === 'fabric-semanticmodel' || type === 'fabriciqmcp') return 'delegated'
-  if (type === 'eventhouse') return v2 ? 'application' : undefined
-  if (type === 'kusto') return v2 ? undefined : 'delegated'
-  return undefined
+function isFabricKusto(ctx: QuickContext, connector: Obj): boolean {
+  if (!onRayfin(ctx, [2, 2, 0])) return true
+  const config = (connector.config ?? {}) as Obj
+  const operations = Array.isArray(connector.operations) ? connector.operations : []
+  return (
+    Boolean(config.workspaceId ?? config.itemId) ||
+    operations.some((op) => /^execute(Query|Command)$/.test(String((op as Obj | null)?.name ?? op)))
+  )
 }
 
 export const platformRules: QuickRuleImpl[] = [
@@ -577,6 +602,8 @@ export const platformRules: QuickRuleImpl[] = [
   {
     id: 'platform/connector-schema-value-import',
     run: (ctx) => {
+      const vite = viteConfig(ctx)
+      if (vite && (usesSwc(vite) ? swcCompilesEntities(vite) : targetsEs2022(vite))) return []
       const hits: QuickHit[] = []
       for (const src of ctx.sources((p) => /^rayfin\/connectors\/[^/]+\/schema\.ts$/.test(p))) {
         for (const stmt of importsOf(src.masked)) {
@@ -704,12 +731,11 @@ export const platformRules: QuickRuleImpl[] = [
     id: 'platform/connector-app-auth',
     run: (ctx) => {
       if (!ctx.yml) return []
-      const v2 = onRayfin(ctx, [2, 0, 0])
       const hits: QuickHit[] = []
       for (const c of connectorsList(ctx)) {
         const type = String(c.type ?? '')
         const auth = c.auth && typeof c.auth === 'object' ? String((c.auth as Obj).type ?? '') : ''
-        const allowed = onlyAuth(type.toLowerCase(), v2)
+        const allowed = onlyAuth(ctx, type.toLowerCase())
         if (!allowed || !auth || auth.toLowerCase() === allowed) continue
         const name = String(c.name ?? type)
         hits.push({
@@ -1204,7 +1230,7 @@ export const platformRules: QuickRuleImpl[] = [
       const hits: QuickHit[] = []
       if (ctx.yml) {
         for (const c of connectorsList(ctx)) {
-          if (String(c.type ?? '').toLowerCase() !== 'kusto') continue
+          if (String(c.type ?? '').toLowerCase() !== 'kusto' || !isFabricKusto(ctx, c)) continue
           const name = String(c.name ?? 'kusto')
           hits.push({
             file: ctx.yml.path,
@@ -1252,8 +1278,12 @@ export const platformRules: QuickRuleImpl[] = [
         worker?.installed ?? (span && span.lo.some((n) => n > 0) ? span.lo.join('.') : undefined)
       const core = semverCore(version)
       if (!core) return worker || declared ? 'skipped' : 'na'
-      if (compareSemver(core, [2, 0, 0]) >= 0) return []
       const cli = ctx.packages.find((p) => p.name === CLI)?.installed
+      const writer = semverCore(cli ?? ctx.rayfin)
+      // Rayfin 2.2's CLI writes metadata (schema 4.0) that only workers since 2.2 read.
+      const oldest: SemverCore =
+        writer && compareSemver(writer, [2, 2, 0]) >= 0 ? [2, 2, 0] : [2, 0, 0]
+      if (compareSemver(core, oldest) >= 0) return []
       return [
         {
           file: manifest ? manifestPath : undefined,
@@ -1323,6 +1353,41 @@ export const platformRules: QuickRuleImpl[] = [
                 call: code('udf.authClaims()'),
                 first: code(`${first.file}:${first.line}`)
               })
+            )
+          })
+        }
+      }
+      return hits
+    }
+  },
+  {
+    id: 'platform/functions-inline-handler',
+    run: (ctx) => {
+      const hits: QuickHit[] = []
+      for (const src of functionsCode(ctx)) {
+        if (TEST_PATH.test(src.path)) continue
+        for (const m of matchAll(REGISTERS, src.masked)) {
+          const args = callArgs(src.masked, m.index + m[0].length - 1).trim()
+          const provider = m[1] === 'authClaims'
+          const name = provider ? '' : (splitTopLevel(args)[0] ?? '')
+          const quoted = provider || /^('[^']*'|"[^"]*")$/.test(name)
+          const handler = args.slice(name.length).replace(/^\s*,\s*/, '')
+          if (quoted && isInlineFunction(handler)) continue
+          const line = lineOf(src, m.index)
+          hits.push({
+            file: src.path,
+            line,
+            label: `${src.path}:${line}`,
+            ...say((w) =>
+              quoted
+                ? w.t('platform/functions-inline-handler.handler', {
+                    file: code(src.path),
+                    call: code(provider ? 'udf.authClaims()' : `udf.func(${name})`)
+                  })
+                : w.t('platform/functions-inline-handler.name', {
+                    file: code(src.path),
+                    call: code('udf.func()')
+                  })
             )
           })
         }

@@ -48,6 +48,18 @@
       "why": "`signInWithEntraToken()` とローカルの自動サインイン (`fetchRayfinLocalSessionToken()`) は、委任された Entra トークンを Rayfin セッションと交換します。Fabricator のローカル バックエンドは警告を出したうえで交換を受け入れますが、`services.auth.fabric.externalEntraExchange` が `true` でない限り、公開したアプリのバックエンドは「External Entra exchange is not enabled.」というエラーで拒否します。",
       "fix": "rayfin.yml の `services.auth.fabric` に `externalEntraExchange: true` を設定してください。"
     },
+    "access/static-claims": {
+      "title": "rayfin.yml の静的クレームまたはスコープが有効ではない",
+      "summary": "rayfin.yml の静的クレームとスコープが ASCII テキストで、標準のクレームと同じ名前のクレームがない",
+      "why": "Fabric は、これらのクレームとスコープをすべてのユーザーのトークンに入れますが、トークンで使えるのは ASCII テキストだけです。空のクレームや `Zürich` のような値があると、公開したアプリへのサインインがすべて失敗します。そのため、Rayfin 2.2 以降の `rayfin up` はこうした値を拒否し、引用符で囲んでいない数値や `true`、`false` も拒否します。`role` のように標準のクレームと同じ名前のクレームは、すべてのユーザーについて標準のクレームを置き換えるため、それを比較するポリシーでは全員が同じ扱いになります。",
+      "fix": "rayfin.yml の `services.auth` で、`customClaims` の各クレームに、`Zurich` のように空ではなく ASCII 文字だけの値を設定し、数値、`true`、`false` は引用符で囲んでください。`scopes` も ASCII 文字だけで記述してください。標準の名前 (`sub`、`email`、`role`、`name`、`scope`、`sid`、`iss`、`aud`、`exp`、`iat`、`nbf`、`jti`) を使っているクレームは、名前を変更してください。"
+    },
+    "access/external-client-ids": {
+      "title": "許可する Entra アプリケーションがクライアント ID で指定されていない",
+      "summary": "`allowedExternalClientIds` に、各 Entra アプリケーションをクライアント ID で 1 回だけ記載している",
+      "why": "Rayfin 2.2 以降、`services.auth.fabric.allowedExternalClientIds` は、ユーザーのトークンをアプリのセッションと交換できる Entra アプリケーションを制限します。この設定が、重複のないアプリケーション (クライアント) ID のリストになっていないと、`rayfin up` は公開を拒否します。アプリケーションの名前や、`api://my-portal` のようなアプリケーション ID の URI は、クライアント ID ではありません。",
+      "fix": "rayfin.yml に、Microsoft Entra 管理センターに表示されるアプリケーション (クライアント) ID (`00000000-0000-0000-0000-000000000000` など) で、各アプリケーションを 1 回だけ記載してください。この設定を省略するのは、どのアプリケーションがユーザーをこのアプリにサインインさせてもよい場合だけにしてください。"
+    },
     "access/session-introspection": {
       "title": "コードがドキュメントに記載されていないセッション フィールドに依存している",
       "summary": "ドキュメントに記載されたセッション フィールドだけを読み取っている",
@@ -57,7 +69,7 @@
     "access/embedded-auth-not-awaited": {
       "title": "埋め込みサインインが完了する前にサインイン後の UI が表示される",
       "summary": "起動時に `initEmbeddedAuth()` の完了を待ってから、サインイン後の UI の表示やデータの読み込みを行っている",
-      "why": "Fabric 内では、`initEmbeddedAuth()` がユーザーをサインインさせます。Rayfin 1.36 以降は、最初に外部の埋め込みホストがあるかどうかも確認します。これが完了する前にサインイン後の UI を表示したりデータ API を呼び出したりすると、別のユーザーの古いセッションが使われたり、セッションがまったくない状態になったりすることがあります。",
+      "why": "Fabric 内では、`initEmbeddedAuth()` がユーザーをサインインさせます。Rayfin 1.36 以降は、最初に外部の埋め込みホストがあるかどうかも確認します。これが完了する前にサインイン後の UI を表示したりデータ API を呼び出したりすると、別のユーザーの古いセッションが使われたり、セッションがまったくない状態になったりすることがあります。Rayfin 2.2 以降、Fabric 内の要求は、この呼び出しが保存済みのセッションを確認するまで待機します。30 秒以内に実行されないと、SDK がそのセッションを削除するため、ユーザーはもう一度サインインする必要があります。",
       "fix": "認証プロバイダーで `initEmbeddedAuth()` の完了を待ってから `loading` を false に設定し、データの呼び出しと保護されたルートはその状態に基づいて制御してください。"
     },
     "policy/owner-field-without-policy": {
@@ -124,7 +136,13 @@
       "title": "アプリの ID で実行されるコネクタにユーザーごとのルールがある",
       "summary": "ユーザーごとに範囲を限定するデータのコネクタで委任認証を使っている",
       "why": "`auth.type: application` では、コネクタのすべてのクエリがアプリの ID で実行されます。そのため、データ ソース側ではユーザーを区別できず、`claims.sub` や `claims.email` を比較するポリシーがあっても、各ユーザーがそこで見られる範囲は制限されません。Rayfin 1.36 以降、`rayfin connector add` は SQL コネクタを既定で `application` に設定します。",
-      "fix": "ユーザーごとに範囲を限定する必要があるデータのコネクタには `auth.type: delegated` を使ってください。全員がデータを見てもよい場合は、ユーザーごとのルールを削除してください。"
+      "fix": "ユーザーごとに範囲を限定する必要があるデータのコネクタには `auth.type: delegated` を使ってください。全員がデータを見てもよい場合は、ユーザーごとのルールを削除してください。Eventhouse コネクタは常にアプリの ID で実行されます。Rayfin 2.2 以降では、コネクタの `policy` を使って、そのすべてのデータを見てもよいユーザーだけが呼び出せるようにしてください。"
+    },
+    "policy/connector-policy": {
+      "title": "コネクタに機能しない `policy` がある",
+      "summary": "各コネクタの `policy` が、Rayfin が適用し、ユーザーが満たせるものになっている",
+      "why": "Rayfin 2.2 以降、コネクタの `policy` は、サインインしたユーザーのうち誰がそのコネクタを呼び出せるかを決めます。`rayfin up` は、読み取れない `policy` と、SQL コネクタの `policy` を拒否します。SQL コネクタでは、代わりにエンティティに `@role` ポリシーを使います。ユーザーが持つことのないクレームとの比較は、常に失敗します。古いリリースは `policy` を確認しないため、制限したつもりのコネクタを、サインインしたすべてのユーザーが呼び出せることがあります。",
+      "fix": "`claims.<name>.eq('<text>')` または `.neq('<text>')` の形で記述し、`.and(…)` や `.or(…)` でつないでください。比較できるのは、`sub`、`email`、`role`、または `services.auth.dynamicClaims` を有効にしたうえで `udf.authClaims` プロバイダーが返すクレームです。SQL コネクタでは、`policy` を削除し、エンティティに `@role` ポリシーを設定してください。アプリが古いリリースを使っている場合は、Rayfin パッケージを 2.2 に更新してください。"
     },
     "secrets/secret-in-public-env": {
       "title": "ブラウザーから見える変数でシークレットが漏えいしている",
@@ -345,7 +363,7 @@
     "config/missing-service-blocks": {
       "title": "rayfin.yml で auth と data が宣言されていない",
       "summary": "rayfin.yml で、無効にする場合も含めて `services.auth` と `services.data` を宣言している",
-      "why": "CLI はこれらのキーを既定値を適用せずに読み取るため、どちらかを省略すると公開が失敗します。",
+      "why": "CLI は省略されたブロックを `enabled: false` として扱うため、誰も決めていないのに、サインインやデータが無効のままになります。Rayfin では、両方を宣言することが推奨されています。",
       "fix": "両方のブロックを追加してください。たとえば、アプリがデータを保存しない場合は `data: { enabled: false }` とします。"
     },
     "config/data-dialect": {
@@ -424,7 +442,7 @@
       "title": "Rayfin がサポートしていない TypeScript のバージョンでスキーマをコンパイルしている",
       "summary": "スキーマを含むパッケージで TypeScript `^5.7.2` または `^6.0.2` を使っている",
       "why": "Rayfin 2.0 以降、CLI はアプリ自身の TypeScript でエンティティをコンパイルし、サポートするのは `^5.7.2 || ^6.0.2` だけです。TypeScript 5.0 から 5.7.1 まで、6.0.0、6.0.1、プレリリース版、7.x は拒否されるため、公開時にスキーマのコンパイルが停止します。",
-      "fix": "スキーマを含むパッケージに、サポートされているコンパイラをインストールしてください。たとえば `npm install --save-dev \"typescript@~6.0.2\"` (Rayfin 2.1 のテンプレートと同じバージョン) または `\"typescript@^5.7.2\"` を使います。そのうえで、マニフェストとロックファイルをコミットしてください。"
+      "fix": "スキーマを含むパッケージに、サポートされているコンパイラをインストールしてください。たとえば `npm install --save-dev \"typescript@~6.0.2\"` (Rayfin 2.2 の既定のテンプレートと同じバージョン) または `\"typescript@^5.7.2\"` を使います。そのうえで、マニフェストとロックファイルをコミットしてください。"
     },
     "config/schema-module-scope": {
       "title": "スキーマが CommonJS としてコンパイルされる",
@@ -447,32 +465,32 @@
     "platform/sdk-lockstep": {
       "title": "Rayfin SDK のパッケージのバージョンがそろっていない",
       "summary": "Rayfin SDK のパッケージ群が同じバージョンでインストールされている",
-      "why": "Rayfin SDK のすべてのパッケージ (`rayfin-core`、`-client`、`-data`、`-auth`、`-auth-provider-fabric`、`-lib`、`-functions`、`-storage`、`-connectors`、`-telemetry`、`-embed-host`、`-local-dev`) は、常に同じバージョンでリリースされます。バージョンを混在させた状態はテストされておらず、実行時に問題が起きる可能性があります。",
-      "fix": "すべての Rayfin SDK パッケージを同じリリースに固定して、再インストールしてください。Fabricator がこのコンピューターで実行するアプリでは、プロジェクトの `~` の範囲 (`~2.1.0` など) に固定します。"
+      "why": "Rayfin SDK のすべてのパッケージ (`rayfin-core`、`-client`、`-data`、`-auth`、`-auth-provider-fabric`、`-lib`、`-functions`、`-storage`、`-connectors`、`-telemetry`、`-embed-host`、`-app-state-fabric`、`-local-dev`) は、常に同じバージョンでリリースされます。バージョンを混在させた状態はテストされておらず、実行時に問題が起きる可能性があります。",
+      "fix": "すべての Rayfin SDK パッケージを同じリリースに固定して、再インストールしてください。Fabricator がこのコンピューターで実行するアプリでは、プロジェクトの `~` の範囲 (`~2.2.0` など) に固定します。"
     },
     "platform/sdk-local-range": {
       "title": "Rayfin パッケージが、Fabricator がローカルで実行するリリースに固定されていない",
       "summary": "Rayfin パッケージを、Fabricator がこのコンピューターで実行するリリース系列にとどめている",
-      "why": "Fabricator のローカル バックエンドは、Rayfin の一部のリリース系列 (1.36.x、2.0.x、2.1.x など) を実行します。新しいプロジェクトでは、すべての `@microsoft/rayfin-*` パッケージを `~` の範囲 (`~2.1.0`) でそのいずれかに固定します。古いリリースでは、このコンピューター上でアプリの一部が正しく動作しないことがあり、公開したアプリは代わりに公開先のバックエンドでプレビューされます。`^` の範囲や `latest` などのタグを使うと、次回のインストールで、誰も選んでいない別のリリースにアプリが移ってしまうことがあります。自分で選んだ新しいリリースもこのコンピューターで実行されますが、その場合は、一部が想定どおりに動作しない可能性があることがプレビューに表示されます。",
-      "fix": "package.json のすべての `@microsoft/rayfin-*` パッケージを、Fabricator が実行するリリース系列の `~` の範囲 (`~2.0.0` や `~2.1.0` など) に設定してから `npm install` を実行し、すべてのパッケージがそのリリースに解決されるようにしてください。"
+      "why": "Fabricator のローカル バックエンドは、Rayfin の一部のリリース系列 (1.36.x、2.1.x、2.2.x など) を実行します。新しいプロジェクトでは、すべての `@microsoft/rayfin-*` パッケージを `~` の範囲 (`~2.2.0`) でそのいずれかに固定します。古いリリースでは、このコンピューター上でアプリの一部が正しく動作しないことがあり、公開したアプリは代わりに公開先のバックエンドでプレビューされます。`^` の範囲や `latest` などのタグを使うと、次回のインストールで、誰も選んでいない別のリリースにアプリが移ってしまうことがあります。自分で選んだ新しいリリースもこのコンピューターで実行されますが、その場合は、一部が想定どおりに動作しない可能性があることがプレビューに表示されます。",
+      "fix": "package.json のすべての `@microsoft/rayfin-*` パッケージを、Fabricator が実行するリリース系列の `~` の範囲 (`~2.1.0` や `~2.2.0` など) に設定してから `npm install` を実行し、すべてのパッケージがそのリリースに解決されるようにしてください。"
     },
     "platform/connector-version": {
       "title": "コネクタ パッケージが CLI のバージョンに固定されていない",
       "summary": "コネクタ パッケージを CLI のバージョンまたはプロジェクトの `~` の範囲に固定している",
       "why": "コネクタ パッケージは CLI と同じバージョンでリリースされますが、npm のタグの更新は遅れることがあります。バージョンを固定せずにインストールすると、独自の `rayfin-data` を含む古いコネクタが取得され、1 つのアプリに 2 つの Rayfin バージョンが混在することがあります。",
-      "fix": "`rayfin connector add` が表示する正確なバージョン (通常は CLI のバージョン)、またはプロジェクトのほかの Rayfin パッケージが使っている `~` の範囲 (`~2.1.0` など) でインストールしてください。`^` の範囲は使わないでください。"
+      "fix": "`rayfin connector add` が表示する正確なバージョン (通常は CLI のバージョン)、またはプロジェクトのほかの Rayfin パッケージが使っている `~` の範囲 (`~2.2.0` など) でインストールしてください。`^` の範囲は使わないでください。"
     },
     "platform/connector-schema-value-import": {
-      "title": "コネクタのスキーマにデコレーター付きのエンティティ クラスがバンドルされている",
-      "summary": "リレーションシップのパスでクラスが必要な場合を除き、コネクタの `schema.ts` ファイルでエンティティのフィールドを名前で列挙している",
-      "why": "エンティティ クラスを値としてインポートすると、そのデコレーターがブラウザー向けのバンドルに含まれます。ビルドと公開は成功しますが、公開したページが空白で表示されることがあります。",
-      "fix": "`rayfin/connectors/<name>/schema.ts` で、各エンティティのスカラー フィールドを `connectorConfig.entities` に文字列の配列として列挙し、クラスには `import type` / `export type` を使ってください。クラスの形式は、アプリが `orderItems.quantity` のようなリレーションシップのパスを選択する場合にだけ残し、公開したページが読み込まれることを確認してください。"
+      "title": "ビルドでコンパイルできないエンティティ クラスがコネクタのスキーマにバンドルされている",
+      "summary": "ビルドでデコレーターをコンパイルできる場合にだけ、コネクタの `schema.ts` ファイルでエンティティ クラスをインポートしている",
+      "why": "エンティティ クラスを値としてインポートすると、そのデコレーターがブラウザー向けのバンドルに含まれます。Rayfin 2.2 以降の `rayfin connector generate` が書き込むファイルも、この形でインポートします。ビルドでデコレーターをコンパイルしないと、プレビューが「Expression expected」というエラーで停止するか、`rayfin up` が「The built bundle is not parseable JavaScript」というエラーでバンドルを拒否します。",
+      "fix": "Rayfin 2.x のテンプレートと同じように、SWC プラグインで Stage 3 デコレーターを有効にしてください。`vite.config.ts` で、`jsc.parser.decorators = true` と `jsc.transform.decoratorVersion = '2022-03'` を設定する `useAtYourOwnRisk_mutateSwcOptions` を `react()` に渡します。アプリが `orderItems.quantity` のようなリレーションシップのパスを選択しない場合は、代わりに、各エンティティのフィールドを `connectorConfig.entities` に文字列の配列として列挙し、クラスには `import type` / `export type` を使うこともできます。"
     },
     "platform/connector-app-auth": {
       "title": "コネクタで、その種類では許可されていない認証の種類を使っている",
       "summary": "すべてのコネクタで、その種類が許可する `auth.type` を使っている",
-      "why": "`rayfin up` は、種類で許可されていない `auth.type` を使うコネクタを拒否するため、公開が失敗します。セマンティック モデル (`fabric-semanticmodel`) と Fabric IQ (`fabriciqmcp`) のコネクタで許可されるのは `delegated` だけで、Eventhouse (`eventhouse`) のコネクタでは Rayfin 2.0 以降、`application` だけです。2.0 より前は、KQL (`kusto`) のコネクタで許可されるのは `delegated` だけでした。",
-      "fix": "コネクタの種類で許可されている `auth.type` を設定してください。`fabric-semanticmodel`、`fabriciqmcp`、`kusto` には `delegated`、`eventhouse` には `application` を使います。"
+      "why": "`rayfin up` は、種類で許可されていない `auth.type` を使うコネクタを拒否するため、公開が失敗します。セマンティック モデル (`fabric-semanticmodel`)、Fabric IQ (`fabriciqmcp`)、Data Agent (`fabric-dataagent`)、`kusto` のコネクタで許可されるのは `delegated` だけで、Eventhouse (`eventhouse`) のコネクタでは `application` だけです。Rayfin 2.2 以降は、`sharepointonline` などの Microsoft 365 コネクタでも `delegated` だけが許可されます。それより前は、アプリの ID で実行することもできました。",
+      "fix": "コネクタの種類で許可されている `auth.type` を設定してください。`eventhouse` には `application`、それ以外には `delegated` を使います。"
     },
     "platform/connector-fabric-only": {
       "title": "コネクタが Fabric 上でしか実行されない",
@@ -508,7 +526,7 @@
       "title": "関数ハンドラーが登録されていない",
       "summary": "すべての関数ハンドラーを `udf.func` で登録している",
       "why": "ローカルでも公開後でも、呼び出せるのは `udf.func(...)` で登録したハンドラーだけで、クライアント用の型が付くのもそれらだけです。`types.ts` は生成されるファイルのため、手動での編集は上書きされます。",
-      "fix": "各ハンドラーを `udf.func(name, handler, …)` で登録し、`types.ts` を編集する代わりに型を再生成してください。"
+      "fix": "`udf.func('addNote', async (text: string) => addNote(text), [])` のように、各ハンドラーを実行する `udf.func()` の呼び出しで登録し、`types.ts` を編集する代わりに型を再生成してください。"
     },
     "platform/experimental-services": {
       "title": "アプリで試験段階の Rayfin Storage を使っている",
@@ -544,7 +562,7 @@
       "title": "関数で削除されたトークンのオーディエンスを使っている",
       "summary": "関数で `Sql`、`Storage`、`Fabric`、`AzureAI`、`ADO` のオーディエンスだけを使っている",
       "why": "Rayfin 1.36 で `CosmosDB`、`KeyVault`、`EventGrid`、`Kusto`、`WorkIQ` のオーディエンスが削除されたため、これらを参照するコードはコンパイルできなくなりました。",
-      "fix": "5 つの組み込みのオーディエンスのいずれかを使ってください。Rayfin 2.x では、代わりに独自の API のオーディエンス (そのアプリケーション ID、または `https://` か `api://` のリソース URI) を宣言し、そのトークンを `ctx.Tokens` から読み取ることもできます。キーを使うサービスの場合は、`rayfin secret set` でキーを保存し、`ctx.Secrets.<NAME>` として読み取ってください。"
+      "fix": "5 つの組み込みのオーディエンスのいずれかを使ってください。Rayfin 2.x では、代わりに独自の API のオーディエンス (そのアプリケーション ID、または `https://` か `api://` のリソース URI) を宣言し、そのトークンを `ctx.Tokens` から読み取ることもできます。その場合は、API を呼び出せる Fabric の ID (ワークスペース ID またはマネージド ID) をアプリに割り当ててください。キーを使うサービスの場合は、`rayfin secret set` でキーを保存し、`ctx.Secrets.<NAME>` として読み取ってください。"
     },
     "platform/functions-legacy-context-api": {
       "title": "関数で非推奨の `ctx.getToken()` または `ctx.getSecret()` を使っている",
@@ -574,7 +592,7 @@
       "title": "Rayfin パッケージをインポートしているが宣言していない",
       "summary": "アプリがインポートするすべての Rayfin パッケージを package.json で宣言している",
       "why": "Rayfin 2.0 以降、`@microsoft/rayfin-client` が依存するのは `@microsoft/rayfin-lib` だけになったため、認証、データ、Functions、コネクタ、Storage のサポートがアプリにインストールされなくなりました。どの package.json でも宣言されていないパッケージのインポートは、たまたまほかのパッケージがそれを取り込んでいる間しか解決されず、その状況が変わるとビルドが失敗します。",
-      "fix": "インポートしている各 `@microsoft/rayfin-*` パッケージを、プロジェクトの Rayfin のバージョン (`~2.1.0` など) で、それをインポートしているパッケージ (フロントエンド、関数、またはルート) の package.json に追加し、`npm install` を実行してください。"
+      "fix": "インポートしている各 `@microsoft/rayfin-*` パッケージを、プロジェクトの Rayfin のバージョン (`~2.2.0` など) で、それをインポートしているパッケージ (フロントエンド、関数、またはルート) の package.json に追加し、`npm install` を実行してください。"
     },
     "platform/service-not-registered": {
       "title": "アプリが登録していないクライアント サービスを使っている",
@@ -591,20 +609,26 @@
     "platform/kusto-connector": {
       "title": "Rayfin 2.0 で置き換えられた Kusto コネクタを使っている",
       "summary": "KQL のデータを Eventhouse コネクタ経由で取得している",
-      "why": "Rayfin 2.0 で、Kusto コネクタは互換性のための代替手段なしで Eventhouse に名前が変わりました。`type: kusto`、`@microsoft/rayfin-connector-kusto`、`kusto()` はもう機能しません。Eventhouse コネクタはアプリの ID で実行され (`auth.type: application`)、生の KQL を送信する代わりに、`additionalPayload` に保存したクエリを `queryId` で呼び出します。",
-      "fix": "コネクタを移行してください。`type: kusto` を `type: eventhouse` に変更して `auth.type: application` を指定し、アプリのクエリを `additionalPayload` に保存します。さらに、`@microsoft/rayfin-connector-kusto` を `@microsoft/rayfin-connector-eventhouse` に置き換え、`eventhouse()` をそのランタイムとして登録し、保存したクエリを `queryId` で呼び出します。Rayfin ではまだ新しい Eventhouse コネクタを追加できないため、今あるコネクタを移行してください。"
+      "why": "Rayfin 2.0 で、Kusto コネクタは互換性のための代替手段なしで Eventhouse に名前が変わりました。`@microsoft/rayfin-connector-kusto` と `kusto()` はもう機能せず、Fabric の KQL データベースに `type: kusto` を使うこともできません。Rayfin 2.2 以降、この種類は Azure Data Explorer を表します。Eventhouse コネクタはアプリの ID で実行され (`auth.type: application`)、生の KQL を送信する代わりに、`additionalPayload` に保存したクエリを `queryId` で呼び出します。",
+      "fix": "コネクタを移行してください。`type: kusto` を `type: eventhouse` に変更して `auth.type: application` を指定し、アプリのクエリを `additionalPayload` に保存します。さらに、`@microsoft/rayfin-connector-kusto` を `@microsoft/rayfin-connector-eventhouse` に置き換え、`eventhouse()` をそのランタイムとして登録し、保存したクエリを `queryId` で呼び出します。Rayfin 2.2 以降では、`rayfin connector add --type eventhouse` でコネクタを追加することもできます。2.0 と 2.1 では、今あるコネクタを移行してください。"
     },
     "platform/functions-worker-version": {
-      "title": "Functions のワーカーが Rayfin 2.0 より古い",
+      "title": "Functions のワーカーが Rayfin CLI に対して古すぎる",
       "summary": "Functions のワーカーが、Rayfin CLI が書き込むランタイム メタデータを読み取れる",
-      "why": "Rayfin 2.x の CLI が書き込むランタイム メタデータ (スキーマ 3.0) は、2.0 より前の `@microsoft/fabric-user-data-functions` のワーカーでは読み取れません。そのため、CLI は関数の型の生成や関数の公開を行う前に停止します。",
-      "fix": "関数のパッケージに、CLI と同じバージョンのワーカーをインストールし (`npm install @microsoft/fabric-user-data-functions@2.1.0` など)、そのバージョンを維持してください。"
+      "why": "Rayfin CLI が関数用に書き込むランタイム メタデータは、古い `@microsoft/fabric-user-data-functions` のワーカーでは読み取れません。Rayfin 2.2 以降の CLI (スキーマ 4.0) には 2.2 以降のワーカーが、2.0 または 2.1 の CLI (スキーマ 3.0) には 2.0 以降のワーカーが必要です。それより古いワーカーでは、CLI は関数の型の生成や関数の公開を行う前に停止します。",
+      "fix": "関数のパッケージに、CLI と同じバージョンのワーカーをインストールし (`npm install @microsoft/fabric-user-data-functions@2.2.0` など)、そのバージョンを維持してください。"
     },
     "platform/functions-duplicate-name": {
       "title": "2 つの関数が同じ名前で登録されている",
       "summary": "すべての関数を、それぞれ固有の名前で登録している",
       "why": "`udf.func()` に渡す名前は、関数のすべてのソース ファイルを通じて一意である必要があります。また、アプリが登録できる `udf.authClaims()` プロバイダーは 1 つだけです。Rayfin 2.1 以降は、重複があると公開と型の生成が停止し、`listUsers` と `ListUsers` のように大文字と小文字だけが異なる名前は、このコンピューターで関数を実行するときにルートとして競合します。",
       "fix": "重複している登録の名前を変更するか削除して、大文字と小文字を区別せずにすべての関数の名前が一意になるようにし、`udf.authClaims()` は 1 つだけにしてください。"
+    },
+    "platform/functions-inline-handler": {
+      "title": "関数の登録方法を Rayfin が読み取れない",
+      "summary": "関数を、引用符で囲んだ名前と、呼び出しの中に直接書いたハンドラーで登録している",
+      "why": "Rayfin CLI は、コードを実行するのではなく、読み取って関数を見つけます。そのため、名前は引用符で囲んだテキストにし、ハンドラーは `udf.func()` の中にアロー関数または関数式として直接書く必要があります。Rayfin 2.2 以降は、それ以外の登録があると公開と型の生成が停止します。それより前の CLI は何も知らせずにその登録をスキップするため、関数は公開されず、呼び出しは失敗します。",
+      "fix": "`udf.func('addNote', async (text: string) => saveNote(text), [])` のように、ハンドラーを呼び出しの中に書き、名前は一重または二重の引用符で囲んだテキストにしてください。`udf.authClaims()` に渡すプロバイダーも、呼び出しの中に書いてください。"
     },
     "platform/dynamic-claims-local": {
       "title": "動的クレームがこのコンピューターでは実行されない",

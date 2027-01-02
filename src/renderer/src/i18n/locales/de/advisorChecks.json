@@ -27,6 +27,17 @@
   "access/entra-exchange-not-enabled": {
     "hit": "{{file}} ruft {{call}} auf, aber rayfin.yml setzt {{setting}} nicht."
   },
+  "access/static-claims": {
+    "reserved": "{{setting}} in rayfin.yml ersetzt den Standard-Claim {{claim}} im Token jedes Benutzers.",
+    "empty": "{{setting}} in rayfin.yml ist leer.",
+    "nonAscii": "{{setting}} in rayfin.yml ist {{value}}, also kein reiner ASCII-Text.",
+    "notText": "{{setting}} in rayfin.yml ist {{value}}, was YAML nicht als Text liest."
+  },
+  "access/external-client-ids": {
+    "notList": "{{setting}} in rayfin.yml ist keine Liste.",
+    "notClientId": "{{setting}} in rayfin.yml enthält {{id}}, was keine Client-ID aus Entra ist.",
+    "duplicate": "{{setting}} in rayfin.yml enthält {{id}} mehrmals."
+  },
   "policy/owner-field-without-policy": {
     "hit": "{{entity}} speichert {{owner}}, aber die Freigabe {{grant}} hat keine Richtlinie auf Zeilenebene, daher kann jeder angemeldete Benutzer die Zeilen anderer Benutzer ändern.",
     "summary": "Diese Entitäten speichern einen Besitzer, lassen aber jeden angemeldeten Benutzer jede Zeile ändern: {{entities}}."
@@ -44,6 +55,12 @@
   },
   "policy/unsupported-claim": {
     "hit": "Die Richtlinie von {{entity}} vergleicht {{claim}}, aber Richtlinien unterstützen nur {{sub}}, {{email}} und {{role}}."
+  },
+  "policy/connector-policy": {
+    "sqlConnector": "Der Connector {{connector}} vom Typ {{type}} hat eine {{policy}}, die SQL-Connectors nicht unterstützen.",
+    "olderRelease": "Der Connector {{connector}} hat eine {{policy}}, die Rayfin erst seit 2.2 prüft; diese App verwendet Rayfin {{version}}.",
+    "unreadable": "Rayfin kann die {{policy}} des Connectors {{connector}} nicht lesen; eine gültige sieht so aus: {{example}}.",
+    "unknownClaim": "Die {{policy}} des Connectors {{connector}} vergleicht {{claims}}, was im Token keines Benutzers steht."
   },
   "policy/blob-without-permission": {
     "hit": "Die mit {{blob}} markierte Speicherklasse {{storageClass}} hat keinen Berechtigungs-Decorator."
@@ -329,6 +346,10 @@
     "duplicate": "{{file}} registriert {{name}} erneut; die erste Registrierung steht in {{first}}.",
     "case": "{{file}} registriert {{name}}, das sich nur in der Groß-/Kleinschreibung von {{other}} (registriert in {{first}}) unterscheidet.",
     "authClaims": "{{file}} registriert einen weiteren Provider mit {{call}}; der erste steht in {{first}}."
+  },
+  "platform/functions-inline-handler": {
+    "handler": "{{file}} ruft {{call}} mit einem Handler auf, der nicht direkt im Aufruf steht.",
+    "name": "{{file}} ruft {{call}} mit einem Namen auf, der kein Text in Anführungszeichen ist."
   },
   "platform/dynamic-claims-local": {
     "hit": "rayfin.yml deklariert {{setting}}, aber das lokale Back-End führt dynamische Claims noch nicht aus, daher erhalten Benutzer, die sich auf diesem Computer anmelden, diese Claims nicht."

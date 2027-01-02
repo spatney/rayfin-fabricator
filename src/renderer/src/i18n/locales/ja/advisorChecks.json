@@ -24,6 +24,17 @@
   "access/entra-exchange-not-enabled": {
     "hit": "{{file}} は {{call}} を呼び出していますが、rayfin.yml で {{setting}} が設定されていません。"
   },
+  "access/static-claims": {
+    "reserved": "rayfin.yml の {{setting}} は、すべてのユーザーのトークンで標準のクレーム {{claim}} を置き換えます。",
+    "empty": "rayfin.yml の {{setting}} が空です。",
+    "nonAscii": "rayfin.yml の {{setting}} は {{value}} で、ASCII 以外の文字が含まれています。",
+    "notText": "rayfin.yml の {{setting}} は {{value}} で、YAML ではテキストとして読み取られません。"
+  },
+  "access/external-client-ids": {
+    "notList": "rayfin.yml の {{setting}} がリストになっていません。",
+    "notClientId": "rayfin.yml の {{setting}} に {{id}} が含まれていますが、これは Entra のクライアント ID ではありません。",
+    "duplicate": "rayfin.yml の {{setting}} に {{id}} が複数回含まれています。"
+  },
   "policy/owner-field-without-policy": {
     "hit": "{{entity}} は {{owner}} を保存していますが、{{grant}} の許可に行レベルのポリシーがないため、サインインしているユーザーなら誰でもほかのユーザーの行を変更できます。",
     "summary": "これらのエンティティは所有者を保存していますが、サインインしているユーザーなら誰でもすべての行を変更できます: {{entities}}。"
@@ -39,6 +50,12 @@
   },
   "policy/unsupported-claim": {
     "hit": "{{entity}} のポリシーは {{claim}} を比較していますが、ポリシーでサポートされているのは {{sub}}、{{email}}、{{role}} だけです。"
+  },
+  "policy/connector-policy": {
+    "sqlConnector": "{{type}} コネクタ {{connector}} に {{policy}} がありますが、SQL コネクタでは使用できません。",
+    "olderRelease": "コネクタ {{connector}} に {{policy}} がありますが、Rayfin がこれを確認するのは 2.2 以降で、このアプリは Rayfin {{version}} を使用しています。",
+    "unreadable": "コネクタ {{connector}} の {{policy}} を Rayfin が読み取れません。正しい形式の例は {{example}} です。",
+    "unknownClaim": "コネクタ {{connector}} の {{policy}} は {{claims}} を比較していますが、どのユーザーのトークンにも含まれていません。"
   },
   "policy/blob-without-permission": {
     "hit": "{{blob}} のストレージ クラス {{storageClass}} にアクセス許可のデコレーターがありません。"
@@ -318,6 +335,10 @@
     "duplicate": "{{file}} は {{name}} を再度登録しています。最初の登録は {{first}} にあります。",
     "case": "{{file}} は {{name}} を登録していますが、これは {{first}} で登録されている {{other}} と大文字と小文字だけが異なります。",
     "authClaims": "{{file}} は別の {{call}} プロバイダーを登録しています。最初のプロバイダーは {{first}} にあります。"
+  },
+  "platform/functions-inline-handler": {
+    "handler": "{{file}} は、呼び出しの中に直接書かれていないハンドラーを {{call}} に渡しています。",
+    "name": "{{file}} は、引用符で囲んだテキストではない名前を {{call}} に渡しています。"
   },
   "platform/dynamic-claims-local": {
     "hit": "rayfin.yml で {{setting}} が宣言されていますが、ローカル バックエンドはまだ動的クレームを実行しないため、このコンピューターでサインインしたユーザーにはクレームが付与されません。"

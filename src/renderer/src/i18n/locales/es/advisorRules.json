@@ -48,6 +48,18 @@
       "why": "`signInWithEntraToken()` y el inicio de sesión automático local (`fetchRayfinLocalSessionToken()`) intercambian un token delegado de Entra por una sesión de Rayfin. El back-end local de Fabricator acepta el intercambio con una advertencia, pero, si `services.auth.fabric.externalEntraExchange` no es `true`, el back-end de una aplicación publicada lo rechaza con “External Entra exchange is not enabled.”",
       "fix": "Establece `externalEntraExchange: true` dentro de `services.auth.fabric` en rayfin.yml."
     },
+    "access/static-claims": {
+      "title": "Las notificaciones (claims) estáticas o los ámbitos de rayfin.yml no son válidos",
+      "summary": "Las notificaciones (claims) estáticas y los ámbitos de rayfin.yml son texto ASCII, y ninguna notificación usa el nombre de una estándar",
+      "why": "Fabric incluye estas notificaciones (claims) y ámbitos en el token de cada usuario, que solo admite texto ASCII. Una notificación vacía o con un valor como `Zürich` hace que falle cada inicio de sesión en la aplicación publicada, así que `rayfin up` la rechaza desde Rayfin 2.2, igual que los números y `true` o `false` sin comillas. Una notificación con el nombre de una estándar, como `role`, la reemplaza para todos los usuarios, así que las directivas que la comparan tratan a todos por igual.",
+      "fix": "En `services.auth` de rayfin.yml, da a cada notificación (claim) de `customClaims` un valor que no esté vacío y que solo tenga caracteres ASCII, como `Zurich`, y pon entre comillas los números, `true` y `false`. Escribe `scopes` solo con caracteres ASCII. Cambia el nombre de las notificaciones que usan un nombre estándar: `sub`, `email`, `role`, `name`, `scope`, `sid`, `iss`, `aud`, `exp`, `iat`, `nbf` o `jti`."
+    },
+    "access/external-client-ids": {
+      "title": "Las aplicaciones de Entra permitidas no se indican por su identificador de cliente",
+      "summary": "`allowedExternalClientIds` enumera cada aplicación de Entra una sola vez, por su identificador de cliente",
+      "why": "Desde Rayfin 2.2, `services.auth.fabric.allowedExternalClientIds` limita qué aplicaciones de Entra pueden intercambiar los tokens de sus usuarios por una sesión en la aplicación. `rayfin up` no publica si no es una lista de identificadores de aplicación (cliente) sin repetidos. El nombre de una aplicación, o su URI de identificador, como `api://my-portal`, no es su identificador de cliente.",
+      "fix": "En rayfin.yml, incluye cada aplicación una sola vez, con el identificador de aplicación (cliente) que muestra para ella el Centro de administración de Microsoft Entra, como `00000000-0000-0000-0000-000000000000`. Omite la opción solo si cualquier aplicación puede iniciar la sesión de sus usuarios en la tuya."
+    },
     "access/session-introspection": {
       "title": "El código depende de campos de sesión no documentados",
       "summary": "Solo se leen los campos de sesión documentados",
@@ -57,7 +69,7 @@
     "access/embedded-auth-not-awaited": {
       "title": "La interfaz para usuarios con sesión iniciada se muestra antes de que termine el inicio de sesión insertado",
       "summary": "El arranque espera a `initEmbeddedAuth()` antes de mostrar la interfaz para usuarios con sesión iniciada o de cargar datos",
-      "why": "Dentro de Fabric, `initEmbeddedAuth()` inicia la sesión del usuario y, desde Rayfin 1.36, primero comprueba si hay un host de inserción externo. Si se muestra la interfaz para usuarios con sesión iniciada o se llama a la API de datos antes de que se resuelva, se puede usar una sesión obsoleta de otro usuario o ninguna sesión.",
+      "why": "Dentro de Fabric, `initEmbeddedAuth()` inicia la sesión del usuario y, desde Rayfin 1.36, primero comprueba si hay un host de inserción externo. Si se muestra la interfaz para usuarios con sesión iniciada o se llama a la API de datos antes de que se resuelva, se puede usar una sesión obsoleta de otro usuario o ninguna sesión. Desde Rayfin 2.2, las solicitudes dentro de Fabric esperan a que esta llamada compruebe la sesión guardada. Si no se ejecuta en 30 segundos, el SDK quita esa sesión y el usuario tiene que volver a iniciar sesión.",
       "fix": "Espera a `initEmbeddedAuth()` en el proveedor de autenticación antes de establecer `loading` en false, y condiciona a ese estado las llamadas a datos y las rutas protegidas."
     },
     "policy/owner-field-without-policy": {
@@ -124,7 +136,13 @@
       "title": "Reglas por usuario en un conector que se ejecuta como la aplicación",
       "summary": "Los conectores con datos limitados por usuario usan autenticación delegada",
       "why": "Con `auth.type: application`, cada consulta del conector se ejecuta con la identidad de la aplicación, así que el origen no puede distinguir a los usuarios y una directiva que compare `claims.sub` o `claims.email` no limita lo que ve cada persona allí. Desde Rayfin 1.36, `rayfin connector add` configura los conectores SQL con `application` de forma predeterminada.",
-      "fix": "Usa `auth.type: delegated` para los conectores cuyos datos deban limitarse a cada usuario, o quita las reglas por usuario si todos pueden ver los datos."
+      "fix": "Usa `auth.type: delegated` para los conectores cuyos datos deban limitarse a cada usuario, o quita las reglas por usuario si todos pueden ver los datos. Los conectores de Eventhouse siempre se ejecutan como la aplicación: en Rayfin 2.2 o posterior, usa la `policy` del conector para que solo lo llamen las personas que pueden ver todos sus datos."
+    },
+    "policy/connector-policy": {
+      "title": "El conector tiene una `policy` que no funciona",
+      "summary": "La `policy` de cada conector es una que Rayfin aplica y que los usuarios pueden cumplir",
+      "why": "Desde Rayfin 2.2, la `policy` de un conector decide qué usuarios con sesión iniciada pueden llamarlo. `rayfin up` rechaza una que no puede leer, y también una en un conector SQL, cuyas entidades usan en su lugar directivas `@role`. Una comparación con una notificación (claim) que los usuarios nunca tienen siempre falla. Las versiones anteriores no comprueban la `policy`, así que un conector que querías restringir puede quedar abierto a cualquiera que inicie sesión.",
+      "fix": "Escríbela como `claims.<name>.eq('<text>')` o `.neq('<text>')`, y combina comparaciones con `.and(…)` u `.or(…)`. Compara `sub`, `email`, `role` o una notificación (claim) que devuelva tu proveedor `udf.authClaims` con `services.auth.dynamicClaims` activado. En un conector SQL, quita `policy` y da a sus entidades directivas `@role`. Si la aplicación usa una versión anterior, actualiza sus paquetes de Rayfin a la 2.2."
     },
     "secrets/secret-in-public-env": {
       "title": "Secreto expuesto a través de una variable visible en el explorador",
@@ -345,7 +363,7 @@
     "config/missing-service-blocks": {
       "title": "rayfin.yml no declara los servicios de autenticación y datos",
       "summary": "rayfin.yml declara `services.auth` y `services.data`, aunque estén deshabilitados",
-      "why": "La CLI lee estas claves sin aplicar valores predeterminados, así que, si falta una, la publicación falla.",
+      "why": "La CLI trata un bloque que falta como `enabled: false`, así que el inicio de sesión o los datos quedan desactivados sin que nadie lo haya decidido. Rayfin recomienda declarar ambos.",
       "fix": "Agrega ambos bloques; por ejemplo, `data: { enabled: false }` cuando la aplicación no almacena datos."
     },
     "config/data-dialect": {
@@ -424,7 +442,7 @@
       "title": "El esquema se compila con una versión de TypeScript que Rayfin no admite",
       "summary": "El paquete que contiene el esquema usa TypeScript `^5.7.2` o `^6.0.2`",
       "why": "Desde Rayfin 2.0, la CLI compila las entidades con el propio TypeScript de la aplicación y solo admite `^5.7.2 || ^6.0.2`. Se rechazan las versiones de TypeScript de la 5.0 a la 5.7.1, la 6.0.0, la 6.0.1, las versiones preliminares y la 7.x, así que la compilación del esquema se detiene al publicar.",
-      "fix": "Instala un compilador admitido en el paquete que contiene el esquema, por ejemplo con `npm install --save-dev \"typescript@~6.0.2\"` (la versión de las plantillas de Rayfin 2.1) o `\"typescript@^5.7.2\"`, y confirma el manifiesto y el archivo de bloqueo."
+      "fix": "Instala un compilador admitido en el paquete que contiene el esquema, por ejemplo con `npm install --save-dev \"typescript@~6.0.2\"` (la versión de la plantilla predeterminada de Rayfin 2.2) o `\"typescript@^5.7.2\"`, y confirma el manifiesto y el archivo de bloqueo."
     },
     "config/schema-module-scope": {
       "title": "El esquema se compilaría como CommonJS",
@@ -447,32 +465,32 @@
     "platform/sdk-lockstep": {
       "title": "Los paquetes del SDK de Rayfin tienen versiones distintas",
       "summary": "La familia de paquetes del SDK de Rayfin está instalada en una sola versión",
-      "why": "Todos los paquetes del SDK de Rayfin (`rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-connectors`, `-telemetry`, `-embed-host` y `-local-dev`) se publican siempre con la misma versión; mezclar versiones no está probado y puede fallar en tiempo de ejecución.",
-      "fix": "Fija todos los paquetes del SDK de Rayfin en la misma versión y vuelve a instalarlos. En las aplicaciones que Fabricator ejecuta en este dispositivo, es el intervalo `~` del proyecto, como `~2.1.0`."
+      "why": "Todos los paquetes del SDK de Rayfin (`rayfin-core`, `-client`, `-data`, `-auth`, `-auth-provider-fabric`, `-lib`, `-functions`, `-storage`, `-connectors`, `-telemetry`, `-embed-host`, `-app-state-fabric` y `-local-dev`) se publican siempre con la misma versión; mezclar versiones no está probado y puede fallar en tiempo de ejecución.",
+      "fix": "Fija todos los paquetes del SDK de Rayfin en la misma versión y vuelve a instalarlos. En las aplicaciones que Fabricator ejecuta en este dispositivo, es el intervalo `~` del proyecto, como `~2.2.0`."
     },
     "platform/sdk-local-range": {
       "title": "Los paquetes de Rayfin no están fijados en una versión que Fabricator ejecute localmente",
       "summary": "Los paquetes de Rayfin se mantienen en una línea de versiones que Fabricator ejecuta en este dispositivo",
-      "why": "El back-end local de Fabricator ejecuta algunas líneas de versiones de Rayfin, como 1.36.x, 2.0.x y 2.1.x, y los proyectos nuevos fijan todos los paquetes `@microsoft/rayfin-*` en una de ellas con un intervalo `~` (`~2.1.0`). Con una versión anterior, partes de la aplicación pueden no funcionar bien en este dispositivo, y la vista previa de una aplicación publicada usa en su lugar su back-end publicado. Un intervalo `^`, o una etiqueta como `latest`, permite que la siguiente instalación lleve la aplicación a otra versión que nadie ha elegido. Una versión más reciente que elijas tú sigue ejecutándose en este dispositivo, y la vista previa avisa de que algunas cosas podrían no funcionar como se espera.",
-      "fix": "Establece todos los paquetes `@microsoft/rayfin-*` de package.json en el intervalo `~` de una línea que Fabricator ejecute, como `~2.0.0` o `~2.1.0`, y ejecuta `npm install` para que todos se resuelvan en ella."
+      "why": "El back-end local de Fabricator ejecuta algunas líneas de versiones de Rayfin, como 1.36.x, 2.1.x y 2.2.x, y los proyectos nuevos fijan todos los paquetes `@microsoft/rayfin-*` en una de ellas con un intervalo `~` (`~2.2.0`). Con una versión anterior, partes de la aplicación pueden no funcionar bien en este dispositivo, y la vista previa de una aplicación publicada usa en su lugar su back-end publicado. Un intervalo `^`, o una etiqueta como `latest`, permite que la siguiente instalación lleve la aplicación a otra versión que nadie ha elegido. Una versión más reciente que elijas tú sigue ejecutándose en este dispositivo, y la vista previa avisa de que algunas cosas podrían no funcionar como se espera.",
+      "fix": "Establece todos los paquetes `@microsoft/rayfin-*` de package.json en el intervalo `~` de una línea que Fabricator ejecute, como `~2.1.0` o `~2.2.0`, y ejecuta `npm install` para que todos se resuelvan en ella."
     },
     "platform/connector-version": {
       "title": "El paquete del conector no está fijado en la versión de la CLI",
       "summary": "Los paquetes de conectores están fijados en la versión de la CLI o en el intervalo `~` del proyecto",
       "why": "Los paquetes de conectores se publican siempre con la misma versión que la CLI, pero sus etiquetas de npm pueden ir con retraso. Una instalación sin versión fija puede traer un conector anterior con su propio `rayfin-data` y dejar dos versiones de Rayfin en una misma aplicación.",
-      "fix": "Instala la versión exacta que muestra `rayfin connector add` (normalmente, la de la CLI) o el intervalo `~` que usan los demás paquetes de Rayfin del proyecto, como `~2.1.0`; nunca un intervalo `^`."
+      "fix": "Instala la versión exacta que muestra `rayfin connector add` (normalmente, la de la CLI) o el intervalo `~` que usan los demás paquetes de Rayfin del proyecto, como `~2.2.0`; nunca un intervalo `^`."
     },
     "platform/connector-schema-value-import": {
-      "title": "El esquema del conector empaqueta clases de entidad con decoradores",
-      "summary": "Los archivos `schema.ts` de los conectores enumeran los campos de las entidades por nombre, salvo que las rutas de relación necesiten las clases",
-      "why": "Importar clases de entidad como valores lleva sus decoradores al paquete del explorador. La compilación y la publicación se completan correctamente, pero la página publicada puede mostrarse en blanco.",
-      "fix": "En `rayfin/connectors/<name>/schema.ts`, enumera los campos escalares de cada entidad como una matriz de cadenas en `connectorConfig.entities` y usa `import type` / `export type` para las clases. Mantén la forma de clase solo cuando la aplicación seleccione rutas de relación como `orderItems.quantity`, y comprueba que la página publicada se carga."
+      "title": "El esquema del conector incluye clases de entidad que el proyecto no puede compilar",
+      "summary": "Los archivos `schema.ts` de los conectores solo importan clases de entidad cuando la compilación procesa sus decoradores",
+      "why": "Importar clases de entidad como valores, como hace `rayfin connector generate` desde Rayfin 2.2 en los archivos que escribe, lleva sus decoradores al paquete del explorador. Si la compilación no los procesa, la vista previa se detiene con “Expression expected” o `rayfin up` rechaza el paquete con “The built bundle is not parseable JavaScript”.",
+      "fix": "Activa los decoradores Stage 3 en el complemento de SWC, como hacen las plantillas de Rayfin 2.x: en `vite.config.ts`, pasa a `react()` un `useAtYourOwnRisk_mutateSwcOptions` que establezca `jsc.parser.decorators = true` y `jsc.transform.decoratorVersion = '2022-03'`. O bien, si la aplicación no selecciona rutas de relación como `orderItems.quantity`, enumera los campos de cada entidad como una matriz de cadenas en `connectorConfig.entities` y usa `import type` / `export type` para las clases."
     },
     "platform/connector-app-auth": {
       "title": "El conector usa un tipo de autenticación que su tipo de conector no permite",
       "summary": "Cada conector usa un `auth.type` que su tipo permite",
-      "why": "`rayfin up` rechaza un conector cuyo tipo no permite su `auth.type`, así que la publicación falla. Los conectores de modelo semántico (`fabric-semanticmodel`) y de Fabric IQ (`fabriciqmcp`) solo permiten `delegated`, y los de Eventhouse (`eventhouse`), desde Rayfin 2.0, solo `application`. Antes de la 2.0, los conectores KQL (`kusto`) solo permitían `delegated`.",
-      "fix": "Establece el `auth.type` que permite el tipo de conector: `delegated` para `fabric-semanticmodel`, `fabriciqmcp` y `kusto`, y `application` para `eventhouse`."
+      "why": "`rayfin up` rechaza un conector cuyo tipo no permite su `auth.type`, así que la publicación falla. Los conectores de modelo semántico (`fabric-semanticmodel`), de Fabric IQ (`fabriciqmcp`), de Data Agent (`fabric-dataagent`) y `kusto` solo permiten `delegated`, y los de Eventhouse (`eventhouse`), solo `application`. Desde Rayfin 2.2, los conectores de Microsoft 365, como `sharepointonline`, también permiten solo `delegated`; antes podían ejecutarse como la aplicación.",
+      "fix": "Establece el `auth.type` que permite el tipo de conector: `application` para `eventhouse` y `delegated` para los demás."
     },
     "platform/connector-fabric-only": {
       "title": "El conector solo se ejecuta en Fabric",
@@ -508,7 +526,7 @@
       "title": "El controlador de la función no está registrado",
       "summary": "Cada controlador de función está registrado con `udf.func`",
       "why": "Solo los controladores registrados con `udf.func(...)` se pueden llamar, en local o una vez publicados, y tienen tipos para el cliente. `types.ts` se genera automáticamente, así que las ediciones manuales se sobrescriben.",
-      "fix": "Registra cada controlador con `udf.func(name, handler, …)` y vuelve a generar los tipos en lugar de editar `types.ts`."
+      "fix": "Registra cada controlador con una llamada a `udf.func()` que lo ejecute, como `udf.func('addNote', async (text: string) => addNote(text), [])`, y vuelve a generar los tipos en lugar de editar `types.ts`."
     },
     "platform/experimental-services": {
       "title": "La aplicación usa Rayfin Storage, que es experimental",
@@ -544,7 +562,7 @@
       "title": "La función usa una audiencia de token eliminada",
       "summary": "Las funciones solo usan las audiencias `Sql`, `Storage`, `Fabric`, `AzureAI` y `ADO`",
       "why": "Rayfin 1.36 eliminó las audiencias `CosmosDB`, `KeyVault`, `EventGrid`, `Kusto` y `WorkIQ`, así que el código que hace referencia a ellas ya no se compila.",
-      "fix": "Usa una de las cinco audiencias integradas; en Rayfin 2.x, declara en su lugar la audiencia de tu propia API (su identificador de aplicación o un URI de recurso `https://` o `api://`) y lee su token de `ctx.Tokens`. Para un servicio que usa claves, guarda la clave con `rayfin secret set` y léela como `ctx.Secrets.<NAME>`."
+      "fix": "Usa una de las cinco audiencias integradas; en Rayfin 2.x, declara en su lugar la audiencia de tu propia API (su identificador de aplicación o un URI de recurso `https://` o `api://`), lee su token de `ctx.Tokens` y asigna a la aplicación una identidad de Fabric (la de su área de trabajo o una identidad administrada) que pueda llamar a la API. Para un servicio que usa claves, guarda la clave con `rayfin secret set` y léela como `ctx.Secrets.<NAME>`."
     },
     "platform/functions-legacy-context-api": {
       "title": "La función usa `ctx.getToken()` o `ctx.getSecret()`, que están en desuso",
@@ -574,7 +592,7 @@
       "title": "Se importa un paquete de Rayfin que no está declarado",
       "summary": "Todos los paquetes de Rayfin que importa la aplicación están declarados en un package.json",
       "why": "Desde Rayfin 2.0, `@microsoft/rayfin-client` solo depende de `@microsoft/rayfin-lib`, así que ya no instala para la aplicación la compatibilidad con autenticación, datos, Functions, conectores ni Storage. La importación de un paquete que ningún package.json declara solo se resuelve mientras otro paquete lo traiga por casualidad, y la compilación se rompe cuando eso cambia.",
-      "fix": "Agrega cada paquete `@microsoft/rayfin-*` importado al package.json del paquete que lo importa (el del front-end, el de las funciones o el de la raíz) con la versión de Rayfin del proyecto, como `~2.1.0`, y ejecuta `npm install`."
+      "fix": "Agrega cada paquete `@microsoft/rayfin-*` importado al package.json del paquete que lo importa (el del front-end, el de las funciones o el de la raíz) con la versión de Rayfin del proyecto, como `~2.2.0`, y ejecuta `npm install`."
     },
     "platform/service-not-registered": {
       "title": "La aplicación usa un servicio del cliente que nunca registra",
@@ -591,20 +609,26 @@
     "platform/kusto-connector": {
       "title": "La aplicación usa el conector de Kusto que Rayfin 2.0 reemplazó",
       "summary": "Los datos de KQL llegan a través de un conector de Eventhouse",
-      "why": "Rayfin 2.0 cambió el nombre del conector de Kusto a Eventhouse, sin ninguna capa de compatibilidad: `type: kusto`, `@microsoft/rayfin-connector-kusto` y `kusto()` ya no funcionan. Los conectores de Eventhouse se ejecutan con la identidad de la aplicación (`auth.type: application`) y, en lugar de enviar KQL sin procesar, llaman por su `queryId` a consultas guardadas en `additionalPayload`.",
-      "fix": "Migra el conector: cambia `type: kusto` por `type: eventhouse` con `auth.type: application`, guarda las consultas de la aplicación en `additionalPayload`, reemplaza `@microsoft/rayfin-connector-kusto` por `@microsoft/rayfin-connector-eventhouse`, registra `eventhouse()` como su entorno de ejecución y llama a las consultas guardadas por su `queryId`. Rayfin todavía no agrega conectores de Eventhouse nuevos, así que migra el que tienes."
+      "why": "Rayfin 2.0 cambió el nombre del conector de Kusto a Eventhouse, sin ninguna capa de compatibilidad: `@microsoft/rayfin-connector-kusto` y `kusto()` ya no funcionan, y tampoco `type: kusto` para una base de datos KQL en Fabric; desde Rayfin 2.2, ese tipo corresponde a Azure Data Explorer. Los conectores de Eventhouse se ejecutan con la identidad de la aplicación (`auth.type: application`) y, en lugar de enviar KQL sin procesar, llaman por su `queryId` a consultas guardadas en `additionalPayload`.",
+      "fix": "Migra el conector: cambia `type: kusto` por `type: eventhouse` con `auth.type: application`, guarda las consultas de la aplicación en `additionalPayload`, reemplaza `@microsoft/rayfin-connector-kusto` por `@microsoft/rayfin-connector-eventhouse`, registra `eventhouse()` como su entorno de ejecución y llama a las consultas guardadas por su `queryId`. En Rayfin 2.2 o posterior, `rayfin connector add --type eventhouse` puede agregar el conector por ti; en la 2.0 y la 2.1, migra el que tienes."
     },
     "platform/functions-worker-version": {
-      "title": "El worker de Functions es anterior a Rayfin 2.0",
+      "title": "El worker de Functions es demasiado antiguo para la CLI de Rayfin",
       "summary": "El worker de Functions puede leer los metadatos de tiempo de ejecución que escribe la CLI de Rayfin",
-      "why": "La CLI de Rayfin 2.x escribe metadatos de tiempo de ejecución (esquema 3.0) que los workers de `@microsoft/fabric-user-data-functions` anteriores a la 2.0 no pueden leer, así que la CLI se detiene antes de generar los tipos de las funciones o de publicarlas.",
-      "fix": "En el paquete de las funciones, instala el worker en la versión de la CLI, por ejemplo con `npm install @microsoft/fabric-user-data-functions@2.1.0`, y mantenlo en esa versión."
+      "why": "La CLI de Rayfin escribe para las funciones metadatos de tiempo de ejecución que un worker anterior de `@microsoft/fabric-user-data-functions` no puede leer: una CLI de Rayfin 2.2 o posterior (esquema 4.0) necesita un worker 2.2 o posterior, y una de la 2.0 o la 2.1 (esquema 3.0), un worker 2.0 o posterior. Con un worker anterior, la CLI se detiene antes de generar los tipos de las funciones o de publicarlas.",
+      "fix": "En el paquete de las funciones, instala el worker en la versión de la CLI, por ejemplo con `npm install @microsoft/fabric-user-data-functions@2.2.0`, y mantenlo en esa versión."
     },
     "platform/functions-duplicate-name": {
       "title": "Hay dos funciones registradas con el mismo nombre",
       "summary": "Cada función está registrada con un nombre propio",
       "why": "Cada nombre que se pasa a `udf.func()` debe ser único en todos los archivos de código fuente de las funciones, y una aplicación solo puede registrar un proveedor `udf.authClaims()`. Desde Rayfin 2.1, los duplicados detienen la publicación y la generación de tipos, y los nombres que solo difieren en mayúsculas y minúsculas, como `listUsers` y `ListUsers`, entran en conflicto como rutas cuando las funciones se ejecutan en este dispositivo.",
       "fix": "Cambia el nombre de los registros duplicados o quítalos para que el nombre de cada función sea único sin distinguir mayúsculas de minúsculas, y conserva un solo `udf.authClaims()`."
+    },
+    "platform/functions-inline-handler": {
+      "title": "Rayfin no puede leer cómo se registra una función",
+      "summary": "Las funciones se registran con un nombre entre comillas y un controlador escrito en la propia llamada",
+      "why": "La CLI de Rayfin encuentra las funciones leyendo el código, no ejecutándolo. Necesita el nombre como texto entre comillas y el controlador escrito dentro de `udf.func()`, como función de flecha o expresión de función. Desde Rayfin 2.2, cualquier otro registro detiene la publicación y la generación de tipos. Antes, la CLI lo omite sin avisar, así que la función nunca se publica y las llamadas a ella fallan.",
+      "fix": "Escribe el controlador dentro de la llamada, por ejemplo `udf.func('addNote', async (text: string) => saveNote(text), [])`, y el nombre como texto entre comillas simples o dobles. Escribe también dentro de la llamada el proveedor que pasas a `udf.authClaims()`."
     },
     "platform/dynamic-claims-local": {
       "title": "Las notificaciones (claims) dinámicas no se ejecutan en este dispositivo",

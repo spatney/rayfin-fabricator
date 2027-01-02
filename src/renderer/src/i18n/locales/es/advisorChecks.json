@@ -27,6 +27,17 @@
   "access/entra-exchange-not-enabled": {
     "hit": "{{file}} llama a {{call}}, pero rayfin.yml no establece {{setting}}."
   },
+  "access/static-claims": {
+    "reserved": "{{setting}} en rayfin.yml reemplaza la notificación (claim) estándar {{claim}} en el token de cada usuario.",
+    "empty": "{{setting}} en rayfin.yml está vacío.",
+    "nonAscii": "{{setting}} en rayfin.yml es {{value}}, que no es texto ASCII puro.",
+    "notText": "{{setting}} en rayfin.yml es {{value}}, que YAML no lee como texto."
+  },
+  "access/external-client-ids": {
+    "notList": "{{setting}} en rayfin.yml no es una lista.",
+    "notClientId": "{{setting}} en rayfin.yml incluye {{id}}, que no es un identificador de cliente de Entra.",
+    "duplicate": "{{setting}} en rayfin.yml incluye {{id}} más de una vez."
+  },
   "policy/owner-field-without-policy": {
     "hit": "{{entity}} almacena {{owner}}, pero su concesión {{grant}} no tiene una directiva de nivel de fila, así que cualquier usuario que haya iniciado sesión puede cambiar las filas de otros usuarios.",
     "summary": "Estas entidades almacenan un propietario, pero permiten que cualquier usuario que haya iniciado sesión cambie todas las filas: {{entities}}."
@@ -44,6 +55,12 @@
   },
   "policy/unsupported-claim": {
     "hit": "La directiva de {{entity}} compara {{claim}}, pero las directivas solo admiten {{sub}}, {{email}} y {{role}}."
+  },
+  "policy/connector-policy": {
+    "sqlConnector": "El conector {{connector}} de tipo {{type}} tiene una {{policy}}, que los conectores SQL no admiten.",
+    "olderRelease": "El conector {{connector}} tiene una {{policy}}, que Rayfin solo comprueba desde la versión 2.2, y esta aplicación usa Rayfin {{version}}.",
+    "unreadable": "Rayfin no puede leer la {{policy}} del conector {{connector}}; una válida es, por ejemplo, {{example}}.",
+    "unknownClaim": "La {{policy}} del conector {{connector}} compara {{claims}}, que no está en el token de ningún usuario."
   },
   "policy/blob-without-permission": {
     "hit": "La clase de almacenamiento {{storageClass}}, marcada con {{blob}}, no tiene ningún decorador de permisos."
@@ -329,6 +346,10 @@
     "duplicate": "{{file}} vuelve a registrar {{name}}; el primer registro está en {{first}}.",
     "case": "{{file}} registra {{name}}, que solo difiere en mayúsculas y minúsculas de {{other}}, registrado en {{first}}.",
     "authClaims": "{{file}} registra otro proveedor {{call}}; el primero está en {{first}}."
+  },
+  "platform/functions-inline-handler": {
+    "handler": "{{file}} llama a {{call}} con un controlador que no está escrito en la propia llamada.",
+    "name": "{{file}} llama a {{call}} con un nombre que no es texto entre comillas."
   },
   "platform/dynamic-claims-local": {
     "hit": "rayfin.yml declara {{setting}}, pero el back-end local todavía no ejecuta las notificaciones (claims) dinámicas, así que los usuarios que inician sesión en este dispositivo no las reciben."
