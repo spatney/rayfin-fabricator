@@ -33,6 +33,13 @@ const CREATE_CHANNEL: &str = "create:project";
 /// choose an app shape up front.
 pub(crate) const STARTER_TEMPLATE: &str = "universal-app";
 
+/// The other template New project offers. In a Protos app, Copilot describes the
+/// screens in one object, and the morphein library draws them.
+pub(crate) const PROTOS_TEMPLATE: &str = "protos";
+
+/// Where Protos is. New projects get its newest version.
+const PROTOS_REPO: &str = "https://github.com/spatney/rayfin-template-protos";
+
 /// Default community gallery (the user can point at any compatible repo).
 const DEFAULT_GALLERY: &str = "https://github.com/microsoft/awesome-rayfin";
 
@@ -320,20 +327,42 @@ fn err(message: impl Into<String>) -> ProjectActionResult {
   }
 }
 
+/// Where a new project's template comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TemplateSource {
+  /// The Rayfin CLI brings it.
+  BuiltIn,
+  /// [`PROTOS_TEMPLATE`], from GitHub.
+  Protos,
+  /// A URL: a community example's, or one the user typed.
+  Community,
+}
+
 /// A validated request to scaffold a project.
 pub(crate) struct ScaffoldRequest {
   pub name: String,
   pub slug: String,
+  /// What the Rayfin CLI calls the template, or its URL.
   template: String,
   template_name: Option<String>,
-  is_url: bool,
+  source: TemplateSource,
   /// The line of Rayfin releases New project picked, when it picked one.
   line: Option<rayfin_sdk::Line>,
 }
 
 impl ScaffoldRequest {
   pub fn label(&self) -> String {
-    if self.is_url { "community template".to_string() } else { format!("{} template", self.template) }
+    match self.source {
+      TemplateSource::BuiltIn => format!("{} template", self.template),
+      TemplateSource::Protos => "Protos template".to_string(),
+      TemplateSource::Community => "community template".to_string(),
+    }
+  }
+
+  /// Whether the Rayfin CLI gets the template from a URL. Such a template may
+  /// ask for other Rayfin releases than new projects start on.
+  fn is_url(&self) -> bool {
+    self.source != TemplateSource::BuiltIn
   }
 }
 
@@ -431,20 +460,21 @@ pub(crate) fn scaffold_request(input: &CreateProjectInput) -> Result<ScaffoldReq
   if let Some(problem) = project_name_problem(&name) {
     return Err(problem.into());
   }
-  let template = {
-    let t = input.template.trim();
-    if t.is_empty() { STARTER_TEMPLATE.to_string() } else { t.to_string() }
+  let (template, source) = match input.template.trim() {
+    "" => (STARTER_TEMPLATE, TemplateSource::BuiltIn),
+    PROTOS_TEMPLATE => (PROTOS_REPO, TemplateSource::Protos),
+    given => {
+      let url = given.to_lowercase();
+      let is_url = ["http://", "https://", "git@", "git+"].iter().any(|start| url.starts_with(start));
+      (given, if is_url { TemplateSource::Community } else { TemplateSource::BuiltIn })
+    }
   };
   let template_name = input
     .template_name
     .as_deref()
     .map(str::trim)
-    .filter(|s| !s.is_empty())
+    .filter(|s| !s.is_empty() && source == TemplateSource::Community)
     .map(String::from);
-  let is_url = {
-    let t = template.to_lowercase();
-    t.starts_with("http://") || t.starts_with("https://") || t.starts_with("git@") || t.starts_with("git+")
-  };
   let slug = crate::commands::util::slugify(&name);
   if slug.is_empty() {
     return Err(t!("commands.projects.nameNeedsLettersOrNumbers"));
@@ -459,7 +489,7 @@ pub(crate) fn scaffold_request(input: &CreateProjectInput) -> Result<ScaffoldReq
       }
     },
   };
-  Ok(ScaffoldRequest { name, slug, template, template_name, is_url, line })
+  Ok(ScaffoldRequest { name, slug, template: template.to_string(), template_name, source, line })
 }
 
 /// The `npm` arguments that scaffold `request` into `<cwd>/<folder>`:
@@ -483,11 +513,9 @@ fn create_args(folder: &str, request: &ScaffoldRequest, release: &str, skip_inst
     "-t".into(),
     request.template.clone(),
   ];
-  if request.is_url {
-    if let Some(tn) = &request.template_name {
-      args.push("--template-name".into());
-      args.push(tn.clone());
-    }
+  if let Some(tn) = &request.template_name {
+    args.push("--template-name".into());
+    args.push(tn.clone());
   }
   args.push("--project-name".into());
   args.push(request.name.clone());
@@ -536,12 +564,12 @@ fn scaffold_failure(init: &RunResult, dir: &Path, request: &ScaffoldRequest) -> 
     return None;
   }
   let code = init.exit_code.map(|c| c.to_string()).unwrap_or_else(|| t!("commands.shared.unknown"));
-  let failure = if request.is_url {
-    t!("commands.projects.createFromUrlFailed", code = code)
-  } else {
-    t!("commands.projects.createFailed", code = code)
+  let failure = match request.source {
+    TemplateSource::BuiltIn => t!("commands.projects.createFailed", code = code),
+    TemplateSource::Protos => t!("commands.projects.createFromProtosFailed", code = code),
+    TemplateSource::Community => t!("commands.projects.createFromUrlFailed", code = code),
   };
-  Some(with_earlier_rayfin_hint(failure, init, !request.is_url))
+  Some(with_other_rayfin_hint(failure, init, request.source))
 }
 
 /// Whether npm couldn't get a Rayfin package from its registry, which hasn't
@@ -558,9 +586,15 @@ fn registry_lacks_rayfin(result: &RunResult) -> bool {
   missing && errors.iter().any(|line| line.contains("microsoft") && line.contains("rayfin"))
 }
 
-/// Only built-in templates offer a choice of Rayfin release in New project.
-fn with_earlier_rayfin_hint(message: String, result: &RunResult, built_in: bool) -> String {
-  if built_in && registry_lacks_rayfin(result) { format!("{message} {}", t!("commands.projects.tryEarlierRayfin")) } else { message }
+/// What to try when the registry lacks the Rayfin release a project starts on:
+/// an earlier one, which New project offers for the built-in template only.
+fn with_other_rayfin_hint(message: String, result: &RunResult, source: TemplateSource) -> String {
+  let hint = match source {
+    TemplateSource::BuiltIn => t!("commands.projects.tryEarlierRayfin"),
+    TemplateSource::Protos => t!("commands.projects.tryDefaultTemplate"),
+    TemplateSource::Community => return message,
+  };
+  if registry_lacks_rayfin(result) { format!("{message} {hint}") } else { message }
 }
 
 /// Run the Rayfin scaffolder into `<root>/<folder>` on the release new projects
@@ -581,10 +615,10 @@ pub(crate) async fn scaffold_project(
     let asked = rayfin_sdk::line_name(asked);
     say(on, &format!("{}\n", t!("commands.projects.startsOnOtherLine", asked = asked, release = release)));
   }
-  let creating = if request.is_url {
-    t!("commands.projects.creatingFromCommunity", folder = folder, release = release)
-  } else {
-    t!("commands.projects.creatingFrom", folder = folder, template = request.template, release = release)
+  let creating = match request.source {
+    TemplateSource::BuiltIn => t!("commands.projects.creatingFrom", folder = folder, template = request.template, release = release),
+    TemplateSource::Protos => t!("commands.projects.creatingFrom", folder = folder, template = "Protos", release = release),
+    TemplateSource::Community => t!("commands.projects.creatingFromCommunity", folder = folder, release = release),
   };
   say(on, &format!("{creating}\n"));
 
@@ -602,9 +636,9 @@ pub(crate) async fn scaffold_project(
     return Err(error);
   }
 
-  // A community template that asks for Rayfin releases outside the line new
+  // A template from a URL that asks for Rayfin releases outside the line new
   // projects start on keeps them; the built-in templates always take the pin.
-  let pinned = match rayfin_sdk::pin_project(&dir, &sdk, request.is_url) {
+  let pinned = match rayfin_sdk::pin_project(&dir, &sdk, request.is_url()) {
     Ok(Pinning::Pinned { range, files }) => {
       if files > 0 {
         say(on, &format!("\n{}\n", t!("commands.projects.pinned", range = range)));
@@ -635,7 +669,7 @@ pub(crate) async fn scaffold_project(
   };
   // Without --skip-install the scaffolder already installed, before the pin.
   if skipped_install || pinned {
-    install_new_project(&dir, &release, !request.is_url, on).await;
+    install_new_project(&dir, &release, request.source, on).await;
   }
 
   crate::commands::skills::ensure_project_skills(dir.to_string_lossy().as_ref());
@@ -667,17 +701,19 @@ fn install_failure(folder: &str, result: &RunResult) -> String {
 
 /// Install a new project's packages: the root's, with its workspaces, from
 /// what earlier new projects on Rayfin `release` installed when it can (with a
-/// spare set aside for the next one when `built_in`, see
+/// spare set aside for the next one, unless it's a community template, see
 /// [`crate::services::new_project_cache`]), then the functions folder's when it
 /// has its own. A failure doesn't stop the project being created: the
 /// dependency check installs again when it opens.
-async fn install_new_project(dir: &Path, release: &str, built_in: bool, on: &OnData) {
+async fn install_new_project(dir: &Path, release: &str, source: TemplateSource, on: &OnData) {
   let from_registry = || npm_install(dir, Some(on.clone()));
-  let result = crate::services::new_project_cache::install(dir, release, built_in, on, from_registry).await;
+  let spares = source != TemplateSource::Community;
+  let result = crate::services::new_project_cache::install(dir, release, spares, on, from_registry).await;
   let outcome = if result.ok {
     ensure_functions_dependencies(dir, Some(on.clone())).await
   } else {
-    Err(with_earlier_rayfin_hint(install_failure(&t!("commands.projects.theProject"), &result), &result, built_in))
+    let failure = install_failure(&t!("commands.projects.theProject"), &result);
+    Err(with_other_rayfin_hint(failure, &result, source))
   };
   if let Err(e) = outcome {
     say(on, &format!("\n⚠️ {e}\n{}\n", t!("commands.shared.retryOnOpen")));
@@ -1182,7 +1218,7 @@ entries:
     // pinned release, leaving the install to Fabricator.
     let blank = scaffold_request(&input("", None)).unwrap();
     assert_eq!(blank.template, STARTER_TEMPLATE);
-    assert!(!blank.is_url);
+    assert!(!blank.is_url());
     assert_eq!(
       args(&blank),
       "create @microsoft/rayfin@1.36.2 -- trip-logger -t universal-app --project-name Trip Logger --skip-install"
@@ -1191,7 +1227,7 @@ entries:
 
     // A community gallery is passed by URL, with the chosen entry's name.
     let example = scaffold_request(&input("https://github.com/microsoft/awesome-rayfin", Some(" Todo App "))).unwrap();
-    assert!(example.is_url);
+    assert!(example.is_url());
     assert_eq!(
       args(&example),
       "create @microsoft/rayfin@1.36.2 -- trip-logger -t https://github.com/microsoft/awesome-rayfin \
@@ -1201,6 +1237,18 @@ entries:
     // Only URL sources take a template name.
     let named = scaffold_request(&input("universal-app", Some("Todo App"))).unwrap();
     assert!(!args(&named).contains("--template-name"));
+
+    // Protos is offered by name, and comes from its repository.
+    let protos = scaffold_request(&input("protos", Some("Todo App"))).unwrap();
+    assert_eq!(
+      args(&protos),
+      format!("create @microsoft/rayfin@1.36.2 -- trip-logger -t {PROTOS_REPO} --project-name Trip Logger --skip-install")
+    );
+    assert_eq!([&blank, &protos, &example].map(ScaffoldRequest::label), ["universal-app template", "Protos template", "community template"]);
+    let missing = std::env::temp_dir().join(format!("fab-no-project-{}", uuid::Uuid::new_v4()));
+    let failed = RunResult { ok: false, exit_code: Some(1), stdout: String::new(), stderr: String::new(), not_found: false, stopped: false };
+    let why = scaffold_failure(&failed, &missing, &protos).unwrap_or_default();
+    assert!(why.contains("GitHub") && why.contains("Default"), "{why}");
   }
 
   #[test]
@@ -1292,7 +1340,7 @@ entries:
   }
 
   #[test]
-  fn npm_errors_from_a_registry_without_a_rayfin_release_suggest_an_earlier_one_only_for_built_in_templates() {
+  fn npm_errors_from_a_registry_without_a_rayfin_release_suggest_what_new_project_offers() {
     let failed = |stderr: &str| RunResult {
       ok: false,
       exit_code: Some(1),
@@ -1308,9 +1356,12 @@ entries:
     ];
     for stderr in lacking {
       assert!(registry_lacks_rayfin(&failed(stderr)), "{stderr}");
-      let message = with_earlier_rayfin_hint("Project creation failed (exit code 1).".into(), &failed(stderr), true);
-      assert!(message.starts_with("Project creation failed (exit code 1). ") && message.contains("Rayfin version"), "{message}");
-      assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr), false), "Failed.");
+      let message = |source| with_other_rayfin_hint("Project creation failed (exit code 1).".into(), &failed(stderr), source);
+      for (source, hint) in [(TemplateSource::BuiltIn, "under Rayfin version"), (TemplateSource::Protos, "with the Default template")] {
+        let message = message(source);
+        assert!(message.starts_with("Project creation failed (exit code 1). ") && message.contains(hint), "{message}");
+      }
+      assert_eq!(message(TemplateSource::Community), "Project creation failed (exit code 1).");
     }
     for stderr in [
       "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/left-padd - Not found",
@@ -1318,7 +1369,7 @@ entries:
       "npm error code ECONNRESET\nnpm error network aborted",
     ] {
       assert!(!registry_lacks_rayfin(&failed(stderr)), "{stderr}");
-      assert_eq!(with_earlier_rayfin_hint("Failed.".into(), &failed(stderr), true), "Failed.");
+      assert_eq!(with_other_rayfin_hint("Failed.".into(), &failed(stderr), TemplateSource::BuiltIn), "Failed.");
     }
   }
 

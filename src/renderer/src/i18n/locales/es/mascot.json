@@ -26,7 +26,7 @@
       "functions": "Las funciones ejecutan TypeScript en el servidor, junto a tus datos. Ojo: aún no están en todas las regiones de Fabric.",
       "secrets": "Las funciones pueden llamar a API externas con claves guardadas como secretos, así las claves nunca quedan en tu código.",
       "versions": "Todos los paquetes @microsoft/rayfin-* comparten el mismo número de versión, así que se actualizan a la par.",
-      "universalApp": "Las aplicaciones nuevas parten de la Universal App de Rayfin. Empieza pequeña y crece hasta ser lo que describas.",
+      "universalApp": "Las aplicaciones nuevas empiezan pequeñas, con una plantilla, y crecen hasta ser lo que describas.",
       "hosting": "Rayfin también aloja tu front-end. La aplicación compilada se sirve desde Fabric, junto a sus datos.",
       "files": "Las aplicaciones de Rayfin también pueden guardar archivos, como fotos y recibos, en su propio almacenamiento de archivos.",
       "typeScript": "Rayfin es TypeScript hasta el fondo: modelo de datos, código de cliente y lógica de la aplicación.",

@@ -3270,6 +3270,19 @@ function NewProjectGithubShot({ adding = false }: { adding?: boolean }): JSX.Ele
   )
 }
 
+/** New project with Protos chosen. With `about`, what tells the templates apart is open. */
+function NewProjectTemplateShot({ about = false }: { about?: boolean }): JSX.Element {
+  return (
+    <Steps clicks={['.create-template-choices label:last-child', ...(about ? ['.create-template-info'] : [])]}>
+      <CreateProjectScreen
+        onCancel={noop}
+        initialName="Contoso Expenses"
+        projectsFolder={String.raw`C:\Users\avery\RayfinProjects`}
+      />
+    </Steps>
+  )
+}
+
 /** Kaizen on the sample app, after a weekly run: its numbers, and what Copilot suggests. */
 function KaizenShot({ setup = false }: { setup?: boolean }): JSX.Element {
   const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
@@ -3662,6 +3675,10 @@ function Shot({ id }: { id: string | null }): JSX.Element {
       )
     case 'accounts':
       return <AccountsShot />
+    case 'new-project-template':
+      return <NewProjectTemplateShot />
+    case 'new-project-template-about':
+      return <NewProjectTemplateShot about />
     case 'new-project-github':
       return <NewProjectGithubShot />
     case 'new-project-github-add':

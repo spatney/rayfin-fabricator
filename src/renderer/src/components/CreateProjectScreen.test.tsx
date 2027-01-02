@@ -31,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   delete (window as unknown as { api?: unknown }).api
 })
 
@@ -375,10 +376,10 @@ describe('CreateProjectScreen GitHub repository', () => {
 })
 
 describe('CreateProjectScreen starting point', () => {
-  function renderCreate(): void {
-    render(
+  function renderCreate({ onCancel = (): void => {} } = {}): { unmount(): void } {
+    return render(
       <OverlayProvider>
-        <CreateProjectScreen onCancel={() => {}} />
+        <CreateProjectScreen onCancel={onCancel} />
       </OverlayProvider>
     )
   }
@@ -425,10 +426,9 @@ describe('CreateProjectScreen starting point', () => {
     )
   })
 
-  it("creates from the Rayfin CLI's default template without asking for a template", async () => {
+  it("creates from the Rayfin CLI's default template unless Protos is chosen", async () => {
     await act(async () => renderCreate())
-    expect(screen.queryByText('Featured')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Universal/ })).toBeNull()
+    expect((screen.getByRole('radio', { name: 'Default' }) as HTMLInputElement).checked).toBe(true)
     expect(api().communityTemplates).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByPlaceholderText('My Rayfin App'), { target: { value: 'Trip Logger' } })
@@ -465,6 +465,77 @@ describe('CreateProjectScreen starting point', () => {
       templateName: undefined,
       rayfinLine: '1.36'
     })
+  })
+
+  it('creates from Protos on the Rayfin version it asks for, and offers what was used last', async () => {
+    vi.mocked(window.api.projects.rayfinLines).mockResolvedValue(['2.0', '1.36'])
+    let view: { unmount(): void } | undefined
+    await act(async () => void (view = renderCreate()))
+    fireEvent.click(screen.getByRole('radio', { name: 'Protos' }))
+    expect(screen.getByText(/Copilot describes the screens/)).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: /Rayfin version/ })).toBeNull()
+
+    fireEvent.change(screen.getByPlaceholderText('My Rayfin App'), { target: { value: 'Trip Logger' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    })
+    expect(api().create).toHaveBeenCalledWith({
+      name: 'Trip Logger',
+      template: 'protos',
+      templateName: undefined
+    })
+
+    view?.unmount()
+    await act(async () => renderCreate())
+    expect((screen.getByRole('radio', { name: 'Protos' }) as HTMLInputElement).checked).toBe(true)
+    // An example is a template of its own.
+    api().communityTemplates.mockRejectedValue('GitHub isn’t reachable.')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start from a community example' }))
+    })
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  it('explains the templates at the info button, and Esc closes only that', async () => {
+    const onCancel = vi.fn()
+    await act(async () => void renderCreate({ onCancel }))
+    const info = screen.getByRole('button', { name: 'About the templates' })
+    const about = (): HTMLElement | null => screen.queryByRole('group', { name: 'About the templates' })
+    expect(about()).toBeNull()
+
+    // It shows while the mouse is there, and stays once the button is pressed.
+    const area = info.parentElement!
+    fireEvent.pointerEnter(area, { pointerType: 'mouse' })
+    expect(about()?.textContent).toMatch(/React and Tailwind.*morphein/)
+    fireEvent.pointerLeave(area)
+    expect(about()).toBeNull()
+    // A mouse that only passes by, while the page is busy.
+    act(() => {
+      fireEvent.pointerEnter(area, { pointerType: 'mouse' })
+      fireEvent.pointerLeave(area)
+    })
+    expect(about()).toBeNull()
+    fireEvent.pointerEnter(area, { pointerType: 'mouse' })
+    fireEvent.click(info)
+    fireEvent.pointerLeave(area)
+    expect(about()).toBeTruthy()
+
+    // Esc takes the link away that has the focus.
+    const link = screen.getByRole('button', { name: 'Learn more' })
+    link.focus()
+    fireEvent.keyDown(link, { key: 'Escape' })
+    expect(about()).toBeNull()
+    expect(document.activeElement).toBe(info)
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.keyDown(info, { key: 'Escape' })
+    expect(onCancel).toHaveBeenCalledOnce()
+
+    fireEvent.click(info)
+    fireEvent.pointerDown(about()!)
+    fireEvent.blur(info)
+    expect(about()).toBeTruthy()
+    fireEvent.pointerDown(screen.getByPlaceholderText('My Rayfin App'))
+    expect(about()).toBeNull()
   })
 
   it('says when the community examples can’t load, and tries again when asked', async () => {

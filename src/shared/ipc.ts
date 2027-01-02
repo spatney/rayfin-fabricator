@@ -2829,9 +2829,8 @@ export interface CreateProjectInput {
   name: string
   /**
    * Template the project is scaffolded from: a template built into the Rayfin
-   * CLI ('universal-app', the CLI's default, also used when empty) or a community
-   * template URL (e.g. an awesome-rayfin git/tarball URL) — `npm create
-   * @microsoft/rayfin -- -t` accepts either.
+   * CLI ('universal-app', the CLI's default, also used when empty), 'protos', or a
+   * community template URL (e.g. an awesome-rayfin git/tarball URL).
    */
   template: string
   /**

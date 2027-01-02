@@ -99,6 +99,17 @@
     "namePlaceholder": "Mi app de Rayfin",
     "folder": "Carpeta: <code>{{slug}}</code>",
     "nameTaken": "Ese nombre ya está en uso.",
+    "template": {
+      "label": "Plantilla",
+      "about": "Acerca de las plantillas",
+      "default": "Predeterminada",
+      "protos": "Protos",
+      "defaultHint": "Copilot escribe cada pantalla en React, así que tu aplicación puede verse y funcionar como quieras.",
+      "protosHint": "Copilot describe las pantallas y Protos las dibuja. Las aplicaciones tienen un aspecto coherente y se crean en menos tiempo y con menos créditos de IA.",
+      "defaultAbout": "Copilot escribe cada pantalla en React y Tailwind. Elígela cuando el aspecto o el funcionamiento de tu aplicación deban ser especiales, como en un juego o un sitio con el estilo de tu marca.",
+      "protosAbout": "Copilot solo describe cada pantalla, y una biblioteca llamada morphein la dibuja. Elígela para herramientas con listas, formularios, tableros y paneles. Tienen un aspecto acabado y coherente, y se crean en menos tiempo y con menos créditos de IA.",
+      "same": "La base de datos, el inicio de sesión y la publicación funcionan igual en ambas. Una aplicación conserva la plantilla con la que empieza."
+    },
     "where": "Destino",
     "justMe": "Solo yo, en este dispositivo",
     "teamWorkspace": "Área de trabajo de equipo: {{name}}",

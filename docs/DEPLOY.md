@@ -58,7 +58,7 @@ The script writes `resources/telemetry.json` and `.deploy.state.json`. If `gh` i
 
 ## npm during project creation
 
-New projects are created with `npm create @microsoft/rayfin@latest -- <folder> -t universal-app`, the Universal App template built into the Rayfin CLI (its data service starts off, so no database is created until the app needs one). Fabricator doesn't bundle a template or an npm cache: npm uses its normal cache and the registry.
+New projects are created with `npm create @microsoft/rayfin@latest -- <folder> -t universal-app`, the Universal App template built into the Rayfin CLI (its data service starts off, so no database is created until the app needs one), or, when **New project** has **Protos** selected, with its newest version on GitHub (`-t https://github.com/spatney/rayfin-template-protos`). Fabricator doesn't bundle a template or an npm cache: npm uses its normal cache and the registry.
 
 - **Fresh scaffold metadata.** `npm create @microsoft/rayfin@latest` explicitly disables `prefer-offline` and enables `prefer-online` for itself and its children. npm gives `prefer-offline` precedence: enabling both can resolve the latest scaffolder against an older cached CLI manifest and fail with `ETARGET` even though that CLI version is published (issue #28). The fix keeps npm's cache and the selected package versions; it does not clear caches or silently substitute an older CLI.
 - **Regression coverage.** `cargo test --manifest-path src-tauri\Cargo.toml --lib npm` (PowerShell, from the repo root) checks the npm environment policy and reproduces stale-metadata `ETARGET` against a loopback registry. Requires Node.js/npm; no packages are installed, and the user's npm configuration and cache are not used.

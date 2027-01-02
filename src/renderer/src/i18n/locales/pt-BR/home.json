@@ -99,6 +99,17 @@
     "namePlaceholder": "Meu aplicativo Rayfin",
     "folder": "Pasta: <code>{{slug}}</code>",
     "nameTaken": "Esse nome já está em uso.",
+    "template": {
+      "label": "Template",
+      "about": "Sobre os templates",
+      "default": "Padrão",
+      "protos": "Protos",
+      "defaultHint": "O Copilot escreve cada tela em React, então seu aplicativo pode ter a aparência e o funcionamento que você quiser.",
+      "protosHint": "O Copilot descreve as telas, e o Protos as desenha. Os aplicativos têm uma aparência consistente e são criados em menos tempo e com menos créditos de IA.",
+      "defaultAbout": "O Copilot escreve cada tela em React e Tailwind. Escolha este template quando a aparência ou o funcionamento do aplicativo precisar ser especial, como em um jogo ou um site no estilo da sua marca.",
+      "protosAbout": "O Copilot só descreve cada tela, e uma biblioteca chamada morphein a desenha. Escolha este template para ferramentas com listas, formulários, quadros e painéis. Elas têm uma aparência finalizada e consistente e são criadas em menos tempo e com menos créditos de IA.",
+      "same": "Banco de dados, entrada e publicação funcionam do mesmo jeito nos dois. O aplicativo mantém o template com que começa."
+    },
     "where": "Onde",
     "justMe": "Só eu, neste computador",
     "teamWorkspace": "Workspace de equipe: {{name}}",

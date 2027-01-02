@@ -9,6 +9,7 @@
     "previewPorts": "/docs/troubleshooting/preview#all-preview-ports-are-busy",
     "localBackendBlocked": "/docs/troubleshooting/preview#windows-blocked-rayfin-local",
     "deployFailed": "/docs/troubleshooting/deploy#a-deploy-failed",
+    "projectTemplates": "/docs/build/projects#choose-a-template",
     "skills": "/docs/build/skills",
     "secrets": "/docs/build/secrets",
     "apiKeys": "/docs/build/your-own-api-keys",

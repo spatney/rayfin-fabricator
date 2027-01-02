@@ -99,6 +99,17 @@
     "namePlaceholder": "My Rayfin App",
     "folder": "Folder: <code>{{slug}}</code>",
     "nameTaken": "That name is taken.",
+    "template": {
+      "label": "Template",
+      "about": "About the templates",
+      "default": "Default",
+      "protos": "Protos",
+      "defaultHint": "Copilot writes every screen in React, so your app can look and work any way you like.",
+      "protosHint": "Copilot describes the screens, and Protos draws them. Apps look consistent, and take less time and fewer AI credits to build.",
+      "defaultAbout": "Copilot writes each screen in React and Tailwind. Choose it when the way your app looks or works should be special, such as a game or a site in your brand’s style.",
+      "protosAbout": "Copilot only describes each screen, and a library called morphein draws it. Choose it for tools made of lists, forms, boards and dashboards. They look finished and alike, and take less time and fewer AI credits to build.",
+      "same": "Database, sign-in and publishing work the same in both. An app keeps the template it starts with."
+    },
     "where": "Where",
     "justMe": "Just me, on this computer",
     "teamWorkspace": "Team workspace: {{name}}",

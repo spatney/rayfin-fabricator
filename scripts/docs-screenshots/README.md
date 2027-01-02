@@ -94,7 +94,7 @@ project) fixes that. The preview's sign-in (Fabric SSO) completes on its own onc
 
 ### Build the sample app on this computer
 
-Take `new-project`, then create the project. It opens with chat ready, running on the local
+Take `create-project`, then create the project. It opens with chat ready, running on the local
 backend, so the build prompt, `chat-working`, `preview-local`, `preview-as`, `code`, `history`,
 `model`, `advisor` and `home` need no Fabric workspace. (`first-deploy`, the **Publish your
 app** step new projects had before they ran on this computer first, is no longer in the app. Its
@@ -192,7 +192,8 @@ of them. The current crops (no crop means the whole 1440×900 window):
 | `workbench`, `chat-working`, `code`, `history`, `advisor` | live (`chat-working` with `--freeze`; `workbench` as published, see above) | none |
 | `home` | live | `0,0,1440,560` |
 | `team-home`, `model` | live | `0,0,1440,700` |
-| `new-project` | live | `0,0,1440,380` |
+| `create-project` | live, **New project** with the name typed | `330,64,780,736` |
+| `new-project` | live, before New project offered templates: kept for the intro video and video lesson 02 | `0,0,1440,380` |
 | `preview-toolbar` | live, from the `workbench` capture | `720,40,720,300` |
 | `preview-local` | live, the chat and preview divider dragged to x 545, **Output** open | `549,43,891,820` |
 | `preview-as` | live, the same split, `--open` and `--close` on `.pva-trigger` | `549,43,891,480` |

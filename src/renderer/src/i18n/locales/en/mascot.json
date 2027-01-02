@@ -26,7 +26,7 @@
       "functions": "Functions run server-side TypeScript next to your data. Heads up: they aren’t in every Fabric region yet.",
       "secrets": "Functions can call outside APIs with keys kept as secrets, so the keys never sit in your code.",
       "versions": "Every @microsoft/rayfin-* package shares one version number, so upgrades move in lockstep.",
-      "universalApp": "New apps start from Rayfin’s Universal App. It starts small and grows into whatever you describe.",
+      "universalApp": "New apps start small, from a template, and grow into whatever you describe.",
       "hosting": "Rayfin hosts your frontend too. The built app is served from Fabric, next to its data.",
       "files": "Rayfin apps can keep files too, like photos and receipts, in their own file storage.",
       "typeScript": "Rayfin is TypeScript all the way down: data model, client code and app logic.",

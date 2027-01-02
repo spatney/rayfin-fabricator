@@ -148,7 +148,8 @@ in `.md`.
 | `help` | The Help assistant answering why publishing failed, with its action button and citation (sample data) | `/docs/troubleshooting/help` |
 | `search` | Search with "deploy" typed, over the workbench: one ranked list of actions and docs led by **Publish 3 changes**, Use "deploy" with…, and the action bar (sample data) | `/docs/start/search` |
 | `home` | Home with the project actions and recent projects | `/docs/start/tour`, `/docs/build/projects` |
-| `new-project` | New project screen with a name entered | `/docs/start/first-app`, `/docs/build/projects` |
+| `create-project` | New project screen with a name entered and the **Default** template selected | `/docs/start/first-app`, `/docs/build/projects` |
+| `new-project` | The New project screen from before it offered templates: kept for the intro video and the Learn Rayfin with Ray video lesson 02, which place their overlays on it | none (videos only) |
 | `first-deploy` | The **Publish your app** step new projects had before apps ran on this computer first, with a workspace picked. No longer in the app: kept for the Learn Rayfin with Ray video lesson 02 | none (video lesson 02 only) |
 | `deploy-progress` | The publish screen during a publish: Ray and the steps so far (sample data) | `/docs/ship/deploy` |
 | `chat-working` | Chat during a turn, with the live work log and the live preview | `/docs/build/chat`, `/docs/start/first-app` |

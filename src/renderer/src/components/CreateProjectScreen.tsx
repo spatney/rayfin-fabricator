@@ -25,8 +25,9 @@ import { displayPath } from './projectDisplay'
 import { rememberIdeaMode } from './chat/suggestions'
 import { ArrowRightIcon, Codicon } from './icons'
 import GithubRepoFields, { NEW_GITHUB_REPO, type GithubRepoChoice } from './github/GithubRepoFields'
+import TemplateChoice, { lastTemplate, rememberTemplate, type ProjectTemplate } from './TemplateChoice'
 
-/** `scratch` = the Rayfin CLI's Universal App that grows into anything; `example` = a community template. */
+/** `scratch` = one of the templates that grow into anything; `example` = a community template. */
 type Start = 'scratch' | 'example'
 
 /**
@@ -35,6 +36,9 @@ type Start = 'scratch' | 'example'
  * the user describes, so nobody picks an app shape up front.
  */
 export const STARTER_TEMPLATE = 'universal-app'
+
+/** What the core calls Protos, which it gets from GitHub. */
+const PROTOS_TEMPLATE = 'protos'
 
 interface Props {
   /** Abandon the flow (no project is created). */
@@ -217,6 +221,7 @@ export default function CreateProjectScreen({
   /** The line it starts on: the newest unless another is picked, for a registry without it. */
   const [rayfinLine, setRayfinLine] = useState('')
   const [start, setStart] = useState<Start>(initialExample ? 'example' : 'scratch')
+  const [template, setTemplate] = useState<ProjectTemplate>(lastTemplate)
   const [gallery, setGallery] = useState<CommunityGallery | null>(null)
   const [loadingGallery, setLoadingGallery] = useState(false)
   const [galleryError, setGalleryError] = useState<string | null>(null)
@@ -439,7 +444,7 @@ export default function CreateProjectScreen({
     setStartedAt(Date.now())
     setNow(Date.now())
     try {
-      let tmpl = STARTER_TEMPLATE
+      let tmpl = template === 'protos' ? PROTOS_TEMPLATE : STARTER_TEMPLATE
       let tmplName: string | undefined
       if (start === 'example' && customMode) {
         tmpl = url.trim()
@@ -453,9 +458,10 @@ export default function CreateProjectScreen({
         template: tmpl,
         templateName: tmplName,
         ...(customLocation ? { location: customLocation } : {}),
-        ...(start === 'scratch' && rayfinLine ? { rayfinLine } : {})
+        ...(picksRayfin && rayfinLine ? { rayfinLine } : {})
       }
       const blank = start === 'scratch'
+      if (blank) rememberTemplate(template)
       if (destination) {
         const teamResult = await window.api.team.createProject(destination, input)
         if (teamResult.project) {
@@ -565,6 +571,8 @@ export default function CreateProjectScreen({
     .filter((path) => comparable(path) !== comparable(location))
     .slice(0, 5)
 
+  /** Protos and the examples ask for the Rayfin version they are made for. */
+  const picksRayfin = start === 'scratch' && template === 'default'
   const urlValid = /^(https?:\/\/|git@|git\+)/i.test(url.trim())
   /** A GitHub repository goes with an app on this computer; a team app has its team's. */
   const wantsGithub = github && !destination
@@ -666,6 +674,14 @@ export default function CreateProjectScreen({
               )
             )}
           </label>
+          {start === 'scratch' && (
+            <TemplateChoice
+              value={template}
+              onChange={setTemplate}
+              disabled={busy}
+              hidden={hideFields}
+            />
+          )}
           {teamTargets.length > 0 && (
             <label className={`field${hideFields ? ' create-field-hidden' : ''}`}>
               <span className="field-label">{t('create.where')}</span>
@@ -787,7 +803,7 @@ export default function CreateProjectScreen({
             </div>
           )}
 
-          {start === 'scratch' && rayfinLines.length > 1 && (
+          {picksRayfin && rayfinLines.length > 1 && (
             <label className={`field${hideFields ? ' create-field-hidden' : ''}`}>
               <span className="field-label">{t('create.rayfinVersion')}</span>
               <select

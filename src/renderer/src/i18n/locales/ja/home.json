@@ -96,6 +96,17 @@
     "namePlaceholder": "My Rayfin App",
     "folder": "フォルダー: <code>{{slug}}</code>",
     "nameTaken": "その名前は既に使われています。",
+    "template": {
+      "label": "テンプレート",
+      "about": "テンプレートについて",
+      "default": "既定",
+      "protos": "Protos",
+      "defaultHint": "Copilot がすべての画面を React で書きます。見た目も動作も自由に決められます。",
+      "protosHint": "Copilot が画面の内容を記述し、Protos が描画します。アプリの見た目がそろい、作成にかかる時間と AI クレジットも少なくなります。",
+      "defaultAbout": "Copilot が各画面を React と Tailwind で書きます。ゲームやブランドに合わせたサイトなど、見た目や動作を独自のものにしたい場合に選んでください。",
+      "protosAbout": "Copilot は各画面の内容を記述するだけで、morphein というライブラリが描画します。一覧、フォーム、ボード、ダッシュボードでできたツールに向いています。仕上がりがきれいにそろい、作成にかかる時間と AI クレジットも少なくなります。",
+      "same": "データベース、サインイン、公開の仕組みはどちらも同じです。テンプレートは後から変更できません。"
+    },
     "where": "作成先",
     "justMe": "自分のみ (このコンピューター)",
     "teamWorkspace": "チーム ワークスペース: {{name}}",

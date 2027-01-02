@@ -10,13 +10,13 @@
 //!     `.npmrc`) and the lockfile it wrote. The next project with the same key
 //!     gets that lockfile, and npm installs those versions from its cache
 //!     without working anything out, in about half the time.
-//!   * for the built-in template, a *spare*: the recipe installed ahead of time,
-//!     in the background, a minute after a project is created. The next project
-//!     takes it by renaming its `node_modules` folders into place, which is
-//!     instant on the same drive, and npm checks the result and links the
-//!     workspaces in a second or two. Writing the files is the slow part on
-//!     Windows, where Defender scans each one, so copying a cached
-//!     `node_modules` would barely beat npm.
+//!   * for the templates New project offers by name, a *spare*: the recipe
+//!     installed ahead of time, in the background, a minute after a project is
+//!     created. The next project with the same key takes it by renaming its
+//!     `node_modules` folders into place, which is instant on the same drive,
+//!     and npm checks the result and links the workspaces in a second or two.
+//!     Writing the files is the slow part on Windows, where Defender scans each
+//!     one, so copying a cached `node_modules` would barely beat npm.
 //!
 //! Only one spare is kept, about 500 MB. A recipe is used for a week, so new
 //! projects still get fixes to the packages their template doesn't pin, and
@@ -83,7 +83,7 @@ static SPARE: Lazy<tokio::sync::Mutex<()>> = Lazy::new(|| tokio::sync::Mutex::ne
 static BUILDING: Lazy<std::sync::Mutex<Option<Key>>> = Lazy::new(|| std::sync::Mutex::new(None));
 
 /// Install the packages of the project just scaffolded in `project` on Rayfin
-/// `release`: from the spare, when `spares` (the built-in template) and there's
+/// `release`: from the spare, when `spares` (not a community template) and there's
 /// one for it, else at the versions its recipe locked, else with
 /// `from_registry`, npm working the versions out, which makes the recipe. When
 /// a faster way fails, `from_registry` installs, unless npm took too long. Then,
