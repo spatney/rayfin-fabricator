@@ -68,6 +68,20 @@ function membersOf(code: string, member: string, names: string[]): string[] {
   })
 }
 
+/**
+ * The `names` that an app drawn by morphein says between quotes after one of the `keys`,
+ * such as `data: 'Task'`, or gives to one of the `totals` of its expressions: `count(Task, late)`.
+ */
+function saidIn(code: string, keys: string, names: string[], totals?: string): string[] {
+  return names.filter((name) => {
+    const at = escaped(name)
+    return (
+      new RegExp(`\\b(?:${keys})\\s*:\\s*(['"\`])${at}\\1`).test(code) ||
+      (totals !== undefined && new RegExp(`\\b(?:${totals})\\(\\s*${at}\\b`).test(code))
+    )
+  })
+}
+
 /** What the website's code uses of what the app has. */
 export function websiteUse(
   texts: string[],
@@ -94,6 +108,15 @@ export function websiteUse(
       )
     }
     use.storage ||= /\.\s*storage\s*\??\.\s*[A-Z]\w*\s*\??\./.test(code)
+    // An app of the Protos template says in a spec what morphein asks the app for.
+    if (/['"](?:@morphein\/\w+|morphein)['"]/.test(code)) {
+      note(use.functions, saidIn(code, 'call', has.functions))
+      note(
+        use.tables,
+        saidIn(code, 'data|from|create|update|delete', has.tables, 'count|sum|avg|min|max|first|last')
+      )
+      use.storage ||= /(['"])(?:photo|file)\1/.test(code)
+    }
   }
   return use
 }

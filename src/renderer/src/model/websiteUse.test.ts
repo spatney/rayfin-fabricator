@@ -30,6 +30,30 @@ await client.storage.Receipts.upload(path, file)`,
     })
   })
 
+  it('knows what an app drawn by morphein says in its spec', () => {
+    const spec = `export default {
+  type: 'app', title: 'Trips',
+  sources: { Trip: { from: 'Report', by: ['city'] }, Expense: { receipt: 'photo' } },
+  pages: [{ path: '/', title: 'Weather', body: [
+    { type: 'stats', items: [{ label: 'Spent', value: '{sum(Expense, amount, paid)}' }] },
+    { type: 'button', label: 'Look', action: { call: 'getWeather' } },
+  ] }],
+} satisfies AppSpec`
+    expect(websiteUse([`import type { AppSpec } from 'morphein'\n${spec}`], has)).toEqual({
+      functions: ['getWeather'],
+      connectors: [],
+      tables: ['Expense', 'Report'],
+      storage: true
+    })
+    // The same words in other code say nothing.
+    expect(websiteUse([spec], has)).toEqual({
+      functions: [],
+      connectors: [],
+      tables: [],
+      storage: false
+    })
+  })
+
   it('looks past a long comment without taking long', () => {
     const note = `/* ${'All about the data. '.repeat(10_000)} */`
     const use = websiteUse(
